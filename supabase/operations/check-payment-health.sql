@@ -9,4 +9,7 @@ where live_mode=true order by observed_minute desc limit 10;
 select id,observed_at,signals,delivery_state,delivery_attempts,delivery_http_status
 from actv_payments.health_incidents
 where live_mode=true order by observed_at desc,id limit 20;
+select worker,enabled_at,last_finished_at,last_succeeded_at,last_run_healthy
+from actv_payments.worker_health
+where live_mode=true order by worker;
 commit;

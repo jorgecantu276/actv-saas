@@ -49,7 +49,8 @@
     "20261126012500_actv_registration_snapshots.sql",
     "20261126012600_actv_event_operations.sql",
     "20261126012700_actv_snapshot_receipts.sql",
-    "20261126012800_actv_club_operations.sql"
+    "20261126012800_actv_club_operations.sql",
+    "20261126013400_actv_worker_health.sql"
   ],
   "functions": [
     "actv-checkout",
