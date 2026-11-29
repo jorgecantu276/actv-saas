@@ -96,8 +96,8 @@ begin
     where live_mode=p_live_mode and enabled_at is not null order by worker
   loop
     v_last_progress:=greatest(v_worker.enabled_at,v_worker.last_succeeded_at);
-    if v_last_progress<=v_now-case v_worker.worker
-      when 'stripe_reconciliation' then interval '5 minutes' else interval '26 hours' end then
+    if v_last_progress<=v_now-(case v_worker.worker
+      when 'stripe_reconciliation' then interval '5 minutes' else interval '26 hours' end) then
       v_signals:=array_append(v_signals,v_worker.worker||'_stale');
     end if;
     if v_worker.last_finished_at>=v_worker.enabled_at and v_worker.last_run_healthy is false then
