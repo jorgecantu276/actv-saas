@@ -54,6 +54,7 @@ async function execute(options: {
   const recorded: unknown[] = [];
   const failures: unknown[] = [];
   const eventFinishes: unknown[] = [];
+  const workerHealth: unknown[] = [];
   let claims = 0;
   globalThis.fetch = async (input, init) => {
     const req = new Request(input, init);
@@ -104,6 +105,9 @@ async function execute(options: {
       case 'actv_record_admin_refund':
         recorded.push(await req.json());
         return Response.json(null);
+      case 'actv_record_worker_health':
+        workerHealth.push(await req.json());
+        return Response.json(null);
       default:
         throw new Error('Unexpected call ' + path);
     }
@@ -124,6 +128,7 @@ async function execute(options: {
       stripeCalls,
       claims,
       eventFinishes,
+      workerHealth,
     };
   } finally {
     globalThis.fetch = originalFetch;
@@ -137,6 +142,9 @@ async function execute(options: {
 Deno.test('reconciliation recovers a lost admin refund response with only an exact read and an atomic write', async () => {
   const output = await execute({ found: canonical });
   assertEquals(output.status, 200);
+  assertEquals(output.workerHealth, [{
+    p_live_mode: false, p_worker: 'stripe_reconciliation', p_healthy: true,
+  }]);
   assertEquals(output.data.refunds, { attempted: 1, failed: 0, notFound: 0 });
   assertEquals(output.stripeCalls, ['/v1/refunds']);
   assertEquals(output.recorded, [{
@@ -181,6 +189,7 @@ Deno.test('reconciliation verifies known refund IDs and leaves unmatched or inco
 Deno.test('reconciliation rejects a request without the worker secret before Stripe or DB calls', async () => {
   const output = await execute({ secret: 'invalid' });
   assertEquals(output.status, 401);
+  assertEquals(output.workerHealth, []);
   assertEquals(output.stripeCalls, []);
   assertEquals(output.recorded, []);
 });
@@ -202,6 +211,9 @@ Deno.test('webhook retries acknowledge the claimed lease and respect the per-run
 Deno.test('webhook retries distinguish a failed lease from one completed by a foreground webhook', async () => {
   const failed = await execute({ webhook: { fail: true, acknowledged: true } });
   assertEquals(failed.data.events, { attempted: 1, failed: 1 });
+  assertEquals(failed.workerHealth, [{
+    p_live_mode: false, p_worker: 'stripe_reconciliation', p_healthy: false,
+  }]);
   assertEquals(failed.eventFinishes, [{
     p_account_id: request.account_id,
     p_live_mode: false,

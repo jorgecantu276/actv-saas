@@ -101,6 +101,11 @@ export const reconciliationHandler = handler('actv-stripe-reconcile', async (req
       );
     }
   }
+  await rpc('actv_record_worker_health', {
+    p_live_mode: mode,
+    p_worker: 'stripe_reconciliation',
+    p_healthy: !result.timeBudgetExceeded && !result.events.failed && !result.orders.failed && !result.refunds.failed,
+  });
   return result;
 });
 

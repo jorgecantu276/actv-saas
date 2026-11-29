@@ -77,6 +77,33 @@ Stripe sandbox credentials/webhook, SMTP, reconciliation/cleanup schedules,
 external alerts or physical devices. The backend receipt states those remaining
 gates. No worker or new sales is silently activated by application delivery.
 
+### Hosted payment recovery and worker health
+
+Enroll the Stripe test key and the connected-account webhook in the enrolled
+staging project using a charge-enabled sandbox connected account. Provision
+test email and the reconciliation schedule explicitly. Keep production
+credentials and real customer addresses out of the rehearsal.
+
+Independently of checkout, the payment-health sampler can run in sandbox mode
+with notifications off. After the corresponding jobs are scheduled, enable their
+monitoring in `supabase/operations/schedule-payment-health.sql`. The sampler
+reports overdue provider orders, the oldest unresolved refund, and completion
+times for reconciliation and kit-evidence cleanup. A reconciliation worker with
+no successful progress for five minutes, or daily cleanup with no successful
+progress for 26 hours, raises a stale-worker signal. A completed run with
+reported failures raises a separate signal. Use independent monitoring for the
+sampler itself.
+
+For the rehearsal, start a hosted sandbox checkout with a synthetic event,
+complete the payment with a sandbox card and delay its connected-account webhook.
+Leave the order-status page closed until scheduled reconciliation has had a
+chance to run. Confirm the existing order gets one eligible folio per paid
+registration, then redeliver the original Stripe event and confirm the order
+and folios are unchanged. Interrupt reconciliation under the sandbox monitor
+and restore it. Verify incident and recovery delivery at the nominated receiver
+as well as in the health records. Record the hosted release SHA and the observed
+outcomes without including personal data or credentials.
+
 ## Automatic staging and manual preparation
 
 After a reviewed main merge passes candidate verification, follow its automatic

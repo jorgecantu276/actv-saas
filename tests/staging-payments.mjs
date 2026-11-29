@@ -71,6 +71,35 @@ function percentile(samples, fraction) {
   return Math.round(samples.sort((a, b) => a - b)[Math.ceil(samples.length * fraction) - 1] * 100) / 100;
 }
 
+async function checkWorkerHealth() {
+  const sample = async () => {
+    await db.query('select actv_payments.observe_payment_health(false,true)');
+    return (await db.query('select signals,metrics from actv_payments.health_samples where not live_mode order by observed_minute desc limit 1')).rows[0];
+  };
+  assert.deepEqual((await sample()).signals, []);
+  await db.query(`insert into actv_payments.worker_health (live_mode,worker,enabled_at) values
+    (false,'stripe_reconciliation',now()-interval '6 minutes'),
+    (false,'kit_evidence_cleanup',now()-interval '27 hours'),
+    (true,'stripe_reconciliation',now()-interval '6 minutes')`);
+  await assert.rejects(rpc('actv_record_worker_health', [false, 'stripe_reconciliation', true], cashier),
+    { code: '42501' });
+  const previous = await sample();
+  assert.deepEqual(previous.signals, ['kit_evidence_cleanup_stale', 'stripe_reconciliation_stale']);
+  assert.equal(previous.metrics.workers.kit_evidence_cleanup.last_succeeded_at, null);
+  await rpc('actv_record_worker_health', [false, 'kit_evidence_cleanup', true]);
+  await rpc('actv_record_worker_health', [false, 'stripe_reconciliation', false]);
+  assert.deepEqual((await sample()).signals, ['stripe_reconciliation_stale', 'stripe_reconciliation_failed']);
+  await rpc('actv_record_worker_health', [false, 'stripe_reconciliation', true]);
+  const recovered = await sample();
+  assert.deepEqual(recovered.signals, []);
+  assert.ok(recovered.metrics.workers.stripe_reconciliation.last_succeeded_at);
+  assert.equal((await db.query(`select count(*)::int as count from actv_payments.health_incidents
+    where not live_mode and delivery_state='pending' and cardinality(signals)=0`)).rows[0].count, 1);
+  assert.equal((await db.query(`select last_succeeded_at from actv_payments.worker_health
+    where live_mode and worker='stripe_reconciliation'`)).rows[0].last_succeeded_at, null);
+  await db.query('truncate actv_payments.health_incidents,actv_payments.health_samples,actv_payments.worker_health');
+}
+
 try {
   const started = performance.now();
   await db.query(await readFile(new URL('./staging-base.sql', import.meta.url), 'utf8'));
@@ -78,6 +107,7 @@ try {
   for (const path of (await readdir(migrations)).filter(name => name.endsWith('.sql')).sort()) {
     await db.query(await readFile(new URL(path, migrations), 'utf8'));
   }
+  await checkWorkerHealth();
   // The candidate installs paused. Only this owned synthetic workload opens it.
   assert.equal((await db.query('select paused from actv_payments.sales_control')).rows[0].paused, true);
   await db.query('update actv_payments.sales_control set paused=false');
