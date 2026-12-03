@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import {
   ArrowDownLeft, ArrowLeft, ArrowRight, ArrowUpRight, Banknote, ChevronLeft,
@@ -37,12 +38,15 @@ type Movement = {
   recorded_at: string; order_id: string | null; label: string; channel: string | null;
 };
 type Outflows = { liveMode: boolean; rows: Movement[]; hasMore: boolean };
+type Lookup = Pick<Result, 'liveMode' | 'rows' | 'hasMore'> & { eventName?: string | null };
+type EventLookup = { eventId: string; state?: string };
+type LookupQuery = { reference: string } | { orderId: string } | EventLookup;
 type Health = {
   observed_at: string;
   counts: { captured_without_eligible_folios: number; failed_payouts: number };
   webhooks: {
     pending: number; overdue: number; failed: number;
-    examples: { event_id: string; type: string; received_at: string; attempts: number; failure_code: string | null }[];
+    examples: { event_id: string; order_id?: string | null; type: string; received_at: string; attempts: number; failure_code: string | null }[];
   };
   refund_recovery: {
     pending: number; failed: number;
@@ -53,6 +57,7 @@ type Health = {
 };
 type Reason = 'requested_by_customer' | 'duplicate';
 type Details = {
+  providerUnavailable?: boolean;
   refundRequest: {
     reason: Reason;
     requested_at: string;
@@ -133,7 +138,7 @@ const labelRefund = (status: string) => refundStates[status] ?? status;
 const money = (value: number | null, currency: string) => value === null ? '—'
   : new Intl.NumberFormat('es-MX', { style: 'currency', currency: currency.toUpperCase() }).format(value / 100);
 
-export default function AdminPayments() {
+export default function AdminPayments({ initialQuery }: { initialQuery?: LookupQuery }) {
   const [access, setAccess] = useState<'loading' | 'signed-out' | 'denied' | 'unavailable' | 'allowed'>('loading');
   const [account, setAccount] = useState('');
   useEffect(() => {
@@ -174,7 +179,7 @@ export default function AdminPayments() {
     return () => { active = false; inflight?.abort(); subscription.unsubscribe(); };
   }, []);
 
-  if (access === 'allowed') return <PaymentsWorkspace key={account} />;
+  if (access === 'allowed') return <PaymentsWorkspace key={account} initialQuery={initialQuery} />;
   return <main className={styles.accessPage}>
     <div className={styles.accessPanel}>
       <span className={styles.accessIcon}><Wallet size={22} /></span>
@@ -185,17 +190,20 @@ export default function AdminPayments() {
         denied: 'Tu cuenta no tiene permisos de gestión de pagos.',
         unavailable: 'No pudimos comprobar tu acceso. Vuelve al punto de venta e inténtalo de nuevo.',
       }[access]}</p>
-      {access !== 'loading' && <Link className={styles.primary} href="/">{access === 'signed-out' ? 'Iniciar sesión' : 'Volver al POS'}<ArrowRight size={16} /></Link>}
+      {access !== 'loading' && <Link className={styles.primary} href="/operaciones">{access === 'signed-out' ? 'Iniciar sesión en Operaciones' : 'Volver a Operaciones'}<ArrowRight size={16} aria-hidden="true" /></Link>}
     </div>
   </main>;
 }
 
-function PaymentsWorkspace() {
+function PaymentsWorkspace({ initialQuery }: { initialQuery?: LookupQuery }) {
   const [filters, setFilters] = useState<Filters>(() => ({
     from: day.format(new Date(Date.now() - 6 * 86400_000)), to: day.format(new Date()), search: '', channel: '', state: '',
   }));
   const [applied, setApplied] = useState(filters);
   const [result, setResult] = useState<Result | null>(null);
+  const [reference, setReference] = useState(initialQuery && 'orderId' in initialQuery ? initialQuery.orderId : '');
+  const [eventState, setEventState] = useState('');
+  const [lookup, setLookup] = useState<{ query: LookupQuery; result: Lookup } | null>(null);
   const [outflows, setOutflows] = useState<Outflows | null>(null);
   const [view, setView] = useState<'list' | 'outflows' | 'health'>('list');
   const [offset, setOffset] = useState(0);
@@ -211,8 +219,19 @@ function PaymentsWorkspace() {
     void (async () => {
       setLoading(true);
       try {
-        const first = await paymentFunction<Result>('actv-admin-payments', { action: 'list', ...applied, offset: 0 }, signal.signal);
-        if (active) setResult(first);
+        if (initialQuery) {
+          const match = await paymentFunction<Lookup>('actv-admin-payments', { action: 'find', ...initialQuery }, signal.signal);
+          if (!active) return;
+          setLookup({ query: initialQuery, result: match });
+          const payment = 'orderId' in initialQuery ? match.rows[0] : null;
+          if (payment) {
+            const details = await paymentFunction<Details>('actv-admin-payments', { action: 'detail', orderId: payment.id }, signal.signal);
+            if (active) setSelection({ payment, details });
+          }
+        } else {
+          const first = await paymentFunction<Result>('actv-admin-payments', { action: 'list', ...applied, offset: 0 }, signal.signal);
+          if (active) setResult(first);
+        }
       } catch (failure) {
         if (active) setError(paymentError(failure));
       } finally {
@@ -250,7 +269,11 @@ function PaymentsWorkspace() {
   };
 
   const changeView = (nextView: typeof view) => run(async () => {
-    await load(applied, 0, nextView);
+    if (nextView === 'list' && lookup && 'eventId' in lookup.query) {
+      const first = await paymentFunction<Lookup>('actv-admin-payments', { action: 'find', ...lookup.query });
+      setLookup({ query: lookup.query, result: first });
+    } else if (nextView !== 'list' || !lookup) await load(applied, 0, nextView);
+    setOffset(0);
     setSelection(null);
     setView(nextView);
   });
@@ -261,7 +284,11 @@ function PaymentsWorkspace() {
   });
 
   const showPage = (next: number) => run(async () => {
-    await load(applied, next);
+    if (view === 'list' && lookup && 'eventId' in lookup.query) {
+      const match = await paymentFunction<Lookup>('actv-admin-payments', { action: 'find', ...lookup.query, offset: next });
+      setLookup({ query: lookup.query, result: match });
+      setOffset(next);
+    } else await load(applied, next);
     setSelection(null);
   });
 
@@ -269,8 +296,53 @@ function PaymentsWorkspace() {
     event.preventDefault();
     void run(async () => {
       await load(filters, 0);
+      setLookup(null);
       setSelection(null);
     });
+  };
+
+  const findReference = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const value = reference.trim();
+    if (!value) return;
+    const query = { reference: value };
+    void run(async () => {
+      const match = await paymentFunction<Lookup>('actv-admin-payments', { action: 'find', ...query });
+      setLookup({ query, result: match });
+      setSelection(null);
+      setOffset(0);
+      const payment = match.rows.length === 1 ? match.rows[0] : null;
+      if (payment) {
+        const details = await paymentFunction<Details>('actv-admin-payments', { action: 'detail', orderId: payment.id });
+        setSelection({ payment, details });
+      }
+    });
+  };
+
+  const filterEventPayments = (event: FormEvent<HTMLFormElement>, eventId: string) => {
+    event.preventDefault();
+    const query = { eventId, state: eventState || undefined };
+    void run(async () => {
+      const match = await paymentFunction<Lookup>('actv-admin-payments', { action: 'find', ...query });
+      setLookup({ query, result: match });
+      setOffset(0);
+      setSelection(null);
+    });
+  };
+
+  const refreshPayment = async (payment: Payment) => {
+    let refreshedPayment: Payment | undefined;
+    if (lookup) {
+      const refreshed = await paymentFunction<Lookup>('actv-admin-payments', { action: 'find', ...lookup.query, offset });
+      setLookup({ query: lookup.query, result: refreshed });
+      refreshedPayment = refreshed.rows.find((row) => row.id === payment.id);
+    } else await load(applied, offset);
+    if (!refreshedPayment) {
+      const match = await paymentFunction<Lookup>('actv-admin-payments', { action: 'find', orderId: payment.id });
+      refreshedPayment = match.rows[0] ?? payment;
+    }
+    const details = await paymentFunction<Details>('actv-admin-payments', { action: 'detail', orderId: payment.id });
+    setSelection({ payment: refreshedPayment, details });
   };
 
   const sendRefund = (payment: Payment, reason: Reason, refundCommission: boolean) => run(async () => {
@@ -278,20 +350,19 @@ function PaymentsWorkspace() {
       action: 'refund', orderId: payment.id, reason, refundCommission, confirmed: true,
     });
     setNotice(labelRefund(response.status) + ' · ' + response.id);
-    await load(applied, offset);
-    const details = await paymentFunction<Details>('actv-admin-payments', { action: 'detail', orderId: payment.id });
-    setSelection({ payment: { ...payment, state: response.status === 'succeeded' ? 'voided' : payment.state }, details });
+    await refreshPayment(payment);
   });
 
-  const activePage = view === 'list' ? result : outflows;
-  const environment = result?.liveMode ?? outflows?.liveMode;
+  const activePage = view === 'list' ? lookup?.result ?? result : outflows;
+  const environment = lookup?.result.liveMode ?? result?.liveMode ?? outflows?.liveMode;
   const isList = view === 'list';
   const isHealth = view === 'health';
+  const scopedEventId = lookup && 'eventId' in lookup.query ? lookup.query.eventId : null;
   return <main className={styles.workspace}>
     <aside className={styles.sidebar}>
       <div className={styles.brand}>
-        <span className={styles.brandMark}><span /><span /><span /></span>
-        <strong>ACTV</strong>
+        <Image src="/icon-public.png" width={34} height={34} alt="ACTV" />
+        <strong>Pagos</strong>
       </div>
       <nav className={styles.navigation} aria-label="Operaciones de pagos">
         <button type="button" aria-pressed={isList} disabled={loading}
@@ -307,10 +378,10 @@ function PaymentsWorkspace() {
           <ShieldAlert size={18} strokeWidth={1.7} />Incidencias
         </button>
       </nav>
-      <Link className={styles.back} href="/"><ArrowLeft size={17} strokeWidth={1.7} /> Volver al POS</Link>
+      <Link className={styles.back} href="/operaciones"><ArrowLeft size={17} strokeWidth={1.7} aria-hidden="true" /> Volver a Operaciones</Link>
     </aside>
 
-    <section className={styles.main} aria-labelledby="admin-payment-title">
+    <section className={`${styles.main} actv-reveal`} aria-labelledby="admin-payment-title">
       <header className={styles.header}>
         <div>
           <h1 id="admin-payment-title">{isHealth ? 'Incidencias' : isList ? 'Pagos' : 'Reembolsos y depósitos'}</h1>
@@ -322,7 +393,7 @@ function PaymentsWorkspace() {
 
       {isHealth && environment !== undefined && <HealthPanel liveMode={environment} />}
       {!isHealth && <>
-      {isList && result && <dl className={styles.ledger} aria-label="Totales del periodo">
+      {isList && !lookup && result && <dl className={styles.ledger} aria-label="Totales del periodo">
         {([
           ['Total cobrado', result.totals.captured, ArrowUpRight],
           ['Total reembolsado', result.totals.refunded, ArrowDownLeft],
@@ -333,9 +404,26 @@ function PaymentsWorkspace() {
         </div>)}
       </dl>}
 
-      <form className={styles.filter} data-view={view} onSubmit={submit}>
+      {isList && <form className={styles.exactLookup} onSubmit={findReference} aria-label="Buscar pago por referencia exacta">
+        <label className={styles.search}>
+          <span>Folio o referencia exacta</span><span className={styles.controlWithIcon}><Search size={17} aria-hidden="true" />
+            <input maxLength={120} required placeholder="Folio, número de pedido o referencia del proveedor" value={reference}
+              onChange={(event) => setReference(event.target.value)} aria-describedby="exact-payment-help" />
+          </span>
+        </label>
+        <button type="submit" className={styles.primary} disabled={loading || !reference.trim()}>Buscar en todas las fechas</button>
+        <p id="exact-payment-help">La búsqueda exacta abarca todas las fechas del entorno actual.</p>
+      </form>}
+
+      {isList && scopedEventId ? <form className={styles.filter} data-view="event" onSubmit={(event) => filterEventPayments(event, scopedEventId)} aria-label="Filtrar pagos de esta carrera">
+        <label>Estado del pago<select value={eventState} onChange={(event) => setEventState(event.target.value)}>
+          <option value="">Todos los estados</option>{Object.entries(states).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select></label>
+        <button className={styles.primary} type="submit" disabled={loading}>Filtrar carrera</button>
+        <Link className={styles.iconButton} href="/pagos">Salir de esta carrera</Link>
+      </form> : <form className={styles.filter} data-view={view} onSubmit={submit} aria-label="Filtrar movimientos por periodo">
         {isList && <label className={styles.search}>
-          <span>Buscar</span><span className={styles.controlWithIcon}><Search size={17} />
+          <span>Buscar dentro del periodo</span><span className={styles.controlWithIcon}><Search size={17} aria-hidden="true" />
             <input maxLength={120} placeholder="Folio, carrera o referencia" value={filters.search}
               onChange={(e) => setFilters({ ...filters, search: e.target.value })} />
           </span>
@@ -350,18 +438,24 @@ function PaymentsWorkspace() {
             <option value="">Todos</option>{Object.entries(states).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select></label>
         </>}
-        <button className={styles.primary} type="submit" disabled={loading}>Buscar<ArrowRight size={16} /></button>
-      </form>
+        <button className={styles.filterButton} type="submit" disabled={loading}>Filtrar periodo<ArrowRight size={16} aria-hidden="true" /></button>
+      </form>}
       {error && <p role="alert" className={styles.error}>{error}</p>}
       {notice && <p role="status" className={styles.notice}>{notice}</p>}
       {!activePage && !error && <p className={styles.empty} role="status">Cargando movimientos…</p>}
+      {isList && lookup && <p className={`${styles.notice} actv-feedback`} role="status">
+        {'eventId' in lookup.query ? (lookup.result.eventName ? `Pagos de ${lookup.result.eventName} · Todas las fechas` : 'Carrera no disponible')
+          : 'orderId' in lookup.query ? 'Pedido vinculado' : `Coincidencias exactas para «${lookup.query.reference}»`}
+        {lookup.result.rows.length === 0 ? ' · No se encontraron pagos en este entorno.' : scopedEventId ? '' : ` · ${lookup.result.rows.length} ${lookup.result.rows.length === 1 ? 'pago' : 'pagos'}.`}
+        {!scopedEventId && lookup.result.hasMore && ' Usa el número de pedido para identificar un pago específico.'}
+      </p>}
 
       <div className={styles.activity} data-split={Boolean(selection)}>
         <div className={styles.register} aria-busy={loading}>
-          {isList && result && <PaymentTable rows={result.rows} selected={selection?.payment.id} disabled={loading}
+          {isList && activePage && <PaymentTable rows={(lookup?.result ?? result)?.rows ?? []} selected={selection?.payment.id} disabled={loading}
             onSelect={(payment) => void inspect(payment)} />}
           {!isList && outflows && <MovementTable rows={outflows.rows} />}
-          {activePage && <footer className={styles.tableFooter}>
+          {activePage && !(isList && lookup && !scopedEventId) && <footer className={styles.tableFooter}>
             <span>{activePage.rows.length ? `${offset + 1}–${offset + activePage.rows.length}` : '0 resultados'}</span>
             {(offset > 0 || activePage.hasMore) && <nav aria-label="Páginas de movimientos">
               <button type="button" className={styles.iconButton} disabled={loading || offset === 0}
@@ -372,7 +466,8 @@ function PaymentsWorkspace() {
           </footer>}
         </div>
         {selection && <PaymentDetails key={selection.payment.id} selection={selection} loading={loading}
-          close={() => setSelection(null)} sendRefund={sendRefund} />}
+          close={() => setSelection(null)} sendRefund={sendRefund}
+          refresh={() => void run(() => refreshPayment(selection.payment))} />}
       </div>
       </>}
     </section>
@@ -417,14 +512,14 @@ function HealthPanel({ liveMode }: { liveMode: boolean }) {
       name: 'Cobros sin folio', count: health.counts.captured_without_eligible_folios,
       guidance: 'Si el evento está lleno, revisa el pedido con el organizador.',
       rows: health.captured_without_eligible_folios.map((row) => ({
-        id: row.order_id, label: `Pago de ${money(row.amount, row.currency)}`, date: row.captured_at,
+        id: row.order_id, orderId: row.order_id, label: `Pago de ${money(row.amount, row.currency)}`, date: row.captured_at,
       })),
     },
     {
       name: 'Avisos de Stripe atrasados', count: health.webhooks.overdue,
       guidance: 'Si el aviso sigue pendiente, comparte la referencia con soporte.',
       rows: health.webhooks.examples.map((row) => ({
-        id: row.event_id, label: row.failure_code ? 'En reintento' : 'En espera de confirmación',
+        id: row.event_id, orderId: row.order_id, label: row.failure_code ? 'En reintento' : 'En espera de confirmación',
         detail: `${row.type} · ${row.attempts} intentos${row.failure_code ? ` · ${row.failure_code}` : ''}`,
         date: row.received_at,
       })),
@@ -433,7 +528,7 @@ function HealthPanel({ liveMode }: { liveMode: boolean }) {
       name: 'Reembolsos en seguimiento', count: health.refund_recovery.pending,
       guidance: 'Consulta el pago original antes de pedir otro reembolso.',
       rows: health.refund_recovery.examples.map((row) => ({
-        id: row.id, label: 'Pendiente de confirmación', detail: `${row.recovery_attempts} intentos · Orden ${row.order_id}${row.recovery_failure ? ` · ${row.recovery_failure}` : ''}`,
+        id: row.id, orderId: row.order_id, label: 'Pendiente de confirmación', detail: `${row.recovery_attempts} intentos · Orden ${row.order_id}${row.recovery_failure ? ` · ${row.recovery_failure}` : ''}`,
         date: row.requested_at,
       })),
     },
@@ -469,7 +564,11 @@ function HealthPanel({ liveMode }: { liveMode: boolean }) {
                 {'detail' in row && typeof row.detail === 'string' && <p>{row.detail}</p>}
               </details>
             </div>
-            <time dateTime={row.date}>{formatDate(row.date, time)}</time>
+            <div className={styles.incidentAction}>
+              <time dateTime={row.date}>{formatDate(row.date, time)}</time>
+              {'orderId' in row && typeof row.orderId === 'string' && <Link className={styles.iconButton}
+                href={`/pagos?orden=${encodeURIComponent(row.orderId)}`}>Abrir pago</Link>}
+            </div>
           </li>)}</ul>
         </section>)}
         {groups.every((group) => group.rows.length === 0) && <p className={styles.empty}>Sin incidencias.</p>}
@@ -504,8 +603,8 @@ function PaymentTable({ rows, selected, disabled, onSelect }: {
             <strong>{formatMoney(payment.captured ?? payment.amount)}</strong>
             {payment.refunded > 0 && <span className={styles.reference}>−{formatMoney(payment.refunded)}</span>}
           </td>
-          <td><button type="button" className={styles.rowAction} aria-label={`Ver detalle ${payment.id}`}
-            aria-expanded={selected === payment.id} disabled={disabled} onClick={() => onSelect(payment)}><ChevronRight size={19} /></button></td>
+          <td><button type="button" className={styles.rowAction} aria-label={`Ver pago ${payment.folios[0] ? `del folio ${payment.folios[0]}` : `del pedido ${payment.id}`}`}
+            aria-expanded={selected === payment.id} disabled={disabled} onClick={() => onSelect(payment)}>Ver pago <ChevronRight size={16} aria-hidden="true" /></button></td>
         </tr>)}</tbody>
       </table>
       {!rows.length && <p className={styles.empty}>Sin pagos para estos filtros.</p>}
@@ -523,6 +622,7 @@ function MovementTable({ rows }: { rows: Movement[] }) {
         <tbody>{rows.map((row) => <tr key={`${row.kind}:${row.id}`}>
           <td><strong className={styles.event}>{kinds[row.kind]}</strong>
             <span className={styles.reference}>{row.label}</span>
+            {row.order_id && <Link className={styles.iconButton} href={`/pagos?orden=${encodeURIComponent(row.order_id)}`}>Abrir pago</Link>}
             <details className={styles.reference}><summary>Ver referencia</summary><code>{row.id}</code></details>
           </td>
           <td className={styles.dateColumn}>{formatDate(row.recorded_at, time)}</td>
@@ -535,9 +635,10 @@ function MovementTable({ rows }: { rows: Movement[] }) {
   </>;
 }
 
-function PaymentDetails({ selection, loading, close, sendRefund }: {
+function PaymentDetails({ selection, loading, close, sendRefund, refresh }: {
   selection: Selection; loading: boolean; close: () => void;
   sendRefund: (payment: Payment, reason: Reason, refundCommission: boolean) => Promise<void>;
+  refresh: () => void;
 }) {
   const { payment, details } = selection;
   const panel = useRef<HTMLElement>(null);
@@ -579,6 +680,10 @@ function PaymentDetails({ selection, loading, close, sendRefund }: {
     {payment.provider === 'mercadopago' && payment.captured !== null && <p className={styles.audit}>
       Consulta comisiones y haz reembolsos en Mercado Pago.
     </p>}
+    {details.providerUnavailable && <p className={styles.audit} role="status">
+      Mostramos lo registrado en ACTV. No se pudieron verificar los datos de Stripe. Actualiza el detalle antes de actuar sobre este cobro.
+      <button type="button" className={styles.iconButton} onClick={refresh} disabled={loading}>Volver a verificar</button>
+    </p>}
     <details className={styles.detailId}><summary>Ver referencia del pago</summary>
       <code>{payment.provider_payment_id ?? payment.id}</code>
     </details>
@@ -594,15 +699,19 @@ function PaymentDetails({ selection, loading, close, sendRefund }: {
       {refundRequest.requested_by && ` por ${refundRequest.requested_by}`}.
       {' '}{refundRequest.refund_application_fee ? 'Incluye la devolución de la comisión de ACTV.' : 'Conserva la comisión de ACTV.'}
     </p>}
-    <ParticipantRefunds orderId={payment.id} />
+    <details className={styles.refundOptions}>
+      <summary>Reembolsar uno o varios participantes</summary>
+      <ParticipantRefunds orderId={payment.id} onChanged={refresh} readOnly={details.providerUnavailable} />
+    </details>
     {canRequest && !confirming && <button type="button" className={styles.refundAction} disabled={loading} onClick={() => setConfirming(true)}>
-      <ArrowDownLeft size={17} />{refundRequest ? 'Revisar reembolso' : 'Reembolsar pago'}
+      <ArrowDownLeft size={17} aria-hidden="true" />{refundRequest ? 'Recuperar reembolso del pedido completo' : 'Reembolsar el pedido completo'}
     </button>}
     {canRequest && confirming && <form className={styles.refundForm} onSubmit={(event) => {
       event.preventDefault();
       if (understood) void sendRefund(payment, reason, commission);
     }}>
-      <h3>Reembolsar {money(payment.captured ?? payment.amount, 'MXN')}</h3>
+      <h3>Reembolsar el pedido completo</h3>
+      <p><strong>Importe total {money(payment.captured ?? payment.amount, 'MXN')}</strong></p>
       <p>Se devuelve a la tarjeta original. Al confirmarse, {payment.folios.length === 1 ? `se anulará el folio ${payment.folios[0]}.` :
         payment.folios.length > 1 ? `se anularán los folios ${payment.folios.join(', ')}.` :
           'se anularán los folios de este pedido.'}</p>
@@ -610,9 +719,9 @@ function PaymentDetails({ selection, loading, close, sendRefund }: {
         <option value="requested_by_customer">Solicitado por el participante</option><option value="duplicate">Cobro duplicado</option>
       </select></label>
       <label className={styles.check}><input type="checkbox" checked={commission} disabled={loading || Boolean(refundRequest)} onChange={(e) => setCommission(e.target.checked)} />Devolver al organizador la comisión de ACTV{provider?.commission ? ` (${formatMoney(provider.commission)})` : ''}</label>
-      <label className={styles.check}><input type="checkbox" checked={understood} disabled={loading} onChange={(e) => setUnderstood(e.target.checked)} />Confirmo el reembolso de este pago</label>
+      <label className={styles.check}><input type="checkbox" checked={understood} disabled={loading} onChange={(e) => setUnderstood(e.target.checked)} />Confirmo el importe total y la anulación de todos los folios de este pedido.</label>
       <div className={styles.confirmActions}>
-        <button className={styles.danger} type="submit" disabled={loading || !understood}>{loading ? 'Procesando…' : 'Confirmar reembolso'}</button>
+        <button className={styles.danger} type="submit" disabled={loading || !understood}>{loading ? 'Procesando…' : refundRequest ? 'Recuperar reembolso completo' : 'Confirmar reembolso completo'}</button>
         <button className={styles.iconButton} type="button" disabled={loading} onClick={() => { setUnderstood(false); setConfirming(false); }}>Volver</button>
       </div>
     </form>}

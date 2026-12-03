@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import { createClient } from '@supabase/supabase-js';
 import { Award, ArrowUpRight } from 'lucide-react';
 import { PublicSite, publicButton, raceDate } from '../../_pagos/public-site';
+import { ShareAchievement } from './share-achievement';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,13 +34,15 @@ export default async function AchievementPage({ params }: { params: Promise<{ sl
   return (
     <PublicSite>
       <section className="mx-auto max-w-3xl px-6 py-12 sm:py-20">
-        <div className="border border-[#d6d2c8] bg-[#202d29] px-7 py-12 text-white sm:px-14">
-          <p className="text-xs font-bold tracking-[.14em] text-[#ff8c6c]">MI PASAPORTE / ACTV</p>
-          <Award className="mt-9 text-[#ff8c6c]" size={46} aria-hidden="true" />
+        <div className="actv-reveal border border-[#d6d2c8] bg-[#202d29] px-7 py-12 text-white sm:px-14">
+          <Award className="text-[#ff8c6c]" size={46} aria-hidden="true" />
           <p className="mt-8 text-sm font-semibold text-[#ff8c6c]">Asistencia confirmada</p>
           <h1 className="mt-3 text-4xl font-black tracking-tight sm:text-6xl">Estuve en {achievement.event_name}</h1>
           <p className="mt-5 text-lg text-white/85">{raceDate(achievement.event_date)}</p>
-          <Link href="/carreras" className={publicButton + ' mt-9'}>Encuentra tu próxima carrera <ArrowUpRight size={17} aria-hidden="true" /></Link>
+          <div className="mt-9 flex flex-wrap items-start gap-4">
+            <ShareAchievement eventName={achievement.event_name} />
+            <Link href="/carreras" className={publicButton}>Ver próximas carreras <ArrowUpRight size={17} aria-hidden="true" /></Link>
+          </div>
         </div>
       </section>
     </PublicSite>

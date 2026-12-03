@@ -39,7 +39,12 @@
   letter-spacing: .04em;
 }
 
-.photo figcaption span { margin-inline: 3px; color: var(--actv-orange); }
+.eventPhoto {
+  width: min(100%, 35rem);
+  aspect-ratio: 2.1;
+  margin-top: 1.5rem;
+  border-radius: var(--actv-radius);
+}
 
 .section {
   width: min(100% - clamp(36px, 9vw, 128px), 1140px);
@@ -75,7 +80,13 @@
   overflow-wrap: anywhere;
 }
 
-.statusHeading h1 { font-size: clamp(3rem, 7vw, 6.3rem); }
+.statusHeading h1 {
+  font-family: inherit;
+  font-size: clamp(2rem, 5vw, 3.75rem);
+  font-style: normal;
+  line-height: 1.08;
+  text-transform: none;
+}
 
 .raceMeta {
   display: flex;
@@ -91,6 +102,29 @@
 
 .raceMeta > * + *::before { content: '·'; margin-right: 10px; color: #857e73; }
 .description { max-width: 65ch; margin-top: 10px; white-space: pre-line; color: #514a40; line-height: 1.5; }
+
+.workflowPanel {
+  max-width: 72ch;
+  margin-block: 24px;
+  padding: 18px;
+  border: 1px solid var(--actv-rule);
+  background: #fffdf8;
+}
+.workflowPanel h2, .workflowTitle { font-size: 1.22rem; font-weight: 800; }
+.workflowPanel p { margin-top: 10px; }
+.workflowPanel .outline { margin-top: 12px; }
+.workflowTitle { margin-bottom: 15px; }
+.reviewItems { margin-block: 10px 15px; }
+.reviewItems li {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 5px 14px;
+  padding-block: 9px;
+  border-bottom: 1px solid var(--actv-rule);
+}
+.reviewItems li:last-child { border-bottom: 0; }
 
 .layout {
   margin-top: clamp(24px, 4vw, 43px);
@@ -113,7 +147,7 @@
 }
 
 .participantHeader { margin-bottom: 12px; }
-.participantHeader h2, .summary h2 { font-size: 1.15rem; font-weight: 850; letter-spacing: -.03em; }
+.participantHeader h3, .summary h2 { font-size: 1.15rem; font-weight: 850; letter-spacing: -.03em; }
 .emailField, .field { display: grid; gap: 7px; font-size: .84rem; font-weight: 750; }
 .emailField { padding-bottom: 21px; border-bottom: 1px solid var(--actv-rule); }
 .fieldGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
@@ -137,8 +171,6 @@
 .textButton { font-size: .83rem; font-weight: 750; text-decoration-thickness: 1px; }
 .add { margin-top: 17px; }
 .summary { position: sticky; top: 22px; }
-.summaryPhoto { aspect-ratio: 1.58; }
-.summaryPhoto img { object-position: 54% 55%; }
 .summaryBody { border-bottom: 1px solid var(--actv-ink); padding-block: 18px 20px; }
 .summaryTitle { align-items: baseline; }
 .summaryTitle > span { font-size: .8rem; color: #595145; }
@@ -171,17 +203,18 @@
 .summary .action { width: 100%; }
 .notice { margin-top: 22px; color: #514a40; line-height: 1.5; }
 .error { margin-block: 15px; border-left: 3px solid #a6351e; padding: 6px 11px; color: #842917; font-size: .87rem; }
+.inlineActions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-block: 12px; }
+.copyFallback { display: grid; gap: 6px; flex-basis: 100%; }
+.ticketRows > li { padding-block: 12px; border-bottom: 1px solid var(--actv-rule); }
+.ticketRows > li:last-child { border-bottom: 0; }
+.ticketCode { font-size: 1.19rem; font-weight: 850; overflow-wrap: anywhere; }
+.checkTime { font-size: .85rem; color: #514a40; }
 
 .ticketLayout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.38fr) minmax(260px, 1fr);
-  gap: clamp(22px, 4vw, 52px);
+  max-width: 42rem;
   margin-top: clamp(30px, 4vw, 48px);
-  align-items: stretch;
 }
 
-.ticketPhoto { min-height: 280px; }
-.ticketPhoto img { object-position: 59% 46%; }
 .ticket {
   display: flex;
   flex-direction: column;
@@ -237,14 +270,12 @@
 .stateActions { display: flex; flex-wrap: wrap; gap: 11px; margin-top: 16px; }
 
 @media (max-width: 760px) {
-  .layout, .ticketLayout { grid-template-columns: minmax(0, 1fr); }
+  .layout { grid-template-columns: minmax(0, 1fr); }
   .summary { position: static; }
-  .summaryPhoto { aspect-ratio: 2.5; }
-  .ticketPhoto { min-height: 0; aspect-ratio: 2; }
 }
 
 @media (max-width: 490px) {
-  .heading h1 { font-size: clamp(2.8rem, 12.4vw, 4rem); }
+  .heading:not(.statusHeading) h1 { font-size: clamp(2.8rem, 12.4vw, 4rem); }
   .fieldGrid { grid-template-columns: minmax(0, 1fr); }
   .ticketHead, .ticketBody, .ticketFoot { padding-inline: 16px; }
 }

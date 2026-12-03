@@ -2,7 +2,7 @@
   "version": "0.2.0-rc.5",
   "product": "ACTV",
   "kind": "source_candidate",
-  "sourceRef": "codex/actv-linking-refunds-history",
+  "sourceRef": "codex/actv-workflow-ux",
   "productionQualified": false,
   "supported": [
     "legacy staff workflows",
@@ -58,7 +58,9 @@
     "20261126013000_actv_participant_refunds.sql",
     "20261126013100_actv_event_lifecycle.sql",
     "20261126013200_actv_operations_lifecycle.sql",
-    "20261126013300_actv_adjusted_receipts.sql"
+    "20261126013300_actv_adjusted_receipts.sql",
+    "20261126013400_actv_public_race_information.sql",
+    "20261126013500_actv_payment_lookup.sql"
   ],
   "functions": [
     "actv-checkout",

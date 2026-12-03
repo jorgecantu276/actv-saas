@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { supabase } from '../lib/supabase';
 import RegistrationConsentFields from './RegistrationConsentFields';
 import { consentFor, type RegistrationConsent, type RegistrationPolicy } from '../lib/registration-contract';
@@ -97,6 +97,8 @@ function readOrder(data: StaffOrder): StaffOrder {
 }
 
 type CajaProps = {
+  children: ReactNode;
+  saleBlock?: string;
   userId: string;
   cart: Cart | null;
   estimate: number;
@@ -107,7 +109,7 @@ export default function CajaCobros(props: CajaProps) {
   const ready = useClientReady();
   return ready ? <CajaBody key={props.userId} {...props} /> : null;
 }
-function CajaBody({ userId, cart, estimate, onLock, onReceipt }: CajaProps) {
+function CajaBody({ userId, cart, estimate, onLock, onReceipt, children, saleBlock }: CajaProps) {
   const key = `actv-caja-cobro:${userId}`;
   const [restored] = useState(() => {
     try { const saved = sessionStorage.getItem(key); return { draft: saved ? JSON.parse(saved) as Draft : null, failed: false }; }
@@ -412,40 +414,17 @@ function CajaBody({ userId, cart, estimate, onLock, onReceipt }: CajaProps) {
 
   return (
     <div className="space-y-5">
-      <section className="rounded-2xl border border-slate-200 bg-white p-4" aria-label="Pausa y recuperación de ventas">
+      <section className="rounded-xl border border-slate-200 bg-slate-50 p-4" aria-label="Turno de caja">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-black text-slate-900">{sales ? (sales.paused ? 'Ventas pausadas' : 'Ventas habilitadas') : 'Consultar estado de ventas'}</h3>
-            <p className="mt-1 text-sm text-slate-600">{sales?.reason ?? 'El servidor confirma si se pueden crear órdenes nuevas.'}</p>
-          </div>
-          <button type="button" className={secondary} disabled={loading} onClick={() => void run(readRecovery)}>Consultar ventas y órdenes</button>
-        </div>
-        {sales?.can_manage && <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={changeSales}>
-          <label className="text-xs font-semibold text-slate-700">Motivo operativo
-            <input className={field} value={pauseReason} minLength={5} maxLength={500} required onChange={event => setPauseReason(event.target.value)} />
-          </label>
-          <button type="submit" className={secondary} disabled={loading}>{sales.paused ? 'Reanudar ventas' : 'Pausar ventas nuevas'}</button>
-        </form>}
-        <p className="mt-3 text-xs text-slate-600">Recupera una orden del servidor si se perdió la sesión local. La pausa conserva cobros aceptados, conciliación y folios.</p>
-        <form className="mt-2 flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); recover(recoveryId); }}>
-          <input aria-label="Identificador de orden a recuperar" className={field} placeholder="Identificador de orden" value={recoveryId} onChange={event => setRecoveryId(event.target.value)} required />
-          <button type="submit" className={secondary} disabled={loading || Boolean(draft)}>Recuperar por identificador</button>
-        </form>
-        {!!recent.length && <ul className="mt-3 space-y-2">{recent.map(item => <li key={item.order_id} className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700">
-          <span className="break-all">{orderLabels[item.state]} · {formatMoney(item.amount)} · {item.channel === 'cash' ? 'Efectivo' : 'Terminal'} · {item.order_id}</span>
-          <button type="button" className={secondary} disabled={loading || Boolean(draft)} onClick={() => recover(item.order_id)}>Recuperar</button>
-        </li>)}</ul>}
-      </section>
-      <section className="rounded-2xl border border-slate-200 bg-slate-50 p-4" aria-label="Turno de caja">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-black text-slate-900">Turno de caja</h3>
+            <h3 id="caja-turno" className="text-base font-bold text-slate-900">Turno de caja</h3>
             <p className="mt-1 text-sm text-slate-600">
               {shift ? `Abierto · fondo ${formatMoney(shift.opening)} · esperado ${formatMoney(shift.expected)}` : 'Sin turno abierto'}
             </p>
           </div>
           <button type="button" className={secondary} disabled={loading} onClick={() => void run(readShift)}>Consultar turno</button>
         </div>
+        {!shift && <p className="mt-2 text-sm text-slate-600">Abre un turno para cobrar en efectivo. El cobro con terminal se elige al preparar la orden.</p>}
         <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={changeShift}>
           <label className="text-xs font-semibold text-slate-700">
             {shift ? 'Efectivo contado (MXN)' : 'Fondo de apertura (MXN)'}
@@ -462,7 +441,11 @@ function CajaBody({ userId, cart, estimate, onLock, onReceipt }: CajaProps) {
         )}
       </section>
 
-      <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4" aria-label="Cobro y emisión de folios">
+      {sales?.paused && <p role="status" className="actv-feedback rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+        Ventas pausadas. Las órdenes existentes se pueden consultar en recuperación.
+      </p>}
+      {children}
+      <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4" aria-label="Cobro y emisión de folios">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-black text-slate-900">{order ? 'Total de la orden' : 'Total estimado'}</h3>
@@ -487,11 +470,14 @@ function CajaBody({ userId, cart, estimate, onLock, onReceipt }: CajaProps) {
             onNotice={value => setAcceptance(previous => ({ ...previous, [item.athlete_id]: { notice: value, waiver: previous[item.athlete_id]?.waiver ?? false } }))}
             onWaiver={value => setAcceptance(previous => ({ ...previous, [item.athlete_id]: { waiver: value, notice: previous[item.athlete_id]?.notice ?? false } }))} />
         </section>)}</div>}
-        {!order && (
-          <button type="button" disabled={!ready || loading || (!draft && (!cart || !sales || sales.paused || !policyReady))} className={submit} onClick={prepare}>
-            {draft ? 'Recuperar orden' : 'Preparar orden'}
-          </button>
-        )}
+        {!order && <>
+          {!draft && !cart && <p className="text-sm text-slate-600">{saleBlock ?? 'Agrega al menos un participante para preparar la orden.'}</p>}
+          {!draft && cart && channel === 'cash' && !shift && <p className="text-sm text-amber-900">
+            <a href="#caja-turno" className="font-semibold underline">Abre un turno</a> antes de preparar este cobro en efectivo.
+          </p>}
+          <button type="button" disabled={!ready || loading || (!draft && (!cart || !sales || sales.paused || !policyReady || (channel === 'cash' && !shift)))}
+            className={submit} onClick={prepare}>{draft ? 'Recuperar orden' : 'Preparar orden'}</button>
+        </>}
         {order && (
           <>
             <p role="status" className="text-sm text-slate-700">
@@ -540,6 +526,31 @@ function CajaBody({ userId, cart, estimate, onLock, onReceipt }: CajaProps) {
           </>
         )}
       </section>
+      <details className="rounded-xl border border-slate-200 bg-white p-4" aria-label="Pausa y recuperación de ventas">
+        <summary className="mb-3 cursor-pointer font-semibold text-slate-900">Recuperar una orden o gestionar la pausa de ventas</summary>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-black text-slate-900">{sales ? (sales.paused ? 'Ventas pausadas' : 'Ventas habilitadas') : 'Consultar estado de ventas'}</h3>
+            <p className="mt-1 text-sm text-slate-600">{sales?.reason ?? 'El servidor confirma si se pueden crear órdenes nuevas.'}</p>
+          </div>
+          <button type="button" className={secondary} disabled={loading} onClick={() => void run(readRecovery)}>Consultar ventas y órdenes</button>
+        </div>
+        {sales?.can_manage && <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={changeSales}>
+          <label className="text-xs font-semibold text-slate-700">Motivo operativo
+            <input className={field} value={pauseReason} minLength={5} maxLength={500} required onChange={event => setPauseReason(event.target.value)} />
+          </label>
+          <button type="submit" className={secondary} disabled={loading}>{sales.paused ? 'Reanudar ventas' : 'Pausar ventas nuevas'}</button>
+        </form>}
+        <p className="mt-3 text-xs text-slate-600">Recupera una orden del servidor si se perdió la sesión local. La pausa conserva cobros aceptados, conciliación y folios.</p>
+        <form className="mt-2 flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); recover(recoveryId); }}>
+          <input aria-label="Identificador de orden a recuperar" className={field} placeholder="Identificador de orden" value={recoveryId} onChange={event => setRecoveryId(event.target.value)} required />
+          <button type="submit" className={secondary} disabled={loading || Boolean(draft)}>Recuperar por identificador</button>
+        </form>
+        {!!recent.length && <ul className="mt-3 space-y-2">{recent.map(item => <li key={item.order_id} className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700">
+          <span className="break-all">{orderLabels[item.state]} · {formatMoney(item.amount)} · {item.channel === 'cash' ? 'Efectivo' : 'Terminal'} · {item.order_id}</span>
+          <button type="button" className={secondary} disabled={loading || Boolean(draft)} onClick={() => recover(item.order_id)}>Recuperar</button>
+        </li>)}</ul>}
+      </details>
     </div>
   );
 }

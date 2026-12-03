@@ -18,14 +18,16 @@ export const dynamic = 'force-dynamic';
 const price = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 2 });
 
 export default async function PublicHome() {
-  const { races } = await loadPublicRaces();
-  const featured = races.find((race) => race.available > 0);
+  const { races, unavailable } = await loadPublicRaces();
+  const featured = races.find((race) => race.available > 0 && !race.sales_paused && race.phase !== 'cancelled');
   const nextRaces = races.filter((race) => race.event_id !== featured?.event_id).slice(0, 3);
   return (
     <PublicSite active="/inicio">
       <section className={styles.hero} aria-labelledby="home-title">
         <div className={styles.heroCanvas}>
-          <RacePhoto priority sizes="100vw" className={styles.heroPhoto} />
+          {featured ? <RacePhoto src={featured.image_url} priority sizes="100vw" className={styles.heroPhoto} />
+            : <RacePhoto src="/historico/contas-salida.jpg" alt="Corredores junto al arco del 5K de los Contas en Matamoros"
+                caption="5K de los Contas · Archivo ACTV" priority sizes="100vw" className={styles.heroPhoto} />}
           <div className={styles.heroCopy}>
             <p className={journey.kicker}>{featured ? 'Próxima carrera' : 'Matamoros, Tamaulipas'}</p>
             <h1 id="home-title">{featured?.name ?? 'Carreras en Matamoros'}</h1>
@@ -37,35 +39,43 @@ export default async function PublicHome() {
               <div className={styles.raceFacts}>
                 <time dateTime={featured.date}>{raceDate(featured.date)}</time>
                 {featured.distance && featured.distance !== 'Por confirmar' && <span>{featured.distance}</span>}
+                {featured.venue && <span>{featured.venue}</span>}
                 <span>Desde {price.format(featured.price / 100)} MXN</span>
               </div>
             ) : <p>Encuentra tu próxima salida y empieza tu historia en Mi ACTV.</p>}
             <Link className={journey.action} href={featured ? '/carreras/' + encodeURIComponent(featured.slug) : '/carreras'}>
-              {featured ? 'Inscríbete' : 'Ver calendario'} <ArrowRight size={19} aria-hidden="true" />
+              {featured ? 'Ver carrera e inscripción' : 'Ver calendario'} <ArrowRight size={19} aria-hidden="true" />
             </Link>
           </div>
         </div>
       </section>
 
-      {nextRaces.length > 0 && (
-        <section className={styles.schedule} aria-labelledby="home-schedule">
-          <div className={styles.sectionHead}>
-            <h2 id="home-schedule">En el calendario</h2>
-            <Link href="/carreras" className={styles.textLink}>Ver todas <ArrowRight size={17} aria-hidden="true" /></Link>
-          </div>
+      <section className={styles.schedule} aria-labelledby="home-schedule">
+        <div className={styles.sectionHead}>
+          <h2 id="home-schedule">Próximas carreras</h2>
+          <Link href="/carreras" className={styles.textLink}>Ver calendario completo <ArrowRight size={17} aria-hidden="true" /></Link>
+        </div>
+        {nextRaces.length > 0 ? (
           <ul>
             {nextRaces.map((race) => (
               <li key={race.event_id}>
                 <time dateTime={race.date}>{raceDate(race.date)}</time>
-                <span>{race.name}</span>
-                {race.available > 0
-                  ? <Link href={'/carreras/' + encodeURIComponent(race.slug)} aria-label={`Inscríbete a ${race.name}`}>Inscríbete <ArrowUpRight size={16} aria-hidden="true" /></Link>
-                  : <span>Sin lugares</span>}
+                <div className={styles.scheduleRace}>
+                  <strong>{race.name}</strong>
+                  <span>{[race.distance === 'Por confirmar' ? null : race.distance, race.venue].filter(Boolean).join(' · ')}</span>
+                  {race.phase === 'cancelled' ? <span>Cancelada</span>
+                    : race.sales_paused ? <span>{race.phase === 'postponed' ? 'Reprogramada · Ventas pausadas' : 'Ventas pausadas'}</span>
+                    : race.available <= 0 ? <span>Sin lugares</span> : null}
+                </div>
+                <Link href={'/carreras/' + encodeURIComponent(race.slug)} aria-label={`Ver detalles de ${race.name}`}>
+                  Ver detalles <ArrowUpRight size={16} aria-hidden="true" />
+                </Link>
               </li>
             ))}
           </ul>
-        </section>
-      )}
+        ) : <p className={styles.scheduleEmpty}>{unavailable ? 'El calendario no está disponible en este momento.'
+          : featured ? 'Esta es la única carrera anunciada por ahora.' : 'Aún no hay próximas carreras anunciadas.'}</p>}
+      </section>
 
       <section className={styles.archive} aria-labelledby="race-archive-title">
         <div className={styles.sectionHead}>

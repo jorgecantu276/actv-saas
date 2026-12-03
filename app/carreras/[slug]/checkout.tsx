@@ -19,7 +19,12 @@ type Participant = ParticipantData & {
   package: PackageNumber;
 };
 
-type ParticipantForm = Participant & { rowId: string; noticeAccepted: boolean; waiverAccepted: boolean };
+type ParticipantForm = Omit<Participant, 'package'> & {
+  rowId: string;
+  package: PackageNumber | '';
+  noticeAccepted: boolean;
+  waiverAccepted: boolean;
+};
 
 const newParticipant = (option: PackageNumber): ParticipantForm => ({
   rowId: crypto.randomUUID(), package: option, nombre: '', apellido: '', telefono: '',
@@ -42,6 +47,11 @@ export default function Checkout({ slug }: { slug: string }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
+  const [needsRefresh, setNeedsRefresh] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const [refreshNotice, setRefreshNotice] = useState('');
+  const formHeading = useRef<HTMLHeadingElement>(null);
+  const reviewHeading = useRef<HTMLHeadingElement>(null);
   const attempt = useRef<{ payload: string; key: string; provider: OnlineProvider } | null>(null);
   const paymentInProgress = useRef(false);
 
@@ -51,9 +61,16 @@ export default function Checkout({ slug }: { slug: string }) {
       .then(({ event }) => {
         if (request.signal.aborted) return;
         setRace(event);
-        setProvider(event.paymentProviders?.[0] ?? 'stripe');
-        setParticipants(event.options.length ? [newParticipant(event.options[0].id)] : []);
+        setProvider(current => event.paymentProviders?.includes(current) ? current : event.paymentProviders?.[0] ?? 'stripe');
+        setParticipants(rows => rows.length ? rows.map(row => ({
+          ...row,
+          package: event.options.some(option => option.id === row.package) ? row.package : '',
+          noticeAccepted: false,
+          waiverAccepted: false,
+        })) : event.options.length ? [newParticipant(event.options[0].id)] : []);
         setError('');
+        setNeedsRefresh(false);
+        if (reload) setRefreshNotice('Datos de la carrera actualizados. Conservamos los datos de tu grupo. Revisa los paquetes, lugares y documentos vigentes.');
       })
       .catch((cause: unknown) => {
         if (request.signal.aborted) return;
@@ -71,18 +88,25 @@ export default function Checkout({ slug }: { slug: string }) {
 
   async function startCheckout(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!race || paymentInProgress.current) return;
+    if (!race || needsRefresh || loading || paymentInProgress.current || participants.length > maxParticipants) return;
     const payload = {
       eventId: race.id,
       buyerEmail: buyerEmail.trim().toLowerCase(),
-      participants: participants.map(({ rowId: _rowId, noticeAccepted, waiverAccepted, ...participant }) => ({
-        ...Object.fromEntries(Object.entries(participant).map(([key, value]) => [key, typeof value === 'string' ? value.trim() : value])),
-        consent: consentFor(race.registrationPolicy ?? null, noticeAccepted, waiverAccepted),
+      participants: participants.map(participant => ({
+        ...Object.fromEntries(participantFields.map(([key]) => [key, participant[key]?.trim()])),
+        package: participant.package,
+        consent: consentFor(race.registrationPolicy ?? null, participant.noticeAccepted, participant.waiverAccepted),
       })),
     };
     if (participants.some(({ nombre, apellido, telefono, telefono_emergencia }) =>
       !nombre.trim() || !apellido.trim() || telefono.trim().length < 7 || telefono_emergencia.trim().length < 7)) {
       setError('Completa el nombre, apellido y los teléfonos de cada participante.');
+      return;
+    }
+    if (!reviewing && !lockedProvider) {
+      setError('');
+      setReviewing(true);
+      requestAnimationFrame(() => reviewHeading.current?.focus());
       return;
     }
     const payloadKey = JSON.stringify(payload);
@@ -96,20 +120,23 @@ export default function Checkout({ slug }: { slug: string }) {
       const order = await paymentFunction<StartedOrder>('actv-checkout', {
         action: 'start', ...payload, provider, idempotencyKey: attempt.current.key,
       });
-      if (order.provider === 'mercadopago') {
-        try { sessionStorage.setItem(`actv:payment:${order.orderId}`, order.orderToken); } catch { /* Webhook remains independent. */ }
-      }
+      try { sessionStorage.setItem(`actv:payment:${order.orderId}`, order.orderToken); } catch { /* The return link also contains its token. */ }
       if (order.checkoutUrl) goToCheckout(order.checkoutUrl, order.provider ?? provider);
       else window.location.assign(orderStatusPath(order.orderId, order.orderToken));
     } catch (cause) {
-      const status = cause instanceof PaymentsError ? cause.status : 0;
-      if (status === 400) {
+      const code = cause instanceof PaymentsError ? cause.code : undefined;
+      const reservationChanged = code === 'checkout_reservation_changed';
+      const invalidRegistration = code === 'checkout_registration_invalid' || code === 'invalid_participants' || code === 'invalid_email';
+      if (reservationChanged || invalidRegistration) {
         attempt.current = null;
         setLockedProvider(null);
+        setReviewing(false);
+        setNeedsRefresh(reservationChanged);
+        requestAnimationFrame(() => formHeading.current?.focus());
       }
-      const message = status === 409 ? 'La disponibilidad cambió. Verifica los paquetes e intenta de nuevo.'
-        : status === 400 ? 'Revisa los datos de contacto y de los participantes.'
-          : 'No se pudo abrir el pago. Vuelve a intentar con el mismo método.';
+      const message = reservationChanged ? 'La carrera cambió antes de reservar. Actualiza la disponibilidad para revisar tus opciones.'
+        : invalidRegistration ? 'Revisa el correo, los datos y los documentos de cada participante. Puedes actualizarlos y volver a revisar.'
+          : 'No pudimos confirmar que se abriera el pago. Reintenta este mismo pedido para recuperar el intento original.';
       setError(message);
       paymentInProgress.current = false;
       setSubmitting(false);
@@ -120,31 +147,87 @@ export default function Checkout({ slug }: { slug: string }) {
   const providers = race?.paymentProviders ?? ['stripe' as const];
   const total = participants.reduce((amount, row) =>
     amount + (race?.options.find((option) => option.id === row.package)?.amountMinor ?? 0), 0);
+  const canRegister = race && race.phase !== 'cancelled' && !race.sales_paused &&
+    race.options.length > 0 && maxParticipants > 0 && providers.length > 0;
+
+  function refreshRace() {
+    setLoading(true);
+    setRefreshNotice('');
+    setReload(value => value + 1);
+  }
+
+  function editDetails() {
+    setReviewing(false);
+    requestAnimationFrame(() => formHeading.current?.focus());
+  }
 
   return (
     <PublicSite active="/carreras">
       <div className={styles.section}>
       <Link className={styles.back} href="/carreras"><ArrowLeft size={16} aria-hidden="true" /> Calendario</Link>
       <header className={styles.heading}>
-        <p className={styles.kicker}>Inscripción</p>
+        <p className={styles.kicker}>Detalles de la carrera</p>
         <h1>{race?.name ?? 'Inscripción a la carrera'}</h1>
-        {race?.date && <p className={styles.raceMeta}><time dateTime={race.date}>{raceDate(race.date)}</time></p>}
+        {race && <p className={styles.raceMeta}>
+          {race.date && <time dateTime={race.date}>{raceDate(race.date)}</time>}
+          {race.start_time && <span>{race.start_time.slice(0, 5)} · Hora local</span>}
+          {race.distance && race.distance !== 'Por confirmar' && <span>{race.distance}</span>}
+          {race.venue && <span>{race.venue}</span>}
+        </p>}
         {race?.description && <p className={styles.description}>{race.description}</p>}
       </header>
       {loading && <p role="status" className={styles.notice}>Cargando la carrera…</p>}
       {!race && error && (
         <>
           <p role="alert" className={styles.error}>{error}</p>
-          <button type="button" className={styles.outline} onClick={() => { setLoading(true); setReload((n) => n + 1); }}>Volver a cargar</button>
+          <button type="button" className={styles.outline} onClick={refreshRace}>Volver a cargar</button>
         </>
       )}
       {race && (
         <>
-          {race.options.length === 0 || maxParticipants <= 0 || providers.length === 0 ? (
-            <p className={styles.notice}>No hay lugares disponibles para inscripción en línea.</p>
+          {(race.phase === 'cancelled' || race.phase === 'postponed' || race.sales_paused || race.public_message) && (
+            <section className={styles.workflowPanel} aria-labelledby="race-update">
+              <h2 id="race-update">{race.phase === 'cancelled' ? 'Carrera cancelada' : race.phase === 'postponed' ? 'Carrera aplazada' : race.sales_paused ? 'Inscripciones pausadas' : 'Aviso de la carrera'}</h2>
+              {race.public_message && <p>{race.public_message}</p>}
+              {race.sales_paused && <Link className={styles.outline} href="/mi-actv">Consultar mis folios en Mi ACTV</Link>}
+            </section>
+          )}
+          {!canRegister ? (
+            <>
+              {!race.sales_paused && race.phase !== 'cancelled' && <p className={styles.notice}>No hay lugares disponibles para inscripción en línea.</p>}
+              {error && <p role="alert" className={styles.error}>{error}</p>}
+              {race.phase !== 'cancelled' && <button type="button" className={styles.outline} onClick={refreshRace} disabled={loading}>Actualizar disponibilidad</button>}
+              <RacePhoto src={race.image_url} className={styles.eventPhoto} sizes="(max-width: 760px) 90vw, 34rem" />
+            </>
           ) : (
+            <>
+            <section className={styles.workflowPanel} aria-labelledby="registration-options">
+              <h2 id="registration-options">Paquetes e inscripción</h2>
+              <ul className={styles.reviewItems}>
+                {race.options.map(option => <li key={option.id}><span>{option.name}</span><strong>{formattedPrice(option.amountMinor, option.currency)} {option.currency.toUpperCase()}</strong></li>)}
+              </ul>
+              {race.pickup_details && <p><strong>Entrega de kit.</strong> {race.pickup_details}</p>}
+              <p>Inscríbete sin cuenta. Puedes agregar acompañantes.</p>
+            </section>
+            {!reviewing && <RacePhoto src={race.image_url} className={styles.eventPhoto} sizes="(max-width: 760px) 90vw, 34rem" />}
             <form onSubmit={startCheckout} className={styles.layout}>
-              <fieldset disabled={submitting || lockedProvider !== null} className={styles.fields}>
+              {reviewing ? <section className={styles.fields} aria-labelledby="review-title">
+                <h2 id="review-title" className={styles.workflowTitle} tabIndex={-1} ref={reviewHeading}>2. Revisa tu inscripción</h2>
+                <p>Correo de contacto: <strong>{buyerEmail.trim()}</strong></p>
+                <ul className={styles.reviewItems}>
+                  {participants.map((participant, index) => {
+                    const option = race.options.find(item => item.id === participant.package);
+                    return <li key={participant.rowId}>
+                      <span><strong>{index + 1}. {participant.nombre} {participant.apellido}</strong><br />{option?.name} · Talla {participant.talla_playera}</span>
+                      {option && <strong>{formattedPrice(option.amountMinor, option.currency)}</strong>}
+                    </li>;
+                  })}
+                </ul>
+                {!lockedProvider && <button type="button" className={styles.outline} onClick={editDetails}>Editar datos</button>}
+              </section> : <fieldset disabled={submitting || lockedProvider !== null} className={styles.fields}>
+                <h2 className={styles.workflowTitle} tabIndex={-1} ref={formHeading}>1. Datos de inscripción</h2>
+                {refreshNotice && <p role="status" className={styles.notice}>{refreshNotice}</p>}
+                {participants.length > maxParticipants && <p role="alert" className={styles.error}>Quedan {maxParticipants} lugares. Quita participantes para continuar.</p>}
                 <label className={styles.emailField}>
                   Correo de contacto para el pedido
                   <input autoComplete="email" type="email" value={buyerEmail} onChange={(e) => setBuyerEmail(e.target.value)} className={styles.input} required maxLength={250} />
@@ -152,7 +235,7 @@ export default function Checkout({ slug }: { slug: string }) {
                 {participants.map((participant, index) => (
                   <section key={participant.rowId} className={styles.participant}>
                     <div className={styles.participantHeader}>
-                      <h2>Participante {index + 1}</h2>
+                      <h3>Participante {index + 1}</h3>
                       {participants.length > 1 && (
                         <button type="button" aria-label={`Quitar participante ${index + 1}`} className={styles.textButton} onClick={() => setParticipants((rows) => rows.filter((row) => row.rowId !== participant.rowId))}>Quitar</button>
                       )}
@@ -160,11 +243,12 @@ export default function Checkout({ slug }: { slug: string }) {
                     <div className={styles.fieldGrid}>
                       {fields.map(([field, label, type]) => (
                         <label key={field} className={styles.field}>{label}
-                          <input minLength={type === 'tel' ? 7 : 1} maxLength={type === 'tel' ? 30 : 100} className={styles.input} type={type} required value={participant[field]} onChange={(e) => updateParticipant(participant.rowId, { [field]: e.target.value })} />
+                          <input autoComplete={field === 'nombre' ? `section-participant${index} given-name` : field === 'apellido' ? `section-participant${index} family-name` : field === 'telefono' ? `section-participant${index} tel` : undefined} minLength={type === 'tel' ? 7 : 1} maxLength={type === 'tel' ? 30 : 100} className={styles.input} type={type} required value={participant[field]} onChange={(e) => updateParticipant(participant.rowId, { [field]: e.target.value })} />
                         </label>
                       ))}
                       <label className={styles.field}>Paquete
-                        <select className={styles.input} value={participant.package} onChange={(e) => updateParticipant(participant.rowId, { package: Number(e.target.value) as PackageNumber })}>
+                        <select className={styles.input} required value={participant.package} onChange={(e) => updateParticipant(participant.rowId, { package: e.target.value ? Number(e.target.value) as PackageNumber : '' })}>
+                          <option value="">Elige un paquete</option>
                           {race.options.map(({ id, name, amountMinor, currency }) => <option key={id} value={id}>{name} · {formattedPrice(amountMinor, currency)}</option>)}
                         </select>
                       </label>
@@ -188,9 +272,8 @@ export default function Checkout({ slug }: { slug: string }) {
                     Agregar participante <Plus size={15} aria-hidden="true" />
                   </button>
                 )}
-              </fieldset>
+              </fieldset>}
               <aside className={styles.summary} aria-labelledby="order-summary">
-                <RacePhoto className={styles.summaryPhoto} sizes="(max-width: 760px) 90vw, 390px" />
                 <div className={styles.summaryBody}>
                   <div className={styles.summaryTitle}>
                     <h2 id="order-summary">Tu inscripción</h2>
@@ -199,7 +282,7 @@ export default function Checkout({ slug }: { slug: string }) {
                   <p className={styles.total} aria-live="polite">
                     <span>Total</span> <strong>{formattedPrice(total, race.options[0].currency)} {race.options[0].currency.toUpperCase()}</strong>
                   </p>
-                  {providers.length > 1 && <fieldset disabled={submitting || lockedProvider !== null} className={styles.providers}>
+                  {reviewing && providers.length > 1 && <fieldset disabled={submitting || lockedProvider !== null} className={styles.providers}>
                     <legend>Pagar con</legend>
                     {providers.map((value) => <label key={value}>
                       <input type="radio" name="provider" value={value} checked={provider === value} onChange={() => setProvider(value)} />
@@ -207,13 +290,15 @@ export default function Checkout({ slug }: { slug: string }) {
                     </label>)}
                   </fieldset>}
                   {error && <p role="alert" className={styles.error}>{error}</p>}
-                  {error && !lockedProvider && <button type="button" className={styles.outline} onClick={() => { setLoading(true); setReload(value => value + 1); }}>Actualizar carrera y documentos</button>}
-                  <button type="submit" className={styles.action} disabled={submitting}>
-                    {submitting ? 'Abriendo pago…' : `Continuar a ${providerLabels[provider]}`} <ArrowRight size={19} aria-hidden="true" />
+                  {needsRefresh && <button type="button" className={styles.outline} onClick={refreshRace} disabled={loading}>Actualizar disponibilidad</button>}
+                  {!needsRefresh && <button type="submit" className={styles.action} disabled={submitting || loading || participants.length > maxParticipants}>
+                    {submitting ? 'Abriendo pago…' : lockedProvider ? 'Reintentar el mismo pago' : reviewing ? `Continuar a ${providerLabels[provider]}` : 'Revisar inscripción'} <ArrowRight size={19} aria-hidden="true" />
                   </button>
+                  }
                 </div>
               </aside>
             </form>
+            </>
           )}
         </>
       )}

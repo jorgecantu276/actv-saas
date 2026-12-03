@@ -45,6 +45,7 @@ export function AccountEntry(props: AccountEntryProps) {
 function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountEntryProps) {
   const labels = copy[audience];
   const expiredMessage = 'Este enlace ya no está disponible. Pide uno nuevo.';
+  const [hasInvitation] = useState(() => audience === 'runner' && new URLSearchParams(window.location.hash.slice(1)).has('vincular'));
   const [failedFragment] = useState(() => new URLSearchParams(window.location.hash.slice(1)).has('error_code'));
   const failed = linkFailed || failedFragment;
   const [mode, setMode] = useState<Mode>(failed ? 'login' : 'signup');
@@ -114,11 +115,11 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
           <Link href={labels.otherPath}>{labels.otherLabel} <MoveUpRight size={13} aria-hidden /></Link>
         </nav>
       </header>
-      <div className={styles.layout}>
-        <figure className={styles.imagePanel}>
+      <div className={styles.layout} data-compact={audience === 'organizer'}>
+        {audience === 'runner' && <figure className={styles.imagePanel}>
           <Image src="/actv-corredores-matamoros.jpg" alt="Corredores de ACTV en Matamoros" fill sizes="(max-width: 760px) 95vw, 49vw" />
           <figcaption>Matamoros, Tamaulipas · Foto de ACTV</figcaption>
-        </figure>
+        </figure>}
         <section className={styles.formPanel} aria-labelledby="account-entry-title">
           <div className={styles.formInner}>
             <div className={styles.switcher} role="group" aria-label="Acceso a tu cuenta">
@@ -141,6 +142,9 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
               <>
                 <h1 id="account-entry-title">{mode === 'signup' ? labels.signupTitle : labels.loginTitle}</h1>
                 <p>{mode === 'password' ? 'Usa el correo y la contraseña de tu cuenta de ACTV.' : 'Te enviamos un enlace para confirmar tu correo y entrar.'}</p>
+                {audience === 'runner' && <p>{hasInvitation
+                  ? 'Entra con el correo de la invitación. Encontrarás el folio en Invitaciones.'
+                  : 'Para recuperar un folio, usa el correo de tu pedido.'}</p>}
                 <form onSubmit={submit}>
                   <label htmlFor="account-email">Correo electrónico</label>
                   <input id="account-email" type="email" autoComplete="email" placeholder="tucorreo@ejemplo.com" required maxLength={254} value={email} onChange={event => setEmail(event.target.value)} />

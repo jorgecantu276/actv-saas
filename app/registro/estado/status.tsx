@@ -1,11 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ArrowUpRight, Check } from 'lucide-react';
-import { goToCheckout, paymentFunction, PaymentsError, type OrderStatus } from '../../_pagos/api';
+import { ArrowLeft, ArrowUpRight, Check, Clipboard } from 'lucide-react';
+import { goToCheckout, orderStatusPath, paymentFunction, PaymentsError, type OrderStatus } from '../../_pagos/api';
 import { PublicSite, raceDate } from '../../_pagos/public-site';
-import { RacePhoto } from '../../_pagos/race-art';
 import styles from '../../_pagos/race-journey.module.css';
 
 const labels: Record<OrderStatus['status'], string> = {
@@ -14,10 +13,11 @@ const labels: Record<OrderStatus['status'], string> = {
 };
 
 const orderMessages: Partial<Record<OrderStatus['status'], string>> = {
-  closed: 'El pedido se cerró. Para inscribirte, consulta si todavía hay lugares en la página de la carrera.',
-  review: 'El pedido está en revisión. Guarda este enlace para consultar la resolución.',
-  voided: 'El folio de este pedido quedó anulado.',
+  closed: 'El pedido se cerró sin una inscripción vigente.',
+  review: 'Estamos revisando el pedido. Conserva el enlace y consulta el estado antes de volver a pagar.',
+  voided: 'Los folios de este pedido ya no son válidos para entrar.',
 };
+const checkTime = new Intl.DateTimeFormat('es-MX', { hour: 'numeric', minute: '2-digit' });
 
 function statusToken(orderId: string) {
   const token = new URLSearchParams(window.location.hash.slice(1)).get('token');
@@ -35,6 +35,9 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
   const [error, setError] = useState('');
   const [pollRound, setPollRound] = useState(0);
   const [checking, setChecking] = useState(true);
+  const [autoChecking, setAutoChecking] = useState(false);
+  const [lastChecked, setLastChecked] = useState<Date>();
+  const [hasToken, setHasToken] = useState(false);
   const [resuming, setResuming] = useState(false);
 
   useEffect(() => {
@@ -44,28 +47,34 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
     let attempts = 0;
 
     async function checkOrder() {
+      setHasToken(Boolean(orderId && token));
       if (!orderId || !token) {
         setError('Abre el enlace completo del pedido para consultar tu inscripción.');
         setChecking(false);
         return;
       }
+      setChecking(true);
       try {
         const current = await paymentFunction<OrderStatus>('actv-checkout', { action: 'status', orderId, orderToken: token, paymentId: paymentId() }, request.signal);
         if (request.signal.aborted) return;
         setError('');
         setOrder(current);
+        setLastChecked(new Date());
         if (current.status === 'pending' && attempts < 8) {
+          setAutoChecking(true);
           attempts += 1;
           timer = setTimeout(checkOrder, Math.min(3000 * 2 ** (attempts - 1), 18_000) + Math.random() * 1000);
         } else {
-          setChecking(false);
+          setAutoChecking(false);
         }
       } catch (cause) {
         if (request.signal.aborted) return;
         setError(cause instanceof PaymentsError && (cause.status === 403 || cause.status === 404)
           ? 'No encontramos el pedido con este enlace.'
           : 'No pudimos consultar el pedido. Intenta actualizar el estado.');
-        setChecking(false);
+        setAutoChecking(false);
+      } finally {
+        if (!request.signal.aborted) setChecking(false);
       }
     }
 
@@ -87,27 +96,38 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
         return;
       }
       setOrder((current) => current && current.status !== 'pending' && result.status === 'pending' ? current : result);
-      if (result.status === 'pending') setError('El pago sigue pendiente. Vuelve a consultar el estado.');
+      if (result.status === 'pending') setError('El pago sigue pendiente y no se abrió. Actualiza el estado antes de iniciar otro pedido.');
     } catch {
-      setError('No pudimos abrir el pago. Vuelve a consultar el estado del pedido.');
+      setError('No pudimos reabrir este pago. Actualiza el estado antes de iniciar otro pedido.');
     }
     setResuming(false);
   }
 
-  const confirmed = Boolean(order?.status === 'issued' && order.folios.length > 0);
-  const title = order && (order.status !== 'issued' || confirmed) ? labels[order.status] : 'Estado de la inscripción';
+  const race = order?.race;
+  const eventCanceled = race?.phase === 'cancelled';
+  const confirmed = Boolean(order?.status === 'issued' && order.folios.length > 0 && !eventCanceled);
+  const title = eventCanceled ? 'Carrera cancelada'
+    : order && (order.status !== 'issued' || confirmed) ? labels[order.status] : 'Estado de la inscripción';
+  const racePath = race?.slug ? '/carreras/' + encodeURIComponent(race.slug) : '/carreras';
+  const statusLink = () => new URL(orderStatusPath(orderId, statusToken(orderId) ?? ''), window.location.origin).href;
 
   return (
     <PublicSite>
       <div className={styles.section}>
         <Link className={styles.back} href="/carreras"><ArrowLeft size={16} aria-hidden="true" /> Calendario</Link>
         <header className={`${styles.heading} ${styles.statusHeading}`} aria-live="polite">
-          <p className={styles.kicker}>Inscripción</p>
           <h1>{title}</h1>
         </header>
+        {race && (eventCanceled || race.phase === 'postponed' || race.public_message) && (
+          <section className={styles.workflowPanel + ' actv-reveal'} aria-labelledby="event-notice">
+            <h2 id="event-notice">{race.phase === 'postponed' ? 'Carrera aplazada' : 'Aviso de la carrera'}</h2>
+            <p><strong>{race.name}</strong>{race.date && <> · <time dateTime={race.date}>{raceDate(race.date)}</time></>}</p>
+            {race.public_message && <p>{race.public_message}</p>}
+          </section>
+        )}
         {error && <p role="alert" className={styles.error}>{error}</p>}
         {confirmed && order ? (
-          <div className={styles.ticketLayout}>
+          <div className={styles.ticketLayout + ' actv-reveal'}>
             <section className={styles.ticket} aria-label="Folios de la inscripción">
               <div className={styles.ticketHead}>
                 <span>{order.folios.length === 1 ? 'Tu folio' : 'Tus folios'}</span>
@@ -123,37 +143,100 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
                     </p>}
                   </>
                 )}
-                <ul className={`${styles.folios} ${order.folios.length === 1 ? styles.singleFolio : ''}`} role="list">
-                  {order.folios.map((folio) => <li key={folio}>{folio}</li>)}
-                </ul>
+                {order.folios.length === 1 ? <>
+                  <ul className={styles.folios + ' ' + styles.singleFolio} role="list"><li>{order.folios[0]}</li></ul>
+                  <CopyText label="Copiar folio" copied="Folio copiado." value={() => order.folios[0]} />
+                </> : <ul className={styles.ticketRows} role="list">
+                  {order.folios.map((folio, index) => {
+                    const participant = order.participants?.find(row => row.folio === folio);
+                    return <li key={folio}>
+                      <p><strong>{participant?.name || `Participante ${index + 1}`}</strong>{participant?.packageName && <> · {participant.packageName}</>}</p>
+                      <p className={styles.ticketCode}>{folio}</p>
+                      <CopyText label="Copiar folio" accessibleLabel={`Copiar folio de ${participant?.name || `participante ${index + 1}`}`} copied="Folio copiado." value={() => folio} />
+                    </li>;
+                  })}
+                </ul>}
               </div>
               <div className={styles.ticketFoot}>
-                <p>Entra con el correo que usaste para inscribirte y encuentra tu folio en Mi ACTV.</p>
-                <Link href="/mi-actv" className={styles.outline}>Ir a Mi ACTV <ArrowUpRight size={16} aria-hidden="true" /></Link>
+                <p><strong>El día de la carrera</strong></p>
+                <p>{race?.pickup_details || 'Conserva tu folio. Consulta la página de la carrera para ver novedades sobre la entrega de kits.'}</p>
+                <div className={styles.inlineActions}>
+                  <Link href={racePath} className={styles.outline}>Ver carrera <ArrowUpRight size={16} aria-hidden="true" /></Link>
+                  <Link href="/mi-actv" className={styles.textButton}>Ver mis folios en Mi ACTV</Link>
+                </div>
+                <CopyText label="Copiar enlace privado del pedido" copied="Enlace privado copiado." value={statusLink} />
+                {order.folios.length > 1 && <small>Comparte solo el folio de cada persona. El enlace privado muestra todo el pedido.</small>}
               </div>
             </section>
-            <RacePhoto className={styles.ticketPhoto} sizes="(max-width: 760px) 90vw, 480px" />
           </div>
         ) : (
-          <div className={styles.statePanel} aria-live="polite">
+          <div className={styles.statePanel}>
             {!order && !error && <p role="status">Consultando el estado del pedido…</p>}
-            {order && (
+            {order && !eventCanceled && (
               <p>
                 {order.status === 'pending'
-                  ? canceled ? 'El pago sigue pendiente. Puedes volver al pago o consultar el estado.'
-                    : 'Estamos esperando la confirmación del pago. Guarda este enlace para consultar tus folios.'
-                  : orderMessages[order.status] ?? 'Guarda este enlace para consultar tu pedido.'}
+                  ? canceled ? 'Si no completaste el pago, puedes volver. Si ya pagaste, consulta el estado antes de intentarlo de nuevo.'
+                    : 'Estamos esperando la confirmación de pago. Si ya pagaste, espera aquí o guarda el enlace para volver a consultar.'
+                  : orderMessages[order.status] ?? 'Conserva el enlace para consultar tu pedido.'}
               </p>
             )}
-            {orderId && (
+            {eventCanceled && <p>La carrera ya no se realizará. Conserva el enlace y consulta con el organizador si necesitas información sobre el pago.</p>}
+            {lastChecked && <p role="status" className={styles.checkTime}>
+              Última consulta: {checkTime.format(lastChecked)}.{autoChecking && ' Actualizando automáticamente.'}
+            </p>}
+            {hasToken && (
               <div className={styles.stateActions}>
-                {canceled && order?.status === 'pending' && <button type="button" className={styles.action} disabled={resuming} onClick={resumeCheckout}>{resuming ? 'Abriendo pago…' : 'Volver al pago'}</button>}
+                {canceled && !eventCanceled && order?.status === 'pending' && <button type="button" className={styles.action} disabled={resuming} onClick={resumeCheckout}>{resuming ? 'Abriendo pago…' : 'Volver al pago'}</button>}
                 <button type="button" className={styles.outline} disabled={checking || resuming} onClick={() => { setChecking(true); setError(''); setPollRound((round) => round + 1); }}>{checking ? 'Consultando…' : 'Actualizar estado'}</button>
+                {order && <CopyText label="Copiar enlace privado del pedido" copied="Enlace privado copiado." value={statusLink} />}
               </div>
             )}
+            <div className={styles.inlineActions}>
+              {race?.slug && <Link href={racePath} className={styles.textButton}>Ver carrera</Link>}
+              <Link href="/mi-actv" className={styles.textButton}>Buscar mis folios en Mi ACTV</Link>
+            </div>
           </div>
         )}
       </div>
     </PublicSite>
   );
+}
+
+function CopyText({ label, accessibleLabel = label, copied, value }: {
+  label: string;
+  accessibleLabel?: string;
+  copied: string;
+  value: () => string;
+}) {
+  const [manual, setManual] = useState('');
+  const [feedback, setFeedback] = useState('');
+  const fallback = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!manual) return;
+    fallback.current?.focus();
+    fallback.current?.select();
+  }, [manual]);
+
+  async function copy() {
+    const text = value();
+    try {
+      await navigator.clipboard.writeText(text);
+      setManual('');
+      setFeedback(copied);
+    } catch {
+      setManual(text);
+      setFeedback('Selecciona y copia el texto.');
+    }
+  }
+
+  return <div>
+    <button type="button" className={styles.outline} aria-label={accessibleLabel} onClick={() => void copy()}>
+      <Clipboard size={16} aria-hidden="true" /> {label}
+    </button>
+    {manual && <label className={styles.copyFallback}>{accessibleLabel}
+      <input className={styles.input} ref={fallback} readOnly value={manual} />
+    </label>}
+    {feedback && <p role="status" className="actv-feedback">{feedback}</p>}
+  </div>;
 }

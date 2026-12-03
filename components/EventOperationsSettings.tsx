@@ -33,7 +33,7 @@ export default function EventOperationsSettings({ event, manager, onSaved }: { e
       {manager&&<label className={styles.field}>Terminal de este entorno (opcional)<input name="reader_id" defaultValue={event?.reader_id??''} pattern="tmr_[A-Za-z0-9]+"/><span className={styles.muted}>Cambiar de entorno retira la terminal anterior. Vuelve a comprobarla antes de asignar la del nuevo entorno.</span></label>}
       <label className={styles.field}>Dirección pública<input name="slug" defaultValue={event?.slug??''} maxLength={80} placeholder="mi-carrera"/></label>
       {!event&&<label className={styles.field}>Primer folio<input name="folio_start" type="number" min={1} max={99999999} defaultValue={1} required/></label>}
-      <label className={styles.field}>Imagen (URL)<input name="image" type="url" defaultValue={event?.imagen_evento??''} maxLength={2000}/></label>
+      <label className={styles.field}>Imagen pública de la carrera<input name="image" type="url" defaultValue={event?.imagen_evento??''} maxLength={2000} placeholder="https://…"/><span className={styles.muted}>Usa una imagen de esta carrera con una dirección HTTPS pública.</span></label>
       <label className={`${styles.field} ${styles.full}`}>Descripción<textarea name="description" defaultValue={event?.descripcion??''} maxLength={10000} rows={3}/></label>
       <label className={`${styles.check} ${styles.full}`}><input name="online" type="checkbox" defaultChecked={event?.online_enabled??false}/>Habilitar inscripciones en línea</label>
       <div className={`${styles.actions} ${styles.full}`}><button className={`${styles.button} ${styles.primary}`} disabled={busy}>Guardar carrera</button>{event&&<Link href={`/organizadores?evento=${event.id}#inscripcion-en-linea`}>Conexión y estado de Stripe</Link>}</div>
@@ -43,6 +43,6 @@ export default function EventOperationsSettings({ event, manager, onSaved }: { e
       <label className={styles.field}>Versión del aviso<input name="notice_version" defaultValue={policy.notice_version??''} maxLength={80}/></label><label className={styles.field}>Versión de exención<input name="waiver_version" defaultValue={policy.waiver_version??''} maxLength={80}/></label>
       <label className={styles.field}>Texto del aviso<textarea name="notice_text" defaultValue={policy.notice_text??''} rows={6}/></label><label className={styles.field}>Texto de exención<textarea name="waiver_text" defaultValue={policy.waiver_text??''} rows={6}/></label><button className={styles.button} disabled={busy}>Registrar política aprobada</button>
     </form></section>}
-    {event&&<EventLifecycle eventId={event.id} onChanged={()=>onSaved(event.id)}/>}
+    {event&&<EventLifecycle eventId={event.id} canOpenPayments={manager} onChanged={()=>onSaved(event.id)}/>}
   </section>;
 }

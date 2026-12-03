@@ -152,6 +152,11 @@
   cursor: pointer;
 }
 
+.search { margin-bottom: 1.25rem; }
+.search label { display: block; margin-bottom: .45rem; font-size: .875rem; font-weight: 750; }
+.search > div { display: flex; flex-wrap: wrap; gap: .65rem; align-items: center; }
+.search input { width: min(100%, 22rem); min-height: 2.75rem; padding-inline: .65rem; background: #fffdf8; border: 1px solid #8f887c; }
+.search input:focus-visible { outline: 2px solid #181818; outline-offset: 3px; }
 .archive {
   width: 100%;
   max-width: 18rem;

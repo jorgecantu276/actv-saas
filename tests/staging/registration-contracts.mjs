@@ -173,6 +173,14 @@ export async function verifyRegistrationContracts(context, retained) {
       p_payment_id: 'pi_snapshot', p_amount: 80000, p_currency: 'mxn', p_session_id: 'cs_snapshot', p_charge_id: 'ch_snapshot' });
     equal(paidOnline.state, 'issued');
     equal((await rpc(manager.client, 'actv_registration_record', { p_registration_id: paidOnline.registrations[0].id })).original, onlineAccepted);
+    const guestLookup = { p_order_id: online.order_id, p_status_token: online.status_token };
+    const guestFolios = await rpc(admin, 'actv_guest_order_participants', guestLookup);
+    equal(guestFolios, [{ folio: paidOnline.registrations[0].folio_asignado, name: 'Guest accepted Snapshot', package_name: onlineAccepted.package.name }]);
+    await db.query("update public.atletas set nombre='Later profile edit' where id=(select atleta_id from public.inscripciones where id=$1)",
+      [paidOnline.registrations[0].id]);
+    equal(await rpc(admin, 'actv_guest_order_participants', guestLookup), guestFolios);
+    equal(await rpc(admin, 'actv_guest_order_participants', { ...guestLookup, p_status_token: randomUUID() }), []);
+    equal((await db.query("select has_function_privilege('anon','public.actv_guest_order_participants(uuid,uuid)','execute') allowed")).rows[0].allowed, false);
     const terminalAthlete = await athlete('Terminal accepted');
     const terminal = await rpc(cashier.client, 'actv_create_staff_order', input(terminalAthlete, 'terminal', updatedConsent));
     const terminalAccepted = (await db.query('select accepted_snapshot from actv_payments.items where order_id=$1', [terminal.order_id])).rows[0].accepted_snapshot;

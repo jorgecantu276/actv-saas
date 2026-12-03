@@ -269,6 +269,126 @@ Deno.test('public checkout uses DB price, Stripe connected account, idempotency,
   });
 });
 
+Deno.test('public checkout distinguishes safe reservation reset from ambiguous conflicts', async () => {
+  let reservationError: { code: string; message: string } | null = null;
+  const cases = [
+    [{ code: 'P0001', message: 'Cupo agotado' }, 'checkout_reservation_changed'],
+    [{ code: '23514', message: 'Las ventas de esta carrera están pausadas' }, 'checkout_reservation_changed'],
+    [{ code: 'P0001', message: 'La solicitud ya pertenece a otro pedido' }, 'order_conflict_or_unavailable'],
+    [{ code: '23514', message: 'La solicitud ya tiene otro proveedor de pago' }, 'order_conflict_or_unavailable'],
+    [null, 'payment_channel_unavailable'],
+  ] as const;
+  await withMockFetch(async (input, init) => {
+    const req = new Request(input, init);
+    const path = new URL(req.url).pathname;
+    assert(path.endsWith('actv_create_order'), 'the failed reservation never reaches a payment provider');
+    assert((await req.json()).p_request_id === requestId, 'the reservation forwards the original key');
+    if (reservationError) return Response.json(reservationError, { status: 409 });
+    return Response.json({ ...order, account_id: null });
+  }, async () => {
+    for (const [failure, expected] of cases) {
+      reservationError = failure;
+      const response = await checkoutHandler(request('http://localhost/checkout', {
+        action: 'start', eventId: orderId, idempotencyKey: requestId, buyerEmail: 'runner@example.test',
+        participants: [{ nombre: 'Runner', apellido: 'Test', telefono: '8685550101', telefono_emergencia: '8685550102', talla_playera: 'M', package: 1 }],
+      }));
+      const data = await response.json();
+      assert(response.status === 409 && data.error === expected && !data.orderToken, 'retry behavior depends on the exact failure and exposes no order data');
+    }
+  });
+});
+
+Deno.test('guest race and group folio details require the original private order token', async () => {
+  const calls: string[] = [];
+  const firstId = '84444444-4444-4444-8444-444444444444';
+  const secondId = '85555555-5555-4555-8555-555555555555';
+  await withMockFetch(async (input, init) => {
+    const req = new Request(input, init);
+    const url = new URL(req.url);
+    const operation = url.pathname.split('/').at(-1)!;
+    calls.push(operation);
+    if (operation === 'actv_order_status') {
+      const args = await req.json();
+      if (args.p_status_token !== orderToken) return Response.json({ code: '42501' }, { status: 403 });
+      return Response.json({ ...order, event_id: requestId, state: 'issued', registrations: [
+        { id: firstId, folio_asignado: 'F-01', paquete_comprado: 'General' },
+        { id: secondId, folio_asignado: 'F-02', paquete_comprado: 'Plus' },
+      ] });
+    }
+    if (operation === 'actv_guest_race_info') {
+      assert((await req.json()).p_event_id === requestId, 'the authorized order determines the event');
+      return Response.json({ name: 'Carrera local', phase: 'postponed', public_message: 'Consulta la nueva fecha.' });
+    }
+    if (operation === 'actv_guest_order_participants') {
+      const args = await req.json();
+      assert(args.p_order_id === orderId && args.p_status_token === orderToken, 'scope accepted names to the same private order');
+      return Response.json([
+        { folio: 'F-02', name: 'Ana Torres', package_name: 'Accepted Plus' },
+        { folio: 'F-OTHER', name: 'Out of scope', package_name: 'General' },
+      ]);
+    }
+    throw new Error(`Unexpected operation ${operation}`);
+  }, async () => {
+    const status = (token: string) => checkoutHandler(request('http://localhost/checkout', {
+      action: 'status', orderId, orderToken: token,
+    }));
+    const rejected = await status(requestId);
+    assert(rejected.status === 403 && calls.join(',') === 'actv_order_status', 'never query group data before authorization');
+    const response = await status(orderToken);
+    const data = await response.json();
+    assert(response.ok && data.race.phase === 'postponed', 'authorized guest sees the event change');
+    assert(data.participants.length === 2 && data.participants[0].folio === 'F-01' && data.participants[0].name === '' &&
+      data.participants[0].packageName === 'General' && data.participants[1].folio === 'F-02' &&
+      data.participants[1].name === 'Ana Torres' && data.participants[1].packageName === 'Accepted Plus',
+      'use only accepted names and their packages, paired to folios already authorized for the order');
+    assert(!data.registrations && !data.orderToken, 'do not return storage identities or echo the status token');
+  });
+});
+
+Deno.test('public race details fail closed across payment modes and allow read-only same-mode notices', async () => {
+  const catalog = {
+    event_id: requestId, slug: 'carrera-local', name: 'Carrera local', date: '2027-01-17', description: null,
+    available: 9, currency: 'mxn', packages: [{ package: 1, name: 'General', amount: 18000 }],
+  };
+  const information = {
+    slug: catalog.slug, name: catalog.name, date: catalog.date,
+    phase: 'scheduled', sales_paused: false, public_message: '',
+  };
+  const cases = [
+    { mode: false, information, status: 200, options: 1 },
+    { mode: true, information: null, status: 404, options: 0 },
+    { mode: true, information, status: 404, options: 0 },
+    { mode: undefined, information, status: 503, options: 0 },
+    { mode: false, information: null, unavailable: true, status: 503, options: 0 },
+    { mode: false, information: { ...information, phase: 'cancelled', sales_paused: true }, status: 200, options: 0 },
+    { mode: null, information: { ...information, phase: 'postponed', sales_paused: true }, status: 200, options: 0 },
+  ];
+  let current = cases[0];
+  await withMockFetch(async (input, init) => {
+    const req = new Request(input, init);
+    const endpoint = new URL(req.url).pathname.split('/').at(-1);
+    if (endpoint === 'actv_catalog') return Response.json(current.mode === null ? null : { ...catalog, live_mode: current.mode });
+    if (endpoint === 'actv_public_race_info') {
+      assert((await req.json()).p_live_mode === false, 'metadata query uses this checkout environment');
+      return current.unavailable ? Response.json({ code: '08006' }, { status: 503 }) : Response.json(current.information);
+    }
+    throw new Error(`Unexpected operation ${endpoint}`);
+  }, async () => {
+    for (const scenario of cases) {
+      current = scenario;
+      const response = await checkoutHandler(request('http://localhost/checkout', { action: 'event', slug: catalog.slug }));
+      const data = await response.json();
+      assert(response.status === scenario.status && (data.event?.options.length ?? 0) === scenario.options,
+        'same-mode, visible events can show options; unavailable or hidden requests cannot');
+      if (scenario.status >= 400) assert(!data.event, 'hidden races disclose no event information');
+      if (scenario.status === 200 && scenario.options === 0) {
+        assert(data.event.phase === scenario.information?.phase && data.event.paymentProviders.length === 0,
+          'preserve the public notice while disabling checkout');
+      }
+    }
+  });
+});
+
 Deno.test('signed event only issues from exact bound session and can replay safely', async () => {
   let processed = false;
   let confirmed = 0;

@@ -5,6 +5,7 @@ import {
   syncMercadoPagoCheckout,
 } from '../_shared/mercado-pago-checkout.ts';
 import {
+  checkoutReservationFailure,
   createOrder,
   getOrder,
   type Order,
@@ -31,10 +32,26 @@ interface Catalog {
   description: string | null;
   available: number | null;
   currency: string;
+  live_mode?: boolean;
   payment_providers?: ('stripe' | 'mercadopago')[];
   packages: Array<{ package: number; name: string; amount: number; currency?: string }>;
   registration_policy?: Record<string, unknown>;
 }
+
+type PublicRaceInfo = {
+  slug: string;
+  name: string;
+  date: string;
+  distance: string | null;
+  description: string | null;
+  image_url: string | null;
+  venue: string | null;
+  start_time: string | null;
+  pickup_details: string | null;
+  phase: 'scheduled' | 'postponed' | 'cancelled';
+  sales_paused: boolean;
+  public_message: string;
+};
 
 async function createBoundCheckout(stripe: Stripe, order: Order, account: string) {
   const session = await createCheckoutSession(stripe, order, account);
@@ -54,28 +71,63 @@ async function refreshCheckout(stripe: Stripe, order: Order, account: string, se
   return { order: updated ?? order };
 }
 
-async function onlineStatus(order: Order, checkoutUrl?: string) {
-  const { registrations: _registrations, ...result } = orderResult(order);
-  if (!result.folios.length || !order.event_id) return { ...result, checkoutUrl };
+type GuestParticipant = { folio: string; name: string | null; package_name: string | null };
+
+async function onlineStatus(order: Order, statusToken: string, checkoutUrl?: string) {
+  const { registrations, ...result } = orderResult(order);
+  if (!order.event_id) return { ...result, checkoutUrl };
 
   // The order has already been authorized by its private status token.
-  const { data } = await db().from('eventos').select('nombre_carrera,fecha,distancia')
-    .eq('id', order.event_id).abortSignal(AbortSignal.timeout(2000)).maybeSingle();
-  return {
-    ...result,
-    race: data?.nombre_carrera ? { name: data.nombre_carrera, date: data.fecha, distance: data.distancia } : undefined,
-  };
+  const database = db();
+  const metadata = await database.rpc('actv_guest_race_info', { p_event_id: order.event_id })
+    .abortSignal(AbortSignal.timeout(2500));
+  let race = metadata.data as PublicRaceInfo | { name: string; date: string; distance: string | null } | null;
+  if (!race) {
+    const { data } = await database.from('eventos').select('nombre_carrera,fecha,distancia')
+      .eq('id', order.event_id).abortSignal(AbortSignal.timeout(2000)).maybeSingle();
+    race = data?.nombre_carrera ? { name: data.nombre_carrera, date: data.fecha, distance: data.distancia } : null;
+  }
+  let participants;
+  if (registrations.length > 1) {
+    const { data } = await database.rpc('actv_guest_order_participants', {
+      p_order_id: order.order_id,
+      p_status_token: statusToken,
+    }).abortSignal(AbortSignal.timeout(2000));
+    const snapshots = new Map((Array.isArray(data) ? data as GuestParticipant[] : []).map(row => [row.folio, row]));
+    participants = registrations.map((registration) => {
+      const snapshot = snapshots.get(registration.folio_asignado);
+      return {
+        folio: registration.folio_asignado,
+        name: snapshot?.name ?? '',
+        packageName: snapshot?.package_name ?? registration.paquete_comprado,
+      };
+    });
+  }
+  return { ...result, race: race ?? undefined, participants, checkoutUrl };
 }
 
 export const checkoutHandler = handler('actv-checkout', async (request) => {
   const input = await body(request);
   if (input.action === 'event') {
     const slug = field(input.slug, 160);
-    const catalog = await rpc<Catalog | null>('actv_catalog', { p_slug: slug });
-    if (!catalog) throw new HttpError(404, 'event_not_found');
+    const mode = liveMode();
+    const [catalog, metadata] = await Promise.all([
+      rpc<Catalog | null>('actv_catalog', { p_slug: slug }),
+      db().rpc('actv_public_race_info', { p_slug: slug, p_live_mode: mode }).abortSignal(AbortSignal.timeout(2500)),
+    ]);
+    if (metadata.error) throw new HttpError(503, 'race_information_unavailable');
+    const information = metadata.data as PublicRaceInfo | null;
+    if (!information || (typeof catalog?.live_mode === 'boolean' && catalog.live_mode !== mode)) {
+      throw new HttpError(404, 'event_not_found');
+    }
+    if (!catalog || information.sales_paused || information.phase === 'cancelled') {
+      return { event: { ...information, id: '', available: 0, paymentProviders: [], options: [] } };
+    }
+    if (catalog.live_mode !== mode) throw new HttpError(503, 'race_information_unavailable');
     const { event_id, name, date, description, available, currency, packages } = catalog;
     return {
       event: {
+        ...information,
         id: event_id,
         slug: catalog.slug,
         name,
@@ -96,7 +148,8 @@ export const checkoutHandler = handler('actv-checkout', async (request) => {
     };
   }
   if (input.action === 'status' || input.action === 'resume') {
-    let order = await getOrder(uuid(input.orderId), uuid(input.orderToken), null);
+    const statusToken = uuid(input.orderToken);
+    let order = await getOrder(uuid(input.orderId), statusToken, null);
     if (order.channel !== 'online') throw new HttpError(404, 'record_not_found');
     if (order.provider === 'mercadopago') {
       if (
@@ -106,18 +159,18 @@ export const checkoutHandler = handler('actv-checkout', async (request) => {
         order = await syncMercadoPagoCheckout(order, input.paymentId);
       }
       if (input.action === 'resume' && order.state === 'pending') {
-        return onlineStatus(order, (await startMercadoPagoCheckout(order))?.checkoutUrl);
+        return onlineStatus(order, statusToken, (await startMercadoPagoCheckout(order))?.checkoutUrl);
       }
-      return onlineStatus(order);
+      return onlineStatus(order, statusToken);
     }
     if (input.action === 'resume' && order.state === 'pending') {
       const account = providerContext(order, 'online');
       const stripe = stripeClient();
       const sessionId = order.provider_session_id ?? await createBoundCheckout(stripe, order, account);
       const current = await refreshCheckout(stripe, order, account, sessionId);
-      return onlineStatus(current.order, current.checkoutUrl);
+      return onlineStatus(current.order, statusToken, current.checkoutUrl);
     }
-    return onlineStatus(order);
+    return onlineStatus(order, statusToken);
   }
   if (input.action !== 'start') throw new HttpError(400, 'invalid_action');
 
@@ -133,7 +186,7 @@ export const checkoutHandler = handler('actv-checkout', async (request) => {
       p_items: parseItems(input.participants, false),
       p_buyer_email: email.toLowerCase(),
       p_live_mode: liveMode(),
-    });
+    }, checkoutReservationFailure);
     const { registrations: _registrations, ...result } = orderResult(order);
     return {
       ...result,

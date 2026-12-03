@@ -1,12 +1,21 @@
 .site {
-  --actv-ink: #181818;
-  --actv-paper: #f5f3ed;
-  --actv-orange: #ff633e;
-  --actv-rule: #d6d2c8;
   min-height: 100svh;
   background: var(--actv-paper);
   color: var(--actv-ink);
 }
+
+.skip {
+  position: absolute;
+  z-index: 10;
+  top: .5rem;
+  left: .5rem;
+  padding: .75rem 1rem;
+  background: var(--actv-ink);
+  color: var(--actv-paper);
+  transform: translateY(calc(-100% - 1rem));
+}
+
+.skip:focus { transform: none; }
 
 .masthead {
   border-bottom: 1px solid var(--actv-ink);
@@ -64,6 +73,7 @@
   min-height: 40px;
   padding: 8px 12px;
   border: 1px solid var(--actv-ink);
+  border-radius: var(--actv-radius);
   font-size: 0.78rem;
   font-weight: 750;
   white-space: nowrap;
@@ -78,6 +88,13 @@
 .site :is(a, summary):focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 4px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .account {
+    transition: color var(--actv-duration-fast) var(--actv-ease-out),
+      background-color var(--actv-duration-fast) var(--actv-ease-out);
+  }
 }
 
 @media (max-width: 720px) {

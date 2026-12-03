@@ -16,7 +16,6 @@ export const viewport: Viewport = {
   themeColor: "#2563eb", // Color azul de la marca ACTV para la barra superior del celular
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
 };
 
 export const metadata: Metadata = {

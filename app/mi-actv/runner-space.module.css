@@ -24,24 +24,18 @@
 .site button:disabled { cursor: wait; opacity: .63; }
 
 .history { padding-block: clamp(26px, 5vw, 58px) 80px; }
-.passportHero { display: grid; grid-template-columns: 1.35fr 1fr; border: 1px solid var(--line); background: var(--paper); }
-.heroCopy { padding: clamp(24px, 4vw, 44px); }
-.eyebrow { margin: 0 0 15px; font-size: .71rem; font-weight: 750; letter-spacing: .13em; text-transform: uppercase; }
-.heroCopy h1 { margin: 0; font-family: var(--actv-display), var(--font-geist-sans), sans-serif; font-size: clamp(3.4rem, 6.8vw, 5.6rem); font-weight: 800; line-height: .94; letter-spacing: -.025em; }
-.heroDescription { max-width: 25rem; margin: 20px 0; color: var(--muted); font-size: .99rem; line-height: 1.55; }
-.runnerEmail { margin: 24px 0 0; color: var(--muted); font-size: .78rem; overflow-wrap: anywhere; }
+.runnerTitle { font-size: clamp(2.5rem, 5vw, 3.6rem); font-weight: 800; line-height: 1.1; letter-spacing: -.04em; }
+.passportHero { display: grid; grid-template-columns: 1fr 1.35fr; margin-top: 18px; border: 1px solid var(--line); background: var(--paper); }
+.passportIntro { align-self: center; padding: 20px; color: var(--muted); }
+.runnerEmail { margin: 5px 0 0; color: var(--muted); font-size: .84rem; overflow-wrap: anywhere; }
 .passportCount { position: relative; display: flex; flex-direction: column; justify-content: center; overflow: hidden; padding: 32px 40px; background: #202d29; color: #fcfbf8; }
 .passportCount > :not(.track) { position: relative; }
 .track { position: absolute; inset: 0; width: 100%; height: 100%; stroke: #f5f3ed; stroke-width: 1; opacity: .13; }
 .passportLabel { display: flex; align-items: center; gap: 8px; margin: 0; color: #f1cfc3; font-size: .72rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
-.bigCount { margin: 12px 0 0; color: #ff8c6c; font-size: clamp(6rem, 11vw, 9rem); font-weight: 800; line-height: 1; letter-spacing: -.08em; font-variant-numeric: tabular-nums; }
-.countCaption { max-width: 14rem; margin: 7px 0 0; font-size: 1.12rem; font-weight: 650; line-height: 1.3; }
-.countFootnote { margin: 16px 0 0; color: #c9d1cb; font-size: .71rem; }
+.bigCount { margin: 8px 0 0; color: #ff8c6c; font-size: clamp(3rem, 8vw, 6rem); font-weight: 800; line-height: 1; letter-spacing: -.08em; font-variant-numeric: tabular-nums; }
 .passportSection { margin-top: 55px; scroll-margin-top: 20px; }
 .passportHeading { display: flex; align-items: end; justify-content: space-between; gap: 20px; }
-.passportHeading .eyebrow { margin-bottom: 9px; color: #8c391f; }
 .passportHeading h2 { margin: 0; font-size: clamp(1.65rem, 4vw, 2.35rem); font-weight: 800; letter-spacing: -.055em; line-height: 1.1; }
-.passportTag { padding-bottom: 4px; color: var(--muted); font-size: .74rem; white-space: nowrap; }
 .milestones { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin: 25px 0 0; padding: 24px 12px; border: 1px solid var(--line); background: #efede6; list-style: none; }
 .milestones li { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 8px; }
 .milestones li + li { border-left: 1px solid var(--line); }
@@ -111,6 +105,20 @@
 .help { padding: 0 20px 2px; border-top: 1px solid var(--line); font-size: .875rem; }
 .help summary { min-height: 43px; padding-block: 11px 9px; font-weight: 650; }
 .help p { margin: 0 0 12px; }
+.invitation, .inbox { display: grid; gap: 10px; padding: 15px 20px; }
+.invitation { justify-items: start; margin-top: 16px; border: 1px solid var(--line); border-left: 3px solid var(--accent); background: var(--paper); }
+.invitation h2, .inbox h3, .changedRaces h3 { font-size: 1rem; font-weight: 750; }
+.inbox + .inbox { border-top: 1px solid var(--line); }
+.inboxRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-block: 8px; }
+.inboxRow p, .inboxDetails p { color: var(--muted); }
+.inboxDetails { flex-basis: 100%; }
+.inboxDetails summary { min-height: 44px; padding-block: 10px; font-weight: 650; }
+.inboxDetails form { display: grid; gap: 10px; max-width: 38rem; margin-block: 8px; padding: 12px; border: 1px solid var(--line); }
+.inboxDetails form label { display: grid; gap: 5px; }
+.inboxDetails :is(input,select,textarea) { width: 100%; min-height: 40px; padding: 6px 9px; border: 1px solid var(--line); color: var(--ink); }
+.inboxDetails button { min-height: 40px; width: fit-content; padding: 5px 10px; border: 1px solid var(--line); font-weight: 650; }
+.changedRaces { padding-top: 10px; border-bottom: 1px solid var(--line); background: #fdf0ee; }
+.changedRaces > h3 { padding-inline: 20px; color: #922f1f; }
 
 @media (max-width: 600px) {
   .shell { width: calc(100% - 32px); }
@@ -122,16 +130,9 @@
   .sectionHeader, .raceInformation, .result, .empty, .help, .loading, .stale { padding-inline: 13px; }
   .sharePanel { margin-inline: 13px; }
   .passportHero { grid-template-columns: 1fr; }
-  .heroCopy { padding: 25px 22px; }
-  .heroCopy h1 { font-size: 3.75rem; }
-  .heroDescription { margin-block: 16px; font-size: .9rem; }
-  .runnerEmail { margin-top: 18px; }
-  .passportCount { min-height: 205px; padding: 22px; }
-  .bigCount { font-size: 6rem; }
-  .countCaption { max-width: 13rem; font-size: .95rem; }
+  .passportCount { padding: 22px; }
   .track { left: 20%; width: 100%; }
   .passportSection { margin-top: 37px; }
-  .passportTag { display: none; }
   .milestones { grid-template-columns: repeat(2, 1fr); row-gap: 25px; padding-block: 23px; }
   .milestones li:nth-child(3) { border-left: 0; }
   .nextMilestone { grid-template-columns: 1fr; gap: 10px; padding: 13px; }

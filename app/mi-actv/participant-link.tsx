@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import ParticipantLinking from '@/components/ParticipantLinking';
+import styles from './runner-space.module.css';
 
 type Inventory = {
   total: number; incoming_total: number;
@@ -37,7 +38,14 @@ export default function ParticipantLinkRedeemer({ onLinked }: { onLinked?: () =>
     if (error) setMessage('No pudimos vincular el folio. Usa el correo confirmado de la invitación; también puede haber vencido o sido revocada.');
     else { fragmentToken.current = null; setToken(''); window.dispatchEvent(new Event('actv-participant-linked')); onLinked?.(); }
   }
-  return <section aria-label="Aceptar invitación privada"><h2>Invitación a tu historial</h2><p>Aceptar vincula este folio a tu cuenta personal. Comprueba que iniciaste sesión con el correo al que se envió la invitación.</p><button disabled={busy} onClick={() => void accept()}>{busy ? 'Vinculando…' : 'Aceptar invitación'}</button>{message && <p role="alert">{message}</p>}</section>;
+  return <section className={styles.invitation + ' actv-reveal'} aria-label="Aceptar invitación privada">
+    <h2>Invitación pendiente</h2>
+    <p>Usa el correo de la invitación para agregar el folio a tu historial.</p>
+    <button type="button" className={styles.primary} disabled={busy} onClick={() => void accept()}>
+      {busy ? 'Vinculando…' : 'Aceptar invitación'}
+    </button>
+    {message && <p role="alert" className={styles.error}>{message}</p>}
+  </section>;
 }
 
 export function ParticipantInvitationInbox({ onLinked }: { onLinked?: () => void }) {
@@ -45,6 +53,7 @@ export function ParticipantInvitationInbox({ onLinked }: { onLinked?: () => void
   const [offset, setOffset] = useState(0);
   const [revision, setRevision] = useState(0);
   const [message, setMessage] = useState('');
+  const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     const refresh = () => setRevision(value => value + 1);
@@ -55,8 +64,8 @@ export function ParticipantInvitationInbox({ onLinked }: { onLinked?: () => void
     let active = true;
     void supabase.rpc('actv_my_participant_links', { p_offset: offset, p_limit: 10 }).then(({ data, error }) => {
       if (!active) return;
-      if (error) { setInventory(null); setMessage('Confirma tu correo para consultar invitaciones y folios.'); }
-      else { setInventory(data); setMessage(''); }
+      if (error) { setInventory(null); setLoadFailed(true); }
+      else { setInventory(data); setLoadFailed(false); }
     });
     return () => { active = false; };
   }, [offset, revision]);
@@ -65,14 +74,41 @@ export function ParticipantInvitationInbox({ onLinked }: { onLinked?: () => void
     const { error } = await supabase.rpc('actv_accept_my_participant_invitation', { p_request_id: id });
     setBusy(false);
     if (error) setMessage('La invitación ya no está disponible para tu cuenta. Verifica el correo confirmado o solicita una nueva.');
-    else { setRevision(value => value + 1); onLinked?.(); }
+    else { setMessage('Invitación aceptada. El folio ya está en tu historial.'); setRevision(value => value + 1); onLinked?.(); }
   }
-  return <section aria-label="Invitaciones y folios de compra"><h2>Invitaciones y folios</h2>
-    <p>Las invitaciones se muestran únicamente al correo confirmado de su destinatario. Los folios de acompañantes permanecen separados de tu historial personal.</p>
-    {inventory?.incoming.map(invitation => <article key={invitation.id}><h3>{invitation.event_name} · Folio {invitation.folio}</h3><p>Vence {new Date(invitation.expires_at).toLocaleString('es-MX')}</p><button disabled={busy} onClick={() => void accept(invitation.id)}>Vincular a mi historial</button></article>)}
-    {inventory?.registrations.map(registration => <article key={registration.registration_id}><h3>{registration.event_name} · Folio {registration.folio}</h3><p>{registration.personal ? 'Vinculado a tu historial personal' : 'Folio de tu compra'}</p>{registration.can_invite && <ParticipantLinking registrationId={registration.registration_id} />}</article>)}
-    {inventory && !inventory.incoming_total && !inventory.total && <p>No tienes invitaciones ni folios de compra disponibles.</p>}
-    {inventory && Math.max(inventory.total, inventory.incoming_total) > 10 && <p><button disabled={!offset || busy} onClick={() => setOffset(value => Math.max(0, value - 10))}>Anterior</button> <button disabled={busy || offset + 10 >= Math.max(inventory.total, inventory.incoming_total)} onClick={() => setOffset(value => value + 10)}>Siguiente</button></p>}
-    {message && <p role="status">{message}</p>}
+  const incoming = inventory?.incoming ?? [];
+
+  return <section id="invitaciones" className={styles.historyPanel} aria-labelledby="invitaciones-title">
+    <div className={styles.sectionHeader}><h2 id="invitaciones-title">Invitaciones y folios de acompañantes</h2></div>
+    {loadFailed && <div className={styles.empty}>
+      <p role="alert">No pudimos consultar la bandeja. Confirma tu correo o vuelve a intentar.</p>
+      <button type="button" className={styles.textButton} onClick={() => setRevision(value => value + 1)}>Volver a intentar</button>
+    </div>}
+    {!inventory && !loadFailed && <p role="status" className={styles.loading}>Cargando invitaciones…</p>}
+    {incoming.length > 0 && <div className={styles.inbox}>
+      <h3>Por aceptar</h3>
+      {incoming.map(invitation => <article key={invitation.id} className={styles.inboxRow}>
+        <div><strong>{invitation.event_name} · Folio {invitation.folio}</strong>
+          <p>Vence el {new Date(invitation.expires_at).toLocaleDateString('es-MX')}</p></div>
+        <button type="button" className={styles.primary} disabled={busy} onClick={() => void accept(invitation.id)}>Vincular a mi historial</button>
+      </article>)}
+    </div>}
+    {inventory?.registrations.length ? <div className={styles.inbox}>
+      <h3>Folios de mis compras</h3>
+      {inventory.registrations.map(registration => <article key={registration.registration_id} className={styles.inboxRow}>
+        <div><strong>{registration.event_name} · Folio {registration.folio}</strong>
+          <p>{registration.personal ? 'Vinculado a tu historial personal' : 'Folio de acompañante'}</p></div>
+        {registration.can_invite && <details className={styles.inboxDetails}>
+          <summary>Invitar al participante</summary>
+          <ParticipantLinking registrationId={registration.registration_id} />
+        </details>}
+      </article>)}
+    </div> : null}
+    {inventory && !inventory.incoming_total && !inventory.total && <p className={styles.loading}>Todavía no tienes invitaciones ni folios para compartir.</p>}
+    {inventory && Math.max(inventory.total, inventory.incoming_total) > 10 && <div className={styles.inbox}>
+      <button type="button" className={styles.secondary} disabled={!offset || busy} onClick={() => setOffset(value => Math.max(0, value - 10))}>Anterior</button>
+      {' '}<button type="button" className={styles.secondary} disabled={busy || offset + 10 >= Math.max(inventory.total, inventory.incoming_total)} onClick={() => setOffset(value => value + 10)}>Siguiente</button>
+    </div>}
+    {message && <p role="status" className={styles.loading + ' actv-feedback'}>{message}</p>}
   </section>;
 }

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import Link from 'next/link';
+import Image from 'next/image';
 import dynamic from 'next/dynamic';
 import { supabase } from '@/lib/supabase';
 import type { Athlete, Club, RaceEvent } from '@/lib/legacy-types';
@@ -67,16 +68,35 @@ export default function EventOperations({initialEventId=''}:{initialEventId?:str
   async function signOut(){const {error}=await supabase.auth.signOut({scope:'local'});if(error)setError('No fue posible cerrar la sesión.');else{setContext(null);setEvent(null);setSession(null);}}
   const role=context?.manager?'Administrador':context?.staff_label??null;
   const globalTabs=context?.staff?[['athletes','Atletas'],['intake','Alta de atleta'],['clubs','Clubes'],['quotes','Clientes, servicios y cotizaciones'],...(context.manager?[['users','Usuarios y asignaciones'],['finance','Conciliación financiera']]:[])]:[];
-  const eventTabs=event?[['roster','Inscripciones y asistencia'],...(event.can_sell?[['sales','Caja y recuperación'],['kits','Entrega de kits'],['reports','Reportes']]:[]),...(event.can_manage?[['settings','Configuración']]:[])]:[];
-  return <main className={styles.surface}><header className={styles.header}><Link className={styles.brand} href="/operaciones">ACTV · Operaciones</Link><nav><Link href="/inicio">Inicio</Link><Link href="/mi-actv">Mi ACTV</Link><Link href="/organizadores">Organizador y cobros</Link>{session&&<button className={styles.button} onClick={()=>void signOut()}>Cerrar sesión</button>}</nav></header><div className={styles.body}>
+  const coreTabs=event?[['roster','Inscripciones y asistencia'],...(event.can_sell?[['sales','Caja y recuperación'],['kits','Entrega de kits']]:[])]:[];
+  const settingsTabs=event?[...(event.can_sell?[['reports','Reportes']]:[]),...(event.can_manage?[['settings','Configuración']]:[])]:[];
+  const eventTabs=[...coreTabs,...settingsTabs];
+  const managementTabs=[...settingsTabs,...globalTabs];
+  const isManagement=managementTabs.some(([key])=>key===tab);
+  function chooseTab(key:string){setTab(key);setCreating(false);}
+  return <main className={styles.surface}><header className={styles.header}><Link className={styles.brand} href="/operaciones"><Image src="/icon-public.png" width={34} height={34} alt="ACTV"/>Operaciones</Link><nav aria-label="ACTV"><Link href="/inicio">Inicio</Link><Link href="/mi-actv">Mi ACTV</Link><Link href="/organizadores">Organizadores</Link>{session&&<button className={styles.button} onClick={()=>void signOut()}>Cerrar sesión</button>}</nav></header><div className={styles.body}>
     {session===undefined&&<p role="status">Cargando sesión…</p>}{session===null&&<Login/>}
-    {session&&context&&<><div className={styles.row}><div><h1 className={styles.heading}>{event?.nombre_carrera??'Tus operaciones'}</h1><p className={styles.muted}>{session.user.email}{event&&` · ${event.fecha} · ${event.distancia} · ${event.live_mode?'Entorno real':'Entorno de pruebas'}`}</p></div><div className={styles.actions}>{eventId&&<button className={styles.button} onClick={()=>selectEvent('')}>Elegir otra carrera</button>}{context.can_create_event&&!eventId&&<button className={styles.button} onClick={()=>{setCreating(!creating);setTab('roster');}}>Nueva carrera</button>}</div></div>
-      <nav className={styles.tabs} aria-label="Operaciones">{[['roster',event?'Carrera':'Carreras'],...globalTabs].map(([key,label])=><button key={key} type="button" aria-pressed={tab===key||eventTabs.some(([id])=>id===tab)&&key==='roster'} onClick={()=>{setTab(key);setCreating(false);}}>{label}</button>)}</nav>
+    {session&&context&&<><div className={styles.row}><div><h1 className={styles.heading}>{event?.nombre_carrera??'Tus operaciones'}</h1><p className={styles.muted}>{event?<>{event.fecha} · {event.distancia} · <span className={styles.eventBadge} data-test={!event.live_mode}>{event.live_mode?'Entorno real':'Entorno de pruebas'}</span></>:session.user.email}</p></div><div className={styles.actions}>{eventId&&<button className={styles.button} onClick={()=>selectEvent('')}>Elegir otra carrera</button>}{context.can_create_event&&!eventId&&<button className={styles.button} onClick={()=>{setCreating(!creating);setTab('roster');}}>Nueva carrera</button>}</div></div>
+      <nav className={styles.tabs} aria-label={event?'Secciones de esta carrera':'Operaciones'}>
+        {(event?coreTabs:[['roster','Carreras']]).map(([key,label])=><button key={key} type="button" aria-pressed={tab===key} onClick={()=>chooseTab(key)}>{label}</button>)}
+      </nav>
+      {managementTabs.length>0&&<details className={styles.management} open={isManagement || undefined}>
+        <summary>Administración y reportes</summary>
+        <nav className={styles.tabs} aria-label="Administración y reportes">
+          {managementTabs.map(([key,label])=><button key={key} type="button" aria-pressed={tab===key} onClick={()=>chooseTab(key)}>{label}</button>)}
+        </nav>
+      </details>}
       {error&&<p className={styles.error} role="alert">{error}</p>}
       {tab==='roster'&&!eventId&&!creating&&<section className={styles.panel}><label className={styles.field}>Buscar carrera<input type="search" maxLength={120} value={query} onChange={e=>{setQuery(e.target.value);setOffset(0);}}/></label>{loading&&<p role="status">Consultando carreras…</p>}<ul className={styles.list}>{events.rows.map(item=><li key={item.id}><div><strong>{item.nombre_carrera}</strong><span className={styles.muted}>{item.fecha} · {item.distancia} · {item.live_mode?'Real':'Pruebas'} · {item.can_sell?'Personal asignado':'Organizador'}</span></div><button className={styles.button} onClick={()=>selectEvent(item.id)}>Operar carrera</button></li>)}</ul>{!loading&&events.total===0&&<p className={styles.muted}>No hay carreras asignadas. Un administrador puede revisar tu acceso; los organizadores pueden crear su perfil.</p>}<div className={styles.pager}><button className={styles.button} disabled={loading||offset===0} onClick={()=>setOffset(Math.max(0,offset-20))}>Anterior</button><span>{events.total===0?0:offset+1}–{Math.min(offset+20,events.total)} de {events.total}</span><button className={styles.button} disabled={loading||offset+20>=events.total} onClick={()=>setOffset(offset+20)}>Siguiente</button></div></section>}
       {creating&&context.can_create_event&&<EventOperationsSettings event={null} manager={context.manager} onSaved={id=>{selectEvent(id);reload();}}/>}
       {!!eventId&&!event&&tab==='roster'&&<p className={styles.notice}>Consulta o actualiza los permisos de la carrera. <button className={styles.button} onClick={reload}>Volver a consultar</button></p>}
-      {event&&eventTabs.some(([key])=>key===tab)&&<><nav className={styles.tabs} aria-label="Secciones de esta carrera">{eventTabs.map(([key,label])=><button key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}>{label}</button>)}</nav>{tab==='roster'&&<EventOperationsRoster key={event.id} eventId={event.id}/>} {tab==='sales'&&event.can_sell&&<AthleteData>{(athletes)=> <TabCaja atletas={athletes} eventos={[event]} recargarDatos={reload} userRole={role} userId={context.user_id}/>}</AthleteData>}{tab==='kits'&&event.can_sell&&<TabEntregaKits key={event.id} eventos={[event]} eventId={event.id} userRole={role} userId={context.user_id}/>} {tab==='reports'&&event.can_sell&&<TabReportes key={event.id} eventos={[event]} userRole={role} userId={context.user_id}/>} {tab==='settings'&&event.can_manage&&<EventOperationsSettings key={event.id} event={event} manager={context.manager} onSaved={()=>reload()}/>}</>}
+      {event&&eventTabs.some(([key])=>key===tab)&&<>
+        {tab==='roster'&&<EventOperationsRoster key={event.id} eventId={event.id} eventDate={event.fecha ?? undefined}/>}
+        {tab==='sales'&&event.can_sell&&<TabCaja key={event.id} event={event} recargarDatos={reload} userRole={role} userId={context.user_id}/>}
+        {tab==='kits'&&event.can_sell&&<TabEntregaKits key={event.id} eventos={[event]} eventId={event.id} userRole={role} userId={context.user_id}/>}
+        {tab==='reports'&&event.can_sell&&<TabReportes key={event.id} eventos={[event]} userRole={role} userId={context.user_id}/>}
+        {tab==='settings'&&event.can_manage&&<EventOperationsSettings key={event.id} event={event} manager={context.manager} onSaved={()=>reload()}/>}
+      </>}
       {tab==='athletes'&&context.staff&&<AthleteData>{(athletes,clubs,refresh)=><TabListaAtletas atletas={athletes} clubes={clubs} recargarDatos={refresh}/>}</AthleteData>}
       {tab==='intake'&&context.staff&&<AthleteData>{(_athletes,clubs,refresh)=><TabAtletas clubes={clubs} userId={context.user_id} recargarDatos={refresh}/>}</AthleteData>}
       {tab==='clubs'&&context.staff&&<EventOperationsClubs/>}
