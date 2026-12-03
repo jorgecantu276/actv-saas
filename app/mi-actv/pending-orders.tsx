@@ -1,0 +1,91 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { supabase } from '@/lib/supabase';
+import styles from './runner-space.module.css';
+
+type PendingOrder = {
+  event_name: string;
+  created_at: string;
+  status: 'pending' | 'review';
+  status_path: string;
+};
+
+type OrderPage = { orders: PendingOrder[]; has_more: boolean };
+
+const orderDate = new Intl.DateTimeFormat('es-MX', {
+  dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Matamoros',
+});
+const privateStatusPath = /^\/registro\/estado\?orden=[a-f0-9-]{36}#token=[a-f0-9-]{36}$/i;
+
+export function PendingOrders({ liveMode, requested, refresh }: {
+  liveMode: boolean;
+  requested: boolean;
+  refresh: number;
+}) {
+  const [page, setPage] = useState<OrderPage>();
+  const [offset, setOffset] = useState(0);
+  const [retry, setRetry] = useState(0);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    const request = new AbortController();
+    void (async () => {
+      try {
+        const { data, error: loadError } = await supabase.rpc('actv_my_unresolved_online_orders', {
+          p_live_mode: liveMode,
+          p_offset: offset,
+        }).abortSignal(request.signal);
+        if (request.signal.aborted) return;
+        if (loadError || !Array.isArray(data?.orders)) throw loadError ?? new Error('Pedidos no disponibles');
+        setPage({
+          orders: data.orders.filter((order: PendingOrder) => privateStatusPath.test(order.status_path)),
+          has_more: data.has_more === true,
+        });
+        setError(false);
+      } catch {
+        if (request.signal.aborted) return;
+        setPage(undefined);
+        setError(true);
+      }
+    })();
+    return () => request.abort();
+  }, [liveMode, offset, refresh, retry]);
+
+  function openPage(nextOffset: number) {
+    setPage(undefined);
+    setError(false);
+    setOffset(nextOffset);
+  }
+
+  if (!page?.orders.length && !offset) {
+    if (!requested) return null;
+    if (error) return <div className={styles.empty}>
+      <p role="alert">No pudimos consultar tus pedidos. Confirma tu correo o vuelve a intentar.</p>
+      <button type="button" className={styles.textButton} onClick={() => setRetry(value => value + 1)}>Volver a intentar</button>
+    </div>;
+    return <p role="status" className={styles.loading}>
+      {page ? 'No hay pedidos pendientes o en revisión con este correo. Si el pago ya se confirmó, busca tu folio arriba.' : 'Consultando tus pedidos…'}
+    </p>;
+  }
+
+  return <section className={styles.historyPanel} aria-labelledby="pending-orders-title">
+    <div className={styles.sectionHeader}><h2 id="pending-orders-title">Pedidos pendientes o en revisión</h2></div>
+    {page?.orders.length ? <ul className={styles.raceList} role="list">
+      {page.orders.map(order => <li key={order.status_path.split('#', 1)[0]} className={styles.race}>
+        <div className={styles.raceInformation}>
+          <div className={styles.raceText}>
+            <h3>{order.event_name}</h3>
+            <p>{order.status === 'review' ? 'Pedido en revisión' : 'Confirmación pendiente'} · <time dateTime={order.created_at}>{orderDate.format(new Date(order.created_at))}</time></p>
+          </div>
+          <Link href={order.status_path} prefetch={false} className={styles.secondary}>Consultar pedido</Link>
+        </div>
+      </li>)}
+    </ul> : <p role="status" className={styles.loading}>{error ? 'No pudimos cargar estos pedidos.' : page ? 'Ya no hay más pedidos en esta página.' : 'Consultando tus pedidos…'}</p>}
+    {(offset > 0 || page?.has_more) && <div className={styles.empty}>
+      {offset > 0 && <button type="button" className={styles.secondary} disabled={!page && !error} onClick={() => openPage(Math.max(0, offset - 10))}>Anterior</button>}
+      {page?.has_more && <button type="button" className={styles.secondary} onClick={() => openPage(offset + 10)}>Siguiente</button>}
+    </div>}
+  </section>;
+}

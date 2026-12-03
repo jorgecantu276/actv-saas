@@ -13,6 +13,7 @@ import { attendanceMilestones, runnerHistory, type Registration } from './runner
 import { actvDisplay } from '@/app/_pagos/public-type';
 import styles from './runner-space.module.css';
 import ParticipantLinkRedeemer, { ParticipantInvitationInbox } from './participant-link';
+import { PendingOrders } from './pending-orders';
 
 type RunnerDashboard = { registrations: Registration[] };
 
@@ -26,7 +27,7 @@ function achievementPath(slug: string) {
   return /^[A-Za-z0-9_-]{1,200}$/.test(slug) ? '/logros/' + encodeURIComponent(slug) : null;
 }
 
-export default function RunnerSpace() {
+export default function RunnerSpace({ liveMode, recoverOrders }: { liveMode: boolean; recoverOrders: boolean }) {
   const [session, setSession] = useState<Session | null>();
   const [linkFailed, setLinkFailed] = useState(false);
   const [message, setMessage] = useState('');
@@ -58,7 +59,7 @@ export default function RunnerSpace() {
     }
   }
 
-  if (session === null) return <AccountEntry audience="runner" returnPath="/mi-actv" linkFailed={linkFailed} />;
+  if (session === null) return <AccountEntry audience="runner" returnPath={recoverOrders ? '/mi-actv?pedidos=1' : '/mi-actv'} linkFailed={linkFailed} />;
 
   return <div className={actvDisplay.variable + ' ' + styles.site}>
     <header className={styles.header}>
@@ -76,12 +77,12 @@ export default function RunnerSpace() {
       {message && <p role="alert" className={styles.error}>{message}</p>}
       {session === undefined
         ? <p role="status" className={styles.loading}>Cargando Mi ACTV…</p>
-        : <RunnerHistory key={session.user.id + ':' + (session.user.email ?? '')} email={session.user.email} />}
+        : <RunnerHistory key={session.user.id + ':' + (session.user.email ?? '')} email={session.user.email} liveMode={liveMode} recoverOrders={recoverOrders} />}
     </main>
   </div>;
 }
 
-function RunnerHistory({ email }: { email?: string }) {
+function RunnerHistory({ email, liveMode, recoverOrders }: { email?: string; liveMode: boolean; recoverOrders: boolean }) {
   const [dashboard, setDashboard] = useState<RunnerDashboard>();
   const [error, setError] = useState(false);
   const [refresh, setRefresh] = useState(0);
@@ -164,11 +165,12 @@ function RunnerHistory({ email }: { email?: string }) {
         </div>)}
       {dashboard && <details className={styles.help}>
         <summary>¿Falta un folio que compraste?</summary>
-        <p>Abre el enlace privado del pedido para revisar el pago. Si usaste otro correo, inicia sesión con el correo de ese pedido.</p>
+        <p>Consulta tus pedidos pendientes. Si compraste con otro correo, inicia sesión con el correo del pedido.</p>
         <p>Si alguien compró tu inscripción, revisa si te envió una <a href="#invitaciones" className={styles.textButton}>invitación</a>.</p>
         <button type="button" className={styles.textButton} onClick={retry}>Actualizar mis folios</button>
       </details>}
     </section>
+    <PendingOrders liveMode={liveMode} requested={recoverOrders} refresh={refresh} />
     <ParticipantInvitationInbox onLinked={retry}/>
     <section id="pasaporte" className={styles.passportSection} aria-labelledby="passport-title">
       <div className={styles.passportHeading}>

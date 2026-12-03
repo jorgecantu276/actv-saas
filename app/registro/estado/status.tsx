@@ -193,7 +193,7 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
             )}
             <div className={styles.inlineActions}>
               {race?.slug && <Link href={racePath} className={styles.textButton}>Ver carrera</Link>}
-              <Link href="/mi-actv" className={styles.textButton}>Buscar mis folios en Mi ACTV</Link>
+              <Link href="/mi-actv?pedidos=1" className={styles.textButton}>Consultar mis pedidos en Mi ACTV</Link>
             </div>
           </div>
         )}

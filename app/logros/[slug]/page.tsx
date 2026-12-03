@@ -13,7 +13,15 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   if (!achievement) return { title: 'Logro | ACTV', robots: { index: false, follow: false } };
   const title = 'Estuve en ' + achievement.event_name + ' | ACTV';
   const description = 'Asistencia registrada el ' + raceDate(achievement.event_date) + '.';
-  return { title, description, robots: { index: false, follow: false }, openGraph: { title, description, type: 'website' }, twitter: { card: 'summary_large_image', title, description } };
+  const configured = URL.parse(process.env.ACTV_APP_URL ?? '');
+  const metadataBase = configured?.protocol === 'https:' && !configured.username && !configured.password
+    ? new URL(configured.origin) : undefined;
+  return {
+    ...(metadataBase && { metadataBase }),
+    title, description, robots: { index: false, follow: false },
+    openGraph: { title, description, type: 'website' },
+    twitter: { card: 'summary_large_image', title, description },
+  };
 }
 
 export default async function AchievementPage({ params }: { params: Promise<{ slug: string }> }) {

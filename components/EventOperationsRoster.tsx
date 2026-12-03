@@ -36,7 +36,7 @@ export default function EventOperationsRoster({ eventId, eventDate }: { eventId:
   const startAttendance = useRef(false);
   const todayParts = new Intl.DateTimeFormat('en', { timeZone: 'America/Matamoros', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts();
   const today = ['year', 'month', 'day'].map(part => todayParts.find(item => item.type === part)?.value).join('-');
-  const futureEvent = Boolean(eventDate && eventDate > today);
+  const futureEvent = Boolean(data && !data.can_record && eventDate && eventDate > today);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -123,7 +123,7 @@ export default function EventOperationsRoster({ eventId, eventDate }: { eventId:
           <table className={styles.table}>
             <thead><tr><th>Folio y participante</th><th>Estado</th><th>Operación</th></tr></thead>
             <tbody>{data.rows.map(row => {
-              const canCheckIn = data.can_record && row.entry_allowed && !row.attended && !futureEvent;
+              const canCheckIn = data.can_record && row.entry_allowed && !row.attended;
               return <tr key={row.id}>
                 <td><strong>{row.folio_asignado}</strong><span className={styles.participantName}>
                   {[row.atletas?.nombre, row.atletas?.apellido].filter(Boolean).join(' ') || 'Nombre no registrado'}

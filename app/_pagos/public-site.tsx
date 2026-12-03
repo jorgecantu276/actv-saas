@@ -18,7 +18,7 @@ export function PublicSite({ children, active }: { children: ReactNode; active?:
       <header className={styles.masthead}>
         <div className={styles.mastheadInner}>
           <Link className={styles.brand} href="/inicio" aria-label="Inicio de ACTV">
-            <Image src="/icon-public.png" alt="" width={43} height={43} />
+            <Image src="/icon-public.png" alt="" width={43} height={43} loading="eager" />
           </Link>
           <nav className={styles.navigation} aria-label="Navegación principal">
             {navigation.map(({ href, label }) => (
