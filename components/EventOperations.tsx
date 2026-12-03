@@ -4,7 +4,9 @@ import type { Session } from '@supabase/supabase-js';
 import Link from 'next/link';
 import Image from 'next/image';
 import dynamic from 'next/dynamic';
+import { ChevronDown, Repeat2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { raceDate } from '@/app/_pagos/race-date';
 import type { Athlete, Club, RaceEvent } from '@/lib/legacy-types';
 import EventOperationsRoster from './EventOperationsRoster';
 import EventOperationsSettings from './EventOperationsSettings';
@@ -24,9 +26,23 @@ type Context={user_id:string;staff:boolean;manager:boolean;organizer:boolean;can
 type Page<T>={rows:T[];total:number};
 
 function Login(){const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
-  async function login(e:FormEvent){e.preventDefault();setBusy(true);setError('');const result=await supabase.auth.signInWithPassword({email:email.trim(),password});if(result.error)setError('Revisa tu correo y contraseña o pide un enlace de acceso.');setBusy(false);}
-  async function link(){setBusy(true);setError('');const result=await supabase.auth.signInWithOtp({email:email.trim(),options:{shouldCreateUser:false,emailRedirectTo:new URL('/operaciones',window.location.origin).href}});if(result.error)setError('No fue posible pedir el enlace. Intenta más tarde.');else setNotice('Si esta cuenta existe, recibirás un enlace de acceso en tu correo.');setBusy(false);}
-  return <section className={`${styles.panel} ${styles.login}`}><h1 className={styles.heading}>Operaciones ACTV</h1><p className={styles.muted}>Entra con tu cuenta de personal u organizador. Los permisos se consultan en el servidor.</p><form onSubmit={login}><label className={styles.field}>Correo<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label><label className={styles.field}>Contraseña<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label><button className={`${styles.button} ${styles.primary}`} disabled={busy}>Entrar</button></form><button className={styles.button} disabled={busy||!email.includes('@')} onClick={()=>void link()}>Recuperar acceso por correo</button>{error&&<p className={styles.error} role="alert">{error}</p>}{notice&&<p className={styles.notice} role="status">{notice}</p>}<p className={styles.muted}><Link href="/organizadores">Crear perfil de organizador</Link></p></section>;
+  async function login(e:FormEvent){e.preventDefault();setBusy(true);setError('');setNotice('');const result=await supabase.auth.signInWithPassword({email:email.trim(),password});if(result.error)setError('Revisa tu correo y contraseña o pide un enlace de acceso.');setBusy(false);}
+  async function link(){setBusy(true);setError('');setNotice('');const result=await supabase.auth.signInWithOtp({email:email.trim(),options:{shouldCreateUser:false,emailRedirectTo:new URL('/operaciones',window.location.origin).href}});if(result.error)setError('No fue posible pedir el enlace. Intenta más tarde.');else setNotice('Si esta cuenta existe, recibirás un enlace de acceso en tu correo.');setBusy(false);}
+  return <section className={`${styles.roster} ${styles.login}`} aria-labelledby="operations-login">
+    <h1 className={styles.heading} id="operations-login">Inicia sesión</h1>
+    <p className={styles.muted}>Acceso para personal y organizadores.</p>
+    <form className={styles.recordEditor} onSubmit={login}>
+      <label>Correo<input className="actv-control" type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
+      <label>Contraseña<input className="actv-control" type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>
+      <button className={styles.checkInAction} disabled={busy}>{busy ? 'Consultando…' : 'Entrar'}</button>
+    </form>
+    {error && <p className={styles.error} role="alert">{error}</p>}
+    {notice && <p className={styles.recordMessage} role="status">{notice}</p>}
+    <div className={styles.loginLinks}>
+      <button className={styles.rosterAction} disabled={busy || !email.includes('@')} onClick={()=>void link()}>Recuperar acceso por correo</button>
+      <Link className={styles.rosterAction} href="/organizadores">Crear perfil de organizador</Link>
+    </div>
+  </section>;
 }
 
 function AthleteData({children}:{children:(data:Athlete[],clubs:Club[],reload:()=>void)=>ReactNode}){
@@ -74,20 +90,76 @@ export default function EventOperations({initialEventId=''}:{initialEventId?:str
   const managementTabs=[...settingsTabs,...globalTabs];
   const isManagement=managementTabs.some(([key])=>key===tab);
   function chooseTab(key:string){setTab(key);setCreating(false);}
-  return <main className={styles.surface}><header className={styles.header}><Link className={styles.brand} href="/operaciones"><Image src="/icon-public.png" width={34} height={34} alt="ACTV"/>Operaciones</Link><nav aria-label="ACTV"><Link href="/inicio">Inicio</Link><Link href="/mi-actv">Mi ACTV</Link><Link href="/organizadores">Organizadores</Link>{session&&<button className={styles.button} onClick={()=>void signOut()}>Cerrar sesión</button>}</nav></header><div className={styles.body}>
+  function closeManagement(details: HTMLDetailsElement) {
+    details.open = false;
+    details.querySelector('summary')?.focus();
+  }
+  return <main className={styles.surface}><header className={styles.header}>
+    <Link className={styles.brand} href="/operaciones"><Image src="/icon-public.png" width={34} height={34} alt="ACTV" loading="eager"/>Operaciones</Link>
+    <nav aria-label="Cuenta y portales">
+      <details className={styles.portals}>
+        <summary>Portales <ChevronDown size={14} aria-hidden="true" /></summary>
+        <div><Link href="/inicio">Inicio</Link><Link href="/mi-actv">Mi ACTV</Link><Link href="/organizadores">Organizadores</Link></div>
+      </details>
+      {session&&<button className={styles.rosterAction} onClick={()=>void signOut()}>Cerrar sesión</button>}
+    </nav>
+  </header><div className={styles.body}>
     {session===undefined&&<p role="status">Cargando sesión…</p>}{session===null&&<Login/>}
-    {session&&context&&<><div className={styles.row}><div><h1 className={styles.heading}>{event?.nombre_carrera??'Tus operaciones'}</h1><p className={styles.muted}>{event?<>{event.fecha} · {event.distancia} · <span className={styles.eventBadge} data-test={!event.live_mode}>{event.live_mode?'Entorno real':'Entorno de pruebas'}</span></>:session.user.email}</p></div><div className={styles.actions}>{eventId&&<button className={styles.button} onClick={()=>selectEvent('')}>Elegir otra carrera</button>}{context.can_create_event&&!eventId&&<button className={styles.button} onClick={()=>{setCreating(!creating);setTab('roster');}}>Nueva carrera</button>}</div></div>
-      <nav className={styles.tabs} aria-label={event?'Secciones de esta carrera':'Operaciones'}>
-        {(event?coreTabs:[['roster','Carreras']]).map(([key,label])=><button key={key} type="button" aria-pressed={tab===key} onClick={()=>chooseTab(key)}>{label}</button>)}
+    {session&&context&&<><div className={styles.eventHeader}>
+      <div>
+        <h1>{event?.nombre_carrera??'Tus operaciones'}</h1>
+        <p className={styles.eventMeta}>{event?<>
+          {event.fecha && <time dateTime={event.fecha}>{raceDate(event.fecha)}</time>}
+          {event.distancia && <span>{event.distancia}</span>}
+          <span className={styles.eventBadge} data-test={!event.live_mode}>{event.live_mode?'Entorno real':'Entorno de pruebas'}</span>
+        </>:session.user.email}</p>
+      </div>
+      <div className={styles.actions}>
+        {eventId&&<button className={styles.rosterAction} onClick={()=>selectEvent('')}><Repeat2 size={16} aria-hidden="true"/> Cambiar carrera</button>}
+        {context.can_create_event&&!eventId&&<button className={`${styles.button} ${styles.primary}`} onClick={()=>{setCreating(!creating);setTab('roster');}}>Nueva carrera</button>}
+        {managementTabs.length > 0 && <details className={styles.management} onKeyDown={event => {
+          if (event.key === 'Escape' && event.currentTarget.open) closeManagement(event.currentTarget);
+        }}>
+          <summary className={styles.rosterAction} data-active={isManagement}>Administración<span className={styles.managementSuffix}> y reportes</span><ChevronDown size={15} aria-hidden="true"/></summary>
+          <nav className={styles.managementLinks} aria-label="Administración y reportes">
+            {managementTabs.map(([key,label]) => <button key={key} type="button" aria-pressed={tab === key} onClick={event => {
+              chooseTab(key);
+              const details = event.currentTarget.closest('details');
+              if (details) closeManagement(details);
+            }}>{label}</button>)}
+          </nav>
+        </details>}
+      </div>
+    </div>
+      <nav className={styles.stationTabs} aria-label={event?'Secciones de esta carrera':'Operaciones'}>
+        {(event?coreTabs:[['roster','Carreras']]).map(([key,label]) => {
+          const shortLabel = !event ? label : key === 'roster' ? 'Asistencia' : key === 'sales' ? 'Caja' : 'Kits';
+          return <button key={key} type="button" aria-label={label} aria-pressed={tab===key} onClick={()=>chooseTab(key)}>
+            <span className={styles.stationFull}>{label}</span><span className={styles.stationShort} aria-hidden="true">{shortLabel}</span>
+          </button>;
+        })}
       </nav>
-      {managementTabs.length>0&&<details className={styles.management} open={isManagement || undefined}>
-        <summary>Administración y reportes</summary>
-        <nav className={styles.tabs} aria-label="Administración y reportes">
-          {managementTabs.map(([key,label])=><button key={key} type="button" aria-pressed={tab===key} onClick={()=>chooseTab(key)}>{label}</button>)}
-        </nav>
-      </details>}
       {error&&<p className={styles.error} role="alert">{error}</p>}
-      {tab==='roster'&&!eventId&&!creating&&<section className={styles.panel}><label className={styles.field}>Buscar carrera<input type="search" maxLength={120} value={query} onChange={e=>{setQuery(e.target.value);setOffset(0);}}/></label>{loading&&<p role="status">Consultando carreras…</p>}<ul className={styles.list}>{events.rows.map(item=><li key={item.id}><div><strong>{item.nombre_carrera}</strong><span className={styles.muted}>{item.fecha} · {item.distancia} · {item.live_mode?'Real':'Pruebas'} · {item.can_sell?'Personal asignado':'Organizador'}</span></div><button className={styles.button} onClick={()=>selectEvent(item.id)}>Operar carrera</button></li>)}</ul>{!loading&&events.total===0&&<p className={styles.muted}>No hay carreras asignadas. Un administrador puede revisar tu acceso; los organizadores pueden crear su perfil.</p>}<div className={styles.pager}><button className={styles.button} disabled={loading||offset===0} onClick={()=>setOffset(Math.max(0,offset-20))}>Anterior</button><span>{events.total===0?0:offset+1}–{Math.min(offset+20,events.total)} de {events.total}</span><button className={styles.button} disabled={loading||offset+20>=events.total} onClick={()=>setOffset(offset+20)}>Siguiente</button></div></section>}
+      {tab==='roster' && !eventId && !creating && <section className={styles.roster} aria-label="Carreras asignadas">
+        <div className={styles.recordEditor}>
+          <label>Buscar carrera<input className="actv-control" type="search" maxLength={120} value={query} onChange={e=>{setLoading(true);setQuery(e.target.value);setOffset(0);}}/></label>
+        </div>
+        {loading && <p role="status" className={styles.rosterCount}>Consultando carreras…</p>}
+        <ul className={styles.list} aria-busy={loading}>{events.rows.map(item => <li key={item.id}>
+          <div><strong>{item.nombre_carrera}</strong><p className={styles.eventMeta}>
+            {item.fecha && <time dateTime={item.fecha}>{raceDate(item.fecha)}</time>}
+            {item.distancia && <span>{item.distancia}</span>}
+            <span className={styles.eventBadge} data-test={!item.live_mode}>{item.live_mode ? 'Real' : 'Pruebas'}</span>
+          </p></div>
+          <button className={styles.checkInAction} disabled={loading} onClick={()=>selectEvent(item.id)}>Operar carrera</button>
+        </li>)}</ul>
+        {!loading && events.total === 0 && <p className={styles.muted}>{query ? 'No hay coincidencias. Prueba con otro nombre.' : 'No hay carreras asignadas. Pide acceso a un administrador o crea un perfil de organizador.'}</p>}
+        {events.total > 20 && <div className={styles.pager}>
+          <button className={styles.rosterAction} disabled={loading || offset === 0} onClick={()=>setOffset(Math.max(0,offset-20))}>Anterior</button>
+          <span>{offset+1}–{Math.min(offset+20,events.total)} de {events.total}</span>
+          <button className={styles.rosterAction} disabled={loading || offset+20 >= events.total} onClick={()=>setOffset(offset+20)}>Siguiente</button>
+        </div>}
+      </section>}
       {creating&&context.can_create_event&&<EventOperationsSettings event={null} manager={context.manager} onSaved={id=>{selectEvent(id);reload();}}/>}
       {!!eventId&&!event&&tab==='roster'&&<p className={styles.notice}>Consulta o actualiza los permisos de la carrera. <button className={styles.button} onClick={reload}>Volver a consultar</button></p>}
       {event&&eventTabs.some(([key])=>key===tab)&&<>

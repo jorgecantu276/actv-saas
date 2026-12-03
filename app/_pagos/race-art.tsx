@@ -4,16 +4,17 @@ import Image from 'next/image';
 import { useState } from 'react';
 import styles from './race-journey.module.css';
 
-export function RacePhoto({ src, alt = '', caption, priority = false, className, sizes }: {
+export function RacePhoto({ src, alt = '', caption, priority = false, retainFrame = false, className, sizes }: {
   src: string | null | undefined;
   alt?: string;
   caption?: string;
   priority?: boolean;
+  retainFrame?: boolean;
   className?: string;
   sizes: string;
 }) {
   const [failedSource, setFailedSource] = useState<string | null>(null);
-  if (!src || failedSource === src) return null;
+  if (!src) return null;
 
   const local = /^\/historico\/[a-z\d-]+\.jpg$/.test(src);
   if (!local) {
@@ -24,6 +25,8 @@ export function RacePhoto({ src, alt = '', caption, priority = false, className,
       return null;
     }
   }
+
+  if (failedSource === src) return retainFrame ? <div aria-hidden="true" className={`${styles.photo} ${className ?? ''}`} /> : null;
 
   return (
     <figure className={`${styles.photo} ${className ?? ''}`}>

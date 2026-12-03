@@ -25,9 +25,9 @@ export default async function PublicHome() {
     <PublicSite active="/inicio">
       <section className={styles.hero} aria-labelledby="home-title">
         <div className={styles.heroCanvas}>
-          {featured ? <RacePhoto src={featured.image_url} priority sizes="100vw" className={styles.heroPhoto} />
-            : <RacePhoto src="/historico/contas-salida.jpg" alt="Corredores junto al arco del 5K de los Contas en Matamoros"
-                caption="5K de los Contas · Archivo ACTV" priority sizes="100vw" className={styles.heroPhoto} />}
+          {featured ? <RacePhoto src={featured.image_url} priority retainFrame sizes="100vw" className={styles.heroPhoto} />
+            : <RacePhoto src="/historico/atleta-playero-podio.jpg" alt="Tres corredoras celebran en el podio del 5K Atleta Playero"
+                caption="5K Atleta Playero · Archivo ACTV" priority retainFrame sizes="100vw" className={styles.heroPhoto} />}
           <div className={styles.heroCopy}>
             <p className={journey.kicker}>{featured ? 'Próxima carrera' : 'Matamoros, Tamaulipas'}</p>
             <h1 id="home-title">{featured?.name ?? 'Carreras en Matamoros'}</h1>

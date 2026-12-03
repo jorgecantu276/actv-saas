@@ -6,8 +6,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '../lib/supabase';
 import SaleReceipt from './SaleReceipt';
 import { loadSaleReceipt, type SaleReceipt as SaleReceiptData } from '../lib/sale-receipt';
-import { Search, PlusCircle, X, UserPlus, Printer, ChevronDown } from 'lucide-react';
-import CajaCobros, { type Cart, type StaffOrder } from './CajaCobros';
+import { PlusCircle, X, UserPlus, Printer } from 'lucide-react';
+import CajaCobros, { formatMoney, type Cart, type StaffOrder } from './CajaCobros';
 
 
 
@@ -190,18 +190,18 @@ export default function TabCaja({ event, recargarDatos, userRole, userId }: {
   };
 
   return (
-    <section className="actv-reveal rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
+    <section className="actv-reveal rounded-xl border border-[var(--actv-rule)] bg-white p-4 sm:p-6" aria-labelledby="sale-title">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">Punto de venta</h2>
-          <p className="text-sm text-slate-600">{event.nombre_carrera}{userRole ? ' · ' + userRole : ''}{remainingCapacity !== null && ' · ' + remainingCapacity + ' lugares disponibles'}</p>
+          <h2 id="sale-title" className="text-xl font-bold text-slate-900">Punto de venta</h2>
+          <p className="mt-1 text-sm text-slate-600">{event.nombre_carrera}{userRole ? ' · ' + userRole : ''}{remainingCapacity !== null && ' · ' + remainingCapacity + ' lugares disponibles'}</p>
           {soldOut && <p className="mt-2 text-sm font-semibold text-amber-900">Cupo agotado. Consulta órdenes existentes y recibos sin iniciar otra venta.</p>}
         </div>
         <details className="rounded-lg border border-slate-200 px-3 py-2">
           <summary className="cursor-pointer text-sm font-semibold text-slate-800">Buscar recibo por folio</summary>
           <form onSubmit={handleReimprimir} className="mt-3 flex flex-wrap items-end gap-2">
             <label className="grid gap-1 text-sm font-semibold text-slate-800">Folio original
-              <input type="search" required className="min-h-10 rounded-lg border border-slate-300 px-3"
+              <input type="search" required className="actv-control"
                 placeholder="Ej. ACTV-042" value={idReimpresion} onChange={e => setIdReimpresion(e.target.value)}/>
             </label>
             <button type="submit" disabled={receiptLoading} className="flex min-h-10 items-center gap-2 rounded-lg border border-slate-300 px-3 font-semibold disabled:opacity-50">
@@ -211,21 +211,17 @@ export default function TabCaja({ event, recargarDatos, userRole, userId }: {
           {receiptError && <p className="mt-2 text-sm text-red-900" role="alert">{receiptError}</p>}
         </details>
       </div>
-      <CajaCobros userId={userId} cart={soldOut ? null : carrito} estimate={totalEstimado} onLock={setCobroEnCurso} onReceipt={mostrarRecibo} saleBlock={soldOut ? 'No hay lugares disponibles para una nueva orden.' : undefined}>
-        <fieldset disabled={cobroEnCurso} inert={cobroEnCurso} className="space-y-8 disabled:opacity-60">
-
+      <CajaCobros eventId={event.id} userId={userId} cart={soldOut ? null : carrito} estimate={totalEstimado} onLock={setCobroEnCurso} onReceipt={mostrarRecibo}
+        saleBlock={soldOut ? 'No hay lugares disponibles para una nueva orden.' : undefined}>
+        <fieldset disabled={cobroEnCurso} inert={cobroEnCurso} className="min-w-0 space-y-4 rounded-xl border border-[var(--actv-rule)] p-4 disabled:opacity-60">
           <div>
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <label className="grid min-w-52 flex-1 gap-1 text-sm font-semibold text-slate-900">Buscar y agregar participantes
-                <span className="relative block">
-                  <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-slate-500" aria-hidden="true"/>
-                  <input ref={participantSearch} type="search" maxLength={120} placeholder="Nombre, teléfono o club" value={busquedaAtleta}
-                    onChange={e => setBusquedaAtleta(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 bg-white py-3 pr-3 pl-9"/>
-                </span>
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="grid min-w-0 flex-[1_1_13rem] gap-1 text-sm font-semibold text-slate-900">Buscar y agregar participantes
+                <input ref={participantSearch} type="search" maxLength={120} placeholder="Nombre, teléfono o club" value={busquedaAtleta}
+                  onChange={e => setBusquedaAtleta(e.target.value)} className="actv-control"/>
               </label>
               <button type="button" onClick={() => { setLadaTelefono('+52'); setLadaEmergencia('+52'); setQuickRegistrationError(''); setShowQuickRegister(true); }}
-                className="flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-800">
+                className="flex min-h-12 items-center gap-2 rounded-lg border border-[var(--actv-rule)] px-3 text-sm font-semibold text-slate-800">
                 <UserPlus size={17} aria-hidden="true"/> Nuevo atleta
               </button>
             </div>
@@ -235,51 +231,36 @@ export default function TabCaja({ event, recargarDatos, userRole, userId }: {
             ) : searchResult.error ? (
               <p role="alert" className="mt-2 text-sm text-red-900">No fue posible buscar. Cambia el texto para volver a consultar.</p>
             ) : searchResult.rows.length === 0 ? (
-              <p role="status" className="mt-2 text-sm text-slate-600">No encontramos participantes. Comprueba el nombre o teléfono.</p>
+              <p role="status" className="mt-2 text-sm text-slate-600">Prueba otro nombre o teléfono. Si no existe una ficha, selecciona Nuevo atleta.</p>
             ) : (
               <ul aria-label="Resultados de participantes" className="mt-2 max-h-60 divide-y divide-slate-100 overflow-auto rounded-lg border border-slate-200">
                 {searchResult.rows.map(athlete => <li key={athlete.id}>
                   <button type="button" onClick={() => agregarAtletaLista(athlete)}
-                    className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-[-2px]">
+                    className="flex min-h-12 w-full items-center justify-between gap-3 px-3 py-2.5 text-left hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-[-2px]">
                     <span><strong>{athlete.nombre} {athlete.apellido}</strong><small className="block text-slate-600">{athlete.telefono}</small></span>
                     <PlusCircle size={19} aria-hidden="true"/>
                   </button>
                 </li>)}
               </ul>
             ))}
-            <div className="mt-3 flex flex-wrap gap-2">
-              {atletasSeleccionados.map(a => (
-                <span key={a.id} className="bg-slate-900 text-white text-xs font-medium px-3.5 py-1.5 rounded-lg flex items-center gap-2 shadow-sm animate-in fade-in zoom-in duration-150">
-                  {a.nombre} {a.apellido}
-                  <button type="button" aria-label={`Quitar a ${a.nombre} ${a.apellido}`} onClick={() => setAtletasSeleccionados(rows => rows.filter(row => row.id !== a.id))}
-                    className="grid size-6 place-items-center rounded hover:bg-slate-700"><X size={16} aria-hidden="true"/></button>
-                </span>
-              ))}
-            </div>
-
-            {/* SWITCH PARA RELEVOS */}
             {atletasSeleccionados.length > 1 && (
-              <div className="mt-4 flex items-center bg-slate-50 border border-slate-200/80 p-4 rounded-xl animate-in fade-in duration-200">
+              <label className="actv-choice mt-3">
                 <input
                   type="checkbox"
-                  id="toggleRelevo"
                   checked={esRelevo}
                   onChange={(e) => {
                     setEsRelevo(e.target.checked);
                     setPaquetesAtletas({});
                   }}
-                  className="w-4 h-4 text-slate-900 bg-white border-slate-300 rounded focus:ring-slate-900 cursor-pointer"
                 />
-                <label htmlFor="toggleRelevo" className="ml-3 text-[11px] font-bold text-slate-700 uppercase tracking-wider cursor-pointer select-none">
-                  Modo Relevos / Equipo (Compartir mismo número base con letras A, B, C)
-                </label>
-              </div>
+                <span>Relevo · compartir número de folio</span>
+              </label>
             )}
           </div>
 
           {atletasSeleccionados.length > 0 && (
-            <div className="bg-slate-50 p-5 rounded-2xl border border-slate-200 animate-in fade-in slide-in-from-bottom-2 duration-200">
-              <h3 className="mb-3 font-semibold text-slate-900">Paquetes por participante</h3>
+            <div className="actv-reveal">
+              <h3 className="mb-2 font-semibold text-slate-900" aria-live="polite">{atletasSeleccionados.length} {atletasSeleccionados.length === 1 ? 'participante seleccionado' : 'participantes seleccionados'}</h3>
 
               <div className="space-y-2.5">
                 {atletasSeleccionados.map((a, index) => {
@@ -287,31 +268,23 @@ export default function TabCaja({ event, recargarDatos, userRole, userId }: {
                   const labelRelevo = index === 0 ? 'Capitán / Titular (Costo Base)' : `Corredor ${index + 1} (Relevo Adicional)`;
 
                   return (
-                    <div key={a.id} className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white p-4 rounded-xl border border-slate-200 shadow-sm gap-3 transition-all hover:border-slate-300">
-                      <div>
-                        <p className="font-bold text-slate-900 text-sm tracking-tight">{a.nombre} {a.apellido}</p>
-                        <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">{esRelevo ? labelRelevo : `Corredor ${index + 1}`}</p>
+                    <div key={a.id} className="rounded-xl border border-[var(--actv-rule)] px-3 py-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div><p className="font-semibold text-slate-900">{a.nombre} {a.apellido}</p>
+                          {esRelevo && <p className="mt-1 text-xs text-slate-600">{labelRelevo}</p>}
+                        </div>
+                        <button type="button" aria-label={`Quitar a ${a.nombre} ${a.apellido}`} onClick={() => {
+                          setAtletasSeleccionados(rows => rows.filter(row => row.id !== a.id));
+                          participantSearch.current?.focus();
+                        }} className="grid size-11 place-items-center rounded-lg border border-[var(--actv-rule)] hover:bg-slate-50"><X size={18} aria-hidden="true"/></button>
                       </div>
-
-                      <div className="relative w-full sm:w-auto">
-                        <select
-                          aria-label={`Paquete de ${a.nombre} ${a.apellido}`}
-                          value={currentPkg}
-                          onChange={(e) => {
-                            setPaquetesAtletas({
-                              ...paquetesAtletas,
-                              [a.id]: e.target.value === '2' ? 2 : 1,
-                            });
-                          }}
-                          className="w-full sm:w-64 bg-slate-50 border border-slate-200 text-slate-900 text-xs font-bold rounded-lg px-3 py-2.5 outline-none focus:border-slate-400 transition-all cursor-pointer appearance-none pr-8"
-                        >
-                          <option value={1}>{event.nombre_precio_1} - ${event.precio_1}</option>
-                          {event.precio_2 && (
-                            <option value={2}>{event.nombre_precio_2} - ${event.precio_2}</option>
-                          )}
-                        </select>
-                        <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
-                      </div>
+                      {event.precio_2 ? <fieldset className="mt-2 flex flex-wrap gap-2">
+                        <legend className="sr-only">Paquete de {a.nombre} {a.apellido}</legend>
+                        <label className="actv-choice"><input type="radio" name={`pack-${a.id}`} checked={currentPkg === 1} onChange={() => setPaquetesAtletas(previous => ({ ...previous, [a.id]: 1 }))}/>
+                          <span>{event.nombre_precio_1} · {formatMoney(Math.round(Number(event.precio_1) * 100))}</span></label>
+                        <label className="actv-choice"><input type="radio" name={`pack-${a.id}`} checked={currentPkg === 2} onChange={() => setPaquetesAtletas(previous => ({ ...previous, [a.id]: 2 }))}/>
+                          <span>{event.nombre_precio_2} · {formatMoney(Math.round(Number(event.precio_2) * 100))}</span></label>
+                      </fieldset> : <p className="mt-2 text-sm tabular-nums text-slate-600">{event.nombre_precio_1} · {formatMoney(Math.round(Number(event.precio_1) * 100))}</p>}
                     </div>
                   );
                 })}
@@ -330,104 +303,93 @@ export default function TabCaja({ event, recargarDatos, userRole, userId }: {
             <button type="button" disabled={enviando} aria-label="Cerrar registro rápido" onClick={() => quickDialog.current?.close()}
               className="absolute top-4 right-4 rounded-lg bg-slate-100 p-2 text-slate-700 hover:bg-slate-200"><X size={18}/></button>
 
-            <div className="text-center mb-6">
-              <div className="bg-slate-50 border border-slate-100 w-12 h-12 rounded-xl flex items-center justify-center mx-auto mb-3">
-                <UserPlus className="w-6 h-6 text-slate-900"/>
-              </div>
+            <header className="mb-5 pr-10">
               <h3 id="quick-registration-title" className="text-xl font-bold text-slate-900">Registro rápido de atleta</h3>
-              <p className="text-xs font-medium text-slate-400 mt-1">Añade un nuevo atleta al padrón instantáneamente.</p>
-            </div>
+              <p className="mt-1 text-sm text-slate-600">Guarda la ficha y agrega al participante a esta orden.</p>
+            </header>
 
-            <form onSubmit={handleSubmitQuickAtleta} className="space-y-5">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Nombre(s) *</label>
-                  <input required value={formQuickAtleta.nombre} onChange={(e) => setFormQuickAtleta({...formQuickAtleta, nombre: e.target.value})} className="w-full bg-slate-50 border border-slate-200 p-3 rounded-xl outline-none text-slate-900 focus:border-slate-400 focus:ring-4 focus:ring-slate-900/5 transition-all text-sm font-medium" />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Apellido(s) *</label>
-                  <input required value={formQuickAtleta.apellido} onChange={(e) => setFormQuickAtleta({...formQuickAtleta, apellido: e.target.value})} className="w-full bg-slate-50 border border-slate-200 p-3 rounded-xl outline-none text-slate-900 focus:border-slate-400 focus:ring-4 focus:ring-slate-900/5 transition-all text-sm font-medium" />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Género</label>
-                  <select value={formQuickAtleta.genero} onChange={(e) => setFormQuickAtleta({...formQuickAtleta, genero: e.target.value})} className="w-full bg-slate-50 border border-slate-200 p-3 rounded-xl outline-none text-slate-900 focus:border-slate-400 transition-all text-sm font-semibold appearance-none bg-[url('data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%2394a3b8%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpolyline%20points%3D%226%209%2012%2015%2018%209%22%3E%3C%2Fpolyline%3E%3C%2Fsvg%3E')] bg-no-repeat bg-[right_12px_center] bg-[length:16px_16px] pr-8 cursor-pointer">
-                    <option>Hombre</option><option>Mujer</option>
-                  </select>
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Talla Playera *</label>
-                  <select required value={formQuickAtleta.talla_playera} onChange={(e) => setFormQuickAtleta({...formQuickAtleta, talla_playera: e.target.value})} className="w-full bg-slate-50 border border-slate-200 p-3 rounded-xl outline-none text-slate-900 focus:border-slate-400 transition-all text-sm font-semibold appearance-none bg-[url('data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%2394a3b8%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpolyline%20points%3D%226%209%2012%2015%2018%209%22%3E%3C%2Fpolyline%3E%3C%2Fsvg%3E')] bg-no-repeat bg-[right_12px_center] bg-[length:16px_16px] pr-8 cursor-pointer">
-                    <option value="">Seleccionar...</option>
-                    <option>XS</option><option>S</option><option>M</option><option>L</option><option>XL</option><option>XXL</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Club / Equipo</label>
-                  <select value={formQuickAtleta.club} onChange={(e) => setFormQuickAtleta({...formQuickAtleta, club: e.target.value})} className="w-full bg-slate-50 border border-slate-200 p-3 rounded-xl outline-none text-slate-900 focus:border-slate-400 transition-all text-sm font-semibold appearance-none bg-[url('data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%2394a3b8%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpolyline%20points%3D%226%209%2012%2015%2018%209%22%3E%3C%2Fpolyline%3E%3C%2Fsvg%3E')] bg-no-repeat bg-[right_12px_center] bg-[length:16px_16px] pr-8 cursor-pointer">
-                    <option value="">Libre (Opcional)</option>
-                    {clubesDB.map((club, idx: number) => (
-                      <option key={idx} value={club}>{club}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Fecha Nacimiento *</label>
-                  <input type="date" required value={formQuickAtleta.fecha_nacimiento} onChange={(e) => setFormQuickAtleta({...formQuickAtleta, fecha_nacimiento: e.target.value})} className="w-full bg-slate-50 border border-slate-200 p-3 rounded-xl outline-none text-slate-900 focus:border-slate-400 transition-all text-sm font-medium" />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Celular *</label>
-                  <div className="flex bg-slate-50 border border-slate-200 rounded-xl overflow-hidden focus-within:border-slate-400 focus-within:ring-4 focus-within:ring-slate-900/5 transition-all">
-                    <select
-                      value={ladaTelefono}
-                      onChange={(e) => setLadaTelefono(e.target.value)}
-                      className="bg-slate-100 border-r border-slate-200 text-xs font-bold px-3 py-3 outline-none text-slate-700 cursor-pointer"
-                    >
-                      <option value="+52">🇲🇽 +52</option>
-                      <option value="+1">🇺🇸 +1</option>
+            <form onSubmit={handleSubmitQuickAtleta} className="space-y-5" aria-busy={enviando}>
+              <fieldset className="space-y-3" disabled={enviando}>
+                <legend className="mb-2 font-semibold">Datos personales</legend>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <label className="grid gap-1 text-sm font-semibold">Nombre
+                    <input className="actv-control" autoComplete="off" required value={formQuickAtleta.nombre}
+                      onChange={e => setFormQuickAtleta({ ...formQuickAtleta, nombre: e.target.value })}/>
+                  </label>
+                  <label className="grid gap-1 text-sm font-semibold">Apellido
+                    <input className="actv-control" autoComplete="off" required value={formQuickAtleta.apellido}
+                      onChange={e => setFormQuickAtleta({ ...formQuickAtleta, apellido: e.target.value })}/>
+                  </label>
+                  <label className="grid gap-1 text-sm font-semibold">Fecha de nacimiento
+                    <input className="actv-control" type="date" required value={formQuickAtleta.fecha_nacimiento}
+                      onChange={e => setFormQuickAtleta({ ...formQuickAtleta, fecha_nacimiento: e.target.value })}/>
+                  </label>
+                  <label className="grid gap-1 text-sm font-semibold">Género
+                    <select className="actv-control" value={formQuickAtleta.genero}
+                      onChange={e => setFormQuickAtleta({ ...formQuickAtleta, genero: e.target.value })}>
+                      <option>Hombre</option><option>Mujer</option>
                     </select>
-                    <input required type="tel" placeholder="10 dígitos" value={formQuickAtleta.telefono} onChange={(e) => setFormQuickAtleta({...formQuickAtleta, telefono: e.target.value})} className="w-full bg-transparent p-3 outline-none text-slate-900 text-sm font-medium" />
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1 text-red-500">Emergencia *</label>
-                  <div className="flex bg-red-50/30 border border-red-200 rounded-xl overflow-hidden focus-within:border-red-400 focus-within:ring-4 focus-within:ring-red-900/5 transition-all">
-                    <select
-                      value={ladaEmergencia}
-                      onChange={(e) => setLadaEmergencia(e.target.value)}
-                      className="bg-red-100/40 border-r border-red-200 text-xs font-bold px-3 py-3 outline-none text-slate-700 cursor-pointer"
-                    >
-                      <option value="+52">🇲🇽 +52</option>
-                      <option value="+1">🇺🇸 +1</option>
+                  </label>
+                  <label className="grid gap-1 text-sm font-semibold">Talla de playera
+                    <select className="actv-control" required value={formQuickAtleta.talla_playera}
+                      onChange={e => setFormQuickAtleta({ ...formQuickAtleta, talla_playera: e.target.value })}>
+                      <option value="">Selecciona talla</option>
+                      <option>XS</option><option>S</option><option>M</option><option>L</option><option>XL</option><option>XXL</option>
                     </select>
-                    <input type="tel" required placeholder="10 dígitos" value={formQuickAtleta.telefono_emergencia} onChange={(e) => setFormQuickAtleta({...formQuickAtleta, telefono_emergencia: e.target.value})} className="w-full bg-transparent p-3 outline-none text-slate-900 text-sm font-medium" />
+                  </label>
+                  <label className="grid gap-1 text-sm font-semibold">Ciudad de residencia
+                    <input className="actv-control" required value={formQuickAtleta.ciudad}
+                      onChange={e => setFormQuickAtleta({ ...formQuickAtleta, ciudad: e.target.value })}/>
+                  </label>
+                </div>
+              </fieldset>
+
+              <fieldset className="space-y-3 border-t border-[var(--actv-rule)] pt-2" disabled={enviando}>
+                <legend className="pr-2 font-semibold">Contactos</legend>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="grid gap-1 text-sm font-semibold">
+                    <label htmlFor="quick-athlete-phone">Teléfono del atleta</label>
+                    <div className="grid grid-cols-[5rem_minmax(0,1fr)] gap-1">
+                      <select className="actv-control" aria-label="Lada del teléfono del atleta" value={ladaTelefono} onChange={e => setLadaTelefono(e.target.value)}>
+                        <option value="+52">+52</option><option value="+1">+1</option>
+                      </select>
+                      <input id="quick-athlete-phone" className="actv-control" required type="tel" placeholder="Número" value={formQuickAtleta.telefono}
+                        onChange={e => setFormQuickAtleta({ ...formQuickAtleta, telefono: e.target.value })}/>
+                    </div>
+                  </div>
+                  <div className="grid gap-1 text-sm font-semibold">
+                    <label htmlFor="quick-athlete-emergency">Teléfono de emergencia</label>
+                    <div className="grid grid-cols-[5rem_minmax(0,1fr)] gap-1">
+                      <select className="actv-control" aria-label="Lada del teléfono de emergencia" value={ladaEmergencia} onChange={e => setLadaEmergencia(e.target.value)}>
+                        <option value="+52">+52</option><option value="+1">+1</option>
+                      </select>
+                      <input id="quick-athlete-emergency" className="actv-control" type="tel" required placeholder="Número" value={formQuickAtleta.telefono_emergencia}
+                        onChange={e => setFormQuickAtleta({ ...formQuickAtleta, telefono_emergencia: e.target.value })}/>
+                    </div>
                   </div>
                 </div>
+                <details className="rounded-lg border border-[var(--actv-rule)] p-3">
+                  <summary className="cursor-pointer text-sm font-semibold">Club o equipo (opcional)</summary>
+                  <label className="mt-2 grid gap-1 text-sm font-semibold">Club o equipo
+                    <select className="actv-control" value={formQuickAtleta.club} onChange={e => setFormQuickAtleta({ ...formQuickAtleta, club: e.target.value })}>
+                      <option value="">Sin club</option>
+                      {clubesDB.map((club, index) => <option key={index} value={club}>{club}</option>)}
+                    </select>
+                  </label>
+                </details>
+              </fieldset>
 
-                <div className="sm:col-span-2 space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Ciudad Residencia *</label>
-                  <input required value={formQuickAtleta.ciudad} className="w-full bg-slate-50 border border-slate-200 p-3 rounded-xl outline-none text-slate-900 focus:border-slate-400 transition-all text-sm font-medium" onChange={(e) => setFormQuickAtleta({...formQuickAtleta, ciudad: e.target.value})} />
-                </div>
+              <div className="rounded-lg border border-[var(--actv-rule)] p-3">
+                <label className="actv-choice">
+                  <input type="checkbox" required disabled={enviando} checked={aceptoTerminos} onChange={e => setAceptoTerminos(e.target.checked)}/>
+                  <span>Acepto Términos y Condiciones</span>
+                </label>
+                <p className="mt-2 text-sm text-slate-600">El corredor declara que asume los riesgos y se encuentra en condiciones óptimas.</p>
               </div>
-
-              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 mt-6">
-                <div className="flex items-start">
-                  <div className="flex items-center h-5">
-                    <input id="terminos" type="checkbox" required checked={aceptoTerminos} onChange={(e) => setAceptoTerminos(e.target.checked)} className="h-4 w-4 border-slate-300 rounded text-slate-900 focus:ring-slate-900" />
-                  </div>
-                  <div className="ml-3 text-sm">
-                    <label htmlFor="terminos" className="font-bold text-slate-800 cursor-pointer select-none">Acepto Términos y Condiciones *</label>
-                    <p className="text-[10px] font-medium text-slate-500 mt-0.5 leading-tight">El corredor declara que asume los riesgos y se encuentra en condiciones óptimas.</p>
-                  </div>
-                </div>
-              </div>
-
-              {quickRegistrationError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-900">{quickRegistrationError}</p>}
-              <button type="submit" disabled={enviando || !aceptoTerminos} className={`w-full text-white py-3.5 rounded-xl font-bold text-sm shadow-sm transition-all active:scale-[0.98] mt-2 ${aceptoTerminos ? 'bg-slate-900 hover:bg-black' : 'bg-slate-300 cursor-not-allowed'}`}>
-                {enviando ? 'Registrando...' : 'Confirmar y Agregar'}
+              {quickRegistrationError && <p role="alert" className="actv-feedback rounded-lg bg-red-50 p-3 text-sm text-red-900">{quickRegistrationError}</p>}
+              <button type="submit" disabled={enviando || !aceptoTerminos}
+                className="min-h-12 w-full rounded-lg bg-[var(--actv-ink)] px-4 py-2 font-semibold text-white disabled:opacity-50">
+                {enviando ? 'Guardando atleta…' : 'Guardar y agregar a la orden'}
               </button>
             </form>
           </div>

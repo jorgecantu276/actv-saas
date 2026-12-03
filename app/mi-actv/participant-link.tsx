@@ -55,6 +55,7 @@ export function ParticipantInvitationInbox({ onLinked }: { onLinked?: () => void
   const [message, setMessage] = useState('');
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const inboxTitle = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     const refresh = () => setRevision(value => value + 1);
     window.addEventListener('actv-participant-linked', refresh);
@@ -65,7 +66,12 @@ export function ParticipantInvitationInbox({ onLinked }: { onLinked?: () => void
     void supabase.rpc('actv_my_participant_links', { p_offset: offset, p_limit: 10 }).then(({ data, error }) => {
       if (!active) return;
       if (error) { setInventory(null); setLoadFailed(true); }
-      else { setInventory(data); setLoadFailed(false); }
+      else {
+        const lastOffset = Math.floor((Math.max(1, data.total, data.incoming_total) - 1) / 10) * 10;
+        if (offset > lastOffset) setOffset(lastOffset);
+        else setInventory(data);
+        setLoadFailed(false);
+      }
     });
     return () => { active = false; };
   }, [offset, revision]);
@@ -74,12 +80,17 @@ export function ParticipantInvitationInbox({ onLinked }: { onLinked?: () => void
     const { error } = await supabase.rpc('actv_accept_my_participant_invitation', { p_request_id: id });
     setBusy(false);
     if (error) setMessage('La invitación ya no está disponible para tu cuenta. Verifica el correo confirmado o solicita una nueva.');
-    else { setMessage('Invitación aceptada. El folio ya está en tu historial.'); setRevision(value => value + 1); onLinked?.(); }
+    else {
+      setMessage('Invitación aceptada. El folio ya está en tu historial.');
+      inboxTitle.current?.focus();
+      setRevision(value => value + 1);
+      onLinked?.();
+    }
   }
   const incoming = inventory?.incoming ?? [];
 
   return <section id="invitaciones" className={styles.historyPanel} aria-labelledby="invitaciones-title">
-    <div className={styles.sectionHeader}><h2 id="invitaciones-title">Invitaciones y folios de acompañantes</h2></div>
+    <div className={styles.sectionHeader}><h2 id="invitaciones-title" ref={inboxTitle} tabIndex={-1}>Invitaciones y folios de acompañantes</h2></div>
     {loadFailed && <div className={styles.empty}>
       <p role="alert">No pudimos consultar la bandeja. Confirma tu correo o vuelve a intentar.</p>
       <button type="button" className={styles.textButton} onClick={() => setRevision(value => value + 1)}>Volver a intentar</button>
@@ -105,7 +116,7 @@ export function ParticipantInvitationInbox({ onLinked }: { onLinked?: () => void
       </article>)}
     </div> : null}
     {inventory && !inventory.incoming_total && !inventory.total && <p className={styles.loading}>Todavía no tienes invitaciones ni folios para compartir.</p>}
-    {inventory && Math.max(inventory.total, inventory.incoming_total) > 10 && <div className={styles.inbox}>
+    {inventory && (offset > 0 || Math.max(inventory.total, inventory.incoming_total) > 10) && <div className={styles.inbox}>
       <button type="button" className={styles.secondary} disabled={!offset || busy} onClick={() => setOffset(value => Math.max(0, value - 10))}>Anterior</button>
       {' '}<button type="button" className={styles.secondary} disabled={busy || offset + 10 >= Math.max(inventory.total, inventory.incoming_total)} onClick={() => setOffset(value => value + 10)}>Siguiente</button>
     </div>}

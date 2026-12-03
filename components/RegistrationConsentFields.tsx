@@ -1,18 +1,29 @@
 'use client';
 import type { RegistrationPolicy } from '../lib/registration-contract';
 
-export default function RegistrationConsentFields({ policy, notice, waiver, onNotice, onWaiver, staff = false }: {
+export default function RegistrationConsentFields({ policy, notice, waiver, onNotice, onWaiver, staff = false, fieldHints }: {
   policy: RegistrationPolicy | null; notice: boolean; waiver: boolean;
   onNotice: (value: boolean) => void; onWaiver: (value: boolean) => void; staff?: boolean;
+  fieldHints?: Record<'notice' | 'waiver', { id: string; error?: string }>;
 }) {
   if (!policy?.notice_version && !policy?.waiver_version) return null;
   return <div className="space-y-3 rounded-lg border border-slate-200 p-3 text-sm text-slate-900">
     {([['notice', 'Aviso de privacidad', policy.notice_version, policy.notice_text, notice, onNotice],
       ['waiver', 'Condiciones de participación', policy.waiver_version, policy.waiver_text, waiver, onWaiver]] as const)
-      .filter(([, , version]) => version).map(([key, label, version, text, checked, change]) => <section key={key}>
-        <details><summary className="cursor-pointer font-semibold">{label} · versión {version}</summary><p className="mt-2 whitespace-pre-wrap">{text}</p></details>
-        <label className="mt-2 flex items-start gap-2"><input type="checkbox" required checked={checked} onChange={event => change(event.target.checked)} />
-          <span>{staff ? 'Mostré este documento y registro la aceptación comunicada por el participante.' : 'He leído este documento y registro mi aceptación para esta inscripción.'}</span></label>
-      </section>)}
+      .filter(([, , version]) => version).map(([key, label, version, text, checked, change]) => {
+        const hint = fieldHints?.[key];
+        const errorId = hint?.error ? hint.id + '-error' : undefined;
+        return <section key={key}>
+          <details><summary className="cursor-pointer font-semibold">{label} · versión {version}</summary><p className="mt-2 whitespace-pre-wrap">{text}</p></details>
+          <label className={hint ? 'mt-2 flex min-h-11 cursor-pointer items-center gap-2 py-2' : 'mt-2 flex items-start gap-2'}>
+            <input type="checkbox" required id={hint?.id}
+            aria-invalid={hint?.error ? true : undefined}
+            aria-describedby={errorId} checked={checked} onChange={event => change(event.target.checked)} />
+            <span>{staff ? 'Mostré este documento y registro la aceptación comunicada por el participante.'
+              : hint ? (key === 'notice' ? 'He leído y acepto el aviso de privacidad.' : 'He leído y acepto las condiciones de participación.')
+                : 'He leído este documento y registro mi aceptación para esta inscripción.'}</span></label>
+          {hint?.error && <p id={errorId} className="mt-1 font-semibold text-[#842917]">{hint.error}</p>}
+        </section>;
+      })}
   </div>;
 }

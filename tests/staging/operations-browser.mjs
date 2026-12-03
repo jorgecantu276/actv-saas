@@ -195,7 +195,7 @@ export async function verifyOperationsBrowser(context) {
       await page.getByRole('button', { name: 'Entrar', exact: true }).click();
       await page.getByLabel('Buscar carrera', { exact: true }).fill(raceName);
       await page.getByRole('listitem').filter({ hasText: raceName }).getByRole('button', { name: 'Operar carrera', exact: true }).click();
-      await page.getByRole('heading', { name: 'Inscripciones y asistencia', exact: true }).waitFor();
+      await page.getByRole('heading', { name: 'Folio o participante', exact: true }).waitFor();
       await page.getByLabel('Folio o participante', { exact: true }).fill(registration.folio_asignado);
       await page.getByRole('row').filter({ hasText: expectedName }).waitFor();
       return page;
@@ -248,6 +248,22 @@ export async function verifyOperationsBrowser(context) {
     await staffPage.getByRole('button', { name: 'Cerrar detalle', exact: true }).click().catch(() => {
       throw new Error('ACTV operations browser phase failed: original cashier detail close');
     });
+    await staffPage.getByRole('button', { name: 'Caja y recuperación', exact: true }).click();
+    const cashierStation = staffPage.getByRole('region', { name: 'Punto de venta', exact: true });
+    await cashierStation.getByText('Turno abierto', { exact: true }).waitFor();
+    const terminal = cashierStation.getByRole('radio', { name: 'Tarjeta · terminal', exact: true });
+    await terminal.press('Space');
+    check(await terminal.isChecked());
+    await cashierStation.getByRole('button', { name: 'Recuperar orden', exact: true }).click();
+    await cashierStation.getByLabel('Identificador de orden a recuperar', { exact: true }).fill(order.order_id);
+    await cashierStation.getByRole('button', { name: 'Recuperar por identificador', exact: true }).click();
+    const activeCheckout = cashierStation.getByRole('region', { name: 'Cobro y emisión de folios', exact: true });
+    await activeCheckout.getByText('Pago confirmado · folios emitidos', { exact: true }).waitFor();
+    await activeCheckout.getByRole('button', { name: 'Ver recibo', exact: true }).click();
+    const recoveredReceipt = staffPage.getByRole('dialog', { name: 'Recibo de inscripción', exact: true });
+    check((await recoveredReceipt.innerText()).includes(registration.folio_asignado));
+    await recoveredReceipt.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    equal((await db.query('select count(*)::integer as n from actv_payments.captures where order_id=$1', [order.order_id])).rows[0].n, 1);
     await staffPage.getByRole('button', { name: 'Entrega de kits', exact: true }).click();
     await staffPage.getByRole('searchbox', { name: 'Folio o nombre para entrega de kit' }).fill(registration.folio_asignado);
     await staffPage.getByRole('button', { name: 'Entregar Kit', exact: true }).click();

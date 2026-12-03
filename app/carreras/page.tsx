@@ -42,8 +42,11 @@ export default async function RacesPage({ searchParams }: { searchParams: Promis
   const { races, unavailable } = await loadPublicRaces();
   const { q } = await searchParams;
   const search = typeof q === 'string' ? q.trim().slice(0, 80) : '';
-  const normalized = searchKey(search);
-  const results = search ? races.filter(race => searchKey([race.name, race.distance, race.venue].filter(Boolean).join(' ')).includes(normalized)) : races;
+  const terms = searchKey(search).split(/\s+/).filter(Boolean);
+  const results = terms.length ? races.filter(race => {
+    const searchable = searchKey([race.name, race.distance, race.venue].filter(Boolean).join(' '));
+    return terms.every(term => searchable.includes(term));
+  }) : races;
   return (
     <PublicSite active="/carreras">
       <div className={styles.page}>
@@ -54,7 +57,7 @@ export default async function RacesPage({ searchParams }: { searchParams: Promis
             {!unavailable && races.length > 0 && <form method="get" action="/carreras" className={styles.search}>
               <label htmlFor="race-search">Buscar por carrera, distancia o sede</label>
               <div>
-                <input id="race-search" name="q" type="search" maxLength={80} defaultValue={search} />
+                <input className="actv-control" id="race-search" name="q" type="search" maxLength={80} defaultValue={search} />
                 <button type="submit" className={styles.buy}>Buscar</button>
                 {search && <Link href="/carreras" className={styles.textLink}>Limpiar búsqueda</Link>}
               </div>

@@ -7,7 +7,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { supabase } from '../lib/supabase';
 import { handoverKit, recoverKitHandover, evidenceBlob, evidenceReference } from '../lib/kit-evidence';
-import { Search, Package, CheckCircle, X, Camera, Upload, PackageCheck, Eye, ChevronLeft, ChevronRight, Download, FileCode2, ChevronDown, Calendar } from 'lucide-react';
+import { Package, CheckCircle, X, Camera, Upload, Eye, ChevronLeft, ChevronRight, Download, FileCode2, Calendar } from 'lucide-react';
 
 // ==========================================
 // COMPRESOR NATIVO DE IMÁGENES
@@ -82,6 +82,7 @@ function KitEventBody({ eventos, userRole, eventId, selectedEvent, onSelectEvent
   const [deliveryError, setDeliveryError] = useState('');
   const [deliveryNotice, setDeliveryNotice] = useState('');
   const deliveryDialog = useRef<HTMLDialogElement>(null);
+  const evidenceDialog = useRef<HTMLDialogElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
   const kitSearch = useRef<HTMLInputElement>(null);
   const restoreSearch = useRef(false);
@@ -98,6 +99,9 @@ function KitEventBody({ eventos, userRole, eventId, selectedEvent, onSelectEvent
   useEffect(() => {
     if (modalEntrega && deliveryDialog.current && !deliveryDialog.current.open) deliveryDialog.current.showModal();
   }, [modalEntrega]);
+  useEffect(() => {
+    if (modalEvidencia && evidenceDialog.current && !evidenceDialog.current.open) evidenceDialog.current.showModal();
+  }, [modalEvidencia]);
   const loadCleanup = useCallback(async () => {
     if (!isManager) return;
     const { data, error } = await supabase.rpc('actv_evidence_cleanup_status');
@@ -132,22 +136,24 @@ function KitEventBody({ eventos, userRole, eventId, selectedEvent, onSelectEvent
     } catch (error) { alert(error instanceof Error ? error.message : 'No se pudo cambiar la retención.'); }
   };
 
-  const cargarDatos = useCallback(async () => {
+  const cargarDatos = useCallback(async (signal?: AbortSignal) => {
     const generation = ++loadGeneration.current;
     setCargando(true); setLoadError('');
     if (!selectedEvent) { setInscripciones([]); setTotalRegistros(0); setCargando(false); return; }
-    const { data, error } = await supabase.rpc('actv_operations_roster', {
+    const request = supabase.rpc('actv_operations_roster', {
       p_event_id: selectedEvent, p_query: busqueda.trim(), p_offset: (paginaActual - 1) * itemsPorPagina,
       p_limit: itemsPorPagina, p_filter: vistaActual === 'pendientes' ? 'pending' : 'delivered',
     });
-    if (generation !== loadGeneration.current) return;
+    const { data, error } = await (signal ? request.abortSignal(signal) : request);
+    if (signal?.aborted || generation !== loadGeneration.current) return;
     if (error || !data?.can_sell) { setInscripciones([]); setTotalRegistros(0); setLoadError(error?.message || 'Sin acceso actual a la entrega de kits.'); }
     else { setInscripciones(data.rows as Registration[]); setTotalRegistros(data.total); }
     setCargando(false);
   }, [selectedEvent, busqueda, paginaActual, vistaActual]);
   useEffect(() => {
-    const timer = setTimeout(() => { void cargarDatos(); }, 180);
-    return () => { clearTimeout(timer); loadGeneration.current++; };
+    const request = new AbortController();
+    const timer = setTimeout(() => { void cargarDatos(request.signal); }, 180);
+    return () => { clearTimeout(timer); request.abort(); };
   }, [cargarDatos]);
 
   const handleCapturaFoto = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -273,104 +279,61 @@ function KitEventBody({ eventos, userRole, eventId, selectedEvent, onSelectEvent
   };
 
   return (
-    <section className="animate-in fade-in slide-in-from-bottom-2 duration-500 space-y-8">
+    <section className="actv-reveal space-y-4">
 
       {/* CABECERA */}
-      <div className="bg-white p-6 md:p-8 rounded-3xl shadow-sm ring-1 ring-slate-200">
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-100 pb-6">
+      <div className="rounded-xl border border-[var(--actv-rule)] bg-white p-4 sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <h2 className="text-xl font-black text-slate-900 flex items-center tracking-tight">
-              <PackageCheck className="mr-2.5 text-orange-500 w-6 h-6" /> Logística de Kits
+              Entrega de kits
             </h2>
             <p className="text-sm text-slate-600 mt-1">Busca el folio, verifica el kit y registra la entrega con una foto.</p>
           </div>
-          <button onClick={cargarDatos} className="text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 hover:bg-slate-100 px-4 py-2.5 rounded-xl transition-all shadow-sm active:scale-95">
-            Actualizar Lista
+          <button type="button" disabled={cargando} onClick={() => void cargarDatos()} className="min-h-11 rounded-lg border border-[var(--actv-rule)] px-3 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50">
+            Actualizar
           </button>
         </div>
 
-        {isManager && <details className="mt-5 rounded-xl border border-slate-200 p-4 text-sm">
-          <summary className="font-bold cursor-pointer">Privacidad y conservación de evidencias</summary>
-          <p className="my-3">Fotos privadas. La eliminación automática requiere una política aprobada. Las fotos históricas sin fecha conocida se conservan hasta revisión; la retención legal impide eliminarlas.</p>
-          <p>Política actual: {cleanup?.policy.approved_days ? `${cleanup.policy.approved_days} días` : 'sin eliminación automática aprobada'}.</p>
-          <div className="my-3 flex flex-wrap gap-2 items-center">
-            <label>Días de conservación <input aria-label="Días de conservación" type="number" min="1" max="3650" value={retentionDays} onChange={e => setRetentionDays(e.target.value)} className="border rounded p-2 w-24" /></label>
-            <button disabled={policyBusy} onClick={() => void saveRetention(Number(retentionDays))} className="border rounded p-2">Aprobar política</button>
-            <button disabled={policyBusy} onClick={() => void saveRetention(null)} className="border rounded p-2">Pausar eliminación</button>
-            <button onClick={() => void loadCleanup()} className="border rounded p-2">Actualizar estado</button>
-            <button onClick={async () => {
-              const origin = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).origin;
-              const { error } = await supabase.rpc('actv_evidence_adopt_legacy', { p_origin: origin });
-              if (error) alert(error.message); else await loadCleanup();
-            }} className="border rounded p-2">Vincular fotos históricas de este servidor</button>
-          </div>
-          <p>Referencias históricas por revisar: {cleanup?.unmapped_legacy ?? '…'}. Trabajos de limpieza: {cleanup?.queue.length ?? 0}.</p>
-          {cleanup?.queue.filter(q => q.state !== 'done').map(q => <p key={q.evidence_id} className="mt-2 text-amber-800">{q.evidence_id}: {q.state}, intentos {q.attempts}{q.last_error ? ` · ${q.last_error}` : ''}</p>)}
-        </details>}
+        <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,28rem)_minmax(0,16rem)]">
+          <label className="grid gap-1 text-sm font-semibold">Folio o nombre para entrega de kit
+            <input ref={kitSearch} type="search" className="actv-control" placeholder="Ej. ACTV-042 o Ana Torres"
+              maxLength={120} value={busqueda} onChange={e => { setBusqueda(e.target.value); setPaginaActual(1); setDeliveryNotice(''); }}/>
+          </label>
+          {!eventId && <label className="grid gap-1 text-sm font-semibold">Carrera para entrega de kits
+            <select className="actv-control" value={selectedEvent} onChange={e => onSelectEvent(e.target.value)}>
+              <option value="">Selecciona una carrera</option>
+              {eventosDropdown.map(ev => <option key={ev.id} value={ev.id}>{ev.nombre_carrera}</option>)}
+            </select>
+          </label>}
+        </div>
 
         {/* BOTONES DE VISTA (PENDIENTES VS ENTREGADOS) */}
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-5 mt-6">
-          <div className="flex bg-slate-100 p-1.5 rounded-xl w-full md:w-auto shadow-inner">
-            <button
-              aria-pressed={vistaActual === 'pendientes'}
-              onClick={() => { setVistaActual('pendientes'); setPaginaActual(1); }}
-              className={`flex-1 md:flex-none px-6 py-2.5 rounded-lg text-sm font-bold transition-all duration-300 ${vistaActual === 'pendientes' ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-200/50' : 'text-slate-500 hover:text-slate-700'}`}
-            >
-              Kits Pendientes
-            </button>
-            <button
-              aria-pressed={vistaActual === 'entregados'}
-              onClick={() => { setVistaActual('entregados'); setPaginaActual(1); }}
-              className={`flex-1 md:flex-none px-6 py-2.5 rounded-lg text-sm font-bold transition-all duration-300 ${vistaActual === 'entregados' ? 'bg-white text-green-600 shadow-sm ring-1 ring-slate-200/50' : 'text-slate-500 hover:text-slate-700'}`}
-            >
-              Historial de Entregas
-            </button>
-          </div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <fieldset className="flex flex-wrap gap-2">
+            <legend className="sr-only">Estado de entrega</legend>
+            <label className="actv-choice"><input type="radio" name="kit-view" value="pending" checked={vistaActual === 'pendientes'}
+              onChange={() => { setVistaActual('pendientes'); setPaginaActual(1); }}/><span>Kits pendientes</span></label>
+            <label className="actv-choice"><input type="radio" name="kit-view" value="delivered" checked={vistaActual === 'entregados'}
+              onChange={() => { setVistaActual('entregados'); setPaginaActual(1); }}/><span>Historial de entregas</span></label>
+          </fieldset>
 
           {vistaActual === 'entregados' && (userRole === 'Administrador' || userRole === 'Moderador') && (
-            <div className="flex gap-2 w-full md:w-auto">
-              <button onClick={exportarCSV} className="flex-1 md:flex-none text-xs font-bold text-white bg-green-600 hover:bg-green-700 px-4 py-2.5 rounded-xl transition-all shadow-sm active:scale-95 flex items-center justify-center">
-                <Download className="w-4 h-4 md:mr-1.5" /> <span className="hidden md:inline">CSV</span>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={exportarCSV} className="flex min-h-11 items-center gap-2 rounded-lg border border-[var(--actv-rule)] bg-white px-3 text-sm font-semibold">
+                <Download size={16} aria-hidden="true"/> Exportar CSV
               </button>
-              <button onClick={exportarXML} className="flex-1 md:flex-none text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 px-4 py-2.5 rounded-xl transition-all shadow-sm active:scale-95 flex items-center justify-center">
-                <FileCode2 className="w-4 h-4 md:mr-1.5" /> <span className="hidden md:inline">XML</span>
+              <button type="button" onClick={exportarXML} className="flex min-h-11 items-center gap-2 rounded-lg border border-[var(--actv-rule)] bg-white px-3 text-sm font-semibold">
+                <FileCode2 size={16} aria-hidden="true"/> Exportar XML
               </button>
             </div>
           )}
         </div>
 
-        {/* FILTROS DE BÚSQUEDA Y CARRERA */}
-        <div className="flex flex-col md:flex-row gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100 mt-6">
-          <div className="relative w-full md:w-2/3 group">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 group-focus-within:text-slate-900 transition-colors" />
-            <input
-              ref={kitSearch}
-              type="search"
-              aria-label="Folio o nombre para entrega de kit"
-              placeholder="Folio o nombre del participante"
-              className="w-full bg-white border border-slate-200 p-3.5 pl-11 rounded-xl outline-none text-sm focus:ring-4 focus:ring-slate-900/5 focus:border-slate-400 text-slate-900 font-medium placeholder:font-normal placeholder:text-slate-400 shadow-sm transition-all"
-              value={busqueda}
-              onChange={(e) => { setBusqueda(e.target.value); setPaginaActual(1); setDeliveryNotice(''); }}
-            />
-          </div>
-          {!eventId && <div className="w-full md:w-1/3 relative">
-            <Package className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
-            <select
-              className="w-full bg-white border border-slate-200 p-3.5 pl-11 rounded-xl outline-none text-sm text-slate-900 font-bold shadow-sm appearance-none cursor-pointer focus:ring-4 focus:ring-slate-900/5 focus:border-slate-400 transition-all"
-              value={selectedEvent}
-              aria-label="Carrera para entrega de kits"
-              onChange={(e) => onSelectEvent(e.target.value)}
-            >
-              <option value="">Selecciona una carrera</option>
-              {eventosDropdown.map((ev) => <option key={ev.id} value={ev.id}>{ev.nombre_carrera}</option>)}
-            </select>
-            <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
-          </div>}
-        </div>
       </div>
 
       {loadError && <p role="alert" className="rounded bg-amber-50 p-4 text-amber-900">{loadError}</p>}
-      <p role="status" className={deliveryNotice ? 'rounded bg-green-50 p-4 font-semibold text-green-900' : 'sr-only'}>{deliveryNotice}</p>
+      <p role="status" className={deliveryNotice ? 'actv-feedback rounded-lg bg-green-50 p-3 font-semibold text-green-900' : 'sr-only'}>{deliveryNotice}</p>
       {cargando ? (
         <p role="status" className="px-4 py-6 text-slate-700">Consultando kits…</p>
       ) : (
@@ -378,7 +341,7 @@ function KitEventBody({ eventos, userRole, eventId, selectedEvent, onSelectEvent
           {/* GRID DE TARJETAS */}
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
             {filtradosPaginados.map((i) => (
-              <div key={i.id} className={`p-6 rounded-3xl border transition-all duration-300 group hover:-translate-y-1 ${i.kit_entregado ? 'bg-green-50/30 border-green-100 hover:shadow-md' : 'bg-white border-slate-200 shadow-sm hover:shadow-md hover:border-slate-300'}`}>
+              <article key={i.id} className="rounded-xl border border-[var(--actv-rule)] bg-white px-4 py-3">
 
                 <div className="flex justify-between items-start mb-4">
                   <span className="text-2xl font-black text-slate-800 tracking-tighter">{i.folio_asignado}</span>
@@ -407,7 +370,7 @@ function KitEventBody({ eventos, userRole, eventId, selectedEvent, onSelectEvent
                 <div className="pt-4 border-t border-slate-100">
                   {!i.kit_entregado && i.entry_allowed !== true && <p className="mb-3 text-sm text-amber-900">El acceso de este folio no está vigente. Consulta su inscripción antes de entregar el kit.</p>}
                   {!i.kit_entregado ? (
-                    <button disabled={i.entry_allowed !== true} onClick={() => setModalEntrega(i)} className="w-full py-3.5 bg-slate-900 hover:bg-black text-white rounded-xl text-sm font-black uppercase tracking-widest transition-all active:scale-95 shadow-md flex justify-center items-center disabled:opacity-45">
+                    <button type="button" disabled={i.entry_allowed !== true} onClick={() => setModalEntrega(i)} className="flex min-h-11 w-full items-center justify-center rounded-lg bg-[var(--actv-ink)] px-3 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-45">
                       <Package className="w-4 h-4 mr-2"/> Entregar Kit
                     </button>
                   ) : (
@@ -417,12 +380,11 @@ function KitEventBody({ eventos, userRole, eventId, selectedEvent, onSelectEvent
                   )}
                   {isManager && i.foto_evidencia && <button onClick={() => void cambiarRetencion(i.id)} className="w-full mt-2 border rounded-xl p-2 text-xs font-bold">Consultar / cambiar retención legal</button>}
                 </div>
-              </div>
+              </article>
             ))}
 
-            {filtradosGlobales.length === 0 && (
-              <div className="col-span-full py-16 text-center bg-white rounded-3xl border border-slate-200 shadow-sm">
-                <PackageCheck className="w-12 h-12 text-slate-300 mx-auto mb-3" />
+            {filtradosGlobales.length === 0 && !loadError && (
+              <div className="col-span-full rounded-xl border border-[var(--actv-rule)] bg-white p-4">
                 <p className="text-slate-600 font-bold">{busqueda.trim() ? 'No encontramos un kit con ese folio o nombre en esta vista.' : vistaActual === 'pendientes' ? 'No hay kits pendientes.' : 'Todavía no hay entregas registradas.'}</p>
               </div>
             )}
@@ -458,6 +420,25 @@ function KitEventBody({ eventos, userRole, eventId, selectedEvent, onSelectEvent
         </>
       )}
 
+        {isManager && <details className="mt-5 rounded-xl border border-slate-200 p-4 text-sm">
+          <summary className="font-bold cursor-pointer">Privacidad y conservación de evidencias</summary>
+          <p className="my-3">Fotos privadas. La eliminación automática requiere una política aprobada. Las fotos históricas sin fecha conocida se conservan hasta revisión; la retención legal impide eliminarlas.</p>
+          <p>Política actual: {cleanup?.policy.approved_days ? `${cleanup.policy.approved_days} días` : 'sin eliminación automática aprobada'}.</p>
+          <div className="my-3 flex flex-wrap gap-2 items-center">
+            <label>Días de conservación <input aria-label="Días de conservación" type="number" min="1" max="3650" value={retentionDays} onChange={e => setRetentionDays(e.target.value)} className="border rounded p-2 w-24" /></label>
+            <button disabled={policyBusy} onClick={() => void saveRetention(Number(retentionDays))} className="border rounded p-2">Aprobar política</button>
+            <button disabled={policyBusy} onClick={() => void saveRetention(null)} className="border rounded p-2">Pausar eliminación</button>
+            <button onClick={() => void loadCleanup()} className="border rounded p-2">Actualizar estado</button>
+            <button onClick={async () => {
+              const origin = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).origin;
+              const { error } = await supabase.rpc('actv_evidence_adopt_legacy', { p_origin: origin });
+              if (error) alert(error.message); else await loadCleanup();
+            }} className="border rounded p-2">Vincular fotos históricas de este servidor</button>
+          </div>
+          <p>Referencias históricas por revisar: {cleanup?.unmapped_legacy ?? '…'}. Trabajos de limpieza: {cleanup?.queue.length ?? 0}.</p>
+          {cleanup?.queue.filter(q => q.state !== 'done').map(q => <p key={q.evidence_id} className="mt-2 text-amber-800">{q.evidence_id}: {q.state}, intentos {q.attempts}{q.last_error ? ` · ${q.last_error}` : ''}</p>)}
+        </details>}
+
       {/* MODAL DE CONFIRMACIÓN DE ENTREGA */}
       {isMounted && modalEntrega && createPortal(
         <dialog ref={deliveryDialog} aria-labelledby="kit-delivery-title" onClose={cerrarModal}
@@ -467,19 +448,16 @@ function KitEventBody({ eventos, userRole, eventId, selectedEvent, onSelectEvent
             <button type="button" aria-label="Cerrar entrega de kit" disabled={procesando} onClick={() => deliveryDialog.current?.close()}
               className="absolute top-4 right-4 rounded-lg bg-slate-100 p-2 text-slate-700 hover:bg-slate-200 disabled:opacity-50"><X size={20}/></button>
 
-            <div className="text-center mb-8">
-              <div className="mx-auto bg-slate-900 w-14 h-14 rounded-2xl flex items-center justify-center mb-4 shadow-lg shadow-slate-900/20">
-                <Package className="w-7 h-7 text-white"/>
-              </div>
-              <h3 id="kit-delivery-title" className="text-2xl font-black text-slate-900 tracking-tight leading-none">Entrega de kit</h3>
-              <p className="text-[11px] text-slate-400 uppercase font-black tracking-widest mt-2">Folio Asignado: <span className="text-orange-500">{modalEntrega.folio_asignado}</span></p>
+            <div className="mb-4 pr-10">
+              <h3 id="kit-delivery-title" className="text-2xl font-bold text-slate-900">Entrega de kit</h3>
+              <p className="mt-1 text-sm text-slate-700">Folio <strong className="tabular-nums text-slate-900">{modalEntrega.folio_asignado}</strong></p>
             </div>
 
-            <div className="bg-slate-50 p-5 rounded-2xl border border-slate-200 mb-6 text-sm">
-              <p className="font-black text-slate-900 text-lg mb-1">{modalEntrega.atletas?.nombre} {modalEntrega.atletas?.apellido}</p>
-              <div className="flex justify-between mt-3 border-t border-slate-200 pt-3">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Talla: <span className="text-slate-900">{modalEntrega.atletas?.talla_playera}</span></span>
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Pq: <span className="text-slate-900">{modalEntrega.paquete_comprado}</span></span>
+            <div className="mb-4 rounded-xl border border-[var(--actv-rule)] bg-[var(--actv-paper)] p-4">
+              <p className="text-lg font-semibold text-slate-900">{[modalEntrega.atletas?.nombre, modalEntrega.atletas?.apellido].filter(Boolean).join(' ') || 'Nombre no registrado'}</p>
+              <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-700">
+                <span>Talla <strong className="text-slate-900">{modalEntrega.atletas?.talla_playera ?? 'No registrada'}</strong></span>
+                <span>Paquete <strong className="text-slate-900">{modalEntrega.paquete_comprado ?? 'No registrado'}</strong></span>
               </div>
             </div>
 
@@ -512,17 +490,17 @@ function KitEventBody({ eventos, userRole, eventId, selectedEvent, onSelectEvent
 
       {/* MODAL PARA VER LA FOTO DE EVIDENCIA */}
       {isMounted && modalEvidencia && createPortal(
-        <div className="fixed inset-0 bg-slate-900/95 backdrop-blur-md flex items-center justify-center z-[9999] p-4" onClick={() => setModalEvidencia(null)}>
-          <div className="relative max-w-lg w-full animate-in zoom-in-95 duration-200">
-            <button className="absolute -top-12 right-0 text-white/50 hover:text-white transition-colors bg-white/10 p-2 rounded-full"><X size={20}/></button>
-            <img src={modalEvidencia} alt="Evidencia de entrega" className="w-full h-auto max-h-[85vh] object-contain rounded-2xl shadow-2xl ring-1 ring-white/20" />
-            <div className="text-center mt-6">
-              <span className="bg-green-500/20 text-green-400 text-xs font-black uppercase tracking-widest px-4 py-2 rounded-full border border-green-500/30">
-                <CheckCircle className="w-3.5 h-3.5 inline-block mr-1.5 -mt-0.5"/> Kit Entregado y Verificado
-              </span>
-            </div>
+        <dialog ref={evidenceDialog} aria-labelledby="kit-evidence-title" onClose={() => setModalEvidencia(null)}
+          className="actv-reveal m-auto max-h-[90vh] w-[calc(100%_-_2rem)] max-w-xl overflow-auto rounded-xl bg-white p-4 backdrop:bg-slate-900/70">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h3 id="kit-evidence-title" className="text-lg font-semibold">Evidencia de entrega</h3>
+            <button type="button" aria-label="Cerrar evidencia de entrega" onClick={() => evidenceDialog.current?.close()}
+              className="grid size-11 place-items-center rounded-lg border border-[var(--actv-rule)]"><X size={20} aria-hidden="true"/></button>
           </div>
-        </div>,
+          {/* An authorized private download produces a browser-local object URL. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={modalEvidencia} alt="Fotografía privada del kit entregado" className="max-h-[70vh] w-full rounded-lg object-contain"/>
+        </dialog>,
         document.body
       )}
 

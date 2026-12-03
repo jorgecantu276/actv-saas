@@ -71,7 +71,7 @@ function LifecycleBody({ eventId, onChanged, canOpenPayments }: Props) {
   const [review, setReview] = useState<Transition>();
   const [uncertain, setUncertain] = useState(false);
   const confirmation = useRef<HTMLHeadingElement>(null);
-  const actionField = useRef<HTMLSelectElement>(null);
+  const actionField = useRef<HTMLFieldSetElement>(null);
   const inFlight = useRef(false);
 
   async function reload() {
@@ -169,17 +169,22 @@ function LifecycleBody({ eventId, onChanged, canOpenPayments }: Props) {
         {canOpenPayments ? <Link href={'/pagos?evento=' + encodeURIComponent(eventId)}>Revisar pagos y reembolsos de esta carrera</Link> : 'Pide a un administrador que revise los pagos y reembolsos de esta carrera.'}
       </p>}
       {state?.can_manage && state.phase !== 'cancelled' && <form key={state.revision} className={styles.lifecycleForm} onSubmit={requestReview} hidden={!!review}>
-        <label className={styles.field}>Acción
-          <select ref={actionField} name="action" required value={action} onChange={event => setAction(event.target.value as Action | '')}>
-            <option value="" disabled>Elige una acción</option>
-            {Object.entries(actions).map(([value, copy]) => <option value={value} key={value}>{copy.label}</option>)}
-          </select>
-        </label>
+        <fieldset ref={actionField}>
+          <legend className="mb-2 text-sm font-semibold">Acción para la carrera</legend>
+          <div className="flex flex-wrap gap-2">
+            {Object.entries(actions).map(([value, copy]) => (
+              <label className="actv-choice" key={value}>
+                <input type="radio" name="action" value={value} checked={action === value} required onChange={() => setAction(value as Action)}/>
+                <span>{copy.label}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
         {action && <>
           <p className={styles.muted}>{actions[action].effect}</p>
-          {action === 'postpone' && <label className={styles.field}>Nueva fecha para aplazamiento<input type="date" name="date" required/></label>}
-          <label className={styles.field}>Motivo interno<textarea name="reason" rows={2} required minLength={10} maxLength={500}/></label>
-          <label className={styles.field}>Aviso para participantes<textarea name="message" rows={2} maxLength={1000} defaultValue={state.public_message} aria-describedby="actv-public-message-hint"/></label>
+          {action === 'postpone' && <label className={styles.field}>Nueva fecha para aplazamiento<input className="actv-control" type="date" name="date" required/></label>}
+          <label className={styles.field}>Motivo interno<textarea className="actv-control" name="reason" rows={2} required minLength={10} maxLength={500}/></label>
+          <label className={styles.field}>Aviso para participantes<textarea className="actv-control" name="message" rows={2} maxLength={1000} defaultValue={state.public_message} aria-describedby="actv-public-message-hint"/></label>
           <p id="actv-public-message-hint" className={styles.muted}>Se muestra en ACTV. Deja el campo vacío para retirar el aviso actual.</p>
           <button className={styles.button}>{actions[action].review}</button>
         </>}
@@ -201,7 +206,7 @@ function LifecycleBody({ eventId, onChanged, canOpenPayments }: Props) {
           </button>
           {!uncertain && <button type="button" disabled={busy} className={styles.button} onClick={() => {
             setReview(undefined);
-            requestAnimationFrame(() => actionField.current?.focus());
+            requestAnimationFrame(() => actionField.current?.querySelector<HTMLInputElement>('input:checked')?.focus());
           }}>Volver y editar</button>}
         </div>
       </form>}

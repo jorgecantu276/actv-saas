@@ -1,0 +1,83 @@
+import type { PackageNumber, Race } from '../../_pagos/api';
+import { participantFields, type ParticipantData, type ParticipantField } from '../../../lib/registration-contract';
+
+export type ParticipantForm = ParticipantData & {
+  rowId: string;
+  package: PackageNumber | '';
+  noticeAccepted: boolean;
+  waiverAccepted: boolean;
+};
+
+export type FieldIssue = { target: string; message: string; participantId?: string };
+
+export const emailId = 'checkout-buyer-email';
+export const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
+const baseFields: ParticipantField[] = ['nombre', 'apellido', 'telefono', 'telefono_emergencia'];
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
+
+export function createParticipant(options: Race['options']): ParticipantForm {
+  return {
+    rowId: crypto.randomUUID(),
+    package: options.length === 1 ? options[0].id : '',
+    noticeAccepted: false,
+    waiverAccepted: false,
+  };
+}
+
+export function participantInputId(rowId: string, field: string) {
+  return `participant-${rowId}-${field}`;
+}
+
+export function editableFields(race: Race) {
+  return participantFields.filter(([key]) => key !== 'talla_playera' &&
+    (baseFields.includes(key) || race.registrationPolicy?.required_fields.includes(key)));
+}
+
+export function participantName(participant: ParticipantForm) {
+  return [participant.nombre?.trim(), participant.apellido?.trim()].filter(Boolean).join(' ');
+}
+
+export function normalizedBirthDate(input: string | null | undefined) {
+  if (!input) return undefined;
+  const value = input.trim();
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const local = /^(\d{1,2})[/.\s-](\d{1,2})[/.\s-](\d{4})$/.exec(value) ||
+    /^(\d{2})(\d{2})(\d{4})$/.exec(value);
+  const date = iso?.[0] || (local
+    ? `${local[3]}-${local[2].padStart(2, '0')}-${local[1].padStart(2, '0')}`
+    : '');
+  if (!date || date.startsWith('0000')) return undefined;
+  const timestamp = new Date(date + 'T00:00:00Z');
+  if (!Number.isFinite(timestamp.getTime()) || timestamp.toISOString().slice(0, 10) !== date) return undefined;
+  return date <= new Date().toISOString().slice(0, 10) ? date : undefined;
+}
+
+export function validateBuyer(email: string): FieldIssue[] {
+  return email.trim().length <= 250 && emailPattern.test(email.trim())
+    ? []
+    : [{ target: emailId, message: 'Escribe un correo de contacto válido.' }];
+}
+
+export function validateParticipant(participant: ParticipantForm, race: Race): FieldIssue[] {
+  const issues: FieldIssue[] = [];
+  function add(field: string, message: string) {
+    issues.push({ target: participantInputId(participant.rowId, field), message, participantId: participant.rowId });
+  }
+  for (const [key, label, type, maximum] of editableFields(race)) {
+    const value = participant[key]?.trim() ?? '';
+    if (type === 'date') {
+      if (!normalizedBirthDate(value)) add(key, 'Escribe una fecha de nacimiento válida en formato DD/MM/AAAA.');
+    } else if (type === 'email') {
+      if (value.length > maximum || !emailPattern.test(value)) add(key, 'Escribe un correo válido para este participante.');
+    } else if (type === 'tel') {
+      if (value.length < 7 || value.length > maximum) add(key, `Escribe un ${label.toLowerCase()} con 7 a ${maximum} caracteres.`);
+    } else if (!value || value.length > maximum) {
+      add(key, `Completa este campo: ${label.toLowerCase()}.`);
+    }
+  }
+  if (!race.options.some(option => option.id === participant.package)) add('package', 'Elige un paquete.');
+  if (!shirtSizes.includes(participant.talla_playera ?? '')) add('talla_playera', 'Elige una talla de playera.');
+  if (race.registrationPolicy?.notice_version && !participant.noticeAccepted) add('notice', 'Acepta el aviso de privacidad.');
+  if (race.registrationPolicy?.waiver_version && !participant.waiverAccepted) add('waiver', 'Acepta las condiciones de participación.');
+  return issues;
+}

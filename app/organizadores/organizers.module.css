@@ -57,8 +57,8 @@
   font-weight: 700;
 }
 .environment[data-test='true'] { color: #684913; background: #f6ebd1; }
-.page :is(a, button, input, summary, textarea):focus-visible {
-  outline: 2px solid #181818;
+.page :is(a, button, input, summary, textarea, select):focus-visible {
+  outline: 2px solid var(--actv-ink);
   outline-offset: 3px;
 }
 
@@ -93,15 +93,7 @@
 .fields[id] { scroll-margin-top: 1.5rem; }
 .fieldGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; align-items: end; }
 .paymentInput {
-  width: 100%;
-  min-width: 0;
-  min-height: 2.75rem;
-  border: 1px solid #968f81;
-  border-radius: var(--actv-radius);
-  background: #fff;
-  padding: .45rem .6rem;
-  margin-top: .25rem;
-  font-size: 1rem;
+  margin-top: .5rem;
   font-weight: 500;
 }
 .paymentInput:disabled { opacity: .65; }
@@ -130,19 +122,36 @@
 .settings, .results { margin-top: 2.2rem; }
 .settingsGrid { margin-top: 1.5rem; }
 .settingsGrid > * { border-top: 1px solid var(--actv-rule); padding-top: 1rem; }
-.launchList { list-style: decimal; padding-left: 1.5rem; }
-.launchList li { padding: .75rem 0 .75rem .25rem; border-bottom: 1px solid var(--actv-rule); }
+.launchList { display: grid; list-style: decimal; padding-left: 1.5rem; }
+.launchList li { min-width: 0; padding: .75rem 0 .75rem .25rem; border-bottom: 1px solid var(--actv-rule); }
 .launchList a { display: inline-block; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
-.launchList [data-next='true'] a { text-decoration-color: var(--actv-action); text-decoration-thickness: 3px; }
+.launchList [aria-current='step'] a { text-decoration-color: #98402a; text-decoration-thickness: 3px; }
 .launchList span { display: block; margin-top: .25rem; color: var(--actv-neutral); font-size: .85rem; }
-.fields .checkbox { display: flex; align-items: center; gap: .5rem; }
-.checkbox input { width: 1.05rem; height: 1.05rem; accent-color: #181818; }
+.savedValues { display: grid; gap: 0; }
+.savedValues > div { padding: .65rem 0; border-bottom: 1px solid var(--actv-rule); }
+.savedValues dt { color: var(--actv-neutral); font-size: .8rem; }
+.savedValues dd { margin-top: .2rem; font-weight: 650; overflow-wrap: anywhere; }
 .textLink { min-height: 2.4rem; font-size: .84rem; }
+.textLink:disabled { opacity: .55; cursor: not-allowed; }
+.savedAddress { font-family: var(--font-geist-mono), monospace; font-size: .84rem; overflow-wrap: anywhere; }
+.registrationControls { display: grid; gap: .75rem; padding-top: .85rem; border-top: 1px solid var(--actv-rule); }
+.registrationReview { display: grid; gap: .7rem; padding: .85rem; border-left: 3px solid #98402a; background: #fff9f2; }
+.registrationReview h4 { margin: 0; font-weight: 780; }
+.registrationReview p { font-size: .9rem; color: var(--actv-neutral); }
+.closeButton { composes: outlineButton; border-color: #92372a; color: #873527; }
+.fieldError, .savedFeedback { padding: .55rem .65rem; border-left: 3px solid currentColor; font-size: .9rem; }
+.fieldError { color: #873527; background: #fff3ed; }
+.savedFeedback { color: var(--actv-forest); background: #eef5ed; }
+.registrationReview h4:focus, .fieldError:focus { outline: 2px solid currentColor; outline-offset: 3px; }
+.modeChoices { display: flex; gap: .5rem; flex-wrap: wrap; margin-block: .5rem; }
 
 @media (min-width: 48rem) {
   .homeGrid { grid-template-columns: minmax(0, 1.28fr) minmax(0, 1fr); gap: 2rem; }
   .settingsGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; }
   .createForm { border-top: 0; border-left: 1px solid #d6d2c8; padding: 0 0 0 1.7rem; }
+}
+@media (min-width: 62rem) {
+  .launchList { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.5rem; }
 }
 @media (max-width: 25rem) {
   .race { grid-template-columns: 5rem minmax(0, 1fr) auto; }

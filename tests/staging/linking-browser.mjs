@@ -139,7 +139,7 @@ export async function verifyLinkingBrowser({ managerPage, browser, appOrigin, ap
     await managerPage.locator('summary').filter({ hasText: 'Administración y reportes' }).click();
     await managerPage.getByRole('button', { name: 'Configuración', exact: true }).click();
     const lifecycle = managerPage.locator('section').filter({ has: managerPage.getByRole('heading', { name: 'Estado y cancelación de la carrera', exact: true }) }).last();
-    await lifecycle.locator('select[name="action"]').selectOption('cancel');
+    await lifecycle.getByRole('radio', { name: 'Cancelar definitivamente', exact: true }).press('Space');
     await lifecycle.getByLabel('Motivo interno', { exact: true }).fill('Synthetic browser event cancellation reviewed');
     await lifecycle.getByLabel('Aviso para participantes', { exact: true }).fill('Synthetic event canceled. Contact operations about accepted payments.');
     await lifecycle.getByRole('button', { name: 'Revisar cancelación', exact: true }).click();

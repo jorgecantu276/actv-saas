@@ -12,7 +12,8 @@ import { PublicSite } from '../_pagos/public-site';
 import { PaymentAlert } from '../_pagos/ui';
 import styles from './organizers.module.css';
 
-const { primaryButton, outlineButton, paymentInput } = styles;
+const { primaryButton, outlineButton } = styles;
+const paymentInput = `actv-control ${styles.paymentInput}`;
 
 type ConnectionState = {
   accountId?: string | null;
@@ -277,11 +278,13 @@ function OrganizerHome() {
                   inputMode="numeric" required disabled={busy || loading} />
               </label>
             </div>
-            <label>Entorno de cobro
-              <select className={paymentInput} name="mode" defaultValue="" required disabled={busy || loading}>
-                <option value="" disabled>Selecciona el entorno</option><option value="test">Pruebas</option><option value="live">Real</option>
-              </select>
-            </label>
+            <fieldset disabled={busy || loading}>
+              <legend>Entorno de cobro</legend>
+              <div className={styles.modeChoices}>
+                <label className="actv-choice"><input type="radio" name="mode" value="test" required /><span>Pruebas</span></label>
+                <label className="actv-choice"><input type="radio" name="mode" value="live" /><span>Real</span></label>
+              </div>
+            </fieldset>
             <details className={styles.address}>
               <summary>Editar dirección de inscripción</summary>
               <label>Enlace público de la carrera
@@ -310,7 +313,6 @@ export default function Organizers({ initialEventId, shouldResume, linkFailed }:
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const eventId = initialEventId;
   const [slug, setSlug] = useState('');
-  const [onlineEnabled, setOnlineEnabled] = useState(false);
   const [connection, setConnection] = useState<ConnectionState | null>(null);
   const [detail, setDetail] = useState<EventDetail | null>(null);
   const [detailError, setDetailError] = useState('');
@@ -318,8 +320,18 @@ export default function Organizers({ initialEventId, shouldResume, linkFailed }:
   const [busy, setBusy] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [feedback, setFeedback] = useState<{ target: 'logistics' | 'stripe' | 'registration'; text: string; error?: boolean } | null>(null);
   const viewingEvent = isEventUuid(initialEventId);
+  const [editingLogistics, setEditingLogistics] = useState(false);
+  const [editingAddress, setEditingAddress] = useState(false);
+  const [registrationChange, setRegistrationChange] = useState<'open' | 'close' | null>(null);
+  const logisticsButton = useRef<HTMLButtonElement>(null);
+  const venueField = useRef<HTMLInputElement>(null);
+  const addressButton = useRef<HTMLButtonElement>(null);
+  const addressField = useRef<HTMLInputElement>(null);
+  const registrationButton = useRef<HTMLButtonElement>(null);
+  const confirmationTitle = useRef<HTMLHeadingElement>(null);
+  const feedbackAlert = useRef<HTMLParagraphElement>(null);
   const returnPath = viewingEvent
     ? `/organizadores?evento=${encodeURIComponent(initialEventId)}${shouldResume ? '&reanudar=1' : ''}`
     : '/organizadores';
@@ -346,8 +358,6 @@ export default function Organizers({ initialEventId, shouldResume, linkFailed }:
           accountId: result.account_id, ready: result.ready,
           onlineEnabled: result.online_enabled, slug: result.slug, eventName: result.event_name,
         });
-        setOnlineEnabled(result.online_enabled);
-        setSlug(result.slug);
         setDetailError('');
       } catch {
         if (controller.signal.aborted) return;
@@ -358,6 +368,11 @@ export default function Organizers({ initialEventId, shouldResume, linkFailed }:
     return () => controller.abort();
   }, [detailRefresh, initialEventId, session?.user.id]);
 
+  useEffect(() => { if (editingLogistics) venueField.current?.focus(); }, [editingLogistics]);
+  useEffect(() => { if (editingAddress) addressField.current?.focus(); }, [editingAddress]);
+  useEffect(() => { if (registrationChange) confirmationTitle.current?.focus(); }, [registrationChange]);
+  useEffect(() => { if (feedback?.error) feedbackAlert.current?.focus(); }, [feedback]);
+
   function organizerError(cause: unknown) {
     return cause instanceof PaymentsError && (cause.status === 403 || cause.status === 404)
       ? 'Tu cuenta no tiene acceso a este evento o el evento no existe.'
@@ -367,7 +382,7 @@ export default function Organizers({ initialEventId, shouldResume, linkFailed }:
   async function signOut() {
     setSigningOut(true);
     setError('');
-    setNotice('');
+    setFeedback(null);
     try {
       const { error } = await supabase.auth.signOut({ scope: 'local' });
       if (error) throw error;
@@ -375,8 +390,10 @@ export default function Organizers({ initialEventId, shouldResume, linkFailed }:
       setConnection(null);
       setDetail(null);
       setDetailError('');
-      setOnlineEnabled(false);
       setSlug('');
+      setEditingLogistics(false);
+      setEditingAddress(false);
+      setRegistrationChange(null);
     } catch {
       setError('No se pudo cerrar la sesión. Intenta de nuevo.');
     } finally {
@@ -387,60 +404,70 @@ export default function Organizers({ initialEventId, shouldResume, linkFailed }:
   async function stripeAction(action: 'status' | 'onboard') {
     if (!isEventUuid(eventId.trim())) { setError('Escribe el ID del evento.'); return; }
     setBusy(true);
-    setError('');
-    setNotice('');
+    setFeedback(null);
     try {
       const result = await paymentFunction<ConnectionState>('actv-organizer-connect', { action, eventId: eventId.trim() });
       if (action === 'onboard' && result.onboardingUrl) goToStripe(result.onboardingUrl, 'onboarding');
       setConnection(result);
-      if (action === 'status') setNotice(result.ready ? 'La cuenta de Stripe está lista.' : 'Stripe todavía requiere información.');
+      if (action === 'status') setFeedback({ target: 'stripe', text: result.ready ? 'Conexión verificada.' : 'Stripe todavía requiere información.' });
     } catch (cause) {
-      setError(organizerError(cause));
+      setFeedback({ target: 'stripe', text: organizerError(cause), error: true });
     } finally {
       setBusy(false);
     }
   }
 
-  async function publish(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const selectedEventId = eventId.trim();
-    if (!isEventUuid(selectedEventId)) { setError('Escribe el ID del evento.'); return; }
-    if (onlineEnabled && !ready) { setError('Completa la conexión con Stripe antes de abrir las inscripciones.'); return; }
-    const name = slug.trim() === selectedEventId ? '' : slug.trim();
-    if (name && (isEventUuid(name) || !validRaceSlug.test(name))) { setError('Usa letras minúsculas, números y guiones en la dirección.'); return; }
+  async function configureRegistration(onlineEnabled: boolean | null, address?: string) {
+    if (busy || signingOut) return;
     setBusy(true);
-    setError('');
-    setNotice('');
+    setFeedback(null);
     try {
       const { data, error: configError } = await supabase.rpc('actv_configure_event', {
-        p_event_id: selectedEventId, p_online_enabled: onlineEnabled,
-        ...(name ? { p_slug: name } : {}),
+        p_event_id: eventId, p_online_enabled: onlineEnabled,
+        ...(address ? { p_slug: address } : {}),
       });
-      if (configError) {
-        setError(configError.code === '23505' ? 'Esa dirección ya pertenece a otra carrera.'
-          : 'No pudimos guardar el evento. Revisa tus permisos y la conexión con Stripe.');
+      if (configError || !data) {
+        setFeedback({ target: 'registration', error: true, text: configError?.code === '23505' ? 'Esa dirección ya pertenece a otra carrera.'
+          : configError?.message === 'La edición ya tiene obligaciones; conserva nombre, fecha, dirección y entorno' ? 'La dirección ya no se puede cambiar porque esta carrera tiene pedidos o inscripciones.'
+          : 'No se confirmó el cambio. Revisa la conexión y el estado de la carrera antes de reintentar.' });
+        return;
+      }
+      setConnection((current) => ({
+        ...current, onlineEnabled: data.online_enabled, slug: data.slug ?? current?.slug,
+        ready: data.ready ?? current?.ready, eventName: data.event_name ?? current?.eventName,
+      }));
+      setFeedback({ target: 'registration', text: address ? 'Dirección guardada.' : data.online_enabled
+        ? (detail?.live_mode ? 'Se abrieron las inscripciones en línea.' : 'Se abrieron las inscripciones de prueba.')
+        : 'Se cerraron las inscripciones en línea.' });
+      if (address) {
+        setEditingAddress(false);
+        requestAnimationFrame(() => addressButton.current?.focus());
       } else {
-        setConnection((current) => ({
-          ...current, onlineEnabled: data?.online_enabled ?? onlineEnabled, slug: data?.slug ?? (name || current?.slug),
-          ready: data?.ready ?? current?.ready, eventName: data?.event_name ?? current?.eventName,
-        }));
-        if (typeof data?.slug === 'string') setSlug(data.slug);
-        setNotice(onlineEnabled ? detail?.live_mode ? 'Las inscripciones están abiertas al público.' : 'Las inscripciones de prueba están habilitadas.'
-          : 'Las inscripciones en línea están cerradas.');
+        setRegistrationChange(null);
+        requestAnimationFrame(() => registrationButton.current?.focus());
       }
     } catch {
-      setError('No pudimos guardar el evento. Intenta de nuevo.');
+      setFeedback({ target: 'registration', text: 'No se confirmó el cambio. Vuelve a consultar el estado antes de reintentar.', error: true });
     } finally {
       setBusy(false);
     }
+  }
+
+  function saveAddress(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const address = slug.trim();
+    if (address.length < 2 || isEventUuid(address) || !validRaceSlug.test(address)) {
+      setFeedback({ target: 'registration', text: 'Usa de 2 a 80 caracteres con letras minúsculas, números y guiones.', error: true });
+      return;
+    }
+    void configureRegistration(null, address);
   }
 
   async function saveLogistics(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     setBusy(true);
-    setError('');
-    setNotice('');
+    setFeedback(null);
     try {
       const { data, error: saveError } = await supabase.rpc('actv_save_race_logistics', {
         p_event_id: eventId,
@@ -450,9 +477,11 @@ export default function Organizers({ initialEventId, shouldResume, linkFailed }:
       });
       if (saveError || !data) throw saveError ?? new Error('Missing race details');
       setDetail(current => current && { ...current, public_details: data as RaceDetails });
-      setNotice('Datos para participantes guardados.');
+      setFeedback({ target: 'logistics', text: 'Datos guardados.' });
+      setEditingLogistics(false);
+      requestAnimationFrame(() => logisticsButton.current?.focus());
     } catch {
-      setError('No se guardaron los datos para participantes. Revisa los campos y vuelve a intentar.');
+      setFeedback({ target: 'logistics', text: 'No se guardaron los datos. Revisa el lugar, la hora y la entrega de kits.', error: true });
     } finally {
       setBusy(false);
     }
@@ -464,9 +493,30 @@ export default function Organizers({ initialEventId, shouldResume, linkFailed }:
   const paused = Boolean(publicDetails?.sales_paused);
   const cancelled = publicDetails?.phase === 'cancelled';
   const logisticsReady = Boolean(publicDetails?.venue && publicDetails.start_time && publicDetails.pickup_details);
-  const nextStep = !logisticsReady ? 'details' : !ready ? 'stripe' : !listed && !paused && !cancelled ? 'publish' : null;
+  const openingBlocker = cancelled ? 'La carrera está cancelada.' : paused ? 'Las ventas se pausaron en Operaciones.'
+    : !ready ? 'Completa la conexión con Stripe para abrir las inscripciones.' : null;
+  const nextStep = cancelled || paused ? null : !ready ? 'stripe' : !listed ? 'publish' : !logisticsReady ? 'details' : null;
   const registrationStatus = cancelled ? 'Carrera cancelada' : paused ? 'Ventas pausadas'
-    : listed && ready ? 'Inscripciones habilitadas' : 'Inscripciones cerradas';
+    : listed && ready ? (detail?.live_mode ? 'Inscripciones abiertas' : 'Inscripciones de prueba abiertas')
+    : listed ? 'Cobros bloqueados por Stripe' : 'Inscripciones cerradas';
+  const savedAddress = connection?.slug || eventId;
+  const registrationLabel = listed ? 'Cerrar inscripciones' : detail?.live_mode ? 'Abrir inscripciones' : 'Abrir inscripciones de prueba';
+  const nextAction = nextStep === 'stripe' ? (connection?.accountId ? 'Continuar en Stripe' : 'Conectar Stripe')
+    : nextStep === 'publish' ? registrationLabel : 'Completar datos para participantes';
+
+  function nextLaunchAction() {
+    setFeedback(null);
+    if (nextStep === 'stripe') void stripeAction('onboard');
+    if (nextStep === 'publish') setRegistrationChange('open');
+    if (nextStep === 'details') setEditingLogistics(true);
+  }
+
+  function showFeedback(target: NonNullable<typeof feedback>['target']) {
+    if (feedback?.target !== target) return null;
+    return feedback.error
+      ? <p ref={feedbackAlert} id={`${target}-error`} role="alert" tabIndex={-1} className={styles.fieldError}>{feedback.text}</p>
+      : <p role="status" className={`${styles.savedFeedback} actv-feedback`}>{feedback.text}</p>;
+  }
 
   if (session === null) return <AccountEntry audience="organizer" returnPath={returnPath} linkFailed={linkFailed} />;
 
@@ -513,21 +563,26 @@ export default function Organizers({ initialEventId, shouldResume, linkFailed }:
                 <section className={styles.settings} aria-labelledby="launch-title">
                   <div className={styles.listHeading}>
                     <h2 id="launch-title" className={styles.heading}>Preparar la inscripción</h2>
-                    <Link className={outlineButton} href={`/operaciones?evento=${eventId}`}>Ir a Operaciones <ArrowUpRight size={16} aria-hidden /></Link>
+                    <div className={styles.actions}>
+                      {nextStep && !registrationChange && !editingAddress && !editingLogistics && <button type="button" className={primaryButton}
+                        disabled={busy || signingOut} onClick={nextLaunchAction}>{nextAction} <ArrowUpRight size={16} aria-hidden="true" /></button>}
+                      <Link className={styles.textLink} href={`/operaciones?evento=${eventId}`}>Ir a Operaciones <ArrowUpRight size={16} aria-hidden /></Link>
+                    </div>
                   </div>
                   <ol className={styles.launchList}>
-                    <li data-next={nextStep === 'details'}><a href="#datos-participantes">Completar los datos de la carrera</a><span>{logisticsReady ? 'Completo' : 'Lugar, hora y entrega de kits'}</span></li>
-                    <li data-next={nextStep === 'stripe'}><a href="#cobros-stripe">Conectar Stripe</a><span>{ready ? 'Listo para cobrar' : 'Pendiente'}</span></li>
-                    <li data-next={nextStep === 'publish'}><a href="#pagina-inscripcion">Abrir las inscripciones</a><span>{registrationStatus}</span></li>
+                    <li aria-current={nextStep === 'stripe' ? 'step' : undefined}><a href="#cobros-stripe">Cobros con Stripe</a><span>{ready ? 'Conexión lista' : 'Falta configurar Stripe'}</span></li>
+                    <li aria-current={nextStep === 'publish' ? 'step' : undefined}><a href="#pagina-inscripcion">Inscripciones en línea</a><span>{registrationStatus}</span></li>
+                    <li aria-current={nextStep === 'details' ? 'step' : undefined}><a href="#datos-participantes">Datos para participantes</a><span>{logisticsReady ? 'Completo' : 'Lugar, hora y entrega de kits pendientes'}</span></li>
                   </ol>
                 </section>
                 <section id="inscripcion-en-linea" className={styles.settings} aria-labelledby="checkout-title">
                   <h2 id="checkout-title" className={styles.heading}>Configuración pública</h2>
                   <div className={styles.settingsGrid}>
-                  <form id="datos-participantes" onSubmit={saveLogistics} className={styles.fields}>
-                    <h3>Datos para participantes</h3>
+                  <section id="datos-participantes" className={styles.fields} aria-labelledby="public-race-data">
+                    <h3 id="public-race-data">Datos para participantes</h3>
+                    {editingLogistics ? <form onSubmit={saveLogistics} className={`${styles.fields} actv-reveal`}>
                     <label>Lugar de salida
-                      <input className={paymentInput} name="venue" maxLength={180} defaultValue={publicDetails?.venue ?? ''} disabled={busy || signingOut} />
+                      <input ref={venueField} className={paymentInput} name="venue" maxLength={180} defaultValue={publicDetails?.venue ?? ''} disabled={busy || signingOut} />
                     </label>
                     <label>Hora de salida en Matamoros
                       <input className={paymentInput} name="start_time" type="time" defaultValue={publicDetails?.start_time ?? ''} disabled={busy || signingOut} />
@@ -535,8 +590,22 @@ export default function Organizers({ initialEventId, shouldResume, linkFailed }:
                     <label>Dónde y cuándo recoger el kit
                       <textarea className={paymentInput} name="pickup_details" rows={3} maxLength={500} defaultValue={publicDetails?.pickup_details ?? ''} disabled={busy || signingOut} />
                     </label>
-                    <button type="submit" className={outlineButton} disabled={busy || signingOut}>Guardar datos de la carrera</button>
-                  </form>
+                    <div className={styles.actions}>
+                      <button type="submit" className={primaryButton} disabled={busy || signingOut}>{busy ? 'Guardando…' : 'Guardar datos de la carrera'}</button>
+                      <button type="button" className={styles.textLink} disabled={busy || signingOut} onClick={() => { setFeedback(null); setEditingLogistics(false); requestAnimationFrame(() => logisticsButton.current?.focus()); }}>Cancelar</button>
+                    </div>
+                    </form> : <>
+                      <dl className={styles.savedValues}>
+                        <div><dt>Lugar de salida</dt><dd>{publicDetails?.venue || 'Pendiente'}</dd></div>
+                        <div><dt>Hora de salida en Matamoros</dt><dd>{publicDetails?.start_time?.slice(0, 5) || 'Pendiente'}</dd></div>
+                        <div><dt>Entrega de kits</dt><dd>{publicDetails?.pickup_details || 'Pendiente'}</dd></div>
+                      </dl>
+                      <button ref={logisticsButton} type="button" className={outlineButton} disabled={busy || signingOut} onClick={() => { setFeedback(null); setEditingLogistics(true); }}>
+                        {publicDetails?.venue || publicDetails?.start_time || publicDetails?.pickup_details ? 'Editar datos' : 'Agregar datos'} <ArrowRight size={16} aria-hidden="true" />
+                      </button>
+                    </>}
+                    {showFeedback('logistics')}
+                  </section>
                   <section id="cobros-stripe" className={styles.fields} aria-labelledby="stripe-title">
                     <h3 id="stripe-title">Cobros con Stripe</h3>
                     {shouldResume && !ready && <p className={styles.muted}>Continúa en Stripe para renovar el enlace de registro.</p>}
@@ -549,30 +618,64 @@ export default function Organizers({ initialEventId, shouldResume, linkFailed }:
                       {!ready && <button type="button" className={primaryButton} disabled={busy || signingOut} onClick={() => stripeAction('onboard')}>
                         {connection?.accountId ? 'Continuar en Stripe' : 'Conectar Stripe'} <ArrowUpRight size={16} aria-hidden="true" />
                       </button>}
-                      <button type="button" className={outlineButton} disabled={busy || signingOut} onClick={() => stripeAction('status')}>Consultar conexión</button>
+                      <button type="button" className={styles.textLink} disabled={busy || signingOut} onClick={() => stripeAction('status')}>Consultar conexión</button>
                     </div>
+                    {showFeedback('stripe')}
                   </section>
-                  <form id="pagina-inscripcion" onSubmit={publish} className={styles.fields}>
-                    <h3>Página de inscripción</h3>
-                    <label>Enlace público de la carrera
-                      <input disabled={busy || signingOut} value={slug} onChange={(event) => setSlug(event.target.value)} className={paymentInput} autoCapitalize="none" maxLength={80} spellCheck={false} placeholder="mi-carrera" />
-                    </label>
-                    <label className={styles.checkbox}>
-                      <input disabled={busy || signingOut || (!onlineEnabled && (!ready || paused || cancelled))} type="checkbox" checked={onlineEnabled} onChange={(event) => setOnlineEnabled(event.target.checked)} />
-                      {detail.live_mode ? 'Habilitar ventas en línea' : 'Habilitar inscripciones de prueba'}
-                    </label>
-                    {(paused || cancelled) && <p className={styles.muted}>El estado de la carrera se administra en Operaciones.</p>}
-                    <div className={styles.actions}>
-                      <button type="submit" className={onlineEnabled !== listed ? primaryButton : outlineButton} disabled={busy || signingOut}>
-                        {onlineEnabled === listed ? 'Guardar cambios' : onlineEnabled ? 'Abrir inscripciones' : 'Cerrar inscripciones'}
-                      </button>
-                      {connection?.onlineEnabled && <Link className={styles.textLink} href={`/carreras/${encodeURIComponent(connection.slug || eventId.trim())}`}>
-                        Ver página de inscripción <ArrowUpRight size={15} aria-hidden="true" />
-                      </Link>}
+                  <section id="pagina-inscripcion" className={styles.fields} aria-labelledby="registration-page-title">
+                    <h3 id="registration-page-title">Página de inscripción</h3>
+                    {editingAddress ? <form className={`${styles.fields} actv-reveal`} onSubmit={saveAddress}>
+                      <label>Dirección de inscripción
+                        <input ref={addressField} disabled={busy || signingOut} value={slug} onChange={(event) => setSlug(event.target.value)}
+                          className={paymentInput} required minLength={2} maxLength={80} autoCapitalize="none" spellCheck={false}
+                          aria-invalid={feedback?.target === 'registration' && feedback.error ? true : undefined}
+                          aria-describedby={feedback?.target === 'registration' && feedback.error ? 'public-link-preview registration-error' : 'public-link-preview'} />
+                      </label>
+                      <p id="public-link-preview" className={styles.savedAddress}>/carreras/{slug || 'mi-carrera'}</p>
+                      {listed && <p className={styles.muted}>Al cambiar la dirección, los enlaces que ya compartiste dejarán de abrir la inscripción.</p>}
+                      <p className={styles.muted}>La dirección queda fija cuando la carrera recibe pedidos o inscripciones.</p>
+                      <div className={styles.actions}>
+                        <button type="submit" className={primaryButton} disabled={busy || signingOut || slug.trim() === savedAddress}>Guardar dirección</button>
+                        <button type="button" className={styles.textLink} disabled={busy || signingOut} onClick={() => {
+                          setFeedback(null); setEditingAddress(false); requestAnimationFrame(() => addressButton.current?.focus());
+                        }}>Cancelar</button>
+                      </div>
+                    </form> : <>
+                      <dl className={styles.savedValues}><div><dt>Dirección guardada</dt><dd className={styles.savedAddress}>/carreras/{savedAddress}</dd></div></dl>
+                      <div className={styles.actions}>
+                        <button ref={addressButton} type="button" className={styles.textLink} disabled={busy || signingOut || Boolean(registrationChange)} onClick={() => {
+                          setFeedback(null); setSlug(savedAddress === eventId ? '' : savedAddress); setEditingAddress(true);
+                        }}>Editar dirección</button>
+                        {listed && !openingBlocker && <Link className={styles.textLink} href={`/carreras/${encodeURIComponent(savedAddress)}`}>
+                          Ver inscripción <ArrowUpRight size={15} aria-hidden="true" />
+                        </Link>}
+                      </div>
+                    </>}
+                    <div className={styles.registrationControls}>
+                      {openingBlocker && <p className={styles.muted}>{openingBlocker}</p>}
+                      {!registrationChange ? <button ref={registrationButton} type="button" className={listed || nextStep === 'publish' ? outlineButton : primaryButton}
+                        disabled={busy || signingOut || editingAddress || (!listed && Boolean(openingBlocker))} onClick={() => {
+                          setFeedback(null); setRegistrationChange(listed ? 'close' : 'open');
+                        }}>{registrationLabel}</button> : <form onSubmit={(event) => {
+                          event.preventDefault();
+                          if (registrationChange === 'close' || !openingBlocker) void configureRegistration(registrationChange === 'open');
+                        }} className={`${styles.registrationReview} actv-reveal`} aria-labelledby="registration-confirmation">
+                          <h4 id="registration-confirmation" ref={confirmationTitle} tabIndex={-1}>Confirmar {registrationChange === 'open' ? 'apertura' : 'cierre'}</h4>
+                          <p>{registrationChange === 'open' ? (detail.live_mode ? 'La carrera aceptará nuevas inscripciones y cobros reales.'
+                            : 'La carrera aceptará nuevas inscripciones de prueba.') : 'Se detendrán las nuevas inscripciones en línea. Los pedidos existentes se conservarán.'}</p>
+                          <div className={styles.actions}>
+                            <button type="submit" className={registrationChange === 'close' ? styles.closeButton : primaryButton}
+                              disabled={busy || signingOut || (registrationChange === 'open' && Boolean(openingBlocker))}>{busy ? 'Confirmando…'
+                                : registrationChange === 'open' ? registrationLabel : 'Confirmar cierre'}</button>
+                            <button type="button" className={styles.textLink} disabled={busy || signingOut} onClick={() => {
+                              setFeedback(null); setRegistrationChange(null); requestAnimationFrame(() => registrationButton.current?.focus());
+                            }}>Volver</button>
+                          </div>
+                        </form>}
                     </div>
-                  </form>
+                    {showFeedback('registration')}
+                  </section>
                   </div>
-                  {notice && <p className={`${styles.notice} actv-feedback`} role="status">{notice}</p>}
                 </section>
               </div>
             )}

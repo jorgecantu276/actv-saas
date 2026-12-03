@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { participantFields, type ParticipantData, type RegistrationRecordData } from '../lib/registration-contract';
+import styles from './EventOperations.module.css';
 
-const inputClass = 'mt-1 w-full rounded-lg border border-slate-300 p-2 text-sm';
 type Props = { registrationId: string; onChanged?: () => void };
 export default function RegistrationRecord(props: Props) {
   return <RegistrationRecordBody key={props.registrationId} {...props} />;
@@ -18,6 +18,9 @@ function RegistrationRecordBody({ registrationId, onChanged }: {
   const [message, setMessage] = useState('');
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const editor = useRef<HTMLFormElement>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const returnToEditButton = useRef(false);
   const pending = useRef<{ p_registration_id: string; p_expected_revision: number;
     p_request_id: string; p_patch: ParticipantData; p_reason: string } | null>(null);
   const [pendingVisible, setPendingVisible] = useState(false);
@@ -31,6 +34,13 @@ function RegistrationRecordBody({ registrationId, onChanged }: {
     setRecord(data as RegistrationRecordData);
     setForm((data as RegistrationRecordData).effective.participant);
   }, [registrationId]);
+  useEffect(() => {
+    if (editing) editor.current?.querySelector<HTMLInputElement>('input:not(:disabled)')?.focus();
+    else if (returnToEditButton.current) {
+      editButton.current?.focus();
+      returnToEditButton.current = false;
+    }
+  }, [editing]);
   useEffect(() => {
     const current = ++generation.current;
     void supabase.rpc('actv_registration_record', { p_registration_id: registrationId }).then(({ data, error }) => {
@@ -66,24 +76,24 @@ function RegistrationRecordBody({ registrationId, onChanged }: {
     finally { setBusy(false); }
   };
 
-  return <section aria-label="Datos e historial de inscripción" className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 text-slate-900">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 className="font-bold">Datos de esta inscripción</h3>
-      <button type="button" disabled={busy || pendingVisible} className="rounded border px-3 py-2 text-sm" onClick={() => void load().catch(error => setMessage(error.message))}>Actualizar</button>
+  return <section aria-label="Datos e historial de inscripción" className={styles.recordSection}>
+    <div className={styles.recordSectionHead}>
+      <h3>Datos de esta inscripción</h3>
+      {!editing && <button type="button" disabled={busy || pendingVisible} className={styles.rosterAction} onClick={() => void load().catch(error => setMessage(error.message))}>Actualizar</button>}
     </div>
-    {message && <p role="status" className="rounded bg-amber-50 p-3 text-sm">{message}</p>}
+    {message && <p role="status" className={styles.recordMessage}>{message}</p>}
     {!record && !message && <p role="status">Consultando inscripción…</p>}
     {record && <>
       <p className="text-sm">Revisión {record.revision} · {record.provenance === 'accepted_order' ? 'Datos conservados al aceptar la orden' : 'Datos retenidos; aceptación histórica incompleta o desconocida'}</p>
-      <dl className="grid gap-3 sm:grid-cols-2">{participantFields.map(([key, label]) => <div key={key}><dt className="text-xs text-slate-500">{label}</dt><dd>{record.effective.participant[key] || 'No registrado'}</dd></div>)}</dl>
+      {!editing && <dl className={styles.recordValues}>{participantFields.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{record.effective.participant[key] || 'No registrado'}</dd></div>)}</dl>}
       <p className="text-sm">Paquete: {record.effective.package?.name ?? 'No registrado'} · Evento: {record.effective.event?.name ?? record.event_id}</p>
       <p className="text-sm">Consentimiento: {record.original?.consent?.status === 'accepted' ? 'Aceptación registrada con la versión presentada' : 'Sin evidencia de aceptación registrada'}</p>
-      {record.can_correct && !editing && <button type="button" className="rounded bg-slate-900 px-4 py-2 text-white" onClick={() => setEditing(true)}>Corregir datos con motivo</button>}
-      {record.can_correct && editing && <form onSubmit={event => { event.preventDefault(); void save(); }} className="space-y-3">
+      {record.can_correct && !editing && <button ref={editButton} type="button" className={styles.checkInAction} onClick={() => { returnToEditButton.current = true; setEditing(true); }}>Corregir datos con motivo</button>}
+      {record.can_correct && editing && <form ref={editor} onSubmit={event => { event.preventDefault(); void save(); }} className={styles.recordEditor}>
         <p className="text-sm">Una corrección ajusta datos de esta inscripción. El historial conserva sus valores originales.</p>
-        <fieldset disabled={busy || pendingVisible} className="grid gap-3 sm:grid-cols-2">{participantFields.map(([key, label, type, max]) => <label key={key} className="text-sm">{label}<input className={inputClass} type={type} maxLength={max} value={form[key] ?? ''} onChange={event => setForm({ ...form, [key]: event.target.value })} /></label>)}</fieldset>
-        <label className="block text-sm">Motivo de la corrección<textarea className={inputClass} required minLength={5} maxLength={500} disabled={busy || pendingVisible} value={reason} onChange={event => setReason(event.target.value)} /></label>
-        <div className="flex gap-2"><button type="submit" disabled={busy} className="rounded bg-slate-900 px-4 py-2 text-white">{pendingVisible ? 'Consultar y reintentar la misma corrección' : 'Guardar corrección'}</button><button type="button" disabled={busy || pendingVisible} className="rounded border px-4 py-2" onClick={() => { setEditing(false); setForm(record.effective.participant); }}>Cancelar</button></div>
+        <fieldset disabled={busy || pendingVisible} className={styles.recordFields}>{participantFields.map(([key, label, type, max]) => <label key={key}>{label}<input className="actv-control" type={type} maxLength={max} value={form[key] ?? ''} onChange={event => setForm({ ...form, [key]: event.target.value })} /></label>)}</fieldset>
+        <label>Motivo de la corrección<textarea className="actv-control" required minLength={5} maxLength={500} disabled={busy || pendingVisible} value={reason} onChange={event => setReason(event.target.value)} /></label>
+        <div className={styles.actions}><button type="submit" disabled={busy} className={styles.checkInAction}>{pendingVisible ? 'Consultar y reintentar la misma corrección' : 'Guardar corrección'}</button><button type="button" disabled={busy || pendingVisible} className={styles.rosterAction} onClick={() => { setEditing(false); setForm(record.effective.participant); setReason(''); setMessage(''); }}>Cancelar</button></div>
       </form>}
       <details><summary className="cursor-pointer font-semibold">Valores aceptados originalmente</summary>{record.original ? <div className="mt-3 space-y-3">
         <dl className="grid gap-2 sm:grid-cols-2">{participantFields.map(([key, label]) => <div key={key}><dt className="text-xs text-slate-500">{label}</dt><dd className="text-sm">{record.original?.participant?.[key] || 'Desconocido'}</dd></div>)}</dl>
