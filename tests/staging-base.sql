@@ -31,7 +31,7 @@ create table public.atletas(
 );
 create table public.eventos(
   id uuid primary key default gen_random_uuid(), nombre_carrera text not null, fecha date not null,
-  organizador text not null, distancia text not null, descripcion text, activo boolean default true,
+  organizador text not null, distancia text not null, descripcion text, imagen_evento text, activo boolean default true,
   nombre_precio_1 text, precio_1 numeric, nombre_precio_2 text, precio_2 numeric,
   cupo_maximo integer, folio_inicial integer
 );

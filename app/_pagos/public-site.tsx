@@ -35,13 +35,6 @@ export function PublicSite({ children, active }: { children: ReactNode; active?:
   );
 }
 
-const raceDateFormatter = new Intl.DateTimeFormat('es-MX', {
-  dateStyle: 'long', timeZone: 'UTC',
-});
-
-export function raceDate(date: string) {
-  const timestamp = Date.parse(date);
-  return Number.isFinite(timestamp) ? raceDateFormatter.format(timestamp) : date;
-}
+export { raceDate } from './race-date';
 
 export const publicButton = 'inline-flex w-fit items-center gap-3 bg-[#ff633e] px-5 py-3 text-sm font-bold text-[#181818] hover:bg-[#ff7859] focus-visible:outline-2 focus-visible:outline-offset-4';
