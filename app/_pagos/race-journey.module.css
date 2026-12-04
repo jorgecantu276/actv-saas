@@ -349,3 +349,10 @@
   .sizeChoices { grid-template-columns: repeat(3, minmax(44px, 1fr)); }
   .ticketHead, .ticketBody, .ticketFoot { padding-inline: 16px; }
 }
+
+@media (max-width: 360px) {
+  .section[data-registration-intro='true'] { padding-top: 15px; }
+  .section[data-registration-intro='true'] .heading { margin-top: 12px; }
+  .section[data-registration-intro='true'] .workflowPanel { margin-top: 17px; padding: 14px; }
+  .section[data-registration-intro='true'] .reviewItems { margin-block: 8px 10px; }
+}

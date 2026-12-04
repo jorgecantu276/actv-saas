@@ -112,6 +112,7 @@
   .rosterTop .heading{font-size:clamp(1.14rem,5vw,1.4rem)}.rosterTop .rosterAction{padding-inline:4px}
   .rosterFilters{display:none}.rosterResults{margin:10px 0 9px}
   .rosterFilterSelect{display:block;width:auto;max-width:100%;min-height:44px;font-size:.88rem}
+  .rosterTable .actions{gap:6px}.rosterTable .rosterAction{padding-inline:8px}
 }
 
 @media(max-width:360px){
@@ -119,4 +120,5 @@
   .surface .header .brand img{width:28px;height:28px}
   .surface .header .brand,.surface .header .rosterAction,.portals summary{font-size:.8rem;white-space:nowrap}
   .portals summary{padding-inline:5px}
+  .rosterTable .checkInAction{flex-basis:100%}
 }

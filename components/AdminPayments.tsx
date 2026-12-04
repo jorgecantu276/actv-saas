@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
@@ -98,6 +98,7 @@ const funding: Record<string, string> = { credit: 'Crédito', debit: 'Débito', 
 const countries = new Intl.DisplayNames('es-MX', { type: 'region' });
 const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Matamoros', year: 'numeric', month: '2-digit', day: '2-digit' });
 const localCalendar = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const paymentDate = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'America/Matamoros' });
 const timestamp = new Intl.DateTimeFormat('es-MX', {
   timeZone: 'America/Matamoros', dateStyle: 'medium', timeStyle: 'short',
 });
@@ -634,6 +635,7 @@ function HealthPanel({ liveMode, disabled, onInspect }: {
 function PaymentTable({ rows, selected, disabled, onSelect }: {
   rows: Payment[]; selected?: string; disabled: boolean; onSelect: (payment: Payment, trigger: HTMLButtonElement) => void;
 }) {
+  const tableId = useId();
   return <>
     <div className={styles.tableWrap}>
       <table className={styles.table}>
@@ -645,13 +647,15 @@ function PaymentTable({ rows, selected, disabled, onSelect }: {
         <tbody>{rows.map((payment) => {
           const repeated = rows.some((other) => other.id !== payment.id && payment.folios.some((folio) => other.folios.includes(folio)));
           const shortOrder = payment.id.slice(-8);
+          const rowContext = `${tableId}-${payment.id}`;
           return <tr key={payment.id} data-selected={selected === payment.id}>
           <td>
             <strong className={styles.event}>{payment.event_name}</strong>
+            <span id={rowContext} hidden>{payment.event_name} · Pedido {shortOrder} · {formatDate(payment.transaction_at)}</span>
             {payment.folios.length > 0 && <span className={styles.reference}>Folio {payment.folios.join(', ')}</span>}
             {(!payment.folios.length || repeated) && <span className={`${styles.reference} ${styles.orderReference}`}>Pedido {shortOrder}</span>}
             <span className={`${styles.reference} ${styles.compactFacts}`}>
-              <time dateTime={payment.transaction_at}>{formatDate(payment.transaction_at, localCalendar)}</time>
+              <time dateTime={payment.transaction_at}>{formatDate(payment.transaction_at, paymentDate)}</time>
               <Method channel={payment.channel} provider={payment.provider} />
             </span>
           </td>
@@ -666,7 +670,7 @@ function PaymentTable({ rows, selected, disabled, onSelect }: {
             {payment.refunded > 0 && <span className={styles.reference}>−{formatMoney(payment.refunded)}</span>}
           </td>
           <td><button type="button" className={styles.rowAction} aria-label={`Ver pago ${payment.folios[0] && !repeated ? `del folio ${payment.folios[0]}` : `del pedido ${shortOrder}`}`}
-            aria-expanded={selected === payment.id} disabled={disabled} onClick={(event) => onSelect(payment, event.currentTarget)}>Ver pago <ChevronRight size={16} aria-hidden="true" /></button></td>
+            aria-describedby={rowContext} aria-expanded={selected === payment.id} disabled={disabled} onClick={(event) => onSelect(payment, event.currentTarget)}>Ver pago <ChevronRight size={16} aria-hidden="true" /></button></td>
         </tr>;
         })}</tbody>
       </table>

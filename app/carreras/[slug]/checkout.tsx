@@ -239,7 +239,7 @@ export default function Checkout({ slug }: { slug: string }) {
 
   return (
     <PublicSite active="/carreras">
-      <div className={styles.section}>
+      <div className={styles.section} data-registration-intro={!compactContext}>
       <Link className={styles.back} href="/carreras"><ArrowLeft size={16} aria-hidden="true" /> Calendario</Link>
       <header className={compactContext ? styles.entryContext : styles.heading}>
         {!compactContext && <p className={styles.kicker}>Detalles de la carrera</p>}

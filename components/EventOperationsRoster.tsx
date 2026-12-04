@@ -119,9 +119,9 @@ export default function EventOperationsRoster({ eventId, eventDate }: { eventId:
   }
 
   return (
-    <section className={styles.roster} aria-labelledby="roster-heading">
+    <section className={styles.roster} aria-label="Inscripciones y asistencia">
       <div className={styles.rosterTop}>
-        <h2 id="roster-heading" className={styles.heading}><label htmlFor="actv-roster-search">Folio o participante</label></h2>
+        <h2 className={styles.heading}><label htmlFor="actv-roster-search">Folio o participante</label></h2>
         <button className={styles.rosterAction} onClick={reload} disabled={loading || busy}>
           <RefreshCw size={16} aria-hidden="true" /> {error && !data ? 'Reintentar' : 'Actualizar'}
         </button>

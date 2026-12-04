@@ -91,6 +91,21 @@ const readerLabels: Record<string, string> = {
   canceled: 'Cancelado',
 };
 
+function terminalProblem(code: string | undefined) {
+  const guidance = {
+    terminal_not_configured: 'Esta carrera todavía no tiene una terminal asignada. Pide al responsable que revise la configuración.',
+    terminal_reader_unavailable: 'La terminal no está disponible. Comprueba que esté encendida y conectada.',
+    terminal_reader_offline: 'La terminal está sin conexión. Revisa su red.',
+    terminal_reader_busy: 'La terminal está ocupada. Revisa qué operación muestra antes de continuar.',
+    reservation_expired: 'Venció la reserva de esta orden.',
+    card_declined: 'El cobro fue rechazado.',
+  };
+  const explanation = code && Object.hasOwn(guidance, code)
+    ? guidance[code as keyof typeof guidance]
+    : 'No se pudo confirmar la respuesta de la terminal.';
+  return `${explanation} Consulta el estado de esta orden antes de intentar otro cobro.`;
+}
+
 function readOrder(data: StaffOrder): StaffOrder {
   const { order_id, state, amount, currency, expires_at, registrations } = data;
   return { order_id, state, amount, currency, expires_at, registrations };
@@ -349,10 +364,10 @@ function CajaBody({ eventId, userId, cart, estimate, onLock, onReceipt, children
     if (error) {
       const response = (error as { context?: Response }).context;
       const details = response instanceof Response ? await response.json().catch(() => null) : null;
-      throw new Error(details?.error || 'No se pudo confirmar la respuesta de la terminal. Consulta el estado de esta orden antes de intentar otro cobro.');
+      throw new Error(terminalProblem(details?.error));
     }
     setReader({ status: data.readerStatus ?? null, provider: data.provider_status ?? null });
-    if (data.providerError) setMessage(`La terminal devolvió ${data.providerError}. Consulta su estado antes de intentar otro cobro.`);
+    if (data.providerError) setMessage(terminalProblem(data.providerError));
     else if (action === 'cancel' && data.status === 'pending') {
       setMessage('El cobro sigue pendiente. Si la terminal espera la tarjeta, cancela en el dispositivo y vuelve a consultar esta orden.');
     }
@@ -559,7 +574,7 @@ function CajaBody({ eventId, userId, cart, estimate, onLock, onReceipt, children
             )}
             {pending && !cash && (
               <>
-                {readerLabel && <p className="text-sm text-slate-700">Estado de la terminal: {readerLabels[readerLabel] ?? readerLabel}</p>}
+                {readerLabel && <p className="text-sm text-slate-700">Estado de la terminal: {readerLabels[readerLabel] ?? 'Consulta el estado de la orden'}</p>}
                 <div className="flex flex-wrap gap-2">
                   <button type="button" disabled={loading || expired || reader.status === 'in_progress' || reader.status === 'failed'} className={submit} onClick={() => terminal('start')}>Enviar a la terminal</button>
                   {reader.status === 'failed' && reader.provider === 'requires_payment_method' && (

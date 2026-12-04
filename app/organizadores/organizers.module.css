@@ -107,7 +107,7 @@
   align-items: center;
   gap: .4rem;
   width: fit-content;
-  min-height: 2.65rem;
+  min-height: 2.75rem;
   padding: .55rem .8rem;
   border: 1px solid #181818;
   border-radius: var(--actv-radius);
