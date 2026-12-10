@@ -68,7 +68,7 @@ export const webhookHandler = handler('actv-stripe-webhook', async (request) => 
   const orderId = isCheckout
     ? providerOrderId(object.metadata ?? null, 'online')
     : isIntent
-    ? providerOrderId(object.metadata ?? null, 'terminal')
+    ? providerOrderId(object.metadata ?? null, object.metadata?.actv_flow === 'elements' ? 'online' : 'terminal')
     : null;
   if ((isCheckout || isIntent) && !orderId) return { received: true, ignored: true };
   const record = {

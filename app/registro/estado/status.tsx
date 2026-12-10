@@ -62,8 +62,13 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
         }
       } catch (cause) {
         if (request.signal.aborted) return;
-        setError(cause instanceof PaymentsError && (cause.status === 403 || cause.status === 404)
-          ? 'No encontramos el pedido con este enlace.'
+        const missing = cause instanceof PaymentsError && (cause.status === 403 || cause.status === 404);
+        if (!missing && attempts < 8) {
+          attempts += 1;
+          timer = setTimeout(checkOrder, Math.min(3000 * 2 ** (attempts - 1), 18_000) + Math.random() * 1000);
+          return;
+        }
+        setError(missing ? 'No encontramos el pedido con este enlace.'
           : 'No pudimos consultar el pedido. Intenta actualizar el estado.');
         setChecking(false);
       }

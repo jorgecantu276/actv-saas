@@ -6,7 +6,7 @@
   "productionQualified": false,
   "supported": [
     "legacy staff workflows",
-    "public races and guest Stripe checkout",
+    "public races and guest Stripe Elements payments",
     "private Mi ACTV attendance",
     "organizer event operations",
     "cash and configured Stripe Terminal contracts",
@@ -49,7 +49,8 @@
     "20261126012500_actv_registration_snapshots.sql",
     "20261126012600_actv_event_operations.sql",
     "20261126012700_actv_snapshot_receipts.sql",
-    "20261126012800_actv_club_operations.sql"
+    "20261126012800_actv_club_operations.sql",
+    "20261210012900_actv_stripe_elements.sql"
   ],
   "functions": [
     "actv-checkout",
@@ -69,6 +70,7 @@
     "ACTV_APP_URL",
     "ACTV_STRIPE_MODE",
     "ACTV_STRIPE_SECRET_KEY",
+    "ACTV_STRIPE_PUBLISHABLE_KEY",
     "ACTV_STRIPE_WEBHOOK_SECRET",
     "SUPABASE_URL",
     "SUPABASE_SECRET_KEYS",

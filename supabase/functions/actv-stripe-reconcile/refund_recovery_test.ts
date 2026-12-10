@@ -39,6 +39,7 @@ async function execute(options: {
   hasMore?: boolean;
   secret?: string;
   webhook?: { fail?: boolean; acknowledged: boolean; limit?: number };
+  dueOrder?: boolean;
 }) {
   const env = {
     ACTV_STRIPE_MODE: 'test',
@@ -54,6 +55,7 @@ async function execute(options: {
   const recorded: unknown[] = [];
   const failures: unknown[] = [];
   const eventFinishes: unknown[] = [];
+  const work: string[] = [];
   let claims = 0;
   globalThis.fetch = async (input, init) => {
     const req = new Request(input, init);
@@ -79,8 +81,14 @@ async function execute(options: {
       case 'actv_close_unbound_terminals':
         return Response.json(null);
       case 'actv_pending_stripe_orders':
-        return Response.json([]);
+        return Response.json(options.dueOrder ? [{
+          order_id: order, account_id: request.account_id, live_mode: false, channel: 'online', stripe_elements: true,
+        }] : []);
+      case 'actv_claim_stripe_elements_check':
+        work.push('order');
+        return Response.json(false);
       case 'actv_claim_stripe_event_retry':
+        work.push('event');
         assertEquals(await req.json(), { p_live_mode: false });
         return Response.json(claims++ === 0 && options.webhook ? storedEvent : null);
       case 'actv_refresh_account':
@@ -124,6 +132,7 @@ async function execute(options: {
       stripeCalls,
       claims,
       eventFinishes,
+      work,
     };
   } finally {
     globalThis.fetch = originalFetch;
@@ -133,6 +142,13 @@ async function execute(options: {
     }
   }
 }
+
+Deno.test('the oldest pending order gets a reconciliation turn before the event backlog', async () => {
+  const result = await execute({ dueOrder: true, found: canonical, webhook: { acknowledged: true } });
+  assertEquals(result.status, 200);
+  assertEquals(result.work.slice(0, 2), ['order', 'event']);
+  assertEquals(result.data.orders.attempted, 1);
+});
 
 Deno.test('reconciliation recovers a lost admin refund response with only an exact read and an atomic write', async () => {
   const output = await execute({ found: canonical });

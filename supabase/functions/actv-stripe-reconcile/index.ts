@@ -65,6 +65,18 @@ export const reconciliationHandler = handler('actv-stripe-reconcile', async (req
     result.timeBudgetExceeded = true;
     return false;
   };
+  async function checkOrder(order: Order) {
+    result.orders.attempted++;
+    try {
+      await syncPendingOrder(stripe, order);
+    } catch (error) {
+      result.orders.failed++;
+      console.error(JSON.stringify({ component: 'actv-stripe-reconcile', category: 'orders', code: stripeErrorCode(error) }));
+    }
+  }
+  // Oldest pending order gets a turn even when event or refund queues are busy.
+  const [firstOrder, ...remainingOrders] = orders;
+  if (firstOrder) await checkOrder(firstOrder);
   let moreEvents = hasTime() && await retryEvent(stripe, mode, result.events);
   const refunds = hasTime() ? await claimRefundRecovery(mode, limit) : [];
   for (const refund of refunds) {
@@ -85,21 +97,9 @@ export const reconciliationHandler = handler('actv-stripe-reconcile', async (req
   while (moreEvents && result.events.attempted < limit && hasTime()) {
     moreEvents = await retryEvent(stripe, mode, result.events);
   }
-  for (const order of orders) {
+  for (const order of remainingOrders) {
     if (!hasTime()) break;
-    result.orders.attempted++;
-    try {
-      await syncPendingOrder(stripe, order);
-    } catch (error) {
-      result.orders.failed++;
-      console.error(
-        JSON.stringify({
-          component: 'actv-stripe-reconcile',
-          category: 'orders',
-          code: stripeErrorCode(error),
-        }),
-      );
-    }
+    await checkOrder(order);
   }
   return result;
 });

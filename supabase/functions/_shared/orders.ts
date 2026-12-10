@@ -31,6 +31,7 @@ export interface Order {
   items: { name: string; amount: number }[];
   provider_session_id: string | null;
   provider_payment_id: string | null;
+  stripe_elements?: boolean;
   registrations?: Registration[];
 }
 
