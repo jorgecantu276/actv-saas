@@ -13,8 +13,7 @@ schema is in place, apply every pending migration for the deployed revision, inc
 used by Stripe and Mercado Pago. For the integrated Stripe pilot, deploy `actv-checkout`,
 `actv-organizer-connect`, `actv-stripe-webhook` and `actv-stripe-reconcile`. Deploy `actv-admin-payments`
 for the `/pagos` checks and `actv-stripe-terminal` for in-person payments. For a Stripe-only staging event, keep
-`mercadopago_enabled=false`. Its `ACTV_MP_TEST_*` settings and `actv-mercadopago-webhook` are only needed
-for the separate Mercado Pago test.
+`mercadopago_enabled=false`. Deploy `actv-mercadopago-webhook` for the separate Mercado Pago Payments API sandbox.
 
 Set these values through Supabase Edge secret management. Put local-only values in an ignored env file.
 Keep Stripe secrets, webhook signing secrets, and privileged Supabase keys on the server.
@@ -59,6 +58,42 @@ Stripe delivery can still complete it immediately. Provider failures keep an exp
 bound pending payments, closes expired integrated orders with no linked intent, and recovers eligible admin
 refund records using read-only Stripe lookups. User-initiated status reads can also check the bound online
 intent, throttled in Postgres. Only verified captured money can issue a folio.
+
+### Verify Stripe authentication and platform credit
+
+In the ACTV Stripe sandbox use the Mexican connected organizer, a staging race with a $350 MXN package and a
+$15 MXN sandbox fee per folio, and a [Stripe test card that requires a challenge](https://docs.stripe.com/testing#3ds-cards).
+Open the race page and complete the challenge. Verify that the session returns to the same race, ACTV issues
+exactly one folio after capture, and repeating the status request leaves that folio unchanged. Repeat with a
+second order whose challenge is abandoned. It must not issue a folio. The read-only evidence script checks
+the completed ACTV PaymentIntent, the Charge's authenticated `challenge` outcome, the platform Application Fee,
+and its own Stripe balance transaction. This is evidence of a balance credit in test mode, not a bank payout.
+
+Run `node tests/stripe-sandbox-evidence.mjs` with a securely supplied `ACTV_STRIPE_SANDBOX_SECRET_KEY`,
+`ACTV_STRIPE_SANDBOX_CONNECTED_ACCOUNT` and `ACTV_STRIPE_SANDBOX_PAYMENT_INTENT`. The fixture defaults to
+35000 and 1500 centavos, with overrides `ACTV_STRIPE_EXPECTED_AMOUNT_MINOR` and `ACTV_STRIPE_EXPECTED_FEE_MINOR`.
+
+### Mercado Pago Payments API sandbox
+
+Create a Mexican Checkout API Marketplace application for Split 1:1. Configure `ACTV_MP_DIRECT_TEST_PUBLIC_KEY`
+with the integrator's public key. Use the seller's test OAuth access token in `ACTV_MP_TEST_SELLER_TOKEN`, its
+seller ID in `ACTV_MP_TEST_COLLECTOR_ID`, and the application signing secret in `ACTV_MP_TEST_WEBHOOK_SECRET`.
+Use the deployed HTTPS `/functions/v1/actv-mercadopago-webhook` URL in `ACTV_MP_TEST_WEBHOOK_URL` and select
+payment webhooks for the test application. Deploy `actv-mercadopago-reconcile` with a separate
+`ACTV_MP_RECONCILE_SECRET` of at least 32 characters. Configure `actv_mp_reconcile_url` and
+`actv_mp_reconcile_secret` in sandbox Vault and apply `supabase/operations/schedule-mercadopago-reconciliation.sql`.
+Register the same collector ID for the staging organizer in
+`actv_payments.mercadopago_accounts` with `live_mode=false` and `ready=true`, then enable `mercadopago_enabled`
+for that staging event. A seller from another event cannot receive the payment. The sandbox adapter is
+explicitly unavailable in live mode. Token refresh or rotation for this sandbox seller is managed externally.
+
+The runner stays on the race page using MercadoPago.js hosted card fields and, when required, the issuing bank's
+3DS iframe. ACTV stores the order and an attempt before any provider POST, sends `application_fee` and the amount
+from Postgres, and recovers ambiguous outcomes through `/v1/payments` and the attempt's external reference.
+Only a verified rejection or cancellation enables another attempt on that order. A registered webhook queues
+the payment identity for read-only reconciliation. The Mercado Pago schedule checks that queue independently of
+Stripe. Test a correct payment, a lost response, a rejection, a challenge and a late webhook; verify actual
+commission credit with the [Split 1:1 sales report](https://www.mercadopago.com.mx/developers/es/docs/split-payments/split-1-1/additional-content/reports/sales-report/report-fields).
 Provision the scheduler explicitly in staging and production. This repository does not install credentials, a
 hosted event destination, or a cron schedule by itself.
 

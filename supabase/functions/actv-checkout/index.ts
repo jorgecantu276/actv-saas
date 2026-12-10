@@ -5,6 +5,15 @@ import {
   syncMercadoPagoCheckout,
 } from '../_shared/mercado-pago-checkout.ts';
 import {
+  closeMercadoPagoDirect,
+  getMercadoPagoDirectState,
+  mercadoPagoAvailableForEvent,
+  readMercadoPagoDirect,
+  recoverMercadoPagoDirect,
+  reserveMercadoPagoDirect,
+  submitMercadoPagoDirect,
+} from '../_shared/mercado-pago-direct.ts';
+import {
   createOrder,
   getOrder,
   type Order,
@@ -77,6 +86,9 @@ export const checkoutHandler = handler('actv-checkout', async (request) => {
     const catalog = await rpc<Catalog | null>('actv_catalog', { p_slug: slug });
     if (!catalog) throw new HttpError(404, 'event_not_found');
     const { event_id, name, date, description, available, currency, packages } = catalog;
+    const availableProviders = catalog.payment_providers ?? ['stripe'];
+    const mercadoPagoAvailable = availableProviders.includes('mercadopago') &&
+      await mercadoPagoAvailableForEvent(event_id).catch(() => false);
     return {
       event: {
         id: event_id,
@@ -87,8 +99,8 @@ export const checkoutHandler = handler('actv-checkout', async (request) => {
         available,
         registrationPolicy: catalog.registration_policy,
         stripeElementsAvailable: !!elementsPublishableKey(),
-        paymentProviders: (catalog.payment_providers ?? ['stripe']).filter((provider) =>
-          provider === 'stripe' || mercadoPagoEnabled()
+        paymentProviders: availableProviders.filter((provider) =>
+          provider === 'stripe' || mercadoPagoAvailable
         ),
         options: packages.map((item) => ({
           id: item.package,
@@ -98,6 +110,26 @@ export const checkoutHandler = handler('actv-checkout', async (request) => {
         })),
       },
     };
+  }
+  if (input.action === 'reserve_mp' || input.action === 'recover_mp') {
+    const requestId = uuid(input.idempotencyKey);
+    const eventId = uuid(input.eventId);
+    const order = input.action === 'recover_mp' ? await recoverMercadoPagoDirect(eventId, requestId)
+      : await reserveMercadoPagoDirect(eventId, requestId, parseItems(input.participants, false),
+        buyerEmail(input.buyerEmail).toLowerCase());
+    if (!order) throw new HttpError(404, 'record_not_found');
+    return { ...await onlineStatus(order), orderToken: order.status_token };
+  }
+  if (input.action === 'open_mp' || input.action === 'submit_mp' || input.action === 'cancel_mp') {
+    const order = await readMercadoPagoDirect(uuid(input.orderId), uuid(input.orderToken));
+    if (!order) throw new HttpError(404, 'record_not_found');
+    if (order.state !== 'pending') return onlineStatus(order);
+    if (input.action === 'cancel_mp') return onlineStatus(await closeMercadoPagoDirect(order));
+    const result = input.action === 'submit_mp' ? await submitMercadoPagoDirect(order, input)
+      : await getMercadoPagoDirectState(order);
+    return { ...await onlineStatus(result.order), mercadoPago: {
+      publicKey: result.publicKey, retryAllowed: result.retryAllowed, challenge: result.challenge,
+    } };
   }
   if (input.action === 'reserve_elements' || input.action === 'recover_elements') {
     const requestId = uuid(input.idempotencyKey);

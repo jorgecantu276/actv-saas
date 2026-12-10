@@ -12,6 +12,19 @@ export function env(name: string): string {
   return result;
 }
 
+export async function matchesWorkerSecret(request: Request, header: string, variable: string): Promise<boolean> {
+  const supplied = request.headers.get(header);
+  const expected = env(variable);
+  if (expected.length < 32) throw new HttpError(503, 'payment_configuration_required');
+  if (!supplied || supplied.length > 512) return false;
+  const encoder = new TextEncoder();
+  const [first, second] = await Promise.all([supplied, expected].map(async value =>
+    new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value)))));
+  let result = 0;
+  for (let index = 0; index < first.length; index++) result |= first[index] ^ second[index];
+  return result === 0;
+}
+
 export function appOrigin(): URL {
   const url = new URL(env('ACTV_APP_URL'));
   const local = ['localhost', '127.0.0.1'].includes(url.hostname);

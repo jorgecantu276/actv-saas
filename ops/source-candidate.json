@@ -7,6 +7,7 @@
   "supported": [
     "legacy staff workflows",
     "public races and guest Stripe Elements payments",
+    "event-scoped Mercado Pago Payments API sandbox integration",
     "private Mi ACTV attendance",
     "organizer event operations",
     "cash and configured Stripe Terminal contracts",
@@ -21,7 +22,7 @@
     "new merchandise storefront",
     "external timing/results imports",
     "external historical migration",
-    "Mercado Pago checkout activation"
+    "live Mercado Pago activation"
   ],
   "migrations": [
     "20261114010000_actv_paid_folios.sql",
@@ -50,13 +51,16 @@
     "20261126012600_actv_event_operations.sql",
     "20261126012700_actv_snapshot_receipts.sql",
     "20261126012800_actv_club_operations.sql",
-    "20261210012900_actv_stripe_elements.sql"
+    "20261210012900_actv_stripe_elements.sql",
+    "20261210013000_actv_mercadopago_direct.sql"
   ],
   "functions": [
     "actv-checkout",
     "actv-organizer-connect",
     "actv-stripe-terminal",
     "actv-stripe-webhook",
+    "actv-mercadopago-webhook",
+    "actv-mercadopago-reconcile",
     "actv-stripe-reconcile",
     "actv-admin-payments",
     "actv-kit-evidence",
@@ -71,6 +75,12 @@
     "ACTV_STRIPE_MODE",
     "ACTV_STRIPE_SECRET_KEY",
     "ACTV_STRIPE_PUBLISHABLE_KEY",
+    "ACTV_MP_DIRECT_TEST_PUBLIC_KEY",
+    "ACTV_MP_TEST_SELLER_TOKEN",
+    "ACTV_MP_TEST_COLLECTOR_ID",
+    "ACTV_MP_TEST_WEBHOOK_SECRET",
+    "ACTV_MP_TEST_WEBHOOK_URL",
+    "ACTV_MP_RECONCILE_SECRET",
     "ACTV_STRIPE_WEBHOOK_SECRET",
     "SUPABASE_URL",
     "SUPABASE_SECRET_KEYS",

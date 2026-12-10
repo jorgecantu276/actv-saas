@@ -291,6 +291,32 @@ try {
   await db.query(`update actv_payments.events set mercadopago_enabled=true,sandbox_fee_per_folio=1500
     where event_id=$1`, [multigatewayRace]);
   assert.deepEqual((await rpc('actv_catalog', [multigatewayRace, null])).payment_providers, ['stripe','mercadopago']);
+  const directRace = await event(4);
+  await db.query('update actv_payments.events set mercadopago_enabled=true,sandbox_fee_per_folio=1500 where event_id=$1', [directRace]);
+  const directRequest = randomUUID();
+  const direct = await rpc('actv_reserve_mp_direct', [directRace,directRequest,JSON.stringify([buyer]),
+    'buyer@example.invalid',mpCollector,false]);
+  assert.equal(direct.mercadopago_direct,true);
+  assert.equal(direct.application_fee_amount,1500);
+  assert.equal(await rpc('actv_mp_direct_available',[directRace,mpCollector,false]),true);
+  assert.equal(await rpc('actv_mp_direct_status',[direct.order_id,randomUUID()]),null);
+  assert.deepEqual(await rpc('actv_recover_mp_direct',[directRequest,directRace,false]),direct);
+  const attempts = await Promise.all(Array.from({length:6},()=>rpc('actv_begin_mp_direct',[direct.order_id])));
+  assert.equal(attempts.filter(attempt=>attempt.send).length,1);
+  assert.equal(new Set(attempts.map(attempt=>attempt.id)).size,1);
+  const directAttempt = attempts[0].id;
+  assert.equal((await rpc('actv_close_mp_direct',[direct.order_id])).state,'pending');
+  await rpc('actv_record_mp_direct_notice',[directAttempt,'53338001',false,'https://bank.example.invalid/3ds','Y2hhbGxlbmdl']);
+  const claimedDirect = await rpc('actv_claim_mp_direct',[direct.order_id,false]);
+  assert.equal(claimedDirect.notice_payment_id,'53338001');
+  assert.equal(claimedDirect.challenge_request,'Y2hhbGxlbmdl');
+  assert.equal((await rpc('actv_apply_mp_direct',[directAttempt,'53338001','action_required',0,null,1])).state,'pending');
+  const directPaid = await rpc('actv_apply_mp_direct',[directAttempt,'53338001','captured',0,1500,1]);
+  assert.equal(directPaid.state,'issued');
+  assert.equal(directPaid.mercadopago_payment_id,'53338001');
+  assert.deepEqual(await rpc('actv_apply_mp_direct',[directAttempt,'53338001','captured',0,1500,1]),directPaid);
+  assert.equal((await rpc('actv_apply_mp_direct',[directAttempt,'53338001','reversed',50000,1500,1])).state,'voided');
+  assert.deepEqual((await rpc('actv_apply_mp_direct',[directAttempt,'53338001','captured',0,1500,1])).registrations,[]);
   const mp = await mpStart(mpRequest);
   assert.equal(mp.provider,'mercadopago');
   assert.equal(mp.mercadopago_collector_id,mpCollector);
