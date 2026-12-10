@@ -37,6 +37,11 @@ export const providerOrderId = (metadata: Stripe.Metadata | null, channel: 'onli
     ? metadata.actv_order_id
     : null;
 
+export function elementsPublishableKey() {
+  const key = Deno.env.get('ACTV_STRIPE_PUBLISHABLE_KEY')?.trim();
+  return key?.startsWith(liveMode() ? 'pk_live_' : 'pk_test_') ? key : undefined;
+}
+
 export function stripeRedirect(
   value: string,
   ...hostnames: Array<'checkout.stripe.com' | 'accounts.stripe.com' | 'connect.stripe.com'>
@@ -308,6 +313,74 @@ export async function syncCheckout(
     return await closeOrder(account, orderId, session.id, objectId(intent));
   }
   return null;
+}
+
+function matchesElementsIntent(intent: Stripe.PaymentIntent, order: Order) {
+  return intent.livemode === order.live_mode && intent.currency === order.currency &&
+    intent.amount === order.amount && (intent.application_fee_amount ?? 0) === order.application_fee_amount &&
+    intent.metadata?.actv_flow === 'elements' && providerOrderId(intent.metadata, 'online') === order.order_id;
+}
+
+export async function createElementsIntent(stripe: Stripe, account: string, order: Order) {
+  if (!order.stripe_elements || order.state !== 'pending' || order.provider_payment_id ||
+    order.provider_session_id || !(Date.parse(order.expires_at) > Date.now())) {
+    throw new HttpError(409, 'payment_intent_unavailable');
+  }
+  await authorizeProviderAttempt(order.order_id, 'online_intent');
+  const intent = await stripe.paymentIntents.create({
+    amount: order.amount,
+    currency: order.currency,
+    application_fee_amount: order.application_fee_amount || undefined,
+    allowed_payment_method_types: ['card'],
+    metadata: { ...orderMetadata(order), actv_flow: 'elements' },
+  }, stripeOptions(account, `actv-elements-${order.order_id}`));
+  if (!matchesElementsIntent(intent, order)) throw new HttpError(409, 'provider_payment_mismatch');
+  // Never release a client secret until this exact intent is attached to the order.
+  return rpc<Order>('actv_attach_stripe_elements', {
+    p_order_id: order.order_id, p_account_id: account, p_live_mode: order.live_mode, p_payment_id: intent.id,
+  });
+}
+
+function closeElements(order: Order, account: string) {
+  return rpc<Order>('actv_close_stripe_elements', {
+    p_order_id: order.order_id, p_account_id: account, p_live_mode: order.live_mode,
+    p_payment_id: order.provider_payment_id,
+  });
+}
+
+export async function syncElementsIntent(stripe: Stripe, account: string, order: Order, cancel = false) {
+  if (!order.stripe_elements || order.account_id !== account || order.live_mode !== liveMode()) {
+    throw new HttpError(409, 'provider_payment_mismatch');
+  }
+  const closing = cancel || Date.parse(order.expires_at) <= Date.now();
+  const paymentId = order.provider_payment_id;
+  if (order.state !== 'pending' && order.state !== 'closed') return { order, intent: null };
+  if (!paymentId) return { order: closing ? await closeElements(order, account) : order, intent: null };
+
+  const expand = ['latest_charge'];
+  const options = stripeOptions(account);
+  let intent = await stripe.paymentIntents.retrieve(paymentId, { expand }, options);
+  if (intent.id !== paymentId || !matchesElementsIntent(intent, order)) {
+    throw new HttpError(409, 'provider_payment_mismatch');
+  }
+  if (order.state === 'pending' && closing &&
+    ['requires_payment_method', 'requires_confirmation', 'requires_action'].includes(intent.status)) {
+    try {
+      intent = await stripe.paymentIntents.cancel(paymentId, { expand }, options);
+    } catch (error) {
+      // Customer confirmation may have won the race with cancellation.
+      if (stripeErrorCode(error) !== 'payment_intent_unexpected_state') throw error;
+      intent = await stripe.paymentIntents.retrieve(paymentId, { expand }, options);
+    }
+    if (intent.id !== paymentId || !matchesElementsIntent(intent, order)) {
+      throw new HttpError(409, 'provider_payment_mismatch');
+    }
+  }
+  if (intent.status === 'canceled') return { order: await closeElements(order, account), intent };
+  if (intent.status === 'succeeded') {
+    return { order: await confirmCapture(stripe, account, intent, 'online', null) ?? order, intent };
+  }
+  return { order, intent };
 }
 
 export async function syncTerminal(

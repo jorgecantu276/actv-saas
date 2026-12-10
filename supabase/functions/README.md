@@ -1,8 +1,8 @@
 # ACTV Stripe pilot operations
 
-The Edge Functions use the same ACTV Postgres accounting model for hosted Checkout and an eligible
-connected-account Terminal reader. Checkout uses Stripe Standard accounts and hosted links, then makes direct
-MXN card charges on the connected account. Stripe Terminal creates direct MXN `card_present` PaymentIntents
+The Edge Functions use the same ACTV Postgres accounting model for Stripe Elements, existing hosted Checkout
+sessions and an eligible connected-account Terminal reader. New public purchases use Elements on the race page
+and a direct MXN card PaymentIntent in the connected account. Stripe Terminal creates direct MXN `card_present` PaymentIntents
 with automatic capture. Reader hardware, sandbox and live activation are separate verification steps. The
 integration has no route that fabricates payment confirmation.
 
@@ -10,7 +10,7 @@ integration has no route that fabricates payment confirmation.
 
 Use a separate Supabase project with synthetic data and a Stripe sandbox. Once the staging ACTV baseline
 schema is in place, apply every pending migration for the deployed revision, including shared schema changes
-used by Stripe and Mercado Pago. For the hosted online Stripe pilot, deploy `actv-checkout`,
+used by Stripe and Mercado Pago. For the integrated Stripe pilot, deploy `actv-checkout`,
 `actv-organizer-connect`, `actv-stripe-webhook` and `actv-stripe-reconcile`. Deploy `actv-admin-payments`
 for the `/pagos` checks and `actv-stripe-terminal` for in-person payments. For a Stripe-only staging event, keep
 `mercadopago_enabled=false`. Its `ACTV_MP_TEST_*` settings and `actv-mercadopago-webhook` are only needed
@@ -23,6 +23,7 @@ Keep Stripe secrets, webhook signing secrets, and privileged Supabase keys on th
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ACTV_STRIPE_MODE`             | `test` for Stripe sandbox, `live` only on the approved production setup                                                                                                                   |
 | `ACTV_STRIPE_SECRET_KEY`       | Platform Stripe API secret scoped to the configured mode, with Connect account/link, Checkout, PaymentIntent, refund read/write for the admin panel, dispute read, payout/balance read, and opted-in Terminal permissions |
+| `ACTV_STRIPE_PUBLISHABLE_KEY`  | Platform Stripe publishable key for the same sandbox or live mode. Set it with the matching migration, Edge Functions and race page to activate new integrated purchases. |
 | `ACTV_STRIPE_WEBHOOK_SECRET`   | Signing secret for this exact Connect event destination in the configured mode                                                                                                            |
 | `ACTV_STRIPE_RECONCILE_SECRET` | Unique unpredictable worker secret of at least 32 characters                                                                                                                              |
 | `ACTV_APP_URL`                 | `https://staging-pdv.actv.mx` for hosted staging. `http://localhost:3000` is supported for a local test |
@@ -31,16 +32,18 @@ Keep Stripe secrets, webhook signing secrets, and privileged Supabase keys on th
 The Supabase runtime provides `SUPABASE_URL` and `SUPABASE_SECRET_KEYS` (default `secret` key) or the legacy
 `SUPABASE_SERVICE_ROLE_KEY`. `supabase/config.toml` configures the Edge gateway. The organizer, admin and
 terminal handlers verify the Supabase user token and the database checks scoped assignments. The public
-checkout requires both order UUID and opaque status token for status/resume. The status token travels in the
-return URL fragment. Use the same Stripe sandbox for the platform key, connected Mexican Standard account and
-webhook destination.
+checkout requires both order UUID and opaque status token for status/resume. The integrated race page retains
+the random request ID and event ID in session storage before requesting a reservation. It can use those to
+recover its private order after a lost response or reload. It never stores the PaymentIntent client secret.
+Historical hosted sessions keep their original return links. Use the same Stripe sandbox for the platform key,
+connected Mexican Standard account and webhook destination.
 
 Use the Stripe Connect destination for **events on connected accounts**, snapshot format, for
 `actv-stripe-webhook`. Subscribe to the set enumerated in `_shared/stripe-events.ts`. Stripe’s endpoint path
 is `/functions/v1/actv-stripe-webhook`. Keep legacy JWT relay verification disabled for this specific
 function. The function verifies the exact signed body and rejects a bad signature before any database access.
 It stores minimal IDs and type, fetches the current provider object scoped to the signed account, and only
-confirms an already attached ACTV Checkout session or Terminal PaymentIntent. Install and verify the test
+matches the bound online PaymentIntent, historical Checkout session or Terminal PaymentIntent. Install and verify the test
 destination before exposing a published event.
 
 Schedule a single invocation each minute of `POST /functions/v1/actv-stripe-reconcile`,
@@ -52,8 +55,10 @@ claims due provider events one at a time, up to the requested limit. A claim res
 minutes while its worker is active. If that worker stops before finishing, a later run can claim the event
 after the lease expires. Acknowledgments from an expired lease cannot change the event. A successful direct
 Stripe delivery can still complete it immediately. Provider failures keep an exponential retry delay of
-15 seconds to one hour. The worker also checks pending orders with attached IDs and recovers eligible admin
-refund records using read-only Stripe lookups.
+15 seconds to one hour. The worker gives the oldest due order a turn before processing other queues. It checks
+bound pending payments, closes expired integrated orders with no linked intent, and recovers eligible admin
+refund records using read-only Stripe lookups. User-initiated status reads can also check the bound online
+intent, throttled in Postgres. Only verified captured money can issue a folio.
 Provision the scheduler explicitly in staging and production. This repository does not install credentials, a
 hosted event destination, or a cron schedule by itself.
 

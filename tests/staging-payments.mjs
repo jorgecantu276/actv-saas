@@ -120,6 +120,48 @@ try {
   const raceCatalog = await rpc('actv_catalog', [race, null]);
   assert.equal(raceCatalog.packages[0].amount, 50000);
 
+  const elementsRace = await event(4);
+  const elementsRequest = randomUUID();
+  const reserve = (request) => rpc('actv_reserve_stripe_elements',
+    [elementsRace, request, JSON.stringify([buyer]), 'elements@example.invalid', false]);
+  const elementsOrder = await reserve(elementsRequest);
+  const elementsId = elementsOrder.order_id;
+  const elementsIntent = id('pi', 'elements');
+  assert.equal(elementsOrder.stripe_elements, true);
+  assert.deepEqual(await reserve(elementsRequest), elementsOrder);
+  assert.deepEqual(await rpc('actv_recover_stripe_elements', [elementsRequest, elementsRace, false]), elementsOrder);
+  assert.equal(await rpc('actv_recover_stripe_elements', [elementsRequest, smallerRace, false]), null);
+  await assert.rejects(rpc('actv_recover_stripe_elements', [elementsRequest, elementsRace, false], cashier), /permission denied/);
+  await assert.rejects(rpc('actv_authorize_provider_attempt', [elementsId, 'checkout', 'canonical']), /incompatible/);
+  assert.equal(await rpc('actv_authorize_provider_attempt', [elementsId, 'online_intent', 'canonical']), true);
+  await assert.rejects(capture(elementsId, 'elements', { session: null }), /no coincide/);
+  assert.equal((await rpc('actv_attach_stripe_elements', [elementsId, stripeAccount, false, elementsIntent]))
+    .provider_payment_id, elementsIntent);
+  const unaffected = await rpc('actv_close_stripe_elements', [elementsId, stripeAccount, false, null]);
+  assert.equal(unaffected.state, 'pending');
+  const captured = await capture(elementsId, 'elements', { session: null });
+  assert.equal(captured.state, 'issued');
+  assert.equal(captured.registrations.length, 1);
+  assert.deepEqual(await capture(elementsId, 'elements', { session: null }), captured);
+  const canceledElements = await reserve(randomUUID());
+  await rpc('actv_close_stripe_elements', [canceledElements.order_id, stripeAccount, false, null]);
+  const lateAttach = await rpc('actv_attach_stripe_elements', [canceledElements.order_id, stripeAccount, false, id('pi', 'lateElements')]);
+  assert.equal(lateAttach.state, 'closed');
+  assert.equal(lateAttach.provider_payment_id, null);
+
+  const lateOrder = await reserve(randomUUID());
+  const lateId = lateOrder.order_id;
+  const lateIntent = id('pi', 'capturedafterclose');
+  await rpc('actv_attach_stripe_elements', [lateId, stripeAccount, false, lateIntent]);
+  await rpc('actv_close_stripe_elements', [lateId, stripeAccount, false, lateIntent]);
+  const lateCapture = () => capture(lateId, 'capturedafterclose', { session: null });
+  const lateCaptureResult = await lateCapture();
+  assert.equal(lateCaptureResult.state, 'review');
+  assert.deepEqual(lateCaptureResult.registrations, []);
+  assert.deepEqual(await lateCapture(), lateCaptureResult);
+  assert.equal((await db.query('select count(*)::int as total from actv_payments.captures where order_id=$1',
+    [lateId])).rows[0].total, 1);
+
   // Use local fixture accounts to exercise both modes without a live Stripe call.
   const liveRace = await event(12);
   await db.query("insert into actv_payments.accounts values('00000000-0000-4000-8000-000000000ac7',true,'acct_livefixture',true)");

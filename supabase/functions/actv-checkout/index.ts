@@ -15,12 +15,15 @@ import {
 import {
   attachProvider,
   createCheckoutSession,
+  createElementsIntent,
+  elementsPublishableKey,
   objectId,
   type Stripe,
   stripeClient,
   stripeOptions,
   stripeRedirect,
   syncCheckout,
+  syncElementsIntent,
 } from '../_shared/stripe.ts';
 
 interface Catalog {
@@ -83,6 +86,7 @@ export const checkoutHandler = handler('actv-checkout', async (request) => {
         description,
         available,
         registrationPolicy: catalog.registration_policy,
+        stripeElementsAvailable: !!elementsPublishableKey(),
         paymentProviders: (catalog.payment_providers ?? ['stripe']).filter((provider) =>
           provider === 'stripe' || mercadoPagoEnabled()
         ),
@@ -95,9 +99,53 @@ export const checkoutHandler = handler('actv-checkout', async (request) => {
       },
     };
   }
+  if (input.action === 'reserve_elements' || input.action === 'recover_elements') {
+    const requestId = uuid(input.idempotencyKey);
+    const eventId = uuid(input.eventId);
+    const order = input.action === 'recover_elements'
+      ? await rpc<Order | null>('actv_recover_stripe_elements', {
+        p_request_id: requestId, p_event_id: eventId, p_live_mode: liveMode(),
+      })
+      : await reserveElements(input, eventId, requestId);
+    if (!order) throw new HttpError(404, 'record_not_found');
+    return { ...await onlineStatus(order), orderToken: order.status_token };
+  }
+  if (input.action === 'open_elements' || input.action === 'cancel_elements') {
+    let order = await getOrder(uuid(input.orderId), uuid(input.orderToken), null);
+    if (!order.stripe_elements) throw new HttpError(404, 'record_not_found');
+    if (order.state !== 'pending') return onlineStatus(order);
+    const account = providerContext(order, 'online');
+    const stripe = stripeClient();
+    const cancel = input.action === 'cancel_elements';
+    const publishableKey = elementsPublishableKey();
+    if (!cancel && !publishableKey) throw new HttpError(503, 'payment_configuration_required');
+    if (!cancel && !order.provider_payment_id && Date.parse(order.expires_at) > Date.now()) {
+      order = await createElementsIntent(stripe, account, order);
+    }
+    const current = await syncElementsIntent(stripe, account, order, cancel);
+    const intent = current.intent;
+    const payment = !cancel && current.order.state === 'pending' && intent?.client_secret &&
+        Date.parse(current.order.expires_at) > Date.now() &&
+        (intent.status === 'requires_payment_method' || intent.status === 'requires_action')
+      ? { account, publishableKey, clientSecret: intent.client_secret, actionRequired: intent.status === 'requires_action' }
+      : undefined;
+    return { ...await onlineStatus(current.order), payment };
+  }
+
   if (input.action === 'status' || input.action === 'resume') {
     let order = await getOrder(uuid(input.orderId), uuid(input.orderToken), null);
     if (order.channel !== 'online') throw new HttpError(404, 'record_not_found');
+    if (order.stripe_elements) {
+      if (order.state === 'pending' && (order.provider_payment_id || Date.parse(order.expires_at) <= Date.now()) &&
+        await rpc<boolean>('actv_claim_stripe_elements_check', { p_order_id: order.order_id })) {
+        const account = providerContext(order, 'online');
+        const current = await syncElementsIntent(stripeClient(), account, order);
+        const stripeRetryAllowed = current.order.state === 'pending' &&
+          current.intent?.status === 'requires_payment_method' && !!current.intent.last_payment_error;
+        return { ...await onlineStatus(current.order), stripeRetryAllowed };
+      }
+      return onlineStatus(order);
+    }
     if (order.provider === 'mercadopago') {
       if (
         order.state === 'pending' && typeof input.paymentId === 'string' &&
@@ -143,6 +191,7 @@ export const checkoutHandler = handler('actv-checkout', async (request) => {
         : undefined,
     };
   }
+  if (elementsPublishableKey()) throw new HttpError(409, 'embedded_payment_required');
   const stripe = stripeClient();
   const order = await createOrder({
     eventId: uuid(input.eventId),
@@ -163,5 +212,15 @@ export const checkoutHandler = handler('actv-checkout', async (request) => {
   const { registrations: _current, ...currentResult } = orderResult(current.order);
   return { ...currentResult, orderToken: order.status_token, checkoutUrl: current.checkoutUrl };
 }, true);
+
+function reserveElements(input: Record<string, unknown>, eventId: string, requestId: string) {
+  if (!elementsPublishableKey()) throw new HttpError(503, 'payment_configuration_required');
+  stripeClient(); // Validate both configured keys before taking event capacity.
+  return rpc<Order>('actv_reserve_stripe_elements', {
+    p_event_id: eventId, p_request_id: requestId, p_live_mode: liveMode(),
+    p_buyer_email: buyerEmail(input.buyerEmail).toLowerCase(),
+    p_items: parseItems(input.participants, false),
+  });
+}
 
 export default { fetch: checkoutHandler };

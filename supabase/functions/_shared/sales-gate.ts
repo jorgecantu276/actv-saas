@@ -2,7 +2,7 @@ import { rpc } from './http.ts';
 
 export async function authorizeProviderAttempt(
   orderId: string,
-  kind: 'checkout' | 'terminal_intent' | 'terminal_reader',
+  kind: 'checkout' | 'online_intent' | 'terminal_intent' | 'terminal_reader',
   attempt = 'canonical',
 ) {
   await rpc<boolean>('actv_authorize_provider_attempt', {

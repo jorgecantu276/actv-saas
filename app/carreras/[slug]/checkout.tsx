@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, Plus } from 'lucide-react';
-import { formattedPrice, goToCheckout, orderStatusPath, paymentFunction, PaymentsError, providerLabels, type OnlineProvider, type PackageNumber, type Race, type StartedOrder } from '../../_pagos/api';
+import { formattedPrice, paymentFunction, PaymentsError, type OrderStatus, type PackageNumber, type Race, type StartedOrder, type StripeElementsPayment } from '../../_pagos/api';
 import { PublicSite, raceDate } from '../../_pagos/public-site';
 import { RacePhoto } from '../../_pagos/race-art';
 import styles from '../../_pagos/race-journey.module.css';
 import RegistrationConsentFields from '../../../components/RegistrationConsentFields';
 import { consentFor, participantFields, type ParticipantData } from '../../../lib/registration-contract';
+import StripePayment from './stripe-payment';
 
 type Participant = ParticipantData & {
   nombre: string;
@@ -20,6 +21,7 @@ type Participant = ParticipantData & {
 };
 
 type ParticipantForm = Participant & { rowId: string; noticeAccepted: boolean; waiverAccepted: boolean };
+type RequestIdentity = { eventId: string; idempotencyKey: string };
 
 const newParticipant = (option: PackageNumber): ParticipantForm => ({
   rowId: crypto.randomUUID(), package: option, nombre: '', apellido: '', telefono: '',
@@ -36,14 +38,98 @@ export default function Checkout({ slug }: { slug: string }) {
   const [race, setRace] = useState<Race | null>(null);
   const [participants, setParticipants] = useState<ParticipantForm[]>([]);
   const [buyerEmail, setBuyerEmail] = useState('');
-  const [provider, setProvider] = useState<OnlineProvider>('stripe');
-  const [lockedProvider, setLockedProvider] = useState<OnlineProvider | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
-  const attempt = useRef<{ payload: string; key: string; provider: OnlineProvider } | null>(null);
   const paymentInProgress = useRef(false);
+  const storageKey = `actv:race-payment:${slug}`;
+  const requestIdentity = useRef<RequestIdentity | null>(null);
+  const [recovering, setRecovering] = useState(true);
+  const [recoveryFailed, setRecoveryFailed] = useState(false);
+  const [recoveryRound, setRecoveryRound] = useState(0);
+  const [order, setOrder] = useState<StartedOrder | null>(null);
+  const [payment, setPayment] = useState<StripeElementsPayment>();
+  const [openRound, setOpenRound] = useState(0);
+  const [checking, setChecking] = useState(false);
+  const orderId = order?.orderId;
+  const orderToken = order?.orderToken;
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('payment_intent_client_secret')) {
+      for (const key of ['payment_intent', 'payment_intent_client_secret', 'redirect_status']) url.searchParams.delete(key);
+      window.history.replaceState(window.history.state, '', url);
+    }
+    const controller = new AbortController();
+    async function recover() {
+      try {
+        const saved = sessionStorage.getItem(storageKey);
+        if (!saved) return;
+        const identity = JSON.parse(saved) as RequestIdentity;
+        requestIdentity.current = identity;
+        try {
+          const current = await paymentFunction<StartedOrder>('actv-checkout', {
+            action: 'recover_elements', ...identity,
+          }, controller.signal);
+          if (!controller.signal.aborted) setOrder(current);
+        } catch (error) {
+          // Keep the same key even if reservation creation has not reached the DB yet.
+          if (!(error instanceof PaymentsError && error.status === 404)) throw error;
+        }
+      } catch {
+        if (!controller.signal.aborted) setRecoveryFailed(true);
+      } finally {
+        if (!controller.signal.aborted) setRecovering(false);
+      }
+    }
+    void recover();
+    return () => controller.abort();
+  }, [storageKey, recoveryRound]);
+
+  useEffect(() => {
+    if (!orderId || !orderToken) return;
+    const controller = new AbortController();
+    paymentFunction<OrderStatus & { payment?: StripeElementsPayment }>('actv-checkout', {
+      action: 'open_elements', orderId, orderToken,
+    }, controller.signal).then(({ payment, ...status }) => {
+      if (controller.signal.aborted) return;
+      setOrder(current => current?.orderId === orderId ? { ...current, ...status } : current);
+      setPayment(payment);
+      setChecking(status.status === 'pending' && !payment);
+    }).catch(() => {
+      if (!controller.signal.aborted) setError('No pudimos abrir el pago. Vuelve a consultar este pedido.');
+    });
+    return () => controller.abort();
+  }, [orderId, orderToken, openRound]);
+
+  useEffect(() => {
+    if (!checking || !orderId || !orderToken) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    let retries = 0;
+    const check = async () => {
+      try {
+        const status = await paymentFunction<OrderStatus>('actv-checkout', {
+          action: 'status', orderId, orderToken,
+        }, controller.signal);
+        if (controller.signal.aborted) return;
+        setOrder(current => current?.orderId === orderId ? { ...current, ...status } : current);
+        setError('');
+        if (status.status !== 'pending') { setChecking(false); return; }
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        if (error instanceof PaymentsError && [400, 403, 404].includes(error.status)) {
+          setError('No pudimos verificar este pedido.');
+          setChecking(false);
+          return;
+        }
+      }
+      if (!controller.signal.aborted) timer = setTimeout(check, Math.min(4000 * 2 ** retries++, 20_000));
+    };
+    void check();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [checking, orderId, orderToken]);
 
   useEffect(() => {
     const request = new AbortController();
@@ -51,9 +137,7 @@ export default function Checkout({ slug }: { slug: string }) {
       .then(({ event }) => {
         if (request.signal.aborted) return;
         setRace(event);
-        setProvider(event.paymentProviders?.[0] ?? 'stripe');
         setParticipants(event.options.length ? [newParticipant(event.options[0].id)] : []);
-        setError('');
       })
       .catch((cause: unknown) => {
         if (request.signal.aborted) return;
@@ -71,7 +155,7 @@ export default function Checkout({ slug }: { slug: string }) {
 
   async function startCheckout(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!race || paymentInProgress.current) return;
+    if (!race || recovering || recoveryFailed || order || paymentInProgress.current) return;
     const payload = {
       eventId: race.id,
       buyerEmail: buyerEmail.trim().toLowerCase(),
@@ -85,39 +169,56 @@ export default function Checkout({ slug }: { slug: string }) {
       setError('Completa el nombre, apellido y los teléfonos de cada participante.');
       return;
     }
-    const payloadKey = JSON.stringify(payload);
-    if (!attempt.current) attempt.current = { payload: payloadKey, key: crypto.randomUUID(), provider };
-    if (attempt.current.payload !== payloadKey || attempt.current.provider !== provider) return;
-    setLockedProvider(provider);
     paymentInProgress.current = true;
     setSubmitting(true);
     setError('');
     try {
-      const order = await paymentFunction<StartedOrder>('actv-checkout', {
-        action: 'start', ...payload, provider, idempotencyKey: attempt.current.key,
+      const identity = requestIdentity.current ?? { eventId: race.id, idempotencyKey: crypto.randomUUID() };
+      sessionStorage.setItem(storageKey, JSON.stringify(identity));
+      requestIdentity.current = identity;
+      const url = new URL(location.href);
+      url.searchParams.set('pago', 'retomar');
+      window.history.replaceState(window.history.state, '', url);
+      const current = await paymentFunction<StartedOrder>('actv-checkout', {
+        action: 'reserve_elements', ...payload, ...identity,
       });
-      if (order.provider === 'mercadopago') {
-        try { sessionStorage.setItem(`actv:payment:${order.orderId}`, order.orderToken); } catch { /* Webhook remains independent. */ }
-      }
-      if (order.checkoutUrl) goToCheckout(order.checkoutUrl, order.provider ?? provider);
-      else window.location.assign(orderStatusPath(order.orderId, order.orderToken));
+      setOrder(current);
     } catch (cause) {
       const status = cause instanceof PaymentsError ? cause.status : 0;
-      if (status === 400) {
-        attempt.current = null;
-        setLockedProvider(null);
-      }
-      const message = status === 409 ? 'La disponibilidad cambió. Verifica los paquetes e intenta de nuevo.'
+      const message = status === 409 ? 'No pudimos reservar con estos datos. Consulta el mismo pedido o revisa la disponibilidad.'
         : status === 400 ? 'Revisa los datos de contacto y de los participantes.'
-          : 'No se pudo abrir el pago. Vuelve a intentar con el mismo método.';
+          : 'No pudimos preparar este pedido. Puedes volver a intentar.';
       setError(message);
+      if (requestIdentity.current && status !== 400) setRecoveryRound(round => round + 1);
+    } finally {
+      paymentInProgress.current = false;
+      setSubmitting(false);
+    }
+  }
+
+  async function cancelOrder() {
+    if (!orderId || !orderToken || paymentInProgress.current) return;
+    paymentInProgress.current = true;
+    setSubmitting(true);
+    setError('');
+    try {
+      const status = await paymentFunction<OrderStatus>('actv-checkout', {
+        action: 'cancel_elements', orderId, orderToken,
+      });
+      setOrder(current => current?.orderId === orderId ? { ...current, ...status } : current);
+      setPayment(undefined);
+      setChecking(status.status === 'pending');
+    } catch {
+      setPayment(undefined);
+      setChecking(true);
+      setError('Todavía no pudimos confirmar el resultado de la cancelación.');
+    } finally {
       paymentInProgress.current = false;
       setSubmitting(false);
     }
   }
 
   const maxParticipants = Math.min(race?.limits?.maxParticipants ?? 20, race?.available ?? Infinity);
-  const providers = race?.paymentProviders ?? ['stripe' as const];
   const total = participants.reduce((amount, row) =>
     amount + (race?.options.find((option) => option.id === row.package)?.amountMinor ?? 0), 0);
 
@@ -138,13 +239,53 @@ export default function Checkout({ slug }: { slug: string }) {
           <button type="button" className={styles.outline} onClick={() => { setLoading(true); setReload((n) => n + 1); }}>Volver a cargar</button>
         </>
       )}
-      {race && (
+      {recovering && <p role="status" className={styles.notice}>Buscando un pedido en curso…</p>}
+      {recoveryFailed && <div className={styles.notice}>
+        <p>No pudimos recuperar el pedido en curso.</p>
+        <button type="button" className={styles.outline} onClick={() => {
+          setRecovering(true); setRecoveryFailed(false); setRecoveryRound(round => round + 1);
+        }}>Volver a consultar</button>
+      </div>}
+      {order && <section className={styles.participant} aria-live="polite">
+        {!payment && error && <p role="alert" className={styles.error}>{error}</p>}
+        {order.status === 'issued' && order.folios.length > 0 && <>
+          <h2>Inscripción confirmada</h2>
+          <ul>{order.folios.map(folio => <li key={folio}>Folio {folio}</li>)}</ul>
+        </>}
+        {order.status === 'review' && <p>Recibimos el pago y estamos revisando la inscripción. Pedido {order.orderId}.</p>}
+        {order.status === 'voided' && <p>La inscripción de este pedido quedó anulada.</p>}
+        {order.status === 'closed' && <>
+          <p>El pedido quedó cerrado.</p>
+          <button type="button" className={styles.outline} onClick={() => {
+            sessionStorage.removeItem(storageKey);
+            requestIdentity.current = null;
+            const url = new URL(location.href);
+            url.searchParams.delete('pago');
+            window.history.replaceState(window.history.state, '', url);
+            setOrder(null); setError(''); setLoading(true); setReload(round => round + 1);
+          }}>Volver a la inscripción</button>
+        </>}
+        {order.status === 'pending' && (payment ? <StripePayment payment={payment}
+          amount={formattedPrice(order.amount ?? total, order.currency ?? 'mxn')}
+          verify={() => { setPayment(undefined); setChecking(true); }} cancel={cancelOrder} /> : <>
+          <p role="status">{checking ? 'Estamos verificando tu pago.' : 'El pago sigue pendiente.'}</p>
+          <button type="button" className={styles.outline} disabled={submitting} onClick={() => {
+            setChecking(false); setError(''); setOpenRound(round => round + 1);
+          }}>Revisar o continuar pago</button>
+          <button type="button" className={styles.outline} disabled={submitting} onClick={() => void cancelOrder()}>
+            Cancelar el pedido
+          </button>
+        </>)}
+      </section>}
+      {race && !order && !recovering && !recoveryFailed && (
         <>
-          {race.options.length === 0 || maxParticipants <= 0 || providers.length === 0 ? (
+          {race.options.length === 0 || maxParticipants <= 0 || race.paymentProviders?.includes('stripe') === false ? (
             <p className={styles.notice}>No hay lugares disponibles para inscripción en línea.</p>
+          ) : race.stripeElementsAvailable === false ? (
+            <p className={styles.notice}>El pago en línea no está disponible en este momento.</p>
           ) : (
             <form onSubmit={startCheckout} className={styles.layout}>
-              <fieldset disabled={submitting || lockedProvider !== null} className={styles.fields}>
+              <fieldset disabled={submitting} className={styles.fields}>
                 <label className={styles.emailField}>
                   Correo de contacto para el pedido
                   <input autoComplete="email" type="email" value={buyerEmail} onChange={(e) => setBuyerEmail(e.target.value)} className={styles.input} required maxLength={250} />
@@ -199,17 +340,10 @@ export default function Checkout({ slug }: { slug: string }) {
                   <p className={styles.total} aria-live="polite">
                     <span>Total</span> <strong>{formattedPrice(total, race.options[0].currency)} {race.options[0].currency.toUpperCase()}</strong>
                   </p>
-                  {providers.length > 1 && <fieldset disabled={submitting || lockedProvider !== null} className={styles.providers}>
-                    <legend>Pagar con</legend>
-                    {providers.map((value) => <label key={value}>
-                      <input type="radio" name="provider" value={value} checked={provider === value} onChange={() => setProvider(value)} />
-                      {providerLabels[value]}
-                    </label>)}
-                  </fieldset>}
                   {error && <p role="alert" className={styles.error}>{error}</p>}
-                  {error && !lockedProvider && <button type="button" className={styles.outline} onClick={() => { setLoading(true); setReload(value => value + 1); }}>Actualizar carrera y documentos</button>}
+                  {error && <button type="button" className={styles.outline} onClick={() => { setLoading(true); setReload(value => value + 1); }}>Actualizar carrera y documentos</button>}
                   <button type="submit" className={styles.action} disabled={submitting}>
-                    {submitting ? 'Abriendo pago…' : `Continuar a ${providerLabels[provider]}`} <ArrowRight size={19} aria-hidden="true" />
+                    {submitting ? 'Reservando…' : 'Continuar al pago'} <ArrowRight size={19} aria-hidden="true" />
                   </button>
                 </div>
               </aside>

@@ -152,6 +152,113 @@ Deno.test('capture proof requires a successful captured charge in the same mode 
   }
 });
 
+Deno.test('integrated payment recovers its reservation, binds before releasing the secret, and issues from the same intent', async () => {
+  const publicKeyEnv = 'ACTV_STRIPE_PUBLISHABLE_KEY';
+  const previousKey = Deno.env.get(publicKeyEnv);
+  Deno.env.set(publicKeyEnv, 'pk_test_fixture');
+  let elementsOrder = { ...order, stripe_elements: true, provider_session_id: null as string | null,
+    provider_payment_id: null as string | null, application_fee_amount: 100 };
+  const intent = { ...paid, application_fee_amount: 100, metadata: { ...metadata, actv_flow: 'elements' },
+    client_secret: 'pi_test000_secret_fixture' };
+  const writes: string[] = [];
+  let firstAttachment = true;
+  let attachmentPending = 0;
+  let captured = false;
+  let authenticationFailed = false;
+  let confirmations = 0;
+  try {
+    await withMockFetch(async (input, init) => {
+      const req = new Request(input, init);
+      const url = new URL(req.url);
+      const name = url.pathname.split('/').at(-1);
+      if (url.hostname === 'api.stripe.com') {
+        assert(req.headers.get('stripe-account') === account, 'all provider work uses organizer account');
+        if (req.method === 'POST') {
+          assert(name === 'payment_intents', 'no session is created');
+          const form = new URLSearchParams(await req.text());
+          assert(req.headers.get('idempotency-key') === `actv-elements-${orderId}`, 'same provider key');
+          assert(form.get('amount') === '1000' && form.get('application_fee_amount') === '100', 'server amounts');
+          writes.push(form.toString());
+        } else assert(elementsOrder.provider_payment_id === intent.id, 'read after binding');
+        return Response.json(captured ? intent : { ...intent, status: 'requires_payment_method', latest_charge: null,
+          last_payment_error: authenticationFailed ? { code: 'payment_intent_authentication_failure' } : null });
+      }
+      switch (name) {
+        case 'actv_reserve_stripe_elements':
+          assert(!('amount' in (await req.json()).p_items[0]), 'client amount ignored');
+          return Response.json(elementsOrder);
+        case 'actv_recover_stripe_elements': {
+          const args = await req.json();
+          assert(args.p_request_id === requestId && args.p_event_id === orderId && args.p_live_mode === false, 'scoped recovery');
+          return Response.json(elementsOrder);
+        }
+        case 'actv_order_status':
+          assert((await req.json()).p_status_token === orderToken, 'private order capability');
+          return Response.json(elementsOrder);
+        case 'actv_read_order': return Response.json(elementsOrder);
+        case 'actv_attach_stripe_elements':
+          if (firstAttachment) {
+            firstAttachment = false;
+            return Response.json({ code: '08006' }, { status: 503 });
+          }
+          elementsOrder = { ...elementsOrder, provider_payment_id: intent.id };
+          return Response.json(elementsOrder);
+        case 'actv_claim_stripe_elements_check': return Response.json(true);
+        case 'actv_record_stripe_event': return Response.json({ processed: false });
+        case 'actv_finish_stripe_event': return Response.json(null);
+        case 'actv_checked_stripe_event':
+          assert((await req.json()).p_failure_code === 'provider_attachment_pending', 'persist a retryable failure');
+          attachmentPending++;
+          return Response.json(null);
+        case 'actv_confirm_stripe': {
+          const args = await req.json();
+          assert(args.p_session_id === null && args.p_payment_id === intent.id && args.p_charge_id === 'ch_test000',
+            'capture uses the exact linked Intent and Charge with no Session');
+          confirmations++;
+          elementsOrder = { ...elementsOrder, state: 'issued' };
+          return Response.json({ ...elementsOrder, registrations: [{ folio_asignado: '001' }] });
+        }
+        default: throw new Error(`Unexpected path ${url.pathname}`);
+      }
+    }, async () => {
+      const checkout = (action: string, more = {}) => checkoutHandler(request('http://localhost/checkout', {
+        action, orderId, orderToken, eventId: orderId, idempotencyKey: requestId, ...more,
+      }));
+      const reserved = await checkout('reserve_elements', {
+        buyerEmail: 'runner@example.test', participants: [{ nombre: 'Runner', apellido: 'Test', telefono: '123456',
+          telefono_emergencia: '123456', talla_playera: 'M', package: 1, amount: 1 }],
+      });
+      assert(reserved.ok && (await reserved.json()).orderToken === orderToken && writes.length === 0, 'reserve before Stripe');
+      const recovered = await checkout('recover_elements');
+      assert(recovered.ok && (await recovered.json()).orderId === orderId, 'same order after losing the response');
+      const failed = await checkout('open_elements');
+      assert(failed.status === 503 && !(await failed.json()).payment, 'failed attachment cannot release secret');
+      const earlyNotice = await webhookEvent(intent, { type: 'payment_intent.succeeded' });
+      assert((await webhookHandler(earlyNotice)).status === 503 && attachmentPending === 1,
+        'an event received before attachment remains retryable and cannot issue');
+      const opened = await checkout('open_elements');
+      const data = await opened.json();
+      assert(opened.ok && data.payment?.clientSecret === intent.client_secret && !data.checkoutUrl, 'embedded card form');
+      assert(writes.join('|') === `${writes[0]}|${writes[0]}`, 'same provider request repeated');
+      const waiting = await (await checkout('status')).json();
+      assert(waiting.stripeRetryAllowed === false && waiting.folios.length === 0, 'unused card form is not a failed attempt');
+      authenticationFailed = true;
+      const retry = await (await checkout('status')).json();
+      assert(retry.stripeRetryAllowed === true && retry.folios.length === 0 && !retry.payment,
+        'failed authentication can reopen the same form without exposing the secret in status or issuing a folio');
+      captured = true;
+      const confirmed = await checkout('status');
+      const status = await confirmed.json();
+      assert(confirmed.ok && status.folios[0] === '001' && !status.payment, 'status can recover without webhook');
+      const notice = await webhookEvent(intent, { type: 'payment_intent.succeeded' });
+      assert((await webhookHandler(notice)).ok && confirmations === 1, 'late webhook does not reissue');
+    });
+  } finally {
+    if (previousKey === undefined) Deno.env.delete(publicKeyEnv);
+    else Deno.env.set(publicKeyEnv, previousKey);
+  }
+});
+
 Deno.test('webhook uses the raw body and rejects changes or stale signatures', async () => {
   const hook = await webhookEvent({ id: sessionId, metadata });
   const raw = await hook.text();

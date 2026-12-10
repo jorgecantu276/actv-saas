@@ -20,7 +20,8 @@
     "participant-scoped refund and durable recovery contracts",
     "audited event cancellation and postponement",
     "attendance observations and audited corrections retained independently of payment eligibility",
-    "health reporting for reconciliation and kit-evidence cleanup"
+    "health reporting for reconciliation and kit-evidence cleanup",
+    "recoverable Stripe Payment Element checkout and late-capture review"
   ],
   "excluded": [
     "new merchandise storefront",
@@ -60,7 +61,9 @@
     "20261126013100_actv_event_lifecycle.sql",
     "20261126013200_actv_operations_lifecycle.sql",
     "20261126013300_actv_adjusted_receipts.sql",
-    "20261126013400_actv_worker_health.sql"
+    "20261126013400_actv_worker_health.sql",
+    "20261210012900_actv_stripe_elements.sql",
+    "20261210013100_actv_late_stripe_capture.sql"
   ],
   "functions": [
     "actv-checkout",

@@ -40,6 +40,7 @@ async function execute(options: {
   hasMore?: boolean;
   secret?: string;
   webhook?: { fail?: boolean; acknowledged: boolean; limit?: number };
+  dueOrder?: boolean;
 }) {
   const env = {
     ACTV_STRIPE_MODE: 'test',
@@ -84,11 +85,16 @@ async function execute(options: {
       case 'actv_pending_stripe_orders':
         return Response.json(options.pendingOrder ? [{
           order_id: order, account_id: request.account_id, live_mode: false, channel: 'online',
+        }] : options.dueOrder ? [{
+          order_id: order, account_id: request.account_id, live_mode: false, channel: 'online', stripe_elements: true,
         }] : []);
       case 'actv_checked_order':
         processingOrder.push('order');
         assertEquals(await req.json(), { p_order_id: order });
         return Response.json(null);
+      case 'actv_claim_stripe_elements_check':
+        processingOrder.push('order');
+        return Response.json(false);
       case 'actv_claim_stripe_event_retry':
         processingOrder.push('event');
         assertEquals(await req.json(), { p_live_mode: false });
@@ -150,6 +156,13 @@ async function execute(options: {
     }
   }
 }
+
+Deno.test('the oldest pending order gets a reconciliation turn before the event backlog', async () => {
+  const result = await execute({ dueOrder: true, found: canonical, webhook: { acknowledged: true } });
+  assertEquals(result.status, 200);
+  assertEquals(result.processingOrder.slice(0, 2), ['order', 'event']);
+  assertEquals(result.data.orders.attempted, 1);
+});
 
 Deno.test('reconciliation recovers a lost admin refund response with only an exact read and an atomic write', async () => {
   const output = await execute({ found: canonical });
@@ -241,5 +254,5 @@ Deno.test('pending orders advance before the worker drains the event retry backl
   const output = await execute({ pendingOrder: true, webhook: { acknowledged: true } });
   assertEquals(output.status, 200);
   assertEquals(output.data.orders, { attempted: 1, failed: 0 });
-  assertEquals(output.processingOrder, ['event', 'order', 'event']);
+  assertEquals(output.processingOrder, ['order', 'event', 'event']);
 });
