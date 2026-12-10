@@ -19,6 +19,10 @@ const originalFetch = globalThis.fetch;
 const rpcArguments: Record<string, string[]> = {
   actv_authorize_provider_attempt: ['p_order_id','p_kind','p_attempt'],
   actv_create_order: ['p_event_id','p_request_id','p_channel','p_items','p_operator','p_relay','p_buyer_email','p_live_mode'],
+  actv_reserve_stripe_elements: ['p_event_id','p_request_id','p_items','p_buyer_email','p_live_mode'],
+  actv_recover_stripe_elements: ['p_request_id','p_event_id','p_live_mode'],
+  actv_attach_stripe_elements: ['p_order_id','p_account_id','p_live_mode','p_payment_id'],
+  actv_claim_stripe_elements_check: ['p_order_id'],
   actv_order_status: ['p_order_id','p_status_token','p_operator'],
   actv_attach_provider: ['p_order_id','p_account_id','p_live_mode','p_session_id','p_payment_id'],
   actv_record_stripe_event: ['p_account_id','p_live_mode','p_event_id','p_type','p_object_id','p_order_id'],
@@ -62,6 +66,27 @@ globalThis.fetch = async (input, init) => {
   if (url.hostname === 'staging-fixture.invalid') return await rpcResponse(url.pathname, request);
   assert.equal(url.hostname,'api.stripe.com');
   assert.equal(request.headers.get('stripe-account'),account);
+  if (url.pathname === '/v1/payment_intents' && request.method === 'POST') {
+    const form = new URLSearchParams(await request.text());
+    const order = form.get('metadata[actv_order_id]')!;
+    assert.equal(request.headers.get('idempotency-key'), 'actv-elements-' + order);
+    assert.equal(form.get('metadata[actv_flow]'), 'elements');
+    assert.equal(form.get('amount'), '35000');
+    assert.equal(form.get('application_fee_amount'), '1500');
+    const id = 'pi_' + order.replaceAll('-', '');
+    const fixture = {
+      id, amount:35000, amount_received:0, currency:'mxn', application_fee_amount:1500,
+      client_secret:id + '_secret_fixture', livemode:false, status:'requires_payment_method',
+      metadata:{ actv_order_id:order, actv_channel:'online', actv_flow:'elements' },
+    };
+    fixtures.set(id, fixture);
+    return Response.json(fixture);
+  }
+  if (url.pathname.startsWith('/v1/payment_intents/')) {
+    const fixture = fixtures.get(url.pathname.split('/').at(-1)!);
+    assert(fixture, 'PaymentIntent fixture must exist');
+    return Response.json(fixture);
+  }
   if (url.pathname === '/v1/checkout/sessions' && request.method === 'POST') {
     const form = new URLSearchParams(await request.text());
     const order = form.get('client_reference_id')!;
@@ -105,10 +130,7 @@ async function checkout(data: object) {
   assert(response.ok, JSON.stringify(result));
   return result;
 }
-async function delivery(orderId: string) {
-  const { id, metadata } = fixtures.get(`cs_test_${orderId.replaceAll('-','')}`)!;
-  const event = { id:`evt_${orderId.replaceAll('-','')}`, account, type:'checkout.session.completed',
-    livemode:false, data:{ object:{ id,metadata } } };
+async function sendEvent(event: object) {
   const raw = JSON.stringify(event);
   const signature = await provider.webhooks.generateTestHeaderStringAsync({ payload:raw,secret:testSecret });
   const response = await webhookHandler(post('webhook',event,{ 'stripe-signature':signature }));
@@ -116,8 +138,57 @@ async function delivery(orderId: string) {
   assert(response.ok, JSON.stringify(result));
   return result;
 }
+async function delivery(orderId: string) {
+  const { id, metadata } = fixtures.get(`cs_test_${orderId.replaceAll('-','')}`)!;
+  const event = { id:`evt_${orderId.replaceAll('-','')}`, account, type:'checkout.session.completed',
+    livemode:false, data:{ object:{ id,metadata } } };
+  return sendEvent(event);
+}
+
+async function verifyIntegratedPayment() {
+  const race = crypto.randomUUID();
+  await db.query(`insert into eventos(id,nombre_carrera,fecha,organizador,distancia,nombre_precio_1,precio_1,
+    folio_inicial,cupo_maximo) values($1,'Carrera Elements',current_date+7,'ACTV','5k','Individual',350,1,1)`,[race]);
+  await db.query(`insert into actv_payments.events(event_id,organizer_id,online_enabled,sandbox_fee_per_folio)
+    values($1,'00000000-0000-4000-8000-000000000ac7',true,1500)`,[race]);
+  const request = { eventId:race, idempotencyKey:crypto.randomUUID() };
+  const reserved = await checkout({ action:'reserve_elements',...request,buyerEmail:'elements@example.invalid',
+    participants:[{ nombre:'Participante',apellido:'Sintético',telefono:'8685550100',
+      telefono_emergencia:'8685550101',talla_playera:'M',package:1 }] });
+  assert.equal(reserved.status,'pending');
+  assert.deepEqual(reserved.folios,[]);
+  const recovered = await checkout({ action:'recover_elements',...request });
+  assert.equal(recovered.orderId,reserved.orderId);
+  assert.equal(recovered.orderToken,reserved.orderToken);
+  const credentials = { orderId:reserved.orderId,orderToken:reserved.orderToken };
+  const opened = await checkout({ action:'open_elements',...credentials });
+  const intent = 'pi_' + reserved.orderId.replaceAll('-','');
+  assert.equal(opened.payment.clientSecret,intent + '_secret_fixture');
+  const bound = (await db.query('select provider_payment_id from actv_payments.orders where id=$1',[reserved.orderId])).rows[0];
+  assert.equal(bound.provider_payment_id,intent);
+  const fixture = fixtures.get(intent)!;
+  Object.assign(fixture,{ status:'succeeded',amount_received:35000,latest_charge:{
+    id:'ch_' + intent.slice(3),captured:true,paid:true,livemode:false,currency:'mxn',amount_captured:35000,
+    payment_intent:intent,payment_method_details:{ type:'card' },amount_refunded:0,disputed:false,
+  } });
+  const event = { id:'evt_' + intent.slice(3),account,type:'payment_intent.succeeded',
+    livemode:false,data:{ object:{ id:intent,metadata:fixture.metadata } } };
+  await sendEvent(event);
+  const issued = await checkout({ action:'status',...credentials });
+  assert.equal(issued.status,'issued');
+  assert.equal(issued.folios.length,1);
+  assert.equal((await sendEvent(event)).duplicate,true);
+  assert.deepEqual((await checkout({ action:'status',...credentials })).folios,issued.folios);
+  console.log('[edge-postgres] Integrated Stripe reserved, recovered, captured, and issued one folio after webhook replay');
+}
 
 try {
+  Deno.env.set('ACTV_STRIPE_PUBLISHABLE_KEY', 'pk_test_local_staging_fixture');
+  try {
+    await verifyIntegratedPayment();
+  } finally {
+    Deno.env.delete('ACTV_STRIPE_PUBLISHABLE_KEY');
+  }
   await db.query(`insert into eventos(id,nombre_carrera,fecha,organizador,distancia,nombre_precio_1,precio_1,
     folio_inicial,cupo_maximo) values($1,'Carrera de prueba Edge',current_date+7,'ACTV','5k','Individual',350,1,1500)`,[eventId]);
   await db.query(`insert into actv_payments.events(event_id,organizer_id,online_enabled,sandbox_fee_per_folio)
