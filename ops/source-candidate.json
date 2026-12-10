@@ -21,7 +21,8 @@
     "audited event cancellation and postponement",
     "attendance observations and audited corrections retained independently of payment eligibility",
     "health reporting for reconciliation and kit-evidence cleanup",
-    "recoverable Stripe Payment Element checkout and late-capture review"
+    "recoverable Stripe Payment Element checkout and late-capture review",
+    "event-scoped Mercado Pago Payments API sandbox integration"
   ],
   "excluded": [
     "new merchandise storefront",
@@ -63,6 +64,7 @@
     "20261126013300_actv_adjusted_receipts.sql",
     "20261126013400_actv_worker_health.sql",
     "20261210012900_actv_stripe_elements.sql",
+    "20261210013000_actv_mercadopago_direct.sql",
     "20261210013100_actv_late_stripe_capture.sql"
   ],
   "functions": [
@@ -73,7 +75,9 @@
     "actv-stripe-reconcile",
     "actv-admin-payments",
     "actv-kit-evidence",
-    "actv-evidence-cleanup"
+    "actv-evidence-cleanup",
+    "actv-mercadopago-webhook",
+    "actv-mercadopago-reconcile"
   ],
   "configurationNames": [
     "NEXT_PUBLIC_SUPABASE_URL",

@@ -35,6 +35,12 @@ export type StripeElementsPayment = {
   actionRequired: boolean;
 };
 
+export type MercadoPagoPayment = {
+  publicKey: string;
+  retryAllowed: boolean;
+  challenge?: { url: string; creq: string };
+};
+
 export class PaymentsError extends Error {
   constructor(readonly status: number) {
     super('No se pudo completar la solicitud.');

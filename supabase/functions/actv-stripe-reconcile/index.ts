@@ -1,4 +1,4 @@
-import { body, env, handler, HttpError, liveMode, rpc } from '../_shared/http.ts';
+import { body, handler, HttpError, liveMode, matchesWorkerSecret, rpc } from '../_shared/http.ts';
 import type { Order } from '../_shared/orders.ts';
 import { claimRefundRecovery, noteRefundRecovery, recoverAdminRefund } from '../_shared/refund-recovery.ts';
 import { recoverParticipantRefunds } from '../_shared/participant-refunds.ts';
@@ -24,24 +24,10 @@ async function retryEvent(stripe: Stripe, mode: boolean, count: { attempted: num
   return true;
 }
 
-async function matchesWorkerSecret(request: Request): Promise<boolean> {
-  const supplied = request.headers.get('x-actv-reconcile-secret');
-  const expected = env('ACTV_STRIPE_RECONCILE_SECRET');
-  if (expected.length < 32) throw new HttpError(503, 'payment_configuration_required');
-  if (!supplied || supplied.length > 512) return false;
-  const encoder = new TextEncoder();
-  const [first, second] = await Promise.all(
-    [supplied, expected].map(async (value) =>
-      new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value)))
-    ),
-  );
-  let result = 0;
-  for (let index = 0; index < first.length; index++) result |= first[index] ^ second[index];
-  return result === 0;
-}
-
 export const reconciliationHandler = handler('actv-stripe-reconcile', async (request) => {
-  if (!await matchesWorkerSecret(request)) throw new HttpError(401, 'worker_secret_required');
+  if (!await matchesWorkerSecret(request, 'x-actv-reconcile-secret', 'ACTV_STRIPE_RECONCILE_SECRET')) {
+    throw new HttpError(401, 'worker_secret_required');
+  }
   const input = await body(request);
   const limit = input.limit ?? 10;
   if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > 20) {

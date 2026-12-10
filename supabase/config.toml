@@ -21,6 +21,9 @@ verify_jwt = false
 [functions.actv-mercadopago-webhook]
 verify_jwt = false
 
+[functions.actv-mercadopago-reconcile]
+verify_jwt = false
+
 [functions.actv-kit-evidence]
 verify_jwt = false
 

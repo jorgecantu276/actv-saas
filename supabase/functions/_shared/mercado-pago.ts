@@ -43,12 +43,12 @@ function record(value: unknown): Data | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Data : null;
 }
 
-function providerId(value: unknown): string | null {
+export function providerId(value: unknown): string | null {
   if (typeof value === 'number' && Number.isSafeInteger(value)) value = String(value);
   return typeof value === 'string' && numericId.test(value) ? value : null;
 }
 
-function toMinor(value: unknown): number | null {
+export function toMinor(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
   if (typeof value !== 'string' || !/^[0-9]+(?:\.[0-9]{1,2})?$/.test(value)) return null;
   const [whole, fractional = ''] = value.split('.');
@@ -71,7 +71,7 @@ function requireHttps(value: unknown, code: string): URL {
   return url;
 }
 
-async function requestMercadoPago(accessToken: string, path: string, body?: Data): Promise<Data> {
+export async function requestMercadoPago(accessToken: string, path: string, body?: Data, idempotencyKey?: string): Promise<Data> {
   if (!accessToken || !/^[A-Za-z0-9._~+/=-]+$/.test(accessToken)) {
     throw new HttpError(503, 'mercadopago_credentials_required');
   }
@@ -83,6 +83,7 @@ async function requestMercadoPago(accessToken: string, path: string, body?: Data
         authorization: 'Bearer ' + accessToken,
         accept: 'application/json',
         'content-type': 'application/json',
+        ...(idempotencyKey ? { 'X-Idempotency-Key': idempotencyKey } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,
       redirect: 'error',
