@@ -34,6 +34,7 @@ const storedEvent = {
 };
 
 async function execute(options: {
+  pendingOrder?: boolean;
   found?: typeof canonical;
   providerRefundId?: string;
   hasMore?: boolean;
@@ -56,6 +57,7 @@ async function execute(options: {
   const eventFinishes: unknown[] = [];
   const workerHealth: unknown[] = [];
   let claims = 0;
+  const processingOrder: string[] = [];
   globalThis.fetch = async (input, init) => {
     const req = new Request(input, init);
     const url = new URL(req.url);
@@ -80,8 +82,15 @@ async function execute(options: {
       case 'actv_close_unbound_terminals':
         return Response.json(null);
       case 'actv_pending_stripe_orders':
-        return Response.json([]);
+        return Response.json(options.pendingOrder ? [{
+          order_id: order, account_id: request.account_id, live_mode: false, channel: 'online',
+        }] : []);
+      case 'actv_checked_order':
+        processingOrder.push('order');
+        assertEquals(await req.json(), { p_order_id: order });
+        return Response.json(null);
       case 'actv_claim_stripe_event_retry':
+        processingOrder.push('event');
         assertEquals(await req.json(), { p_live_mode: false });
         return Response.json(claims++ === 0 && options.webhook ? storedEvent : null);
       case 'actv_refresh_account':
@@ -96,6 +105,8 @@ async function execute(options: {
       case 'actv_finish_stripe_event_retry':
         eventFinishes.push(await req.json());
         return Response.json(options.webhook?.acknowledged);
+      case 'actv_pending_participant_refunds':
+        return Response.json([]);
       case 'actv_claim_refund_recovery':
         assertEquals(await req.json(), { p_live_mode: false, p_limit: options.webhook?.limit ?? 10 });
         return Response.json([{ ...request, provider_refund_id: options.providerRefundId ?? null }]);
@@ -128,6 +139,7 @@ async function execute(options: {
       stripeCalls,
       claims,
       eventFinishes,
+      processingOrder,
       workerHealth,
     };
   } finally {
@@ -223,4 +235,11 @@ Deno.test('webhook retries distinguish a failed lease from one completed by a fo
   }]);
   const superseded = await execute({ webhook: { fail: true, acknowledged: false } });
   assertEquals(superseded.data.events, { attempted: 1, failed: 0 });
+});
+
+Deno.test('pending orders advance before the worker drains the event retry backlog', async () => {
+  const output = await execute({ pendingOrder: true, webhook: { acknowledged: true } });
+  assertEquals(output.status, 200);
+  assertEquals(output.data.orders, { attempted: 1, failed: 0 });
+  assertEquals(output.processingOrder, ['event', 'order', 'event']);
 });
