@@ -1,4 +1,4 @@
-import { env, HttpError, liveMode, rpc } from './http.ts';
+import { appOrigin, env, HttpError, liveMode, rpc } from './http.ts';
 import { providerId, verifyMercadoPagoTestSeller } from './mercado-pago.ts';
 import { decryptOAuthSecret, encryptOAuthSecret, oauthKey } from './mercado-pago-oauth-crypto.ts';
 
@@ -10,9 +10,10 @@ export function oauthConfig() {
   if (liveMode()) throw new HttpError(503, 'mercadopago_test_only');
   const clientId = env('ACTV_MP_OAUTH_CLIENT_ID');
   const clientSecret = env('ACTV_MP_OAUTH_CLIENT_SECRET');
-  const redirect = new URL(env('ACTV_MP_OAUTH_REDIRECT_URL'));
+  const redirect = URL.parse(env('ACTV_MP_OAUTH_REDIRECT_URL'));
   const key = oauthKey(env('ACTV_MP_OAUTH_ENCRYPTION_KEY'));
-  if (!/^[1-9][0-9]{0,19}$/.test(clientId) || key.length !== 32 || redirect.protocol !== 'https:' ||
+  if (!/^[1-9][0-9]{0,19}$/.test(clientId) || key.length !== 32 || redirect?.protocol !== 'https:' ||
+    redirect.origin !== appOrigin().origin ||
     redirect.username || redirect.password || redirect.search || redirect.hash ||
     redirect.pathname !== '/api/mercadopago/callback') throw new HttpError(503, 'mercadopago_oauth_configuration');
   return { clientId, clientSecret, redirect: redirect.href, key };

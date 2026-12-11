@@ -20,6 +20,7 @@ import {
   attachProvider,
   createCheckoutSession,
   elementsPublishableKey,
+  stripeElementsAvailable,
   objectId,
   type Stripe,
   stripeClient,
@@ -143,7 +144,7 @@ export const checkoutHandler = handler('actv-checkout', async (request) => {
         description,
         available,
         registrationPolicy: catalog.registration_policy,
-        stripeElementsAvailable: !!elementsPublishableKey(),
+        stripeElementsAvailable: stripeElementsAvailable(),
         paymentProviders: availableProviders.filter((provider) =>
           provider === 'stripe' || mercadoPagoAvailable
         ),

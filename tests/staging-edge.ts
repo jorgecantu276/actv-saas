@@ -1,9 +1,12 @@
-// Local staging only. Real Edge handlers and Postgres, synthetic Stripe HTTP.
+// Local staging only. Real Edge handlers and Postgres, synthetic provider HTTP.
 import assert from 'node:assert/strict';
 import pg from 'npm:pg@8.23.1';
 import { checkoutHandler } from '../supabase/functions/actv-checkout/index.ts';
 import { webhookHandler } from '../supabase/functions/actv-stripe-webhook/index.ts';
-import { Stripe } from '../supabase/functions/_shared/stripe.ts';
+import { Stripe, stripeElementsAvailable } from '../supabase/functions/_shared/stripe.ts';
+import { webhookHandler as mercadoPagoWebhook } from '../supabase/functions/actv-mercadopago-webhook/index.ts';
+import { reconciliationHandler as reconcileMercadoPago } from '../supabase/functions/actv-mercadopago-reconcile/index.ts';
+import { encryptOAuthSecret } from '../supabase/functions/_shared/mercado-pago-oauth-crypto.ts';
 
 const address = new URL(Deno.env.get('ACTV_STAGING_DB') ?? 'postgresql://postgres@127.0.0.1:55432/actv_payment_staging');
 assert(['127.0.0.1','localhost'].includes(address.hostname) && address.pathname === '/actv_payment_staging');
@@ -15,11 +18,30 @@ const provider = new Stripe(testApiKey);
 const eventId = crypto.randomUUID();
 const fixtures = new Map<string, Record<string, unknown>>();
 const originalFetch = globalThis.fetch;
+const mpSellerToken = 'TEST-staging-seller-fixture';
+const mpCollector = '86206342';
+const mpPaymentId = '234567890';
+const mpSigningSecret = 'mercado-pago-signing-secret-fixture';
+const mpWorkerSecret = 'mercado-pago-reconciliation-worker-fixture';
+let mpAttempt: string | undefined;
+let mpPosts = 0;
+let mpCaptured = false;
 
 const rpcArguments: Record<string, string[]> = {
   actv_guest_order_participants: ['p_order_id','p_status_token'],
   actv_guest_race_info: ['p_event_id'],
   actv_public_race_info: ['p_slug','p_live_mode'],
+  actv_catalog: ['p_event_id','p_slug'],
+  actv_mp_oauth_credentials: ['p_event_id','p_order_id','p_live_mode'],
+  actv_mp_direct_available: ['p_event_id','p_collector_id','p_live_mode'],
+  actv_reserve_mp_direct: ['p_event_id','p_request_id','p_items','p_buyer_email','p_collector_id','p_live_mode'],
+  actv_recover_mp_direct: ['p_request_id','p_event_id','p_live_mode'],
+  actv_mp_direct_status: ['p_order_id','p_status_token'],
+  actv_begin_mp_direct: ['p_order_id'],
+  actv_record_mp_direct_notice: ['p_attempt_id','p_payment_id','p_live_mode','p_challenge_url','p_challenge_request'],
+  actv_claim_mp_direct: ['p_order_id','p_live_mode'],
+  actv_apply_mp_direct: ['p_attempt_id','p_payment_id','p_state','p_refunded','p_fee','p_notice_version'],
+  actv_mp_attempt_state: ['p_order_id'],
   actv_authorize_provider_attempt: ['p_order_id','p_kind','p_attempt'],
   actv_create_order: ['p_event_id','p_request_id','p_channel','p_items','p_operator','p_relay','p_buyer_email','p_live_mode'],
   actv_reserve_stripe_elements: ['p_event_id','p_request_id','p_items','p_buyer_email','p_live_mode'],
@@ -67,6 +89,31 @@ globalThis.fetch = async (input, init) => {
   const request = new Request(input, init);
   const url = new URL(request.url);
   if (url.hostname === 'staging-fixture.invalid') return await rpcResponse(url.pathname, request);
+  if (url.hostname === 'api.mercadopago.com') {
+    assert.equal(request.headers.get('authorization'), 'Bearer ' + mpSellerToken);
+    if (url.pathname === '/users/me') return Response.json({ id: mpCollector, country_id: 'MX', tags: ['test_user'] });
+    if (url.pathname === '/v1/payments' && request.method === 'POST') {
+      mpPosts++;
+      const payload = await request.json();
+      mpAttempt = payload.external_reference;
+      assert.equal(request.headers.get('x-idempotency-key'), mpAttempt);
+      assert.equal(payload.transaction_amount, 350);
+      assert.equal(payload.application_fee, 15);
+      assert.equal(new URL(payload.notification_url).searchParams.get('attempt_id'), mpAttempt);
+      return Response.json({ id: mpPaymentId, status_detail: 'pending_challenge', three_ds_info: {
+        external_resource_url: 'https://bank.fixture.invalid/challenge', creq: 'Y2hhbGxlbmdl',
+      } });
+    }
+    assert.equal(url.pathname, '/v1/payments/' + mpPaymentId);
+    return Response.json({
+      id: mpPaymentId, collector_id: mpCollector, external_reference: mpAttempt,
+      live_mode: false, currency_id: 'MXN', transaction_amount: 350, installments: 1,
+      payment_type_id: 'credit_card', captured: mpCaptured,
+      status: mpCaptured ? 'approved' : 'pending',
+      status_detail: mpCaptured ? 'accredited' : 'pending_challenge',
+      fee_details: [{ type: 'application_fee', amount: 15 }],
+    });
+  }
   assert.equal(url.hostname,'api.stripe.com');
   assert.equal(request.headers.get('stripe-account'),account);
   if (url.pathname === '/v1/payment_intents' && request.method === 'POST') {
@@ -155,9 +202,18 @@ async function verifyIntegratedPayment() {
   await db.query(`insert into actv_payments.events(event_id,organizer_id,online_enabled,sandbox_fee_per_folio)
     values($1,'00000000-0000-4000-8000-000000000ac7',true,1500)`,[race]);
   const request = { eventId:race, idempotencyKey:crypto.randomUUID() };
-  const reserved = await checkout({ action:'reserve_elements',...request,buyerEmail:'elements@example.invalid',
+  const reservation = { action:'reserve_elements',...request,buyerEmail:'elements@example.invalid',
     participants:[{ nombre:'Participante',apellido:'Sintético',telefono:'8685550100',
-      telefono_emergencia:'8685550101',talla_playera:'M',package:1 }] });
+      telefono_emergencia:'8685550101',talla_playera:'M',package:1 }] };
+  Deno.env.set('ACTV_STRIPE_SECRET_KEY', 'sk_live_mismatched_mode_fixture');
+  try {
+    assert.equal(stripeElementsAvailable(), false);
+    assert.equal((await checkoutHandler(post('checkout', reservation))).status, 503);
+    assert.equal((await db.query('select count(*)::int as n from actv_payments.orders where event_id=$1', [race])).rows[0].n, 0);
+  } finally {
+    Deno.env.set('ACTV_STRIPE_SECRET_KEY', testApiKey);
+  }
+  const reserved = await checkout(reservation);
   assert.equal(reserved.status,'pending');
   assert.deepEqual(reserved.folios,[]);
   const recovered = await checkout({ action:'recover_elements',...request });
@@ -185,6 +241,77 @@ async function verifyIntegratedPayment() {
   console.log('[edge-postgres] Integrated Stripe reserved, recovered, captured, and issued one folio after webhook replay');
 }
 
+async function verifyMercadoPagoPayment() {
+  const organizer = crypto.randomUUID();
+  const race = crypto.randomUUID();
+  const slug = 'mercado-pago-edge-' + race;
+  const key = new Uint8Array(32);
+  const environment = {
+    ACTV_APP_URL: 'https://staging-site.fixture.invalid',
+    ACTV_MP_OAUTH_CLIENT_ID: '12345678',
+    ACTV_MP_OAUTH_CLIENT_SECRET: 'fixture-only',
+    ACTV_MP_OAUTH_REDIRECT_URL: 'https://staging-site.fixture.invalid/api/mercadopago/callback',
+    ACTV_MP_OAUTH_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+    ACTV_MP_TEST_WEBHOOK_SECRET: mpSigningSecret,
+    ACTV_MP_TEST_WEBHOOK_URL: 'https://staging-fixture.invalid/functions/v1/actv-mercadopago-webhook',
+    ACTV_MP_RECONCILE_SECRET: mpWorkerSecret,
+  };
+  for (const [name, value] of Object.entries(environment)) Deno.env.set(name, value);
+  await db.query("insert into actv_payments.organizers(id,name,payment_provider_preference) values($1,'Edge fixture','mercadopago')", [organizer]);
+  await db.query(`insert into eventos(id,nombre_carrera,fecha,organizador,distancia,nombre_precio_1,precio_1,
+    folio_inicial,cupo_maximo) values($1,'Carrera Mercado Pago',current_date+7,'ACTV','5k','Individual',350,1,1)`, [race]);
+  await db.query(`insert into actv_payments.events(event_id,organizer_id,slug,mercadopago_enabled,sandbox_fee_per_folio)
+    values($1,$2,$3,true,1500)`, [race, organizer, slug]);
+  await db.query(`insert into actv_payments.mercadopago_accounts(organizer_id,live_mode,collector_id,ready)
+    values($1,false,$2,true)`, [organizer, mpCollector]);
+  const access = await encryptOAuthSecret(mpSellerToken, key, organizer, false);
+  const refresh = await encryptOAuthSecret('fixture-refresh-token', key, organizer, false);
+  await db.query(`insert into actv_payments.mercadopago_credentials
+    (organizer_id,live_mode,collector_id,public_key,access_ciphertext,refresh_ciphertext,expires_at)
+    values($1,false,$2,'TEST-fixture-public-key',$3,$4,now()+interval '1 hour')`, [organizer, mpCollector, access, refresh]);
+  const request = { eventId: race, idempotencyKey: crypto.randomUUID() };
+  const reserved = await checkout({ action:'reserve_mp', ...request, buyerEmail:'mercado-pago@example.invalid',
+    participants:[{ nombre:'Participante', apellido:'Sintético', telefono:'8685550100',
+      telefono_emergencia:'8685550101', talla_playera:'M', package:1 }] });
+  assert.equal(reserved.provider, 'mercadopago');
+  assert.deepEqual(reserved.folios, []);
+  assert.equal((await checkout({ action:'recover_mp', ...request })).orderId, reserved.orderId);
+  const credentials = { orderId:reserved.orderId, orderToken:reserved.orderToken };
+  const submitted = await checkout({ action:'submit_mp', ...credentials, cardToken:'fixture-card-token', method:'visa' });
+  assert.deepEqual(submitted.folios, []);
+  assert.equal(submitted.mercadoPago.challenge.url, 'https://bank.fixture.invalid/challenge');
+  assert.equal(mpPosts, 1);
+  assert(mpAttempt);
+  mpCaptured = true;
+  const requestId = 'mp-staging-fixture-request';
+  const ts = String(Math.floor(Date.now() / 1000));
+  const encoder = new TextEncoder();
+  const hmacKey = await crypto.subtle.importKey('raw', encoder.encode(mpSigningSecret), { name:'HMAC', hash:'SHA-256' }, false, ['sign']);
+  const signature = Array.from(new Uint8Array(await crypto.subtle.sign('HMAC', hmacKey,
+    encoder.encode(`id:${mpPaymentId};request-id:${requestId};ts:${ts};`)))).map(byte => byte.toString(16).padStart(2, '0')).join('');
+  const notify = (hash: string) => mercadoPagoWebhook(post(`webhook?attempt_id=${mpAttempt}&data.id=${mpPaymentId}&type=payment`,
+    { data:{ id:mpPaymentId }, type:'payment' }, { 'x-request-id':requestId, 'x-signature':`ts=${ts},v1=${hash}` }));
+  assert.notEqual((await notify('0'.repeat(64))).status, 200);
+  assert.deepEqual(await (await notify(signature)).json(), { received:true, queued:true });
+  const runWorker = () => reconcileMercadoPago(post('reconcile', {}, { 'x-actv-mp-reconcile-secret':mpWorkerSecret }));
+  assert.equal((await (await runWorker()).json()).attempted, 1);
+  const issued = await checkout({ action:'open_mp', ...credentials });
+  assert.equal(issued.status, 'issued');
+  assert.equal(issued.folios.length, 1);
+  await notify(signature);
+  assert.equal((await (await runWorker()).json()).attempted, 1);
+  assert.deepEqual((await checkout({ action:'open_mp', ...credentials })).folios, issued.folios);
+  const { count, fee } = (await db.query(`select count(c.order_id)::int as count,max(a.fee_observed)::int as fee
+    from actv_payments.mercadopago_attempts a join actv_payments.captures c on c.order_id=a.order_id
+    where a.order_id=$1`, [reserved.orderId])).rows[0];
+  assert.equal(count, 1);
+  assert.equal(fee, 1500);
+  assert.equal(mpPosts, 1);
+  console.log('[edge-postgres] Mercado Pago linked seller, challenge, signed notice, worker capture and replay verified');
+  for (const name of Object.keys(environment)) Deno.env.delete(name);
+  Deno.env.set('ACTV_APP_URL', 'http://localhost:3000');
+}
+
 try {
   Deno.env.set('ACTV_STRIPE_PUBLISHABLE_KEY', 'pk_test_local_staging_fixture');
   try {
@@ -192,6 +319,7 @@ try {
   } finally {
     Deno.env.delete('ACTV_STRIPE_PUBLISHABLE_KEY');
   }
+  await verifyMercadoPagoPayment();
   await db.query(`insert into eventos(id,nombre_carrera,fecha,organizador,distancia,nombre_precio_1,precio_1,
     folio_inicial,cupo_maximo) values($1,'Carrera de prueba Edge',current_date+7,'ACTV','5k','Individual',350,1,1500)`,[eventId]);
   await db.query(`insert into actv_payments.events(event_id,organizer_id,online_enabled,sandbox_fee_per_folio)

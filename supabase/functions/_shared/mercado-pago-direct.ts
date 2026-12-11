@@ -18,13 +18,18 @@ export function mercadoPagoWebhookConfig() {
   if (liveMode()) return;
   const webhookSecret = Deno.env.get('ACTV_MP_TEST_WEBHOOK_SECRET');
   const webhookUrl = URL.parse(Deno.env.get('ACTV_MP_TEST_WEBHOOK_URL') ?? '');
+  const backend = URL.parse(Deno.env.get('SUPABASE_URL') ?? '');
   if (!webhookSecret || !webhookUrl ||
     webhookUrl.protocol !== 'https:' || webhookUrl.username || webhookUrl.password || webhookUrl.hash ||
-    webhookUrl.search || !webhookUrl.pathname.endsWith('/actv-mercadopago-webhook')) return;
+    webhookUrl.search || webhookUrl.origin !== backend?.origin ||
+    webhookUrl.pathname !== '/functions/v1/actv-mercadopago-webhook') return;
   return { webhookSecret, webhookUrl };
 }
 
 export function mercadoPagoDirectConfig() {
+  // The global seller exists for local fixtures. A hosted project must use
+  // organizer-linked OAuth even if old global sandbox credentials are present.
+  if (URL.parse(Deno.env.get('SUPABASE_URL') ?? '')?.hostname.endsWith('.supabase.co')) return;
   const webhook = mercadoPagoWebhookConfig();
   const publicKey = Deno.env.get('ACTV_MP_DIRECT_TEST_PUBLIC_KEY')?.trim();
   const accessToken = Deno.env.get('ACTV_MP_TEST_SELLER_TOKEN')?.trim();

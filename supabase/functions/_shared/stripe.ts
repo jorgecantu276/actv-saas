@@ -1,16 +1,19 @@
 import Stripe from 'npm:stripe@23.1.0';
-import { appOrigin, env, HttpError, liveMode, rpc } from './http.ts';
+import { appOrigin, HttpError, liveMode, rpc } from './http.ts';
 import type { Order } from './orders.ts';
 import { authorizeProviderAttempt } from './sales-gate.ts';
 
 export { Stripe };
 
-export function stripeClient(): Stripe {
-  const key = env('ACTV_STRIPE_SECRET_KEY');
+function stripeSecretKey() {
+  const key = Deno.env.get('ACTV_STRIPE_SECRET_KEY');
   const expected = liveMode() ? 'live' : 'test';
-  if (!key.startsWith(`sk_${expected}_`) && !key.startsWith(`rk_${expected}_`)) {
-    throw new HttpError(503, 'payment_configuration_required');
-  }
+  return key?.startsWith(`sk_${expected}_`) || key?.startsWith(`rk_${expected}_`) ? key : undefined;
+}
+
+export function stripeClient(): Stripe {
+  const key = stripeSecretKey();
+  if (!key) throw new HttpError(503, 'payment_configuration_required');
   return new Stripe(key, {
     httpClient: Stripe.createFetchHttpClient(),
     maxNetworkRetries: 1,
@@ -40,6 +43,10 @@ export const providerOrderId = (metadata: Stripe.Metadata | null, channel: 'onli
 export function elementsPublishableKey() {
   const key = Deno.env.get('ACTV_STRIPE_PUBLISHABLE_KEY')?.trim();
   return key?.startsWith(liveMode() ? 'pk_live_' : 'pk_test_') ? key : undefined;
+}
+
+export function stripeElementsAvailable() {
+  return Boolean(elementsPublishableKey() && stripeSecretKey());
 }
 
 export function stripeRedirect(

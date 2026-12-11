@@ -89,8 +89,9 @@ payment webhooks for the test application. Deploy `actv-mercadopago-reconcile` w
 The organizer selects Mercado Pago, links a Mexican test seller, then opens online sales for the event.
 Each seller's encrypted access and refresh tokens are bound to its organizer and test mode; an ambiguous
 refresh requires a fresh authorization. A seller from another event cannot receive the payment. The sandbox
-adapter is explicitly unavailable in live mode. The older single-seller variables remain a fallback only when
-the OAuth client ID is not configured; do not use that fallback for a multi-organizer pilot.
+adapter is explicitly unavailable in live mode. Hosted Supabase projects require organizer OAuth for
+new integrated purchases. The older single-seller variables remain for local fixtures.
+Match the OAuth callback to `ACTV_APP_URL` and the webhook destination to the enrolled `SUPABASE_URL`.
 
 The runner stays on the race page using MercadoPago.js hosted card fields and, when required, the issuing bank's
 3DS iframe. ACTV stores the order and an attempt before any provider POST, sends `application_fee` and the amount

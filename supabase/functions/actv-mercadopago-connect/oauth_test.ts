@@ -78,6 +78,9 @@ Deno.test('OAuth links one test organizer and refreshes its rotating token once'
     assert.equal((await call({ ...returned, browserSecret: 'A'.repeat(43) })).status, 400);
     assert.equal((await call(returned)).status, 200);
     assert.equal((await call(returned)).status, 400);
+    Deno.env.set('ACTV_MP_OAUTH_REDIRECT_URL', 'https://other.example/api/mercadopago/callback');
+    assert.equal((await call({ action: 'start', eventId: event })).status, 503);
+    Deno.env.set('ACTV_MP_OAUTH_REDIRECT_URL', environment.ACTV_MP_OAUTH_REDIRECT_URL);
     assert.equal(exchanges, 1);
     const connected = await connectedMercadoPago(event, null);
     assert.equal(connected?.collectorId, '123456');
@@ -93,6 +96,7 @@ Deno.test('OAuth links one test organizer and refreshes its rotating token once'
 
 Deno.test('seller credentials are resolved and decrypted independently per event and order', async () => {
   const environment: Record<string, string> = { ACTV_STRIPE_MODE: 'test', ACTV_MP_OAUTH_CLIENT_ID: '12345678',
+    ACTV_APP_URL: 'https://actv.example',
     ACTV_MP_OAUTH_CLIENT_SECRET: 'private-fixture', ACTV_MP_OAUTH_REDIRECT_URL: 'https://actv.example/api/mercadopago/callback',
     ACTV_MP_OAUTH_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
     ACTV_MP_TEST_WEBHOOK_SECRET: 'fixture-secret',

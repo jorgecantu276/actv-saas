@@ -75,16 +75,31 @@ applied history. The candidate's explicit function list is deployed with its
 existing authorization contracts. Excluded provider functions are not added.
 
 This prepares the application contract with new sales paused. It does not enroll
-Stripe sandbox credentials/webhook, SMTP, reconciliation/cleanup schedules,
+Stripe or Mercado Pago sandbox credentials/webhooks, SMTP, reconciliation/cleanup schedules,
 external alerts or physical devices. The backend receipt states those remaining
 gates. No worker or new sales is silently activated by application delivery.
 
 ### Hosted payment recovery and worker health
 
-Enroll the Stripe test key and the connected-account webhook in the enrolled
-staging project using a charge-enabled sandbox connected account. Provision
-test email and the reconciliation schedule explicitly. Keep production
-credentials and real customer addresses out of the rehearsal.
+#### Provider preflight
+
+Use the exact candidate SHA, successful GitHub CI run ID and attempt, and
+enrolled staging target. Preparation uses `deploy=false`. If the candidate's
+branch is absent from the staging environment policy, record that as pending
+until an authorized staging reviewer enrolls the exact branch. Confirm sales
+remain paused before hosted application or backend changes.
+
+| Provider | Required staging configuration | First acceptance |
+| --- | --- | --- |
+| Stripe | `ACTV_STRIPE_MODE=test`, same-sandbox `ACTV_STRIPE_SECRET_KEY` and `ACTV_STRIPE_PUBLISHABLE_KEY`, and the connected-account `ACTV_STRIPE_WEBHOOK_SECRET`. Use a charge-enabled Mexican connected test account. Enroll `ACTV_STRIPE_RECONCILE_SECRET` and the matching worker entries in sandbox Vault. | From a synthetic race, complete a 3DS challenge, verify the signed connected-account webhook, one folio per participant, receipt recovery, and the organizer charge and ACTV application fee. |
+| Mercado Pago | `ACTV_MP_OAUTH_CLIENT_ID`, `ACTV_MP_OAUTH_CLIENT_SECRET`, `ACTV_MP_OAUTH_ENCRYPTION_KEY`, and `ACTV_MP_OAUTH_REDIRECT_URL=https://staging-pdv.actv.mx/api/mercadopago/callback`. Enable PKCE on the test application. Set `ACTV_MP_TEST_WEBHOOK_SECRET` and `ACTV_MP_TEST_WEBHOOK_URL` for the enrolled Supabase project's `/functions/v1/actv-mercadopago-webhook`. Enroll `ACTV_MP_RECONCILE_SECRET` and the matching worker entries in sandbox Vault. | Link the Mexican organizer test seller, place a test-card order on its race page, and verify challenge or decline handling, seller and fee, signed payment notice, worker reconciliation, one folio per participant, and receipt recovery. Use the Payments API flow. |
+
+Create separate synthetic races and organizer identities for the two tests.
+After confirming the deployed frontend, ledger and active function versions,
+use the staging admin to open checkout only for the rehearsal window. Keep
+other event checkout disabled. Restore the staging sales pause after testing.
+Provision test email and each reconciliation schedule explicitly. Keep
+production credentials and real customer data out of the rehearsal.
 
 Independently of checkout, the payment-health sampler can run in sandbox mode
 with notifications off. After the corresponding jobs are scheduled, enable their

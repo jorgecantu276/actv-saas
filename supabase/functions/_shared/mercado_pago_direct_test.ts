@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { checkoutHandler } from '../actv-checkout/index.ts';
-import { getMercadoPagoDirectState, mercadoPagoDirectConfig } from './mercado-pago-direct.ts';
+import { getMercadoPagoDirectState, mercadoPagoDirectConfig, mercadoPagoWebhookConfig } from './mercado-pago-direct.ts';
 
 const orderId = '11111111-1111-4111-8111-111111111111';
 const token = '22222222-2222-4222-8222-222222222222';
@@ -94,6 +94,12 @@ Deno.test('integrated Mercado Pago reconciles a lost POST once, then captures on
     assert.equal(posts, 1);
     assert.equal(notices, 2);
     Deno.env.set('ACTV_STRIPE_MODE', 'live');
+    assert.equal(mercadoPagoDirectConfig(), undefined);
+    Deno.env.set('ACTV_STRIPE_MODE', 'test');
+    Deno.env.set('SUPABASE_URL', 'https://sandbox-example.supabase.co');
+    assert.equal(mercadoPagoWebhookConfig(), undefined);
+    Deno.env.set('ACTV_MP_TEST_WEBHOOK_URL', 'https://sandbox-example.supabase.co/functions/v1/actv-mercadopago-webhook');
+    assert.ok(mercadoPagoWebhookConfig());
     assert.equal(mercadoPagoDirectConfig(), undefined);
   } finally {
     globalThis.fetch = oldFetch;
