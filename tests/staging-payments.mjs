@@ -336,6 +336,17 @@ try {
   assert.deepEqual((await rpc('actv_catalog', [multigatewayRace, null])).payment_providers, ['stripe','mercadopago']);
   const directRace = await event(4);
   await db.query('update actv_payments.events set mercadopago_enabled=true,sandbox_fee_per_folio=1500 where event_id=$1', [directRace]);
+  const secondOrganizer = randomUUID();
+  const secondCollector = '555000099';
+  await db.query('insert into actv_payments.organizers(id,name) values($1,$2)',[secondOrganizer,'Segundo organizador']);
+  await db.query('insert into actv_payments.mercadopago_accounts(organizer_id,live_mode,collector_id,ready) values($1,false,$2,true)',[secondOrganizer,secondCollector]);
+  const secondRace = await event(2);
+  await db.query('update actv_payments.events set organizer_id=$1,mercadopago_enabled=true where event_id=$2',[secondOrganizer,secondRace]);
+  assert.equal(await rpc('actv_mp_direct_available',[secondRace,secondCollector,false]),true);
+  assert.equal(await rpc('actv_mp_direct_available',[secondRace,mpCollector,false]),false);
+  await assert.rejects(rpc('actv_reserve_mp_direct',[secondRace,randomUUID(),JSON.stringify([buyer]),'buyer@example.invalid',mpCollector,false]));
+  const secondOrder = await rpc('actv_reserve_mp_direct',[secondRace,randomUUID(),JSON.stringify([buyer]),'buyer@example.invalid',secondCollector,false]);
+  assert.equal(secondOrder.mercadopago_collector_id,secondCollector);
   const directRequest = randomUUID();
   const direct = await rpc('actv_reserve_mp_direct', [directRace,directRequest,JSON.stringify([buyer]),
     'buyer@example.invalid',mpCollector,false]);
