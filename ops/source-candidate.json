@@ -64,8 +64,8 @@
     "20261126013300_actv_adjusted_receipts.sql",
     "20261126013400_actv_worker_health.sql",
     "20261210012900_actv_stripe_elements.sql",
-    "20261210013000_actv_mercadopago_direct.sql",
-    "20261210013100_actv_late_stripe_capture.sql"
+    "20261210013100_actv_late_stripe_capture.sql",
+    "20261210013200_actv_mercadopago_direct.sql"
   ],
   "functions": [
     "actv-checkout",
