@@ -12,6 +12,17 @@ import { deployHostinger, validateAppEnvironment } from '../scripts/releases/hos
 import { sha256 } from '../scripts/releases/contract.mjs';
 import { gitObject, sourceTreeHash, verifyPayload } from '../scripts/releases/payload.mjs';
 import { selectRelease } from '../scripts/releases/select.mjs';
+import { mercadoPagoAppOrigin } from '../lib/mercado-pago-app-origin.ts';
+
+test('Mercado Pago OAuth uses the enrolled public origin behind the hosting proxy', () => {
+  const internal = 'https://0.0.0.0:3000/api/mercadopago/callback';
+  const publicOrigin = 'https://staging-pdv.actv.mx';
+  assert.equal(mercadoPagoAppOrigin(internal, publicOrigin), publicOrigin);
+  assert.equal(mercadoPagoAppOrigin(internal, publicOrigin + '/'), publicOrigin);
+  assert.equal(mercadoPagoAppOrigin(internal, publicOrigin + '/callback'), null);
+  assert.equal(mercadoPagoAppOrigin(internal, ''), null);
+  assert.equal(mercadoPagoAppOrigin('http://localhost:3000/api/mercadopago/start', ''), 'http://localhost:3000');
+});
 
 const sourceSha = 'a'.repeat(40), hash = 'c'.repeat(64);
 const sourceFiles = [{ path: 'lib/release-identity.generated.json', gitBlob: gitObject('blob', Buffer.from('{}')), mode: '100644' }];

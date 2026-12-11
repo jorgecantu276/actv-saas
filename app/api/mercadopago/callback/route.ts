@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { mercadoPagoAppOrigin } from '../../../../lib/mercado-pago-app-origin';
 
 export const dynamic = 'force-dynamic';
 export async function GET(request: NextRequest) {
-  const result = new URL('/organizadores', request.url);
+  const appOrigin = mercadoPagoAppOrigin(request.url);
+  if (!appOrigin) return new NextResponse(null, { status: 503, headers: { 'cache-control': 'no-store' } });
+  const result = new URL('/organizadores', appOrigin);
   result.searchParams.set('mercadopago', 'error');
   const state = request.nextUrl.searchParams.getAll('state');
   const code = request.nextUrl.searchParams.getAll('code');

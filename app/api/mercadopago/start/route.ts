@@ -1,9 +1,11 @@
 import { NextResponse } from 'next/server';
+import { mercadoPagoAppOrigin } from '../../../../lib/mercado-pago-app-origin';
 
 export const dynamic = 'force-dynamic';
 export async function POST(request: Request) {
-  const origin = request.headers.get('origin');
-  if (!origin || origin !== new URL(request.url).origin) return new Response(null, { status: 403 });
+  const appOrigin = mercadoPagoAppOrigin(request.url);
+  if (!appOrigin) return new Response(null, { status: 503 });
+  if (request.headers.get('origin') !== appOrigin) return new Response(null, { status: 403 });
   const authorization = request.headers.get('authorization');
   const input = await request.json().catch(() => null);
   if (!authorization?.match(/^Bearer\s+\S+$/i) || typeof input?.eventId !== 'string' ||
