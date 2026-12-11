@@ -1,7 +1,7 @@
 // Forward-only bootstrap of the enrolled, synthetic staging project. Production
 // database transitions intentionally have no automatic entry point here.
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -64,6 +64,11 @@ export async function updateStagingBackend({ target, sourceSha, output, environm
   }
   const query = query => api(`projects/${enrolledRef}/database/query`, { query });
   const source = readSourceManifest(sourceSha);
+  const journal = output + '.journal';
+  writeFileSync(journal, JSON.stringify({ sourceSha, sourceTree: source.sourceTree, projectRef: enrolledRef }) + '\n', { flag: 'wx' });
+  const record = (operation, target, status) => {
+    appendFileSync(journal, JSON.stringify({ operation, target, status, at: new Date().toISOString() }) + '\n');
+  };
   const sqlFile = path => execFileSync('git', ['show', `${sourceSha}:${path}`], { cwd: root, encoding: 'utf8', windowsHide: true, maxBuffer: 8 * 1024 * 1024 });
   const gateExists = (await query("select to_regclass('actv_payments.sales_control') is not null as present"))[0];
   if (gateExists.present && (await query('select paused from actv_payments.sales_control'))[0]?.paused !== true) {
@@ -85,10 +90,12 @@ export async function updateStagingBackend({ target, sourceSha, output, environm
     // Hosted postgres cannot alter supabase_admin defaults; their exact existing
     // values were verified above. All application baseline statements remain.
     const baseline = original.replace(/^ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin[^;]+;/gm, '');
+    record('bootstrap', path, 'started');
     await query(`begin; ${baseline}
       create schema actv_release; revoke all on schema actv_release from public,anon,authenticated,service_role;
       create table actv_release.migrations(path text primary key,sha256 text not null,applied_at timestamptz not null default now());
       insert into actv_release.migrations(path,sha256) values (${quote(path)},${quote(sha256(original))}); commit;`);
+    record('bootstrap', path, 'acknowledged');
   }
   const applied = await query('select path,sha256 from actv_release.migrations order by path');
   for (const previous of applied) {
@@ -104,7 +111,10 @@ export async function updateStagingBackend({ target, sourceSha, output, environm
   for (const migration of migrations.filter(input => !applied.some(previous => previous.path === input.path))) {
     // No automatic retry of a lost mutation acknowledgement. Its atomic ledger
     // is inspected on the next invocation before any subsequent application.
-    await query(migrationTransaction(sqlFile(migration.path), migration.path, migration.sha256));
+    const transaction = migrationTransaction(sqlFile(migration.path), migration.path, migration.sha256);
+    record('migration', migration.path, 'started');
+    await query(transaction);
+    record('migration', migration.path, 'acknowledged');
     console.log('Applied forward staging migration: ' + migration.path.split('/').at(-1));
   }
   const controls = (await query('select paused from actv_payments.sales_control'))[0];
@@ -122,11 +132,15 @@ export async function updateStagingBackend({ target, sourceSha, output, environm
     // No provider key, webhook destination, mail or scheduled external action
     // is enabled by app delivery. Test-provider enrollment is a separate gate.
     writeFileSync(secrets, `ACTV_STRIPE_MODE=test\nACTV_APP_URL=${target.origin}\nACTV_STAFF_ORIGIN=${target.origin}\n`, { mode: 0o600 });
+    record('configuration', 'staging-edge', 'started');
     run(['secrets', 'set', `--remote=${enrolledRef}`, '--env-file', secrets, '--yes']);
+    record('configuration', 'staging-edge', 'acknowledged');
   } finally { rmSync(secretDirectory, { recursive: true, force: true }); }
   for (const name of source.functions) {
     if (!/^[a-z][a-z0-9-]+$/.test(name) || !readdirSync(join(root, 'supabase/functions')).includes(name)) throw Error('Invalid candidate function');
+    record('function', name, 'started');
     run(['functions', 'deploy', name, `--remote=${enrolledRef}`, '--use-api', '--no-verify-jwt', '--yes']);
+    record('function', name, 'acknowledged');
     console.log('Deployed staging function: ' + name);
   }
   await query("notify pgrst, 'reload schema'");
