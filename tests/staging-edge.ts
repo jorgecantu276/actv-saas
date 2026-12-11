@@ -339,10 +339,12 @@ async function verifyMercadoPagoPayment() {
   await notify(signature);
   await runWorker();
   assert.deepEqual((await checkout({ action:'open_mp', ...credentials })).folios, issued.folios);
-  const { count, fee } = (await db.query(`select count(c.order_id)::int as count,max(a.fee_observed)::int as fee
+  const { count, fee, provider_payments } = (await db.query(`select count(distinct c.order_id)::int as count,
+    count(a.payment_id)::int as provider_payments,max(a.fee_observed)::int as fee
     from actv_payments.mercadopago_attempts a join actv_payments.captures c on c.order_id=a.order_id
     where a.order_id=$1`, [reserved.orderId])).rows[0];
   assert.equal(count, 1);
+  assert.equal(provider_payments, 1);
   assert.equal(fee, 1500);
   assert.equal(mpPosts, 2);
   console.log('[edge-postgres] Mercado Pago recovered from a definite rejection and a lost response without resubmitting the uncertain payment');
