@@ -78,7 +78,7 @@ async function refreshCheckout(stripe: Stripe, order: Order, account: string, se
 
 type GuestParticipant = { folio: string; name: string | null; package_name: string | null };
 
-async function onlineStatus(order: Order, statusToken: string, checkoutUrl?: string) {
+async function onlineStatus(order: Order, checkoutUrl?: string) {
   const { registrations, ...result } = orderResult(order);
   if (!order.event_id) return { ...result, checkoutUrl };
 
@@ -96,7 +96,7 @@ async function onlineStatus(order: Order, statusToken: string, checkoutUrl?: str
   if (registrations.length > 1) {
     const { data } = await database.rpc('actv_guest_order_participants', {
       p_order_id: order.order_id,
-      p_status_token: statusToken,
+      p_status_token: order.status_token,
     }).abortSignal(AbortSignal.timeout(2000));
     const snapshots = new Map((Array.isArray(data) ? data as GuestParticipant[] : []).map(row => [row.folio, row]));
     participants = registrations.map((registration) => {
@@ -188,18 +188,18 @@ export const checkoutHandler = handler('actv-checkout', async (request) => {
         order = await syncMercadoPagoCheckout(order, input.paymentId);
       }
       if (input.action === 'resume' && order.state === 'pending') {
-        return onlineStatus(order, statusToken, (await startMercadoPagoCheckout(order))?.checkoutUrl);
+        return onlineStatus(order, (await startMercadoPagoCheckout(order))?.checkoutUrl);
       }
-      return onlineStatus(order, statusToken);
+      return onlineStatus(order);
     }
     if (input.action === 'resume' && order.state === 'pending') {
       const account = providerContext(order, 'online');
       const stripe = stripeClient();
       const sessionId = order.provider_session_id ?? await createBoundCheckout(stripe, order, account);
       const current = await refreshCheckout(stripe, order, account, sessionId);
-      return onlineStatus(current.order, statusToken, current.checkoutUrl);
+      return onlineStatus(current.order, current.checkoutUrl);
     }
-    return onlineStatus(order, statusToken);
+    return onlineStatus(order);
   }
   if (input.action !== 'start') throw new HttpError(400, 'invalid_action');
 

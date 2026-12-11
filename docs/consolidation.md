@@ -1,4 +1,25 @@
-Current follow-up: [verified linking, refunds, event lifecycle and attendance history](linking-refunds-history.md).
+# ACTV project map
+
+## Where to work
+
+Use `codex/actv-consolidated-candidate` for the combined local candidate. It starts at [PR #10](https://github.com/jorgecantu276/actv-saas/pull/10) (`5055f92`) and includes the UI branch (`47843cf`) and the CI/CD rules branch (`b032cbd`). Git SHA and verification evidence identify the candidate; the RC version is shared by earlier work. The original branches and chats remain reference material.
+
+| Location | What it contains |
+| --- | --- |
+| Production | The WordPress public site and legacy PDV. The existing store stays in place. |
+| GitHub main | `363b818`, the verified common baseline for operations and prior delivery work. |
+| Hosted staging | Frontend `f6e554a`, sales paused, 38 migrations plus the baseline, and 10 active Edge functions. Three functions advanced during the interrupted run. Mercado Pago Connect and the four new UI migrations are pending there. |
+| Combined local branch | Stripe Payment Element and recovery, Mercado Pago organizer-linked sandbox checkout, the runner and organizer UI work, staff flows, and CI/CD rules. All 39 applied staging ledger hashes match the candidate. |
+
+## Payment work from December 10
+
+- **Stripe** keeps the embedded checkout, provider-bound order recovery, and handling for late capture. Prior evidence includes successful 3D Secure against Stripe sandbox with ACTV running locally. Hosted checkout and physical Terminal acceptance are still open.
+- **Mercado Pago** keeps organizer selection, OAuth, distinct checkout and reconciliation, and seller isolation in the sandbox. The linked-account path is present in the local candidate. Hosted staging lacks the dedicated Connect function. Live-mode support and both-provider acceptance still block launch.
+- **Delivery and operations** use [the readiness record](implementation-readiness.json), [integration rules](integration-rules.md), and [release delivery](release-delivery.md). Reconcile the mixed staging state before accepting a provider test. Keep the ACTV admin role responsible for exceptions.
+
+## Historical consolidation
+
+Earlier follow-up: [verified linking, refunds, event lifecycle and attendance history](linking-refunds-history.md).
 
 Current follow-up: source candidate 0.2.0-rc.5 adds [registration snapshots, audited corrections and unified operations](registration-operations.md). Previous candidates added [private evidence, shared receipts and sales recovery](evidence-receipts-recovery.md) and the [complete staging baseline and staff lifecycle](staging-baseline.md). The record below describes the earlier 0.2.0-rc.1 consolidation.
 
