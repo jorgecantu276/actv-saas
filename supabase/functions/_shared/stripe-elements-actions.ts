@@ -49,4 +49,3 @@ function reserveElements(input: Record<string, unknown>, eventId: string, reques
     p_items: parseItems(input.participants, false),
   });
 }
-
