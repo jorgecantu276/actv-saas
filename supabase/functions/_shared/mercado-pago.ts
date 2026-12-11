@@ -82,7 +82,7 @@ export async function requestMercadoPago(accessToken: string, path: string, body
 
 export async function listMercadoPagoRefunds(accessToken: string, paymentId: string): Promise<Data[]> {
   if (!providerId(paymentId)) throw new HttpError(409, 'mercadopago_payment_mismatch');
-  const value = await mercadoPagoResponse(accessToken, '/v1/payments/' + paymentId + '/refunds');
+  const value = await mercadoPagoResponse(accessToken, '/v1/payments/' + paymentId + '/refunds/');
   if (!Array.isArray(value) || !value.every(item => record(item))) {
     throw new HttpError(503, 'mercadopago_provider_unavailable');
   }

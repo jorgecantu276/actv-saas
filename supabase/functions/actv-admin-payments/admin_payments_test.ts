@@ -126,6 +126,7 @@ async function runFixture(
       const params = new URLSearchParams(await req.text());
       assertEquals(params.get('charge'), chargeId);
       assertEquals(params.get('amount'), '35000');
+      assertEquals(params.get('reason'), options.late ? null : 'requested_by_customer');
       assertEquals(params.get('refund_application_fee'), 'true');
       assertEquals(params.get('metadata[actv_refund_request_id]'), refundRequest);
       return Response.json(providerRefund);

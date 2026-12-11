@@ -153,7 +153,7 @@ async function refund(
     result = await stripe.refunds.create({
       charge: charge.id,
       amount: payment.amount,
-      reason: pending.reason,
+      reason: pending.reason === 'late_payment' ? undefined : pending.reason,
       refund_application_fee: pending.refund_application_fee,
       metadata: { actv_refund_request_id: pending.id },
     }, stripeOptions(payment.account_id, `actv-full-refund-${pending.id}`));
@@ -208,7 +208,10 @@ async function refundMercadoPago(actor: string, mode: boolean, original: AdminPa
     (original.state !== 'review' && !original.refund_request)) throw new HttpError(409, 'refund_unavailable');
   const { id, accessToken, payment } = await getCapturedMercadoPago(original);
   const path = '/v1/payments/' + id + '/refunds';
-  const existing = await listMercadoPagoRefunds(accessToken, id);
+  const embedded = payment.refunds;
+  const existing = Array.isArray(embedded) && embedded.every(item => item && typeof item === 'object' && !Array.isArray(item))
+    ? embedded as Record<string, unknown>[]
+    : await listMercadoPagoRefunds(accessToken, id);
   if (!original.refund_request && (existing.length || !isMercadoPagoRefundable(payment))) {
     throw new HttpError(409, 'refund_unavailable');
   }

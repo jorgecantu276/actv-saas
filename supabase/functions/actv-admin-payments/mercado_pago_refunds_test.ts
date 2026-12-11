@@ -56,10 +56,14 @@ Deno.test('Mercado Pago recovers a late full refund after losing the response', 
         return Response.json({ id: paymentId, collector_id: wrongAccount ? '77777777' : account,
           external_reference: attempt, live_mode: false, currency_id: 'MXN', transaction_amount: 100,
           captured: true, payment_type_id: 'credit_card', status: accepted ? 'refunded' : 'approved',
-          status_detail: accepted ? 'refunded' : 'accredited', transaction_amount_refunded: accepted ? 100 : 0 });
+          status_detail: accepted ? 'refunded' : 'accredited', transaction_amount_refunded: accepted ? 100 : 0,
+          refunds: accepted ? [refund] : undefined });
+      }
+      if (req.method === 'GET') {
+        assert.equal(url.pathname, '/v1/payments/' + paymentId + '/refunds/');
+        return Response.json([]);
       }
       assert.equal(url.pathname, '/v1/payments/' + paymentId + '/refunds');
-      if (req.method === 'GET') return Response.json(accepted ? [refund] : []);
       assert.equal(req.headers.get('x-idempotency-key'), requestId);
       assert.deepEqual(await req.json(), {});
       posts++;
