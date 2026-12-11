@@ -74,7 +74,8 @@
     "20261210013700_actv_payment_lookup.sql",
     "20261210013800_actv_guest_order_recovery.sql",
     "20261210013900_actv_preserve_sales_on_link_edit.sql",
-    "20261211014000_actv_mp_rejected_submission.sql"
+    "20261211014000_actv_mp_rejected_submission.sql",
+    "20261211014100_actv_late_payment_refunds.sql"
   ],
   "functions": [
     "actv-checkout",
