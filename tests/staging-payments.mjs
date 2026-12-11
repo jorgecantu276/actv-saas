@@ -339,6 +339,16 @@ try {
   const directRequest = randomUUID();
   const direct = await rpc('actv_reserve_mp_direct', [directRace,directRequest,JSON.stringify([buyer]),
     'buyer@example.invalid',mpCollector,false]);
+  // A request and an order stay bound to the provider selected at reservation.
+  await assert.rejects(rpc('actv_reserve_stripe_elements', [directRace,directRequest,JSON.stringify([buyer]),'buyer@example.invalid',false]));
+  await assert.rejects(rpc('actv_authorize_provider_attempt', [direct.order_id,'online_intent','canonical']));
+  assert.equal(await rpc('actv_recover_stripe_elements',[directRequest,directRace,false]),null);
+  const stripeOnlyRequest = randomUUID();
+  const stripeOnly = await rpc('actv_reserve_stripe_elements', [directRace,stripeOnlyRequest,JSON.stringify([buyer]),'buyer@example.invalid',false]);
+  await assert.rejects(rpc('actv_reserve_mp_direct', [directRace,stripeOnlyRequest,JSON.stringify([buyer]),'buyer@example.invalid',mpCollector,false]));
+  await assert.rejects(rpc('actv_begin_mp_direct',[stripeOnly.order_id]));
+  assert.equal(await rpc('actv_recover_mp_direct',[stripeOnlyRequest,directRace,false]),null);
+  await rpc('actv_close_stripe_elements',[stripeOnly.order_id,stripeAccount,false,null]);
   assert.equal(direct.mercadopago_direct,true);
   assert.equal(direct.application_fee_amount,1500);
   assert.equal(await rpc('actv_mp_direct_available',[directRace,mpCollector,false]),true);
