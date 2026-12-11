@@ -17,8 +17,13 @@ export async function GET(request: NextRequest) {
         headers: { apikey, 'content-type': 'application/json' },
         body: JSON.stringify({ action: 'complete', state: state[0], code: code[0], browserSecret }),
         cache: 'no-store', signal: AbortSignal.timeout(20000) });
-      const body = upstream.ok ? await upstream.json() : null;
-      if (body?.connected === true && typeof body.eventId === 'string' &&
+      const body = await upstream.json().catch(() => null);
+      if (!upstream.ok) {
+        const code = typeof body?.error === 'string' && /^(?:mercadopago_[a-z_]+|invalid_oauth_return|payment_operation_unavailable)$/.test(body.error)
+          ? body.error : 'unavailable';
+        console.warn(JSON.stringify({ component: 'mercadopago-oauth-callback', status: upstream.status, code }));
+      }
+      if (upstream.ok && body?.connected === true && typeof body.eventId === 'string' &&
         /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(body.eventId)) {
         result.searchParams.set('mercadopago', 'conectado');
         result.searchParams.set('evento', body.eventId);

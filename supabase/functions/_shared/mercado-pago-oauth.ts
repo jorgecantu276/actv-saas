@@ -29,11 +29,17 @@ export async function exchangeOAuthToken(input: Record<string, unknown>, priorPu
       redirect: 'error', signal: AbortSignal.timeout(10_000),
     });
   } catch { throw new HttpError(503, 'mercadopago_oauth_unavailable'); }
-  if (!response.ok) { await response.body?.cancel(); throw new HttpError(503, 'mercadopago_oauth_unavailable'); }
+  if (!response.ok) {
+    await response.body?.cancel();
+    console.warn(JSON.stringify({ component: 'actv-mercadopago-oauth', providerStatus: response.status }));
+    throw new HttpError(503, 'mercadopago_oauth_unavailable');
+  }
   const t = await response.json().catch(() => null);
   const collector = providerId(t?.user_id);
   const publicKey = t?.public_key ?? priorPublicKey;
-  if (!collector || t.live_mode !== false || t.token_type?.toLowerCase() !== 'bearer' ||
+  // Some sandbox token responses omit the mode. Require sandbox keys and verify the test seller before saving.
+  if (t?.live_mode !== undefined && t.live_mode !== false) throw new HttpError(409, 'mercadopago_oauth_mode_mismatch');
+  if (!collector || t.token_type?.toLowerCase() !== 'bearer' ||
     typeof t.access_token !== 'string' || !/^TEST-[A-Za-z0-9._~+/=-]+$/.test(t.access_token) ||
     typeof t.refresh_token !== 'string' || !/^[A-Za-z0-9._~+/=-]{8,4096}$/.test(t.refresh_token) ||
     typeof publicKey !== 'string' || !/^TEST-[A-Za-z0-9_-]{8,512}$/.test(publicKey) ||

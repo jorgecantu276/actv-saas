@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mercadoPagoConnectHandler } from './index.ts';
-import { connectedMercadoPago } from '../_shared/mercado-pago-oauth.ts';
+import { connectedMercadoPago, exchangeOAuthToken } from '../_shared/mercado-pago-oauth.ts';
 import { encryptOAuthSecret } from '../_shared/mercado-pago-oauth-crypto.ts';
 import { reserveMercadoPagoDirect } from '../_shared/mercado-pago-direct.ts';
 
@@ -19,6 +19,7 @@ Deno.test('OAuth links one test organizer and refreshes its rotating token once'
   let credential: Record<string, unknown> | null = null;
   let exchanges = 0;
   let refreshes = 0;
+  let explicitLiveMode = false;
   try {
     for (const [key, value] of Object.entries(environment)) Deno.env.set(key, value);
     globalThis.fetch = async (input, init) => {
@@ -34,7 +35,8 @@ Deno.test('OAuth links one test organizer and refreshes its rotating token once'
         } else {
           refreshes++; assert.equal(payload.refresh_token, 'refresh-fixture-one');
         }
-        return Response.json({ user_id: 123456, live_mode: false, token_type: 'bearer', expires_in: 3600,
+        return Response.json({ user_id: 123456, ...(explicitLiveMode ? { live_mode: true } : refreshes ? { live_mode: false } : {}),
+          token_type: 'bearer', expires_in: 3600,
           access_token: refreshes ? 'TEST-access-two' : 'TEST-access-one',
           refresh_token: refreshes ? 'refresh-fixture-two' : 'refresh-fixture-one', public_key: 'TEST-public-key-123' });
       }
@@ -86,6 +88,9 @@ Deno.test('OAuth links one test organizer and refreshes its rotating token once'
     assert.equal(connected?.collectorId, '123456');
     assert.equal(connected?.accessToken, 'TEST-access-two');
     assert.equal(refreshes, 1);
+    explicitLiveMode = true;
+    await assert.rejects(exchangeOAuthToken({ grant_type: 'refresh_token', refresh_token: 'refresh-fixture-one' }),
+      /mercadopago_oauth_mode_mismatch/);
   } finally {
     globalThis.fetch = original;
     for (const [key, value] of saved) {
