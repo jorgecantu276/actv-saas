@@ -57,6 +57,7 @@ async function runFixture(
     alreadyRefunded?: boolean;
     differentMode?: boolean;
     noToken?: boolean;
+    late?: boolean;
   },
 ) {
   const values = {
@@ -69,11 +70,13 @@ async function runFixture(
   const previous = Object.keys(values).map((key) => [key, Deno.env.get(key)] as const);
   for (const [key, value] of Object.entries(values)) Deno.env.set(key, value);
   const originalFetch = globalThis.fetch;
+  const candidate = options.late ? { ...payment, state: 'review', late_capture: true } : payment;
+  const request = options.late ? { ...action, reason: 'late_payment' } : action;
   const calls: string[] = [];
   const recordedRequest = {
     id: refundRequest,
     requested_at: new Date(Date.now() - (options.ageHours ?? 0) * 3600_000).toISOString(),
-    reason: action.reason,
+    reason: request.reason,
     refund_application_fee: action.refundCommission,
     provider_refund_id: null,
     status: null,
@@ -93,14 +96,15 @@ async function runFixture(
           return Response.json({ code: '42501', message: 'No autorizado' }, { status: 403 });
         }
         return Response.json({
-          ...payment,
+          ...candidate,
           refund_request: options.ageHours ? recordedRequest : null,
         });
       }
       if (name === 'actv_admin_begin_refund') {
         assertEquals(args.p_operator, actor);
         assertEquals(args.p_refund_application_fee, true);
-        return Response.json({ ...payment, refund_request: recordedRequest });
+        assertEquals(args.p_reason, request.reason);
+        return Response.json({ ...candidate, refund_request: recordedRequest });
       }
       if (name === 'actv_admin_finalize_refund') {
         assertEquals(args.p_refund, refundId);
@@ -133,7 +137,7 @@ async function runFixture(
       new Request('http://127.0.0.1/functions/v1/actv-admin-payments', {
         method: 'POST',
         headers: options.noToken ? {} : { authorization: 'Bearer synthetic-session' },
-        body: JSON.stringify(action),
+        body: JSON.stringify(request),
       }),
     );
     return { status: response.status, body: await response.json(), calls };
@@ -181,4 +185,12 @@ Deno.test('old requests never POST after the safe idempotency window but can rec
   assertEquals(recovered.status, 200);
   assertEquals(recovered.calls.includes('POST /v1/refunds'), false);
   assertEquals(recovered.calls.at(-1), 'actv_admin_finalize_refund');
+});
+
+Deno.test('a captured late Stripe order can be refunded and recovered without submitting a second refund', async () => {
+  const first = await runFixture({ late: true });
+  assertEquals(first.status, 200);
+  const replay = await runFixture({ late: true, ageHours: 1, alreadyRefunded: true });
+  assertEquals(replay.body, first.body);
+  assertEquals(replay.calls.includes('POST /v1/refunds'), false);
 });

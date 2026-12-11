@@ -213,8 +213,8 @@ export async function getMercadoPagoDirectState(order: DirectOrder) {
   if (expired && current.order.state === 'pending' && safeWithoutCharge) {
     current.order = await closeMercadoPagoDirect(current.order);
   }
-  return { ...current, publicKey: config.publicKey, challenge: current.challenge ??
-    (status?.state === 'action_required' ? readChallenge({ external_resource_url: status.challenge_url, creq: status.challenge_request }) : undefined),
+  return { ...current, publicKey: config.publicKey, challenge: !expired && current.order.state === 'pending' ? current.challenge ??
+    (status?.state === 'action_required' ? readChallenge({ external_resource_url: status.challenge_url, creq: status.challenge_request }) : undefined) : undefined,
     retryAllowed: current.order.state === 'pending' && !expired && safeWithoutCharge,
     cardInputRejected: false };
 }

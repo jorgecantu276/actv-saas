@@ -129,7 +129,7 @@ export default function Checkout({ slug }: { slug: string }) {
         }, controller.signal);
         if (controller.signal.aborted) return;
         setOrder(current => current?.orderId === orderId ? { ...current, ...status } : current);
-        if (mercadoPago?.challenge || mercadoPago?.retryAllowed || status.status !== 'pending') setMercadoPago(mercadoPago);
+        if (mercadoPago?.challenge || mercadoPago?.retryAllowed || status.status !== 'pending' || status.paymentNeedsReview) setMercadoPago(mercadoPago);
         if (payment) setPayment(payment);
         if (status.status !== 'pending' || status.paymentNeedsReview) setError('');
         if (status.status !== 'pending' || status.paymentNeedsReview || payment || mercadoPago?.retryAllowed) {
@@ -347,7 +347,7 @@ export default function Checkout({ slug }: { slug: string }) {
       });
       setOrder(current => current?.orderId === orderId ? { ...current, ...status } : current);
       setPayment(undefined);
-      if (status.status !== 'pending') setMercadoPago(undefined);
+      if (status.status !== 'pending' || status.paymentNeedsReview) setMercadoPago(undefined);
       setChecking(status.status === 'pending');
     } catch {
       setPayment(undefined);
@@ -455,8 +455,8 @@ export default function Checkout({ slug }: { slug: string }) {
         {order.status === 'pending' && (payment ? <StripePayment payment={payment}
           amount={formattedPrice(order.amount ?? optionsTotal, order.currency ?? 'mxn')}
           verify={message => { setError(message ?? ''); setPayment(undefined); setChecking(true); }} cancel={cancelOrder} />
-          : mercadoPago?.challenge ? <MercadoPagoChallenge {...mercadoPago.challenge} />
-          : mercadoPago?.retryAllowed && order.amount ? <>
+          : !order.paymentNeedsReview && mercadoPago?.challenge ? <MercadoPagoChallenge {...mercadoPago.challenge} />
+          : !order.paymentNeedsReview && mercadoPago?.retryAllowed && order.amount ? <>
             <MercadoPagoPayment publicKey={mercadoPago.publicKey} amount={order.amount}
               total={formattedPrice(order.amount, order.currency ?? 'mxn')} onPay={payMercadoPago} />
             <button type="button" className={styles.outline} disabled={submitting} onClick={() => void cancelOrder()}>
@@ -468,7 +468,7 @@ export default function Checkout({ slug }: { slug: string }) {
             : checking ? 'Estamos verificando tu pago.' : 'El pago sigue pendiente.'}</p>
           <button type="button" className={styles.outline} disabled={submitting} onClick={() => {
             setChecking(false); setError(''); setOpenRound(round => round + 1);
-          }}>Revisar o continuar pago</button>
+          }}>{order.paymentNeedsReview ? 'Consultar estado del pago' : 'Revisar o continuar pago'}</button>
           {!usesMercadoPago && <button type="button" className={styles.outline} disabled={submitting} onClick={() => void cancelOrder()}>
             Cancelar el pedido
           </button>}

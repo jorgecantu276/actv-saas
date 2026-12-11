@@ -55,9 +55,10 @@ type Health = {
   captured_without_eligible_folios: { order_id: string; captured_at: string; amount: number; currency: string }[];
   failed_payouts: { payout_id: string; recorded_at: string; amount: number; currency: string }[];
 };
-type Reason = 'requested_by_customer' | 'duplicate';
+type Reason = 'requested_by_customer' | 'duplicate' | 'late_payment';
 type Details = {
   providerUnavailable?: boolean;
+  lateCapture?: boolean;
   refundRequest: {
     reason: Reason;
     requested_at: string;
@@ -713,10 +714,14 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh }: {
   const { payment, details } = selection;
   const panel = useRef<HTMLElement>(null);
   const { provider, refundRequest } = details;
-  const hasRefundId = Boolean(refundRequest?.provider_refund_id);
+  const mercadoPago = payment.provider === 'mercadopago';
+  const late = refundRequest?.reason === 'late_payment' ||
+    (payment.state === 'review' && details.lateCapture === true);
+  const hasRefundId = Boolean(refundRequest?.provider_refund_id) && !(mercadoPago && refundRequest?.status === 'pending');
   const [confirming, setConfirming] = useState(false);
-  const [reason, setReason] = useState<Reason>(refundRequest?.reason ?? 'requested_by_customer');
-  const [commission, setCommission] = useState(refundRequest?.refund_application_fee ?? true);
+  const [reason, setReason] = useState<Reason>(refundRequest?.reason ?? (late ? 'late_payment' : 'requested_by_customer'));
+  const canRefundCommission = !mercadoPago && Boolean(provider?.commission);
+  const [commission, setCommission] = useState(refundRequest?.refund_application_fee ?? canRefundCommission);
   const [understood, setUnderstood] = useState(false);
   const canRequest = Boolean(provider && (provider.canRefund || refundRequest) && !hasRefundId);
   const cardCountry = provider?.country && /^[A-Z]{2}$/.test(provider.country) ? countries.of(provider.country) : null;
@@ -743,15 +748,15 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh }: {
       <div><dt>Método de pago</dt><dd><Method channel={payment.channel} provider={payment.provider} />
         {cardDescription && <small>{cardDescription}</small>}</dd></div>
       {payment.folios.length > 0 && <div><dt>Folios</dt><dd>{payment.folios.join(', ')}</dd></div>}
-      {provider && <div><dt>Comisión de ACTV</dt><dd>{money(provider.commission, 'MXN')}</dd></div>}
-      {provider && <div><dt>Comisión de Stripe e impuestos</dt><dd>{money(provider.stripeFees, provider.balanceCurrency ?? 'MXN')}</dd></div>}
-      {provider && <div><dt>Importe neto del pago</dt><dd>{money(provider.organizerNet, provider.balanceCurrency ?? 'MXN')}</dd></div>}
+      {provider && !mercadoPago && <div><dt>Comisión de ACTV</dt><dd>{money(provider.commission, 'MXN')}</dd></div>}
+      {provider && !mercadoPago && <div><dt>Comisión de Stripe e impuestos</dt><dd>{money(provider.stripeFees, provider.balanceCurrency ?? 'MXN')}</dd></div>}
+      {provider && !mercadoPago && <div><dt>Importe neto del pago</dt><dd>{money(provider.organizerNet, provider.balanceCurrency ?? 'MXN')}</dd></div>}
     </dl>
-    {payment.provider === 'mercadopago' && payment.captured !== null && <p className={styles.audit}>
+    {mercadoPago && payment.captured !== null && !late && <p className={styles.audit}>
       Consulta comisiones y haz reembolsos en Mercado Pago.
     </p>}
     {details.providerUnavailable && <p className={styles.audit} role="status">
-      Mostramos lo registrado en ACTV. No se pudieron verificar los datos de Stripe. Actualiza el detalle antes de actuar sobre este cobro.
+      Mostramos lo registrado en ACTV. No se pudieron verificar los datos del proveedor. Actualiza el detalle antes de actuar sobre este cobro.
       <button type="button" className={styles.iconButton} onClick={refresh} disabled={loading}>Volver a verificar</button>
     </p>}
     <details className={styles.detailId}><summary>Ver referencia del pago</summary>
@@ -767,12 +772,14 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh }: {
     {refundRequest && <p className={styles.audit}>
       Solicitud del {formatDate(refundRequest.requested_at)}
       {refundRequest.requested_by && ` por ${refundRequest.requested_by}`}.
-      {' '}{refundRequest.refund_application_fee ? 'Incluye la devolución de la comisión de ACTV.' : 'Conserva la comisión de ACTV.'}
+      {refundRequest.reason === 'late_payment' && ' Motivo: cobro con reserva vencida.'}
+      {refundRequest.provider_refund_id && <> Referencia del reembolso <code>{refundRequest.provider_refund_id}</code>.</>}
+      {!mercadoPago && (refundRequest.refund_application_fee ? ' Incluye la devolución de la comisión de ACTV.' : ' Conserva la comisión de ACTV.')}
     </p>}
-    <details className={styles.refundOptions}>
+    {!late && <details className={styles.refundOptions}>
       <summary>Reembolsar uno o varios participantes</summary>
       <ParticipantRefunds orderId={payment.id} onChanged={refresh} readOnly={details.providerUnavailable} />
-    </details>
+    </details>}
     {canRequest && !confirming && <button type="button" className={styles.refundAction} disabled={loading} onClick={() => setConfirming(true)}>
       <ArrowDownLeft size={17} aria-hidden="true" />{refundRequest ? 'Recuperar reembolso del pedido completo' : 'Reembolsar el pedido completo'}
     </button>}
@@ -784,12 +791,12 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh }: {
       <p><strong>Importe total {money(payment.captured ?? payment.amount, 'MXN')}</strong></p>
       <p>Se devuelve a la tarjeta original. Al confirmarse, {payment.folios.length === 1 ? `se anulará el folio ${payment.folios[0]}.` :
         payment.folios.length > 1 ? `se anularán los folios ${payment.folios.join(', ')}.` :
-          'se anularán los folios de este pedido.'}</p>
-      <label>Motivo<select value={reason} disabled={loading || Boolean(refundRequest)} onChange={(e) => setReason(e.target.value as Reason)}>
+          'el pedido quedará reembolsado sin folios.'}</p>
+      {late ? <p>Motivo del reembolso · Cobro con reserva vencida</p> : <label>Motivo<select value={reason} disabled={loading || Boolean(refundRequest)} onChange={(e) => setReason(e.target.value as Reason)}>
         <option value="requested_by_customer">Solicitado por el participante</option><option value="duplicate">Cobro duplicado</option>
-      </select></label>
-      <label className={styles.check}><input type="checkbox" checked={commission} disabled={loading || Boolean(refundRequest)} onChange={(e) => setCommission(e.target.checked)} />Devolver al organizador la comisión de ACTV{provider?.commission ? ` (${formatMoney(provider.commission)})` : ''}</label>
-      <label className={styles.check}><input type="checkbox" checked={understood} disabled={loading} onChange={(e) => setUnderstood(e.target.checked)} />Confirmo el importe total y la anulación de todos los folios de este pedido.</label>
+      </select></label>}
+      {canRefundCommission && <label className={styles.check}><input type="checkbox" checked={commission} disabled={loading || Boolean(refundRequest)} onChange={(e) => setCommission(e.target.checked)} />Devolver al organizador la comisión de ACTV{provider?.commission ? ` (${formatMoney(provider.commission)})` : ''}</label>}
+      <label className={styles.check}><input type="checkbox" checked={understood} disabled={loading} onChange={(e) => setUnderstood(e.target.checked)} />{payment.folios.length ? 'Confirmo el importe total y la anulación de todos los folios de este pedido.' : 'Confirmo el reembolso por el importe total.'}</label>
       <div className={styles.confirmActions}>
         <button className={styles.danger} type="submit" disabled={loading || !understood}>{loading ? 'Procesando…' : refundRequest ? 'Recuperar reembolso completo' : 'Confirmar reembolso completo'}</button>
         <button className={styles.iconButton} type="button" disabled={loading} onClick={() => { setUnderstood(false); setConfirming(false); }}>Volver</button>

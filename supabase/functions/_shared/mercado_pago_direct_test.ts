@@ -90,11 +90,20 @@ for (const fee of [0, 1500]) Deno.test(`integrated Mercado Pago reconciles a los
     assert.deepEqual(pending.folios, []);
     assert.deepEqual(pending.mercadoPago.challenge, { url: bank.external_resource_url, creq: bank.creq });
     assert.equal(pending.mercadoPago.retryAllowed, false);
+    if (fee === 0) {
+      paymentOrder.expires_at = new Date(Date.now() - 1000).toISOString();
+      const expired = await (await call('open_mp')).json();
+      assert.equal(expired.paymentNeedsReview, true);
+      assert.equal(expired.mercadoPago.challenge, undefined);
+      assert.equal(expired.mercadoPago.retryAllowed, false);
+      assert.deepEqual(expired.folios, []);
+      paymentOrder.expires_at = order.expires_at;
+    }
     challenge = false;
     const issued = await (await call('open_mp')).json();
     assert.deepEqual(issued.folios, ['001']);
     assert.equal(posts, 1);
-    assert.equal(notices, 2);
+    assert.equal(notices, fee === 0 ? 3 : 2);
     Deno.env.set('ACTV_STRIPE_MODE', 'live');
     assert.equal(mercadoPagoDirectConfig(), undefined);
     Deno.env.set('ACTV_STRIPE_MODE', 'test');

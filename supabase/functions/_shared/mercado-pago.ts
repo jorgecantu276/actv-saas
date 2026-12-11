@@ -75,6 +75,21 @@ function requireHttps(value: unknown, code: string): URL {
 }
 
 export async function requestMercadoPago(accessToken: string, path: string, body?: Data, idempotencyKey?: string): Promise<Data> {
+  const value = record(await mercadoPagoResponse(accessToken, path, body, idempotencyKey));
+  if (!value) throw new HttpError(503, 'mercadopago_provider_unavailable');
+  return value;
+}
+
+export async function listMercadoPagoRefunds(accessToken: string, paymentId: string): Promise<Data[]> {
+  if (!providerId(paymentId)) throw new HttpError(409, 'mercadopago_payment_mismatch');
+  const value = await mercadoPagoResponse(accessToken, '/v1/payments/' + paymentId + '/refunds');
+  if (!Array.isArray(value) || !value.every(item => record(item))) {
+    throw new HttpError(503, 'mercadopago_provider_unavailable');
+  }
+  return value as Data[];
+}
+
+async function mercadoPagoResponse(accessToken: string, path: string, body?: Data, idempotencyKey?: string): Promise<unknown> {
   if (!accessToken || !/^[A-Za-z0-9._~+/=-]+$/.test(accessToken)) {
     throw new HttpError(503, 'mercadopago_credentials_required');
   }
@@ -122,9 +137,7 @@ export async function requestMercadoPago(accessToken: string, path: string, body
     const providerFields = [...new Set(messageFields)].slice(0, 18);
     throw new HttpError(503, code, { providerStatus: response.status, providerError, providerCauseCodes, providerFields });
   }
-  const value = record(await response.json().catch(() => null));
-  if (!value) throw new HttpError(503, 'mercadopago_provider_unavailable');
-  return value;
+  return await response.json().catch(() => null);
 }
 
 export async function verifyMercadoPagoTestSeller(accessToken: string, collectorId: string) {

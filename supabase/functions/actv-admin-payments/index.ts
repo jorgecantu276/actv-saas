@@ -1,13 +1,19 @@
 import { body, field, handler, HttpError, liveMode, operator, rpc, uuid } from '../_shared/http.ts';
 import { verifyAdminRefund } from '../_shared/refund-recovery.ts';
 import { executeParticipantRefund, type ParticipantRefund } from '../_shared/participant-refunds.ts';
+import { getMercadoPagoPayment, listMercadoPagoRefunds, providerId, requestMercadoPago, toMinor } from '../_shared/mercado-pago.ts';
+import { connectedMercadoPago } from '../_shared/mercado-pago-oauth.ts';
 import { objectId, Stripe, stripeClient, stripeOptions } from '../_shared/stripe.ts';
 
-type RefundReason = 'requested_by_customer' | 'duplicate';
+type RefundReason = 'requested_by_customer' | 'duplicate' | 'late_payment';
 type AdminPayment = {
   id: string;
   channel: 'cash' | 'online' | 'terminal';
   state: string;
+  provider?: string;
+  late_capture?: boolean;
+  mp_attempt?: string;
+  mp_collector?: string;
   account_id: string | null;
   payment_id: string | null;
   charge_id: string | null;
@@ -58,13 +64,24 @@ async function getCharge(stripe: Stripe, payment: CapturedPayment, mode: boolean
 }
 
 function allowRefund(payment: CapturedPayment, charge: Stripe.Charge) {
-  return payment.state === 'issued' && charge.amount_refunded === 0 && !charge.refunded && !charge.disputed &&
+  return (payment.state === 'issued' || (payment.state === 'review' && payment.late_capture)) && charge.amount_refunded === 0 && !charge.refunded && !charge.disputed &&
     !payment.adjustments.some((row) =>
       row.kind === 'refund' && ['pending', 'requires_action', 'succeeded'].includes(row.status)
     );
 }
 
 async function providerDetails(payment: AdminPayment, mode: boolean) {
+  if (payment.provider === 'mercadopago') {
+    if (mode || !payment.late_capture || !payment.mp_attempt ||
+      (payment.state !== 'review' && !payment.refund_request)) return null;
+    const verified = await getCapturedMercadoPago(payment);
+    return {
+      type: 'card', brand: verified.payment.payment_method_id ?? null, last4: null,
+      country: null, funding: null, wallet: null, stripeFees: null,
+      organizerNet: null, balanceCurrency: null, commission: null,
+      canRefund: payment.state === 'review' && isMercadoPagoRefundable(verified.payment),
+    };
+  }
   if (!capturedByStripe(payment)) return null;
   const stripe = stripeClient();
   const charge = await getCharge(stripe, payment, mode);
@@ -128,8 +145,9 @@ async function refund(
     : providerRefunds.data.find(({ metadata }) => metadata?.actv_refund_request_id === pending.id);
   if (!result) {
     // Stripe can evict API v1 idempotency keys after 24 hours.
+    const age = Date.now() - Date.parse(pending.requested_at);
     if (
-      Date.now() - Date.parse(pending.requested_at) >= 23 * 60 * 60 * 1000 ||
+      !Number.isFinite(age) || age < 0 || age >= 23 * 60 * 60 * 1000 ||
       !allowRefund(payment, charge) || unresolved || providerRefunds.has_more
     ) throw new HttpError(409, 'refund_needs_reconciliation');
     result = await stripe.refunds.create({
@@ -160,6 +178,68 @@ async function refund(
     p_status: status,
   });
   return { id: result.id, status: currentStatus, amount: result.amount };
+}
+
+async function getCapturedMercadoPago(original: AdminPayment) {
+  const id = providerId(original.payment_id);
+  if (!id || !original.mp_attempt || !original.mp_collector || original.channel !== 'online' ||
+    original.currency !== 'mxn' || !original.amount || !Number.isSafeInteger(original.amount) || original.amount < 1) {
+    throw new HttpError(409, 'refund_unavailable');
+  }
+  const seller = await connectedMercadoPago(null, original.id);
+  if (!seller || seller.collectorId !== original.mp_collector) throw new HttpError(409, 'mercadopago_seller_mismatch');
+  const payment = await getMercadoPagoPayment(seller.accessToken, id);
+  if (payment.live_mode !== false || providerId(payment.collector_id) !== seller.collectorId ||
+    payment.external_reference !== original.mp_attempt || payment.currency_id !== 'MXN' ||
+    toMinor(payment.transaction_amount) !== original.amount || payment.captured !== true ||
+    !['credit_card', 'debit_card', 'prepaid_card'].includes(String(payment.payment_type_id))) {
+    throw new HttpError(409, 'provider_capture_mismatch');
+  }
+  return { id, accessToken: seller.accessToken, payment };
+}
+
+function isMercadoPagoRefundable(payment: Awaited<ReturnType<typeof getMercadoPagoPayment>>) {
+  return payment.status === 'approved' && payment.status_detail === 'accredited' &&
+    toMinor(payment.transaction_amount_refunded ?? 0) === 0;
+}
+
+async function refundMercadoPago(actor: string, mode: boolean, original: AdminPayment, reason: RefundReason, commission: boolean) {
+  if (mode || !original.late_capture || reason !== 'late_payment' || commission ||
+    (original.state !== 'review' && !original.refund_request)) throw new HttpError(409, 'refund_unavailable');
+  const { id, accessToken, payment } = await getCapturedMercadoPago(original);
+  const path = '/v1/payments/' + id + '/refunds';
+  const existing = await listMercadoPagoRefunds(accessToken, id);
+  if (!original.refund_request && (existing.length || !isMercadoPagoRefundable(payment))) {
+    throw new HttpError(409, 'refund_unavailable');
+  }
+  const row = await rpc<AdminPayment>('actv_admin_begin_refund', {
+    p_operator: actor, p_live_mode: mode, p_order: original.id, p_reason: reason, p_refund_application_fee: false,
+  });
+  const request = row.refund_request;
+  if (!request || row.payment_id !== id || row.amount !== original.amount) throw new HttpError(409, 'refund_unavailable');
+
+  if (existing.length > 1) throw new HttpError(409, 'refund_needs_reconciliation');
+  let result = existing[0];
+  if (!result) {
+    // Retry only the original operation using the same key. Old requests require read-only reconciliation.
+    const age = Date.now() - Date.parse(request.requested_at);
+    if (request.provider_refund_id || !isMercadoPagoRefundable(payment) ||
+      !Number.isFinite(age) || age < 0 || age >= 15 * 60 * 1000) {
+      throw new HttpError(409, 'refund_needs_reconciliation');
+    }
+    result = await requestMercadoPago(accessToken, path, {}, request.id);
+  }
+  const refundId = providerId(result.id);
+  if (!refundId || providerId(result.payment_id) !== id || toMinor(result.amount) !== row.amount ||
+    (request.provider_refund_id && request.provider_refund_id !== refundId) ||
+    (result.status !== 'approved' && result.status !== 'pending')) {
+    throw new HttpError(409, 'provider_refund_mismatch');
+  }
+  const status = await rpc<string>('actv_admin_record_mp_refund', {
+    p_operator: actor, p_order: row.id, p_request: request.id, p_refund: refundId,
+    p_payment: id, p_status: result.status === 'approved' ? 'succeeded' : 'pending',
+  });
+  return { id: refundId, status, amount: row.amount };
 }
 
 export const adminPaymentsHandler = handler('actv-admin-payments', async (request) => {
@@ -222,9 +302,12 @@ export const adminPaymentsHandler = handler('actv-admin-payments', async (reques
   if (!payment) throw new HttpError(404, 'record_not_found');
   if (input.action === 'refund') {
     if (
-      (input.reason !== 'requested_by_customer' && input.reason !== 'duplicate') ||
+      (input.reason !== 'requested_by_customer' && input.reason !== 'duplicate' && input.reason !== 'late_payment') ||
       typeof input.refundCommission !== 'boolean' || input.confirmed !== true
     ) throw new HttpError(400, 'invalid_request');
+    if (payment.provider === 'mercadopago') {
+      return await refundMercadoPago(actor, mode, payment, input.reason, input.refundCommission);
+    }
     return await refund(actor, mode, payment, input.reason, input.refundCommission);
   }
   let provider: Awaited<ReturnType<typeof providerDetails>> = null;
@@ -239,6 +322,7 @@ export const adminPaymentsHandler = handler('actv-admin-payments', async (reques
     channel: payment.channel,
     amount: payment.amount,
     refundRequest: payment.refund_request,
+    lateCapture: payment.late_capture,
     adjustments: payment.adjustments,
     provider,
     providerUnavailable,
