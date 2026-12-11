@@ -30,7 +30,11 @@ permissions:
   actions: read
 
 concurrency:
-  group: actv-release-${{ github.event_name == 'workflow_run' && 'staging' || inputs.target }}
+  group: >-
+    ${{ ((github.event_name == 'workflow_run' && vars.ACTV_AUTO_STAGE == 'true') ||
+      (github.event_name == 'workflow_dispatch' && inputs.deploy)) &&
+      format('actv-release-{0}', github.event_name == 'workflow_run' && 'staging' || inputs.target) ||
+      format('actv-prepare-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:

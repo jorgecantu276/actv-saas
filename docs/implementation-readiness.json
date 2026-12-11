@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_on": "2026-11-26",
+  "updated_on": "2026-12-11",
   "purpose": "Single current record for discovery decisions, known defects and required acceptance. Dated research is supporting evidence, not a competing task list.",
   "readiness": "NOT_QUALIFIED",
   "capability_inventory_complete": false,
@@ -147,6 +147,24 @@
       "scope": "source_candidate_registration_snapshots_and_operations",
       "reference": "docs/registration-operations.md; CI artifact .verification/full-staging.json at the tested revision",
       "supports": "Immutable all-channel order-time participant/package/event/consent snapshots, revision/idempotency-protected corrections, snapshot receipts/kits/rosters and permission-based event operations. No approved legal policy, personal ownership, hosted/device or whole-release qualification is inferred."
+    },
+    {
+      "id": "E13",
+      "scope": "2026-12-11_hosted_identity_and_interruption",
+      "reference": "https://github.com/jorgecantu276/actv-saas/actions/runs/48705055220; https://github.com/jorgecantu276/actv-saas/actions/runs/48688104449; staging /api/version",
+      "supports": "Staging served frontend f6e554a after the 5055f92 attempt applied three migrations and acknowledged two function deploys. No completed backend receipt from the canceled run. Observe current migration hashes and active function versions before resuming staging acceptance."
+    },
+    {
+      "id": "E14",
+      "scope": "2026-12-11_exact_source_and_provider_gap",
+      "reference": "https://github.com/jorgecantu276/actv-saas/actions/runs/48704251269; supabase/functions/_shared/mercado-pago-oauth.ts at 5055f92",
+      "supports": "The payment candidate passed synthetic source CI. The completed f6e554a staging receipt records provider acceptance not run and scheduled jobs not enrolled. Mercado Pago organizer OAuth and direct checkout in the candidate are sandbox-only. Both providers still need hosted checkout, and Mercado Pago needs live-mode support before launch."
+    },
+    {
+      "id": "E15",
+      "scope": "2026-12-11_candidate_dependency_audit",
+      "reference": "npm audit --omit=dev on main lockfile; https://github.com/advisories/GHSA-2464-fhr4-w9xw",
+      "supports": "Main and 5055f92 lock Next.js 16.2.4. Resolve the critical advisory before qualifying an Internet-facing release. The audit does not identify the deployed legacy dependency version."
     }
   ],
   "benchmark_method": {
@@ -596,7 +614,9 @@
       ],
       "existing_evidence": [
         "E5",
-        "E6"
+        "E6",
+        "E13",
+        "E15"
       ],
       "source_targets": [
         ".github/workflows/actv-pdv.yml",
@@ -630,7 +650,8 @@
       "existing_evidence": [
         "E1",
         "E2",
-        "E5"
+        "E5",
+        "E14"
       ],
       "source_targets": [
         "supabase/functions/",
@@ -643,7 +664,7 @@
           "id": "F2-A",
           "status": "NOT_RUN",
           "kind": "hosted_provider_and_operational",
-          "pass_when": "Individual/group/relay online, cash and qualified actual reader use one ledger. MX/US/CA-in-MXN and 3DS success/abandonment/decline, refunds/disputes and missed notices pass; guest and counter restart recover originals. Actual test email/folio delivery, organizer settlement ownership and cash close/deposit matching are demonstrated."
+          "pass_when": "Individual/group/relay online, cash and qualified actual reader use one ledger. Stripe and Mercado Pago each pass hosted end-to-end tests with their own organizer accounts, verified webhooks, and one folio per funded registration. Verify both live-mode contracts before launch. MX/US/CA-in-MXN and 3DS success/abandonment/decline, refunds/disputes and missed notices pass; guest and counter restart recover originals. Actual test email/folio delivery, organizer settlement ownership and cash close/deposit matching are demonstrated. ACTV admins resolve discrepancies and authorize refunds."
         }
       ],
       "closure_evidence": []
@@ -699,7 +720,8 @@
       "existing_evidence": [
         "E2",
         "E3",
-        "E7"
+        "E7",
+        "E13"
       ],
       "source_targets": [
         "supabase/operations/",
@@ -759,7 +781,7 @@
           "status": "NOT_RUN",
           "gate": "W7",
           "kind": "authorized_production_acceptance",
-          "pass_when": "Refresh real obligation/registration counts, execute the rehearsed switch, reconcile authorized controlled live checks and first shift, and confirm the old race/POS and obsolete issuers are off while the existing store remains intact. Creating this record does not authorize deployment or a live charge."
+          "pass_when": "Confirm zero open races and refresh real obligation/registration counts. Escalate any open race for a cutover decision. Execute the rehearsed switch, reconcile authorized controlled live checks and first shift, and confirm the old race/POS and obsolete issuers are off while the existing store remains intact. Creating this record does not authorize deployment or a live charge."
         }
       ],
       "closure_evidence": []
