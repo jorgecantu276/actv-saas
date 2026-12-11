@@ -101,14 +101,18 @@ export async function requestMercadoPago(accessToken: string, path: string, body
       await response.body?.cancel();
       throw new HttpError(503, code);
     }
-    // Provider messages can contain personal or payment data. Retain only status and known code shapes.
+    // Provider text can include personal or payment data. Return only fixed field names and reason categories.
     const problem = record(await response.json().catch(() => null));
     const error = problem?.error;
     const providerError = typeof error === 'string' && /^(bad_request|forbidden|unauthorized|not_found|invalid_[a-z_]{1,24}|internal_server_error)$/.test(error)
       ? error : undefined;
-    const providerCauseCodes = Array.isArray(problem?.cause) ? problem.cause.slice(0, 5)
-      .map(item => String(record(item)?.code ?? '')).filter(value => /^\d{1,10}$/.test(value)) : [];
-    throw new HttpError(503, code, { providerStatus: response.status, providerError, providerCauseCodes });
+    const causes = Array.isArray(problem?.cause) ? problem.cause.slice(0, 5).map(record) : [];
+    const providerCauseCodes = causes.map(item => String(item?.code ?? '')).filter(value => /^\d{1,10}$/.test(value));
+    const vocabulary = /\b(?:application_fee|additional_info|binary_mode|card_token|capture|collector|credential|credentials|currency|email|external_reference|identification|installments|issuer|issuer_id|marketplace|notification_url|payer|payment_method|payment_method_id|scope|site_id|sponsor|sponsor_id|test|three_d_secure_mode|token|transaction_amount|webhook|unsupported|required|invalid|enabled|allowed|missing|forbidden|mandatory|not_supported|not_allowed|not_enabled)\b/gi;
+    const messageFields = [problem?.message, ...causes.map(item => item?.description)]
+      .flatMap(value => typeof value === 'string' ? value.slice(0, 500).toLowerCase().match(vocabulary) ?? [] : []);
+    const providerFields = [...new Set(messageFields)].slice(0, 18);
+    throw new HttpError(503, code, { providerStatus: response.status, providerError, providerCauseCodes, providerFields });
   }
   const value = record(await response.json().catch(() => null));
   if (!value) throw new HttpError(503, 'mercadopago_provider_unavailable');

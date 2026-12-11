@@ -155,15 +155,18 @@ Deno.test('only sandbox payment failures return sanitized provider diagnostics',
   const original = globalThis.fetch;
   try {
     globalThis.fetch = () => Promise.resolve(Response.json({
-      error: 'bad_request', message: 'Private payer information',
-      cause: [{ code: 2034, description: 'Private payment information' }, { code: 'untrusted provider text' }],
+      error: 'bad_request', message: 'Invalid payer alice@example.invalid',
+      cause: [{ code: 2034, description: 'Private payment token value123' }, { code: 'untrusted provider text' }],
     }, { status: 400 }));
     const { requestMercadoPago } = await import('../_shared/mercado-pago.ts');
     const { HttpError } = await import('../_shared/http.ts');
     await assert.rejects(requestMercadoPago('TEST-sandbox', '/v1/payments', {}), (error: unknown) => {
       assert(error instanceof HttpError);
       assert.equal(error.code, 'mercadopago_provider_unavailable');
-      assert.deepEqual(error.diagnostic, { providerStatus: 400, providerError: 'bad_request', providerCauseCodes: ['2034'] });
+      assert.deepEqual(error.diagnostic, {
+        providerStatus: 400, providerError: 'bad_request', providerCauseCodes: ['2034'],
+        providerFields: ['invalid', 'payer', 'token'],
+      });
       return true;
     });
     await assert.rejects(requestMercadoPago('APP_USR-live', '/v1/payments', {}), (error: unknown) => {

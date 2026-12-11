@@ -1,6 +1,11 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.103.3';
 
-type SandboxPaymentDiagnostic = { providerStatus: number; providerError?: string; providerCauseCodes?: string[] };
+type SandboxPaymentDiagnostic = {
+  providerStatus: number;
+  providerError?: string;
+  providerCauseCodes?: string[];
+  providerFields?: string[];
+};
 
 export class HttpError extends Error {
   constructor(public status: number, public code: string, public diagnostic?: SandboxPaymentDiagnostic) {
