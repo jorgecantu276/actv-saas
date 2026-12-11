@@ -13,6 +13,7 @@ import { attendanceMilestones, runnerHistory, type Registration } from './runner
 import { actvDisplay } from '@/app/_pagos/public-type';
 import styles from './runner-space.module.css';
 import ParticipantLinkRedeemer, { ParticipantInvitationInbox } from './participant-link';
+import { PendingOrders } from './pending-orders';
 
 type RunnerDashboard = { registrations: Registration[] };
 
@@ -26,7 +27,7 @@ function achievementPath(slug: string) {
   return /^[A-Za-z0-9_-]{1,200}$/.test(slug) ? '/logros/' + encodeURIComponent(slug) : null;
 }
 
-export default function RunnerSpace() {
+export default function RunnerSpace({ liveMode, recoverOrders }: { liveMode: boolean; recoverOrders: boolean }) {
   const [session, setSession] = useState<Session | null>();
   const [linkFailed, setLinkFailed] = useState(false);
   const [message, setMessage] = useState('');
@@ -58,7 +59,7 @@ export default function RunnerSpace() {
     }
   }
 
-  if (session === null) return <AccountEntry audience="runner" returnPath="/mi-actv" linkFailed={linkFailed} />;
+  if (session === null) return <AccountEntry audience="runner" returnPath={recoverOrders ? '/mi-actv?pedidos=1' : '/mi-actv'} linkFailed={linkFailed} />;
 
   return <div className={actvDisplay.variable + ' ' + styles.site}>
     <header className={styles.header}>
@@ -76,12 +77,12 @@ export default function RunnerSpace() {
       {message && <p role="alert" className={styles.error}>{message}</p>}
       {session === undefined
         ? <p role="status" className={styles.loading}>Cargando Mi ACTV…</p>
-        : <RunnerHistory key={session.user.id + ':' + (session.user.email ?? '')} email={session.user.email} />}
+        : <RunnerHistory key={session.user.id + ':' + (session.user.email ?? '')} email={session.user.email} liveMode={liveMode} recoverOrders={recoverOrders} />}
     </main>
   </div>;
 }
 
-function RunnerHistory({ email }: { email?: string }) {
+function RunnerHistory({ email, liveMode, recoverOrders }: { email?: string; liveMode: boolean; recoverOrders: boolean }) {
   const [dashboard, setDashboard] = useState<RunnerDashboard>();
   const [error, setError] = useState(false);
   const [refresh, setRefresh] = useState(0);
@@ -112,6 +113,8 @@ function RunnerHistory({ email }: { email?: string }) {
 
   const history = runnerHistory(registrations, today);
   const { upcoming, otherPast } = history;
+  const changed = otherPast.filter(race => race.event_date >= today && (race.event_status === 'cancelled' || race.entry_allowed === false));
+  const previous = otherPast.filter(race => !changed.includes(race));
 
   function rows(items: Registration[]) {
     return <ul className={styles.raceList}>
@@ -126,33 +129,24 @@ function RunnerHistory({ email }: { email?: string }) {
     </ul>;
   }
 
-  return <div className={styles.history}><ParticipantLinkRedeemer onLinked={retry}/><ParticipantInvitationInbox onLinked={retry}/>
-    <section className={styles.passportHero} aria-labelledby="runner-title">
-      <div className={styles.heroCopy}>
-        <p className={styles.eyebrow}>Mi ACTV / Pasaporte de corredor</p>
-        <h1 id="runner-title">Tu historia<br />en la ruta.</h1>
-        <p className={styles.heroDescription}>La próxima salida emociona. Las que ya viviste se quedan contigo.</p>
-        {email && <p className={styles.runnerEmail}>{email}</p>}
-      </div>
-      <div className={styles.passportCount}>
-        <svg className={styles.track} viewBox="0 0 360 280" fill="none" aria-hidden="true">
-          <path d="M-40 235H215a91 91 0 0 0 0-182H140a55 55 0 0 0 0 110h260M-40 252H215a108 108 0 0 0 0-216H140a72 72 0 0 0 0 144h260" />
-        </svg>
-        <p className={styles.passportLabel}><Flag size={15} aria-hidden="true" /> Mi recorrido</p>
-        <p className={styles.bigCount}>{dashboard ? String(history.count).padStart(2, '0') : '—'}</p>
-        <p className={styles.countCaption}>{dashboard && history.count === 1 ? 'carrera con tu asistencia' : 'carreras con tu asistencia'}</p>
-        <p className={styles.countFootnote}>Confirmada por el organizador</p>
-      </div>
-    </section>
+  return <div className={styles.history}>
+    <h1 className={styles.runnerTitle}>Mi ACTV</h1>
+    {email && <p className={styles.runnerEmail}>{email}</p>}
+    <ParticipantLinkRedeemer onLinked={retry}/>
     <nav className={styles.sectionNav} aria-label="Secciones de Mi ACTV">
-      <a href="#inscripciones">Próximas salidas</a>
+      <a href="#inscripciones">Mis folios</a>
+      <a href="#invitaciones">Invitaciones</a>
       <a href="#pasaporte">Mi pasaporte{dashboard ? ' · ' + history.count : ''}</a>
       <a href="#folios-anteriores">Otras inscripciones</a>
     </nav>
     <section id="inscripciones" className={styles.historyPanel} aria-labelledby="runner-history-title">
       <div className={styles.sectionHeader}>
-        <h2 id="runner-history-title">Tu próxima salida</h2>
+        <h2 id="runner-history-title">Mis próximos folios</h2>
       </div>
+      {changed.length > 0 && <div className={styles.changedRaces}>
+        <h3>Cambios en tus inscripciones</h3>
+        {rows(changed)}
+      </div>}
       {!dashboard && (error
         ? <div className={styles.empty}>
           <p role="alert">No pudimos cargar tus folios.</p>
@@ -171,19 +165,29 @@ function RunnerHistory({ email }: { email?: string }) {
         </div>)}
       {dashboard && <details className={styles.help}>
         <summary>¿Falta un folio que compraste?</summary>
-        <p>Revisa que el pago esté confirmado y que estés usando el correo que aparece en tu confirmación de compra.</p>
+        <p>Consulta tus pedidos pendientes. Si compraste con otro correo, inicia sesión con el correo del pedido.</p>
+        <p>Si alguien compró tu inscripción, revisa si te envió una <a href="#invitaciones" className={styles.textButton}>invitación</a>.</p>
+        <button type="button" className={styles.textButton} onClick={retry}>Actualizar mis folios</button>
       </details>}
     </section>
+    <PendingOrders liveMode={liveMode} requested={recoverOrders} refresh={refresh} />
+    <ParticipantInvitationInbox onLinked={retry}/>
     <section id="pasaporte" className={styles.passportSection} aria-labelledby="passport-title">
       <div className={styles.passportHeading}>
-        <div>
-          <p className={styles.eyebrow}>Cada salida cuenta</p>
-          <h2 id="passport-title">Mi pasaporte de carreras</h2>
-        </div>
-        <span className={styles.passportTag}>Hecho en la ruta</span>
+        <h2 id="passport-title">Mi pasaporte de carreras</h2>
       </div>
       {!dashboard && <p role="status" className={styles.loading}>{error ? 'Tu pasaporte no está disponible. Vuelve a intentar arriba.' : 'Abriendo tu pasaporte…'}</p>}
       {dashboard && <>
+        <div className={styles.passportHero}>
+          <div className={styles.passportCount}>
+            <svg className={styles.track} viewBox="0 0 360 280" fill="none" aria-hidden="true">
+              <path d="M-40 235H215a91 91 0 0 0 0-182H140a55 55 0 0 0 0 110h260M-40 252H215a108 108 0 0 0 0-216H140a72 72 0 0 0 0 144h260" />
+            </svg>
+            <p className={styles.passportLabel}><Flag size={15} aria-hidden="true" /> Asistencias confirmadas</p>
+            <p className={styles.bigCount}>{String(history.count).padStart(2, '0')}</p>
+          </div>
+          <p className={styles.passportIntro}>Consulta tus asistencias y comparte las carreras que corriste.</p>
+        </div>
         <ol className={styles.milestones} aria-label="Hitos de asistencia">
           {attendanceMilestones.map((milestone) => {
             const earned = history.count >= milestone.count;
@@ -213,8 +217,8 @@ function RunnerHistory({ email }: { email?: string }) {
     <section id="folios-anteriores" className={styles.historyPanel} aria-labelledby="runner-past-title">
       <div className={styles.sectionHeader}><h2 id="runner-past-title">Otras inscripciones</h2></div>
       {!dashboard && <p className={styles.loading}>{error ? 'No pudimos cargar el historial.' : 'Cargando el historial…'}</p>}
-      {dashboard && (otherPast.length
-        ? rows(otherPast)
+      {dashboard && (previous.length
+        ? rows(previous)
         : <div className={styles.empty}><p>No tienes otras inscripciones anteriores.</p></div>)}
       {dashboard && <p className={styles.historyNote}>Los folios de acompañantes y las asistencias sin confirmar permanecen aquí. Solo tu asistencia confirmada suma a tu pasaporte.</p>}
     </section>
@@ -292,7 +296,7 @@ function RaceRow({ race, today, onShareChange }: {
         {race.event_notice && <p>{race.event_notice}</p>}
         {copyMessage && <p role="status">{copyMessage}</p>}
       </div>
-      {upcoming && race.personal && <button type="button" className={styles.secondary} onClick={() => void copyFolio()}>
+      {upcoming && race.entry_allowed !== false && race.event_status !== 'cancelled' && <button type="button" className={styles.secondary} onClick={() => void copyFolio()}>
         <Clipboard size={16} aria-hidden="true" /> Copiar folio
       </button>}
 

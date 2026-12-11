@@ -6,6 +6,7 @@ export async function verifyLifecycleContracts(context) {
  const {db,apiUrl,anonKey,serviceKey}=context;
  assert.equal(new URL(apiUrl).hostname,'127.0.0.1');
  const options={auth:{persistSession:false,autoRefreshToken:false}},admin=createClient(apiUrl,serviceKey,options),staff=[];
+ const publicClient=createClient(apiUrl,anonKey,options);
  let assertions=0;
  const equal=(a,b)=>{assert.deepEqual(a,b);assertions++;};
  async function rpc(client,name,args={}){const {data,error}=await client.rpc(name,args);assert.equal(error,null,`${name}: ${error?.message}`);assertions++;return data;}
@@ -13,9 +14,16 @@ export async function verifyLifecycleContracts(context) {
  async function identity(role){const email=`lifecycle-${randomUUID()}@example.invalid`,password='Synthetic-Aa1!'+randomUUID();const {data,error}=await admin.auth.admin.createUser({email,password,email_confirm:true});equal(error,null);if(role){staff.push(data.user.id);await db.query('insert into actv_payments.staff(user_id,role,all_events) values($1,$2,true)',[data.user.id,role]);}const client=createClient(apiUrl,anonKey,options);equal((await client.auth.signInWithPassword({email,password})).error,null);return{id:data.user.id,email,client};}
  try{
  const manager=await identity('manager'),cashier=await identity('cashier'),runner=await identity(),outsider=await identity();
- const race=randomUUID(),today=(await db.query("select (now() at time zone 'America/Matamoros')::date::text value")).rows[0].value;
- await rpc(manager.client,'actv_operations_save_event',{p_event_id:race,p_values:{name:'Synthetic lifecycle',date:today,distance:'5K',capacity:20,price:500,package_name:'General',live_mode:false,online_enabled:false,slug:'lifecycle-'+randomUUID(),folio_start:900}});
+ const race=randomUUID(), raceSlug='lifecycle-'+randomUUID(), today=(await db.query("select (now() at time zone 'America/Matamoros')::date::text value")).rows[0].value;
+ await rpc(manager.client,'actv_operations_save_event',{p_event_id:race,p_values:{name:'Synthetic lifecycle',date:today,distance:'5K',capacity:20,price:500,package_name:'General',live_mode:false,online_enabled:false,slug:raceSlug,folio_start:900}});
  const organizer=randomUUID();await db.query("insert into actv_payments.organizers(id,name) values($1,'Synthetic lifecycle organizer')",[organizer]);await db.query('update actv_payments.events set organizer_id=$1 where event_id=$2',[organizer,race]);
+ const logistics={p_event_id:race,p_venue:' Synthetic park ',p_start_time:'07:30',p_pickup_details:'Pickup Friday at the park'};
+ await denied(outsider.client,'actv_save_race_logistics',logistics);
+ await denied(manager.client,'actv_save_race_logistics',{...logistics,p_start_time:'26:30'},'22023');
+ equal((await rpc(manager.client,'actv_save_race_logistics',logistics)).venue,'Synthetic park');
+ equal((await rpc(manager.client,'actv_organizer_event_detail',{p_event_id:race})).public_details.start_time,'07:30');
+ equal(await rpc(publicClient,'actv_public_race_info',{p_slug:raceSlug,p_live_mode:false}),null);
+ equal((await db.query("select has_function_privilege('anon','public.actv_guest_race_info(uuid)','execute') allowed")).rows[0].allowed,false);
  const athletes=[randomUUID(),randomUUID()];for(const [n,id] of athletes.entries())await db.query("insert into public.atletas(id,nombre,apellido,telefono,telefono_emergencia,talla_playera) values($1,$2,'Lifecycle','8685550100','8685550101','M')",[id,'Runner '+n]);
  const freshAthlete=randomUUID();await db.query("insert into public.atletas(id,nombre,apellido,telefono,telefono_emergencia,talla_playera) values($1,'New','Lifecycle','8685550100','8685550101','M')",[freshAthlete]);
  const shift=await rpc(manager.client,'actv_open_shift',{p_opening:0});
@@ -40,6 +48,10 @@ export async function verifyLifecycleContracts(context) {
  await db.query("insert into actv_payments.accounts(organizer_id,live_mode,account_id,ready) values($1,false,'acct_lifecycle',true)",[organizer]);
  const account=(await db.query("select account_id from actv_payments.accounts where organizer_id=$1 and not live_mode",[organizer])).rows[0].account_id;
  await db.query('update actv_payments.events set online_enabled=true where event_id=$1',[race]);
+ await db.query('update public.eventos set imagen_evento=$2 where id=$1',[race,'https://actv.example/races/lifecycle.jpg']);
+ equal((await rpc(publicClient,'actv_public_race_info',{p_slug:raceSlug,p_live_mode:false})).pickup_details,logistics.p_pickup_details);
+ equal((await rpc(publicClient,'actv_public_race_info',{p_slug:raceSlug,p_live_mode:false})).image_url,'https://actv.example/races/lifecycle.jpg');
+ equal(await rpc(publicClient,'actv_public_race_info',{p_slug:raceSlug,p_live_mode:true}),null);
  const late=await rpc(admin,'actv_create_order',{p_event_id:race,p_request_id:randomUUID(),p_channel:'online',p_items:[{nombre:'Late',apellido:'Synthetic',telefono:'8685550100',telefono_emergencia:'8685550101',talla_playera:'M',package:1}],p_operator:null,p_relay:false,p_buyer_email:runner.email,p_live_mode:false});
  await rpc(admin,'actv_authorize_provider_attempt',{p_order_id:late.order_id,p_kind:'checkout',p_attempt:'canonical'});
  const suffix=randomUUID().replaceAll('-','');
@@ -53,6 +65,10 @@ export async function verifyLifecycleContracts(context) {
  equal((await rpc(runner.client,'actv_runner_dashboard')).registrations[0].event_date,today);
  equal(await rpc(admin,'actv_catalog',{p_event_id:race}),null);
  equal((await rpc(admin,'actv_public_races',{p_live_mode:false})).some(r=>r.event_id===race),false);
+ const publicSchedule=(await rpc(publicClient,'actv_public_race_schedule',{p_live_mode:false})).find(r=>r.event_id===race);
+ equal([publicSchedule.phase,publicSchedule.sales_paused,publicSchedule.date,publicSchedule.venue],['postponed',true,tomorrow,'Synthetic park']);
+ equal((await rpc(publicClient,'actv_public_race_info',{p_slug:raceSlug,p_live_mode:false})).public_message,transition.p_public_message);
+ equal((await rpc(admin,'actv_guest_race_info',{p_event_id:race})).public_message,transition.p_public_message);
  await denied(manager.client,'actv_create_staff_order',{p_event_id:race,p_request_id:randomUUID(),p_channel:'cash',p_items:[{athlete_id:freshAthlete,package:1}],p_relay:false},'23514');
  await rpc(manager.client,'actv_transition_event',{...transition,p_request_id:randomUUID(),p_expected_revision:1,p_action:'resume',p_new_date:null});
  equal((await rpc(admin,'actv_catalog',{p_event_id:race})).event_id,race);
@@ -62,6 +78,8 @@ export async function verifyLifecycleContracts(context) {
  const cancelled={p_event_id:race,p_expected_revision:4,p_request_id:randomUUID(),p_action:'cancel',p_reason:'Synthetic event cancellation approved for fixture',p_public_message:'Synthetic cancellation notice',p_new_date:null};
  await denied(cashier.client,'actv_transition_event',cancelled);await denied(outsider.client,'actv_event_lifecycle',{p_event_id:race});
  equal((await rpc(manager.client,'actv_transition_event',cancelled)).phase,'cancelled');await rpc(manager.client,'actv_transition_event',cancelled);
+ equal((await rpc(publicClient,'actv_public_race_info',{p_slug:raceSlug,p_live_mode:false})).phase,'cancelled');
+ equal((await rpc(admin,'actv_guest_race_info',{p_event_id:race})).public_message,cancelled.p_public_message);
  equal(await rpc(admin,'actv_authorize_provider_attempt',{p_order_id:late.order_id,p_kind:'checkout',p_attempt:'canonical'}),true);
  const lateResult=await rpc(admin,'actv_confirm_stripe',{p_order_id:late.order_id,p_account_id:account,p_live_mode:false,p_payment_id:'pi_'+suffix,p_amount:50000,p_currency:'mxn',p_session_id:'cs_'+suffix,p_charge_id:'ch_'+suffix});
  equal(lateResult.state,'review');equal(lateResult.registrations.length,0);

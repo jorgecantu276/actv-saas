@@ -4,8 +4,8 @@
   "description": "Sistema de gestión de logística deportiva.",
   "start_url": "/operaciones",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#2563eb",
+  "background_color": "#f5f3ed",
+  "theme_color": "#f5f3ed",
   "icons": [
     {
       "src": "/icon.png",

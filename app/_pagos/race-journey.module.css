@@ -39,7 +39,12 @@
   letter-spacing: .04em;
 }
 
-.photo figcaption span { margin-inline: 3px; color: var(--actv-orange); }
+.eventPhoto {
+  width: min(100%, 35rem);
+  aspect-ratio: 2.1;
+  margin-top: 1.5rem;
+  border-radius: var(--actv-radius);
+}
 
 .section {
   width: min(100% - clamp(36px, 9vw, 128px), 1140px);
@@ -60,6 +65,15 @@
 .back:hover, .textButton:hover { text-decoration: underline; text-underline-offset: 4px; }
 
 .heading { margin-top: clamp(24px, 4vw, 48px); }
+.entryContext {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 5px 14px;
+  margin-top: 14px;
+}
+.entryContext h1 { font-size: clamp(1.2rem, 3vw, 1.6rem); font-weight: 850; line-height: 1.15; }
+.entryContext .raceMeta { margin-top: 0; }
 
 .heading h1 {
   margin-top: 8px;
@@ -75,7 +89,13 @@
   overflow-wrap: anywhere;
 }
 
-.statusHeading h1 { font-size: clamp(3rem, 7vw, 6.3rem); }
+.statusHeading h1 {
+  font-family: inherit;
+  font-size: clamp(2rem, 5vw, 3.75rem);
+  font-style: normal;
+  line-height: 1.08;
+  text-transform: none;
+}
 
 .raceMeta {
   display: flex;
@@ -92,6 +112,42 @@
 .raceMeta > * + *::before { content: '·'; margin-right: 10px; color: #857e73; }
 .description { max-width: 65ch; margin-top: 10px; white-space: pre-line; color: #514a40; line-height: 1.5; }
 
+.workflowPanel {
+  max-width: 72ch;
+  margin-block: 24px;
+  padding: 18px;
+  border: 1px solid var(--actv-rule);
+  background: #fffdf8;
+}
+.workflowPanel h2, .workflowTitle { font-size: 1.22rem; font-weight: 800; }
+.workflowPanel p { margin-top: 10px; }
+.workflowPanel .outline { margin-top: 12px; }
+.beginEntry { margin-top: 15px; }
+.workflowTitle { margin-bottom: 15px; }
+.reviewItems { margin-block: 10px 15px; }
+.reviewItems li {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 5px 14px;
+  padding-block: 9px;
+  border-bottom: 1px solid var(--actv-rule);
+}
+.reviewItems li:last-child { border-bottom: 0; }
+.reviewContact, .reviewActions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.reviewContact { justify-content: space-between; }
+.reviewContact strong { display: block; overflow-wrap: anywhere; }
+.reviewActions { justify-content: space-between; }
+.reviewActions .textButton, .reviewContact .textButton, .participantHeader .textButton, .removeConfirm .textButton {
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .layout {
   margin-top: clamp(24px, 4vw, 43px);
   border-top: 1px solid var(--actv-ink);
@@ -101,6 +157,10 @@
   gap: clamp(25px, 4vw, 57px);
   align-items: start;
 }
+.entryContext ~ .layout { margin-top: 17px; padding-top: 19px; }
+.focusedEdit { max-width: 38rem; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.focusedEdit .summary { position: static; }
+.focusedEdit .emailField { padding-bottom: 0; border-bottom: 0; }
 
 .fields, .participant { min-inline-size: 0; }
 .participant { padding-block: 20px; border-bottom: 1px solid var(--actv-rule); }
@@ -113,10 +173,53 @@
 }
 
 .participantHeader { margin-bottom: 12px; }
-.participantHeader h2, .summary h2 { font-size: 1.15rem; font-weight: 850; letter-spacing: -.03em; }
-.emailField, .field { display: grid; gap: 7px; font-size: .84rem; font-weight: 750; }
+.participantHeader h3, .summary h2 { font-size: 1.15rem; font-weight: 850; letter-spacing: -.03em; }
+.emailField, .field { display: grid; gap: 8px; font-size: .9rem; font-weight: 700; }
 .emailField { padding-bottom: 21px; border-bottom: 1px solid var(--actv-rule); }
 .fieldGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
+.inputHint { color: #5b5246; font-size: .84rem; font-weight: 500; }
+.fieldError { color: #842917; font-size: .85rem; font-weight: 700; }
+.errorSummary {
+  margin-block: 0 20px;
+  padding: 14px 16px;
+  border: 2px solid #a6351e;
+  background: #fff8f5;
+  color: #792311;
+}
+.errorSummary:focus { outline: 2px solid #a6351e; outline-offset: 4px; }
+.workflowTitle:focus:not(:focus-visible), .participantHeader h3:focus:not(:focus-visible) { outline: none; }
+.workflowTitle:focus-visible, .participantHeader h3:focus-visible { outline: 1px solid var(--actv-ink); outline-offset: 4px; }
+.errorSummary h3 { margin-bottom: 5px; font-weight: 850; }
+.errorSummary a { display: inline-block; padding-block: 5px; text-decoration: underline; text-underline-offset: 3px; }
+.errorSummary a:focus-visible { outline: 2px solid currentColor; }
+.participantPicker { display: grid; gap: 6px; margin-top: 18px; }
+.participantSwitch {
+  display: flex;
+  min-height: 44px;
+  width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 8px 12px;
+  text-align: left;
+  border: 1px solid var(--actv-rule);
+}
+.participantSwitch[aria-pressed='true'] { border-color: var(--actv-ink); background: #fffdf8; }
+.participantSwitch span { font-size: .8rem; }
+.participantSwitch:focus-visible { outline: 2px solid #a6351e; outline-offset: 2px; }
+.fixedPackage { margin-top: 17px; }
+.consent:not(:empty), .removeConfirm { margin-top: 17px; }
+.removeConfirm > p { margin-bottom: 8px; }
+.removeConfirm button + button { margin-left: 12px; }
+.choiceGroup { min-width: 0; margin-top: 20px; }
+.choiceGroup legend { margin-bottom: 8px; font-size: .9rem; font-weight: 700; }
+.packageChoices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: 8px; }
+.packageChoices :global(.actv-choice) > span { width: 100%; min-height: 52px; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; text-align: left; }
+.sizeChoices { display: grid; grid-template-columns: repeat(6, minmax(44px, 1fr)); gap: 6px; }
+.sizeChoices :global(.actv-choice) > span { min-inline-size: 44px; width: 100%; }
+.choiceGroup[data-invalid='true'] :global(.actv-choice) > span { border-color: #a6351e; }
+.choiceGroup > .fieldError { margin-top: 7px; }
 .input {
   min-width: 0;
   width: 100%;
@@ -137,8 +240,6 @@
 .textButton { font-size: .83rem; font-weight: 750; text-decoration-thickness: 1px; }
 .add { margin-top: 17px; }
 .summary { position: sticky; top: 22px; }
-.summaryPhoto { aspect-ratio: 1.58; }
-.summaryPhoto img { object-position: 54% 55%; }
 .summaryBody { border-bottom: 1px solid var(--actv-ink); padding-block: 18px 20px; }
 .summaryTitle { align-items: baseline; }
 .summaryTitle > span { font-size: .8rem; color: #595145; }
@@ -171,17 +272,18 @@
 .summary .action { width: 100%; }
 .notice { margin-top: 22px; color: #514a40; line-height: 1.5; }
 .error { margin-block: 15px; border-left: 3px solid #a6351e; padding: 6px 11px; color: #842917; font-size: .87rem; }
+.inlineActions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-block: 12px; }
+.copyFallback { display: grid; gap: 6px; flex-basis: 100%; }
+.ticketRows > li { padding-block: 12px; border-bottom: 1px solid var(--actv-rule); }
+.ticketRows > li:last-child { border-bottom: 0; }
+.ticketCode { font-size: 1.19rem; font-weight: 850; overflow-wrap: anywhere; }
+.checkTime { font-size: .85rem; color: #514a40; }
 
 .ticketLayout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.38fr) minmax(260px, 1fr);
-  gap: clamp(22px, 4vw, 52px);
+  max-width: 42rem;
   margin-top: clamp(30px, 4vw, 48px);
-  align-items: stretch;
 }
 
-.ticketPhoto { min-height: 280px; }
-.ticketPhoto img { object-position: 59% 46%; }
 .ticket {
   display: flex;
   flex-direction: column;
@@ -237,14 +339,20 @@
 .stateActions { display: flex; flex-wrap: wrap; gap: 11px; margin-top: 16px; }
 
 @media (max-width: 760px) {
-  .layout, .ticketLayout { grid-template-columns: minmax(0, 1fr); }
+  .layout { grid-template-columns: minmax(0, 1fr); }
   .summary { position: static; }
-  .summaryPhoto { aspect-ratio: 2.5; }
-  .ticketPhoto { min-height: 0; aspect-ratio: 2; }
 }
 
 @media (max-width: 490px) {
-  .heading h1 { font-size: clamp(2.8rem, 12.4vw, 4rem); }
+  .heading:not(.statusHeading) h1 { font-size: clamp(2.8rem, 12.4vw, 4rem); }
   .fieldGrid { grid-template-columns: minmax(0, 1fr); }
+  .sizeChoices { grid-template-columns: repeat(3, minmax(44px, 1fr)); }
   .ticketHead, .ticketBody, .ticketFoot { padding-inline: 16px; }
+}
+
+@media (max-width: 360px) {
+  .section[data-registration-intro='true'] { padding-top: 15px; }
+  .section[data-registration-intro='true'] .heading { margin-top: 12px; }
+  .section[data-registration-intro='true'] .workflowPanel { margin-top: 17px; padding: 14px; }
+  .section[data-registration-intro='true'] .reviewItems { margin-block: 8px 10px; }
 }

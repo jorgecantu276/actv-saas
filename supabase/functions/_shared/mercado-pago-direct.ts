@@ -1,6 +1,6 @@
 import { field, HttpError, liveMode, rpc } from './http.ts';
 import { getMercadoPagoPayment, providerId, requestMercadoPago, toMinor, verifyMercadoPagoTestSeller } from './mercado-pago.ts';
-import type { Order } from './orders.ts';
+import { checkoutReservationFailure, type Order } from './orders.ts';
 import { connectedMercadoPago } from './mercado-pago-oauth.ts';
 
 type DirectOrder = Order & { mercadopago_direct: true };
@@ -52,7 +52,7 @@ export async function reserveMercadoPagoDirect(eventId: string, requestId: strin
   return rpc<DirectOrder>('actv_reserve_mp_direct', {
     p_event_id: eventId, p_request_id: requestId, p_items: items, p_buyer_email: email,
     p_collector_id: config.collectorId, p_live_mode: false,
-  });
+  }, checkoutReservationFailure);
 }
 
 export function recoverMercadoPagoDirect(eventId: string, requestId: string) {

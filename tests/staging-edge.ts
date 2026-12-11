@@ -17,6 +17,9 @@ const fixtures = new Map<string, Record<string, unknown>>();
 const originalFetch = globalThis.fetch;
 
 const rpcArguments: Record<string, string[]> = {
+  actv_guest_order_participants: ['p_order_id','p_status_token'],
+  actv_guest_race_info: ['p_event_id'],
+  actv_public_race_info: ['p_slug','p_live_mode'],
   actv_authorize_provider_attempt: ['p_order_id','p_kind','p_attempt'],
   actv_create_order: ['p_event_id','p_request_id','p_channel','p_items','p_operator','p_relay','p_buyer_email','p_live_mode'],
   actv_reserve_stripe_elements: ['p_event_id','p_request_id','p_items','p_buyer_email','p_live_mode'],

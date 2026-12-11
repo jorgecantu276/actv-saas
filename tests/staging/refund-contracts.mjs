@@ -24,6 +24,17 @@ export async function verifyRefundContracts(context, retained) {
   const shift=await rpc(manager.client,'actv_open_shift',{p_opening:0});
   const issued=await rpc(manager.client,'actv_confirm_cash',{p_order_id:order.order_id,p_shift_id:shift.id,p_received:150000});
   const before=(await db.query('select r.id,r.folio_asignado,r.actv_order_item_id from public.inscripciones r join actv_payments.items i on i.id=r.actv_order_item_id where i.order_id=$1 order by i.number',[order.order_id])).rows;
+  const lookup={p_operator:manager.id,p_live_mode:false,p_reference:null,p_order:null,p_event:null,p_state:null,p_offset:0};
+  const exact=await rpc(admin,'actv_find_admin_payment',{...lookup,p_reference:before[0].folio_asignado});
+  equal(exact.rows.some(row=>row.id===order.order_id&&row.folios.includes(before[0].folio_asignado)),true);
+  equal((await rpc(admin,'actv_find_admin_payment',{...lookup,p_reference:before[0].folio_asignado+'%'})).rows.length,0);
+  equal((await rpc(admin,'actv_find_admin_payment',{...lookup,p_order:order.order_id,p_live_mode:true})).rows.length,0);
+  const scoped=await rpc(admin,'actv_find_admin_payment',{...lookup,p_event:race,p_state:'issued'});
+  equal(scoped.eventName,'Synthetic refunds');equal(scoped.rows.map(row=>row.id),[order.order_id]);equal(scoped.hasMore,false);
+  equal((await rpc(admin,'actv_find_admin_payment',{...lookup,p_event:race,p_state:'pending'})).rows.length,0);
+  equal((await rpc(admin,'actv_find_admin_payment',{...lookup,p_event:race,p_offset:25})).rows.length,0);
+  equal((await admin.rpc('actv_find_admin_payment',{...lookup,p_operator:cashier.id,p_event:race})).error?.code,'42501');
+  const deniedLookup=await cashier.client.rpc('actv_find_admin_payment',{...lookup,p_order:order.order_id});assert(deniedLookup.error);assertions++;
   await rpc(manager.client,'actv_record_attendance',{p_event_id:race,p_registration_id:before[0].id});
   const detail=await rpc(manager.client,'actv_participant_refund_detail',{p_registration_id:before[0].id});equal(detail.items.length,3);
   equal(detail.items.map(item=>item.registration_id),before.map(row=>row.id));
@@ -58,6 +69,9 @@ export async function verifyRefundContracts(context, retained) {
   await db.query('update actv_payments.orders set provider_payment_id=$1 where id=$2',[payment,online.order_id]);
   await db.query("insert into actv_payments.captures(order_id,account_id,live_mode,provider_payment_id,charge_id,amount,currency) values($1,$2,false,$3,$4,150000,'mxn')",[online.order_id,account,payment,charge]);
   await db.query('select actv_payments.issue($1)',[online.order_id]);
+  for(const reference of [payment,charge]){
+   equal((await rpc(admin,'actv_find_admin_payment',{...lookup,p_reference:reference})).rows.map(row=>row.id),[online.order_id]);
+  }
   const stripeDetail=await rpc(manager.client,'actv_participant_refund_detail',{p_order_id:online.order_id}),request=randomUUID();
   const edge=JSON.parse(execFileSync(process.execPath,['node_modules/deno/bin.cjs','run','--allow-env','--allow-net='+new URL(context.apiUrl).host,'--config','supabase/functions/deno.json','tests/staging/refund-edge.ts'],{
    cwd:new URL('../../',import.meta.url),encoding:'utf8',windowsHide:true,timeout:30000,

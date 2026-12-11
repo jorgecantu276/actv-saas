@@ -9,6 +9,12 @@ export type PublicRace = {
   distance: string | null;
   price: number;
   available: number;
+  venue?: string | null;
+  start_time?: string | null;
+  image_url?: string | null;
+  phase?: 'scheduled' | 'postponed' | 'cancelled';
+  sales_paused?: boolean;
+  public_message?: string;
 };
 
 export async function loadPublicRaces() {
@@ -18,7 +24,7 @@ export async function loadPublicRaces() {
 
   try {
     const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-    const { data, error } = await db.rpc('actv_public_races', {
+    const { data, error } = await db.rpc('actv_public_race_schedule', {
       p_live_mode: process.env.ACTV_PUBLIC_RACE_MODE === 'live',
     }).abortSignal(AbortSignal.timeout(3000));
 

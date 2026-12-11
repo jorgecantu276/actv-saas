@@ -66,6 +66,24 @@ export function getOrder(orderId: string, statusToken: string | null, userId: st
   });
 }
 
+// These validation failures roll back the reservation RPC before any payment-provider call.
+// Idempotency mismatches and provider failures must keep their original request key.
+const reservationChanges: Readonly<Record<string, readonly string[]>> = {
+  P0001: ['Cupo agotado', 'Evento no disponible', 'Evento no configurado', 'Modo de pago no disponible', 'Canal no disponible', 'Precio no disponible'],
+  '23514': ['Las ventas de esta carrera están pausadas'],
+  '22023': ['Confirma los documentos vigentes para cada participante'],
+};
+
+export function checkoutReservationFailure(error: { code: string; message: string }) {
+  if (reservationChanges[error.code]?.includes(error.message)) {
+    return new HttpError(409, 'checkout_reservation_changed');
+  }
+  if (error.code === '22023' || (error.code === 'P0001' &&
+    ['Correo inválido', 'Datos del participante inválidos'].includes(error.message))) {
+    return new HttpError(400, 'checkout_registration_invalid');
+  }
+}
+
 export function createOrder(args: {
   eventId: string;
   requestId: string;
@@ -84,7 +102,7 @@ export function createOrder(args: {
     p_relay: args.relay,
     p_buyer_email: args.email,
     p_live_mode: liveMode(),
-  });
+  }, args.channel === 'online' ? checkoutReservationFailure : undefined);
 }
 
 export function parseItems(value: unknown, staff: boolean): unknown[] {

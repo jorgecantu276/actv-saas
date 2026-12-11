@@ -9,8 +9,7 @@ import { createPortal } from 'react-dom';
 import { supabase } from '../lib/supabase';
 import SaleReceipt from './SaleReceipt';
 import { loadSaleReceipt, type SaleReceipt as SaleReceiptData } from '../lib/sale-receipt';
-import { Search, Download, UserCheck, ArrowUpDown, X, FileSpreadsheet, ShieldAlert, Printer, ChevronLeft, ChevronRight, ChevronDown, History, Calendar } from 'lucide-react';
-import ConciliacionCobros from './ConciliacionCobros';
+import { Search, Download, UserCheck, ArrowUpDown, X, FileSpreadsheet, Printer, ChevronLeft, ChevronRight, ChevronDown, History, Calendar } from 'lucide-react';
 import { describePago, puedeReimprimir } from '../lib/eligibilidadFolio';
 
 // ✅ FUNCIÓN: Capitaliza la primera letra de cada palabra
@@ -59,8 +58,7 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
   const [filtroEvento, setFiltroEvento] = useState('');
   const [busqueda, setBusqueda] = useState('');
   const [orden, setOrden] = useState('fecha_desc');
-  const [cargando, setCargando] = useState(true);
-  const [misEventosPermitidos, setMisEventosPermitidos] = useState<string[]>([]);
+  const [loadedQuery, setLoadedQuery] = useState('');
 
   const [paginaActual, setPaginaActual] = useState(1);
   const inscripcionesPorPagina = 25;
@@ -75,7 +73,10 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
 
   const [ticketReciente, setTicketReciente] = useState<SaleReceiptData | null>(null);
 
-  const eventId = filtroEvento || eventos[0]?.id || '';
+  const event = eventos.find((item) => item.id === filtroEvento) ?? eventos[0];
+  const eventId = event?.id ?? '';
+  const query = JSON.stringify([eventId, busqueda, orden, paginaActual]);
+  const cargando = query !== loadedQuery;
   const consultarDatosSeguros = useCallback(async (offset = 0, limit = 25) => {
     if (!eventId) return { rows: [] as Registration[], total: 0 };
     const { data, error } = await supabase.rpc('actv_operations_roster', {
@@ -89,10 +90,10 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
     void consultarDatosSeguros((paginaActual - 1) * inscripcionesPorPagina).then(data => {
       if (!active) return;
       setInscripciones(data.rows); setServerTotal(data.total); setLoadError('');
-      setMisEventosPermitidos(eventos.map(event => event.id)); setCargando(false);
-    }).catch(error => { if (active) { setInscripciones([]); setServerTotal(0); setLoadError(error.message); setCargando(false); } });
+      setLoadedQuery(query);
+    }).catch(error => { if (active) { setInscripciones([]); setServerTotal(0); setLoadError(error.message); setLoadedQuery(query); } });
     return () => { active = false; };
-  }, [consultarDatosSeguros, paginaActual, eventos]);
+  }, [consultarDatosSeguros, paginaActual, query]);
   const inscritosProcesados = inscripciones;
   const totalPaginas = Math.ceil(serverTotal / inscripcionesPorPagina);
   const indexUltimaInscripcion = paginaActual * inscripcionesPorPagina;
@@ -154,7 +155,8 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
       const table = '<html><head><meta charset="utf-8" /></head><body><table><tr>' + headers.map(value => '<th>' + html(value) + '</th>').join('') + '</tr>' + rows.map(row => '<tr>' + row.map(value => '<td>' + html(value) + '</td>').join('') + '</tr>').join('') + '</table></body></html>';
       const blob = new Blob(['\uFEFF' + (format === 'csv' ? csv : table)], { type: format === 'csv' ? 'text/csv;charset=utf-8;' : 'application/vnd.ms-excel;charset=utf-8;' });
       const url = URL.createObjectURL(blob), link = document.createElement('a');
-      link.href = url; link.download = 'Reporte_ACTV_' + Date.now() + '.' + format;
+      const raceName = event?.nombre_carrera.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '');
+      link.href = url; link.download = 'Reporte_ACTV_' + (raceName || 'carrera') + '_' + Date.now() + '.' + format;
       document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
     } catch (error) { alert(error instanceof Error ? error.message : 'No se pudo exportar.'); }
     finally { setExporting(false); }
@@ -170,19 +172,14 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
 
 
 
-  const eventosDropdown = userRole === 'Moderador'
-    ? eventos.filter((ev) => misEventosPermitidos.includes(ev.id))
-    : eventos;
-
   return (
-    <section className="animate-in fade-in slide-in-from-bottom-2 duration-500 space-y-8">
+    <section className="actv-reveal space-y-8">
 
 
 
-      <Link href="/pagos" className="no-print inline-flex w-fit items-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white">
-        Abrir espacio de pagos
-      </Link>
-      {userRole === 'Administrador' && <ConciliacionCobros canMatch />}
+      {userRole === 'Administrador' && event && <Link href={`/pagos?evento=${encodeURIComponent(event.id)}`} className="no-print inline-flex w-fit items-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white">
+        Ver pagos de esta carrera
+      </Link>}
 
       {loadError && <p role="alert" className="rounded-xl bg-red-50 p-4 text-red-800">{loadError}</p>}
       {exporting && <p role="status">Preparando todas las páginas de la exportación…</p>}
@@ -191,18 +188,19 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
         <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-6">
           <div>
             <h2 className="text-xl font-black text-slate-900 tracking-tight flex items-center">
-              <UserCheck className="mr-2.5 text-blue-600 w-6 h-6" /> Centro de Reportes
+              <UserCheck className="mr-2.5 text-blue-600 w-6 h-6" aria-hidden="true" /> Reporte de inscripciones
             </h2>
-            <p className="text-xs font-medium text-slate-500 mt-1">Consulta por páginas las inscripciones de esta carrera. La exportación recorre todas las páginas de la búsqueda.</p>
+            <p className="mt-1 text-sm font-semibold">{event?.nombre_carrera ?? 'No hay una carrera disponible'}</p>
+            {event && <p className="mt-1 text-sm text-slate-600">La exportación incluye todos los resultados de esta carrera que coinciden con la búsqueda.</p>}
           </div>
 
           <div className="flex flex-wrap gap-3 w-full xl:w-auto">
             {(userRole === 'Administrador' || userRole === 'Moderador') && (
               <>
-                <button disabled={exporting} onClick={() => void exportarCSV()} className="flex-1 md:flex-none text-xs font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 px-4 py-2.5 rounded-xl transition-all flex items-center justify-center shadow-sm">
+                <button disabled={exporting || cargando || !serverTotal || Boolean(loadError)} onClick={() => void exportarCSV()} className="flex-1 md:flex-none text-xs font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 px-4 py-2.5 rounded-xl transition-all flex items-center justify-center shadow-sm disabled:opacity-50">
                   <Download className="w-4 h-4 mr-2 text-green-600" /> Exportar CSV
                 </button>
-                <button disabled={exporting} onClick={() => void exportarXLSX()} className="flex-1 md:flex-none text-xs font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 px-4 py-2.5 rounded-xl transition-all flex items-center justify-center shadow-sm">
+                <button disabled={exporting || cargando || !serverTotal || Boolean(loadError)} onClick={() => void exportarXLSX()} className="flex-1 md:flex-none text-xs font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 px-4 py-2.5 rounded-xl transition-all flex items-center justify-center shadow-sm disabled:opacity-50">
                   <FileSpreadsheet className="w-4 h-4 mr-2 text-indigo-600" /> Exportar Excel
                 </button>
               </>
@@ -216,6 +214,7 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 group-focus-within:text-slate-900 transition-colors" />
             <input
               type="text"
+              aria-label="Buscar en esta carrera por nombre o folio"
               placeholder="Buscar nombre o folio..."
               className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-xl outline-none text-sm focus:border-slate-400 focus:ring-4 focus:ring-slate-900/5 transition-all text-slate-900 placeholder:text-slate-400 font-medium"
               value={busqueda}
@@ -226,11 +225,13 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
           <div className="relative">
             <select
               className="w-full bg-slate-50 border border-slate-200 p-3 px-4 rounded-xl outline-none text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400 transition-all"
-              value={filtroEvento}
+              aria-label="Carrera del reporte"
+              value={eventId}
+              disabled={eventos.length < 2}
               onChange={(e) => cambiarFiltroEvento(e.target.value)}
             >
-              <option value="">{userRole === 'Moderador' ? 'Mis Carreras Asignadas' : 'Todas las carreras'}</option>
-              {eventosDropdown.map((ev) => <option key={ev.id} value={ev.id}>{ev.nombre_carrera}</option>)}
+              {!event && <option value="">Sin carrera disponible</option>}
+              {eventos.map((ev) => <option key={ev.id} value={ev.id}>{ev.nombre_carrera}</option>)}
             </select>
             <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
           </div>
@@ -240,6 +241,7 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
             <select
               className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-xl outline-none text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400 transition-all"
               value={orden}
+              aria-label="Ordenar inscripciones"
               onChange={(e) => cambiarOrden(e.target.value)}
             >
               <option value="fecha_desc">Registro (Más recientes)</option>
@@ -252,15 +254,8 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
         </div>
       </div>
 
-      {userRole === 'Moderador' && misEventosPermitidos.length === 0 && (
-        <div className="mb-6 bg-amber-50 border border-amber-200 text-amber-800 p-5 rounded-2xl flex items-center shadow-sm no-print">
-          <ShieldAlert className="w-5 h-5 mr-3 text-amber-500 flex-shrink-0"/>
-          <p className="text-sm font-bold">No tienes ninguna carrera asignada. Contacta a un administrador para que te otorgue permisos de visualización.</p>
-        </div>
-      )}
-
       {cargando ? (
-        <div className="py-20 text-center text-slate-400 font-bold tracking-widest uppercase text-xs">Cargando reportes...</div>
+        <div role="status" className="py-20 text-center text-slate-600 text-sm">Consultando inscripciones…</div>
       ) : (
         <>
           {/* TABLA ESTILO ENTERPRISE */}
@@ -295,7 +290,7 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
                       <td className="px-6 py-4">
                         <button
                           onClick={() => verHistorial(i.atleta_id)}
-                          className="font-bold text-blue-600 hover:text-blue-800 hover:underline tracking-tight text-left transition-all focus:outline-none"
+                          className="font-bold text-blue-600 hover:text-blue-800 hover:underline tracking-tight text-left focus-visible:outline-2 focus-visible:outline-offset-2"
                         >
                           {capitalizarNombres(i.atletas?.nombre)} {capitalizarNombres(i.atletas?.apellido)}
                         </button>
@@ -329,7 +324,7 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
 
                       <td className="px-6 py-4 text-right">
                         <div className="flex justify-end gap-2 opacity-100 lg:opacity-0 group-hover:opacity-100 transition-opacity">
-                          <button disabled={!puedeReimprimir(i)} onClick={() => reimprimirTicket(i)} className="p-2 bg-white border border-slate-200 text-slate-600 rounded-xl hover:bg-slate-50 hover:text-slate-900 hover:border-slate-300 transition-all shadow-sm disabled:opacity-40" title="Reimprimir">
+                          <button disabled={!puedeReimprimir(i)} onClick={() => reimprimirTicket(i)} className="p-2 bg-white border border-slate-200 text-slate-600 rounded-xl hover:bg-slate-50 hover:text-slate-900 hover:border-slate-300 transition-all shadow-sm disabled:opacity-40" title="Consultar recibo" aria-label={`Consultar recibo del folio ${i.folio_asignado}`}>
                             <Printer className="w-4 h-4" />
                           </button>
                         </div>

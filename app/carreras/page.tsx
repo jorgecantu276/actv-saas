@@ -26,8 +26,27 @@ function groupByMonth(races: PublicRace[]) {
   return months;
 }
 
-export default async function RacesPage() {
+function searchKey(value: string) {
+  return value.toLocaleLowerCase('es-MX').normalize('NFD').replace(/\p{Diacritic}/gu, '');
+}
+
+function raceAvailability(race: PublicRace) {
+  if (race.phase === 'cancelled') return 'Cancelada';
+  if (race.phase === 'postponed') return 'Aplazada';
+  if (race.sales_paused) return 'Inscripciones pausadas';
+  if (race.available <= 0) return 'Sin lugares disponibles';
+  return `Desde ${price.format(race.price / 100)}`;
+}
+
+export default async function RacesPage({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
   const { races, unavailable } = await loadPublicRaces();
+  const { q } = await searchParams;
+  const search = typeof q === 'string' ? q.trim().slice(0, 80) : '';
+  const terms = searchKey(search).split(/\s+/).filter(Boolean);
+  const results = terms.length ? races.filter(race => {
+    const searchable = searchKey([race.name, race.distance, race.venue].filter(Boolean).join(' '));
+    return terms.every(term => searchable.includes(term));
+  }) : races;
   return (
     <PublicSite active="/carreras">
       <div className={styles.page}>
@@ -35,6 +54,14 @@ export default async function RacesPage() {
         <div className={styles.layout}>
           <section aria-labelledby="upcoming-races">
             <h2 id="upcoming-races" className={styles.sectionTitle}>Próximas carreras</h2>
+            {!unavailable && races.length > 0 && <form method="get" action="/carreras" className={styles.search}>
+              <label htmlFor="race-search">Buscar por carrera, distancia o sede</label>
+              <div>
+                <input className="actv-control" id="race-search" name="q" type="search" maxLength={80} defaultValue={search} />
+                <button type="submit" className={styles.buy}>Buscar</button>
+                {search && <Link href="/carreras" className={styles.textLink}>Limpiar búsqueda</Link>}
+              </div>
+            </form>}
             {unavailable ? (
               <div className={styles.notice}>
                 <p role="alert">No pudimos cargar las carreras.</p>
@@ -43,10 +70,12 @@ export default async function RacesPage() {
                 </form>
               </div>
             ) : races.length === 0 ? (
-              <p className={styles.notice}>Aún no hay carreras con inscripciones abiertas.</p>
+              <p className={styles.notice}>Aún no hay carreras publicadas en el calendario.</p>
+            ) : results.length === 0 ? (
+              <p className={styles.notice}>No hay carreras que coincidan con «{search}».</p>
             ) : (
               <div className={styles.months}>
-                {Array.from(groupByMonth(races), ([month, entries]) => (
+                {Array.from(groupByMonth(results), ([month, entries]) => (
                   <section key={month} aria-labelledby={'race-month-' + month}>
                     <h3 id={'race-month-' + month} className={styles.month}>
                       {monthLabel.format(new Date(month + '-01T12:00:00Z'))}
@@ -62,16 +91,13 @@ export default async function RacesPage() {
                           <div className={styles.raceDetails}>
                             <h4>{race.name}</h4>
                             {race.distance && race.distance !== 'Por confirmar' && <p>{race.distance}</p>}
+                            {(race.venue || race.start_time) && <p>{[race.venue, race.start_time?.slice(0, 5)].filter(Boolean).join(' · ')}</p>}
                           </div>
                           <div className={styles.entry}>
-                            {race.available > 0 ? (
-                              <>
-                                <span>Desde {price.format(race.price / 100)}</span>
-                                <Link href={'/carreras/' + encodeURIComponent(race.slug)} className={styles.buy}>
-                                  Comprar folio<span className="sr-only"> para {race.name}</span> <ArrowUpRight size={16} aria-hidden="true" />
-                                </Link>
-                              </>
-                            ) : <span>Sin lugares disponibles</span>}
+                            <span>{raceAvailability(race)}</span>
+                            <Link href={'/carreras/' + encodeURIComponent(race.slug)} className={race.available > 0 && !race.sales_paused && race.phase !== 'cancelled' ? styles.buy : styles.textLink}>
+                              Ver carrera<span className="sr-only"> {race.name}</span> <ArrowUpRight size={16} aria-hidden="true" />
+                            </Link>
                           </div>
                         </li>
                       ))}

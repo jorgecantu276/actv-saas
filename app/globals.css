@@ -3,6 +3,20 @@
 :root {
   --background: #ffffff;
   --foreground: #171717;
+  --actv-ink: #181818;
+  --actv-paper: #f5f3ed;
+  --actv-rule: #d6d2c8;
+  --actv-orange: #ff633e;
+  --actv-action: var(--actv-orange);
+  --actv-neutral: #514b40;
+  --actv-forest: #214c38;
+  --actv-control-edge: #8c8274;
+  --actv-control-paper: #fffdf8;
+  --actv-focus: #8d321c;
+  --actv-radius: .5rem;
+  --actv-duration-fast: 140ms;
+  --actv-duration-normal: 200ms;
+  --actv-ease-out: cubic-bezier(.22, 1, .36, 1);
 }
 
 @theme inline {
@@ -22,7 +36,66 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
+
+/* Transitions.dev panel reveal and feedback patterns, scaled for task UI. */
+@media (prefers-reduced-motion: no-preference) {
+  .actv-reveal, .actv-feedback {
+    animation: actv-enter var(--actv-duration-normal) var(--actv-ease-out) both;
+  }
+
+  .actv-feedback { animation-duration: var(--actv-duration-fast); }
+}
+
+@keyframes actv-enter {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.actv-control {
+  width: 100%;
+  min-width: 0;
+  min-height: 3rem;
+  padding: .65rem .85rem;
+  border: 1px solid var(--actv-control-edge);
+  border-radius: var(--actv-radius);
+  background: var(--actv-control-paper);
+  color: var(--actv-ink);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.actv-control:focus-visible {
+  outline: 2px solid var(--actv-focus);
+  outline-offset: 2px;
+}
+
+.actv-control::placeholder { color: var(--actv-neutral); }
+
+.actv-choice { position: relative; display: inline-flex; min-width: 0; cursor: pointer; }
+.actv-choice > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.actv-choice > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: .5rem .75rem;
+  border: 1px solid var(--actv-control-edge);
+  border-radius: var(--actv-radius);
+  background: var(--actv-control-paper);
+  color: var(--actv-ink);
+  font-size: .85rem;
+  font-weight: 650;
+}
+.actv-choice:hover > span { background: #eee9df; }
+.actv-choice > input:checked + span { background: var(--actv-ink); border-color: var(--actv-ink); color: var(--actv-control-paper); }
+.actv-choice > input:focus-visible + span { outline: 2px solid var(--actv-focus); outline-offset: 2px; }
+.actv-choice > input:disabled + span { opacity: .58; cursor: default; }
+
+@media (forced-colors: active) {
+  .actv-choice > input:checked + span { color: HighlightText; background: Highlight; forced-color-adjust: none; }
+  .actv-choice > input:focus-visible + span { outline-color: CanvasText; }
 }
 @layer components {
   .glass-card {

@@ -42,6 +42,15 @@ export async function verifySalesContracts(context) {
   await db.query('insert into actv_payments.accounts(organizer_id,live_mode,account_id,ready) values($1,false,$2,true)',[organizer,account]);
   await db.query(`insert into actv_payments.events(event_id,organizer_id,online_enabled,reader_id)
     values($1,$2,true,'tmr_gatefixture')`,[race,organizer]);
+  const firstAddress = 'active-' + randomUUID(), secondAddress = 'closed-' + randomUUID();
+  await denied(seller.client,'actv_configure_event',{p_event_id:race,p_online_enabled:null,p_slug:firstAddress});
+  const activeLink = await rpc(manager.client,'actv_configure_event',{p_event_id:race,p_online_enabled:null,p_slug:firstAddress});
+  equal(activeLink.online_enabled,true); equal(activeLink.slug,firstAddress); equal(activeLink.live_mode,false);
+  await rpc(manager.client,'actv_configure_event',{p_event_id:race,p_online_enabled:false});
+  const closedLink = await rpc(manager.client,'actv_configure_event',{p_event_id:race,p_online_enabled:null,p_slug:secondAddress});
+  equal(closedLink.online_enabled,false); equal(closedLink.slug,secondAddress); equal(closedLink.live_mode,false);
+  await denied(manager.client,'actv_configure_event',{p_event_id:race,p_online_enabled:null},'22023');
+  await rpc(manager.client,'actv_configure_event',{p_event_id:race,p_online_enabled:true});
   for (const id of athletes) await db.query(`insert into public.atletas(id,nombre,apellido,telefono,telefono_emergencia,talla_playera)
     values($1,'Synthetic','Gate','8685550100','8685550101','M')`,[id]);
   const staffInput=(athlete,channel='cash')=>({p_event_id:race,p_request_id:randomUUID(),p_channel:channel,p_items:[{athlete_id:athlete,package:1}],p_relay:false});

@@ -33,7 +33,7 @@ export async function verifyRegistrationContracts(context, retained) {
     }
     const client = createClient(apiUrl, anonKey, options);
     equal((await client.auth.signInWithPassword({ email, password })).error, null);
-    return { id, client };
+    return { id, client, email };
   };
   try {
     const manager = await identity('manager', true), cashier = await identity('cashier'), outsider = await identity('cashier');
@@ -158,12 +158,37 @@ export async function verifyRegistrationContracts(context, retained) {
     equal(unknownReceipt.payment_status, 'payment_unverified'); equal(unknownReceipt.participants[0].athlete_id, null);
     equal(unknownReceipt.participants[0].name, 'Synthetic known name'); equal(unknownReceipt.participants[0].shirt_size, null);
     const updatedConsent = { ...consent, policy_revision: 2, notice_version: 'notice-synthetic-v2' };
+    const buyer = await identity();
     const guest = { nombre: 'Guest accepted', apellido: 'Snapshot', telefono: '8685550100', telefono_emergencia: '8685550101',
       talla_playera: 'S', fecha_nacimiento: '1999-03-04', ciudad: 'Guest city', package: 1, consent: updatedConsent };
-    const guestInput = { p_event_id: race, p_request_id: randomUUID(), p_channel: 'online', p_items: [guest], p_buyer_email: 'synthetic@example.invalid', p_live_mode: false };
+    const guestInput = { p_event_id: race, p_request_id: randomUUID(), p_channel: 'online', p_items: [guest], p_buyer_email: buyer.email.toUpperCase(), p_live_mode: false };
     await denied(admin, 'actv_create_order', { ...guestInput, p_items: [{ ...guest, consent: {} }] }, '22023');
     await denied(admin, 'actv_create_order', { ...guestInput, p_items: [{ ...guest, fecha_nacimiento: null }] }, '22023');
     const online = await rpc(admin, 'actv_create_order', guestInput);
+    const reviewOrder = await rpc(admin, 'actv_create_order', { ...guestInput, p_request_id: randomUUID() });
+    await db.query("update actv_payments.orders set state='review' where id=$1", [reviewOrder.order_id]);
+    await rpc(admin, 'actv_create_order', { ...guestInput, p_request_id: randomUUID(), p_buyer_email: organizer.email });
+    const unresolvedRpc = 'actv_my_unresolved_online_orders';
+    const unresolvedArgs = { p_live_mode: false, p_offset: 0 };
+    await denied(anonymous, unresolvedRpc, unresolvedArgs);
+    equal(await rpc(manager.client, unresolvedRpc, unresolvedArgs), { orders: [], has_more: false });
+    equal(await rpc(buyer.client, unresolvedRpc, { ...unresolvedArgs, p_live_mode: true }), { orders: [], has_more: false });
+    const recovered = await rpc(buyer.client, unresolvedRpc, unresolvedArgs);
+    equal(recovered.has_more, false);
+    equal(recovered.orders.map(order => order.status), ['review', 'pending']);
+    equal(Object.keys(recovered.orders[0]).sort(), ['created_at', 'event_name', 'status', 'status_path']);
+    const pendingLink = new URL(recovered.orders[1].status_path, 'https://example.invalid');
+    equal(pendingLink.pathname, '/registro/estado');
+    equal([...pendingLink.searchParams.keys()], ['orden']);
+    equal(pendingLink.searchParams.get('orden'), online.order_id);
+    check(pendingLink.hash === '#token=' + online.status_token);
+    const reviewedLink = new URL(recovered.orders[0].status_path, 'https://example.invalid');
+    equal(reviewedLink.searchParams.get('orden'), reviewOrder.order_id);
+    check(reviewedLink.hash === '#token=' + reviewOrder.status_token);
+    equal((await rpc(buyer.client, unresolvedRpc, { ...unresolvedArgs, p_offset: 1 })).orders.map(order => order.status), ['pending']);
+    await db.query('update auth.users set email_confirmed_at=null where id=$1', [buyer.id]);
+    await denied(buyer.client, unresolvedRpc, unresolvedArgs);
+    await db.query('update auth.users set email_confirmed_at=now() where id=$1', [buyer.id]);
     const onlineAccepted = (await db.query('select accepted_snapshot from actv_payments.items where order_id=$1', [online.order_id])).rows[0].accepted_snapshot;
     equal(onlineAccepted.participant.ciudad, guest.ciudad); equal(onlineAccepted.participant.fecha_nacimiento, guest.fecha_nacimiento);
     equal(onlineAccepted.consent.actor, null); equal(onlineAccepted.consent.channel, 'online'); equal(onlineAccepted.policy_revision, 2);
@@ -172,7 +197,16 @@ export async function verifyRegistrationContracts(context, retained) {
     const paidOnline = await rpc(admin, 'actv_confirm_stripe', { p_order_id: online.order_id, p_account_id: account, p_live_mode: false,
       p_payment_id: 'pi_snapshot', p_amount: 80000, p_currency: 'mxn', p_session_id: 'cs_snapshot', p_charge_id: 'ch_snapshot' });
     equal(paidOnline.state, 'issued');
+    equal((await rpc(buyer.client, unresolvedRpc, unresolvedArgs)).orders.map(order => order.status), ['review']);
     equal((await rpc(manager.client, 'actv_registration_record', { p_registration_id: paidOnline.registrations[0].id })).original, onlineAccepted);
+    const guestLookup = { p_order_id: online.order_id, p_status_token: online.status_token };
+    const guestFolios = await rpc(admin, 'actv_guest_order_participants', guestLookup);
+    equal(guestFolios, [{ folio: paidOnline.registrations[0].folio_asignado, name: 'Guest accepted Snapshot', package_name: onlineAccepted.package.name }]);
+    await db.query("update public.atletas set nombre='Later profile edit' where id=(select atleta_id from public.inscripciones where id=$1)",
+      [paidOnline.registrations[0].id]);
+    equal(await rpc(admin, 'actv_guest_order_participants', guestLookup), guestFolios);
+    equal(await rpc(admin, 'actv_guest_order_participants', { ...guestLookup, p_status_token: randomUUID() }), []);
+    equal((await db.query("select has_function_privilege('anon','public.actv_guest_order_participants(uuid,uuid)','execute') allowed")).rows[0].allowed, false);
     const terminalAthlete = await athlete('Terminal accepted');
     const terminal = await rpc(cashier.client, 'actv_create_staff_order', input(terminalAthlete, 'terminal', updatedConsent));
     const terminalAccepted = (await db.query('select accepted_snapshot from actv_payments.items where order_id=$1', [terminal.order_id])).rows[0].accepted_snapshot;
@@ -191,7 +225,8 @@ export async function verifyRegistrationContracts(context, retained) {
     equal((await db.query('select count(*)::integer as n from actv_payments.registration_corrections where registration_id=$1', [registration])).rows[0].n, 2);
     return { assertions, allChannelAcceptedSnapshots: true, profileAndEventEditsIsolated: true,
       policyAndConsentEnforced: true, unknownLegacyConsent: true, managerAuditedCorrections: true,
-      requestAndRevisionConcurrency: true, identityMoneyAndOwnershipPreserved: true, activeRevocation: true, productionQualified: false };
+      requestAndRevisionConcurrency: true, identityMoneyAndOwnershipPreserved: true, verifiedGuestOrderRecovery: true,
+      activeRevocation: true, productionQualified: false };
   } finally {
     if (ownedStaff.length) await db.query('delete from actv_payments.staff where user_id=any($1::uuid[])', [ownedStaff]);
   }

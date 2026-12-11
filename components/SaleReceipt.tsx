@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import QRCode from 'react-qr-code';
 import { loadSaleReceipt, receiptAmount, type SaleReceipt as Receipt } from '../lib/sale-receipt';
@@ -11,6 +11,10 @@ export default function SaleReceipt({ receipt, reprint = true, onClose }: {
 }) {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (dialog.current && !dialog.current.open) dialog.current.showModal();
+  }, []);
   const historical = receipt.payment_status === 'payment_unverified';
   const adjusted = receipt.payment_status === 'adjusted';
   const title = historical ? 'COPIA HISTÓRICA · PAGO SIN VALIDAR' : adjusted ? 'COMPROBANTE ORIGINAL · CON AJUSTES' : reprint ? 'REIMPRESIÓN' : 'PAGO CONFIRMADO';
@@ -47,8 +51,8 @@ export default function SaleReceipt({ receipt, reprint = true, onClose }: {
         #actv-sale-paper article { break-inside:avoid; }
       }
     `}</style>
-    <div className="fixed inset-0 z-[999999] flex items-center justify-center overflow-y-auto bg-slate-900/60 p-4 no-print">
-      <div role="dialog" aria-modal="true" aria-label="Recibo de inscripción" className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
+    <dialog ref={dialog} aria-label="Recibo de inscripción" onClose={onClose}
+      className="actv-reveal no-print m-auto max-h-[90vh] w-[calc(100%_-_2rem)] max-w-lg overflow-auto rounded-2xl bg-white p-6 shadow-xl backdrop:bg-slate-900/60">
         <h2 className="text-xl font-bold">{title}</h2>
         <p>{receipt.event_name} · {receipt.event_date ?? 'Fecha desconocida'}</p>
         <p className="my-4 text-2xl font-black">{folios}</p>
@@ -61,11 +65,10 @@ export default function SaleReceipt({ receipt, reprint = true, onClose }: {
         <div className="mt-4 flex flex-wrap gap-2">
           <button type="button" disabled={busy} onClick={() => void requestPrint()} className="rounded bg-slate-900 px-4 py-3 text-white disabled:opacity-50">Solicitar impresión</button>
           <button type="button" onClick={share} className="rounded border px-4 py-3">WhatsApp</button>
-          <button type="button" onClick={onClose} className="rounded border px-4 py-3">Cerrar</button>
+          <button type="button" onClick={() => dialog.current?.close()} className="rounded border px-4 py-3">Cerrar</button>
         </div>
         <p role="status" className="mt-3 text-sm">{message || 'Dos copias de 58 mm: participante y organizador. La impresión no crea otra inscripción.'}</p>
-      </div>
-    </div>
+    </dialog>
     <div id="actv-sale-paper">
       {['PARTICIPANTE', 'ORGANIZADOR'].map(copy => <article key={copy}>
         {/* A bundled vector wordmark needs no remote image service. */}

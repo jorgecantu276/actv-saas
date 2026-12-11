@@ -1,5 +1,5 @@
 import { buyerEmail, HttpError, liveMode, rpc, uuid } from './http.ts';
-import { getOrder, parseItems, providerContext, type Order } from './orders.ts';
+import { checkoutReservationFailure, getOrder, parseItems, providerContext, type Order } from './orders.ts';
 import { createElementsIntent, elementsPublishableKey, stripeClient, syncElementsIntent } from './stripe.ts';
 
 type OnlineStatus = (order: Order, checkoutUrl?: string) => Promise<Record<string, unknown>>;
@@ -47,5 +47,5 @@ function reserveElements(input: Record<string, unknown>, eventId: string, reques
     p_event_id: eventId, p_request_id: requestId, p_live_mode: liveMode(),
     p_buyer_email: buyerEmail(input.buyerEmail).toLowerCase(),
     p_items: parseItems(input.participants, false),
-  });
+  }, checkoutReservationFailure);
 }

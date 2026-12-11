@@ -38,7 +38,7 @@ function capturedByStripe(payment: AdminPayment): payment is CapturedPayment {
 }
 
 function getPayment(operatorId: string, mode: boolean, order: string) {
-  return rpc<AdminPayment>('actv_admin_payment', {
+  return rpc<AdminPayment | null>('actv_admin_payment', {
     p_operator: operatorId,
     p_live_mode: mode,
     p_order: order,
@@ -166,6 +166,22 @@ export const adminPaymentsHandler = handler('actv-admin-payments', async (reques
   const actor = await operator(request);
   const mode = liveMode();
   const input = await body(request);
+  if (input.action === 'find') {
+    const offset = input.offset ?? 0;
+    if ([input.orderId, input.reference, input.eventId].filter((value) => value != null).length !== 1 ||
+      typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0 || offset > 100_000 ||
+      (input.eventId == null && (offset !== 0 || input.state != null))) throw new HttpError(400, 'invalid_request');
+    const result = await rpc<Record<string, unknown>>('actv_find_admin_payment', {
+      p_operator: actor,
+      p_live_mode: mode,
+      p_reference: input.reference == null ? null : field(input.reference, 120),
+      p_order: input.orderId == null ? null : uuid(input.orderId),
+      p_event: input.eventId == null ? null : uuid(input.eventId),
+      p_state: field(input.state, 12, false) || null,
+      p_offset: offset,
+    });
+    return { ...result, liveMode: mode };
+  }
   if (input.action === 'participant-refund') {
     if (input.confirmed !== true || !Array.isArray(input.itemIds) || input.itemIds.length < 1 || input.itemIds.length > 20 ||
       typeof input.refundCommission !== 'boolean' || typeof input.participantScoped !== 'boolean') throw new HttpError(400, 'invalid_request');
@@ -203,6 +219,7 @@ export const adminPaymentsHandler = handler('actv-admin-payments', async (reques
   }
   if (input.action !== 'detail' && input.action !== 'refund') throw new HttpError(400, 'invalid_action');
   const payment = await getPayment(actor, mode, uuid(input.orderId));
+  if (!payment) throw new HttpError(404, 'record_not_found');
   if (input.action === 'refund') {
     if (
       (input.reason !== 'requested_by_customer' && input.reason !== 'duplicate') ||
@@ -210,12 +227,21 @@ export const adminPaymentsHandler = handler('actv-admin-payments', async (reques
     ) throw new HttpError(400, 'invalid_request');
     return await refund(actor, mode, payment, input.reason, input.refundCommission);
   }
+  let provider: Awaited<ReturnType<typeof providerDetails>> = null;
+  let providerUnavailable = false;
+  try {
+    provider = await providerDetails(payment, mode);
+  } catch (failure) {
+    providerUnavailable = true;
+    console.error(JSON.stringify({ component: 'actv-admin-payments-detail', code: failure instanceof HttpError ? failure.code : 'provider_unavailable' }));
+  }
   return {
     channel: payment.channel,
     amount: payment.amount,
     refundRequest: payment.refund_request,
     adjustments: payment.adjustments,
-    provider: await providerDetails(payment, mode),
+    provider,
+    providerUnavailable,
   };
 }, true);
 

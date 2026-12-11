@@ -51,9 +51,15 @@ export function db() {
   });
 }
 
-export async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
+export async function rpc<T>(
+  name: string,
+  args: Record<string, unknown>,
+  mapFailure?: (error: { code: string; message: string }) => HttpError | undefined,
+): Promise<T> {
   const { data, error } = await db().rpc(name, args);
   if (!error) return data as T;
+  const knownFailure = mapFailure?.(error);
+  if (knownFailure) throw knownFailure;
   if (error.code === '42501') throw new HttpError(403, 'access_denied');
   if (error.code === 'P0002') throw new HttpError(404, 'record_not_found');
   if (error.code === '22023') throw new HttpError(400, 'invalid_order');

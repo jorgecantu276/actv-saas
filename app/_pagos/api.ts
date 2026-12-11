@@ -4,11 +4,22 @@ import type { RegistrationPolicy } from '@/lib/registration-contract';
 
 export type PackageNumber = 1 | 2;
 export type OnlineProvider = 'stripe' | 'mercadopago';
-
-export type Race = {
-  id: string;
+export type RaceDetails = {
+  slug?: string;
   name: string;
   date?: string | null;
+  distance?: string | null;
+  venue?: string | null;
+  start_time?: string | null;
+  image_url?: string | null;
+  pickup_details?: string | null;
+  phase?: 'scheduled' | 'postponed' | 'cancelled';
+  sales_paused?: boolean;
+  public_message?: string;
+};
+
+export type Race = RaceDetails & {
+  id: string;
   description?: string | null;
   available: number | null;
   paymentProviders?: OnlineProvider[];
@@ -24,7 +35,8 @@ export type OrderStatus = {
   amount?: number;
   currency?: string;
   provider?: OnlineProvider;
-  race?: { name: string; date: string | null; distance: string | null };
+  race?: RaceDetails;
+  participants?: { folio: string; name: string; packageName: string }[];
 };
 export type StartedOrder = OrderStatus & { orderId: string; orderToken: string; checkoutUrl?: string | null };
 
@@ -42,7 +54,7 @@ export type MercadoPagoPayment = {
 };
 
 export class PaymentsError extends Error {
-  constructor(readonly status: number) {
+  constructor(readonly status: number, readonly code?: string) {
     super('No se pudo completar la solicitud.');
   }
 }
@@ -53,7 +65,12 @@ export async function paymentFunction<T>(
   signal?: AbortSignal,
 ): Promise<T> {
   const { data, error } = await supabase.functions.invoke<T>(name, { body, signal, timeout: 25_000 });
-  if (error) throw new PaymentsError(error instanceof FunctionsHttpError ? error.context.status : 0);
+  if (error instanceof FunctionsHttpError) {
+    const response = await error.context.json().catch(() => null);
+    throw new PaymentsError(error.context.status,
+      typeof response?.error === 'string' ? response.error : undefined);
+  }
+  if (error) throw new PaymentsError(0);
   if (!data) throw new PaymentsError(0);
   return data;
 }
