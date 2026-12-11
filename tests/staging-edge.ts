@@ -293,13 +293,21 @@ async function verifyMercadoPagoPayment() {
     { data:{ id:mpPaymentId }, type:'payment' }, { 'x-request-id':requestId, 'x-signature':`ts=${ts},v1=${hash}` }));
   assert.notEqual((await notify('0'.repeat(64))).status, 200);
   assert.deepEqual(await (await notify(signature)).json(), { received:true, queued:true });
-  const runWorker = () => reconcileMercadoPago(post('reconcile', {}, { 'x-actv-mp-reconcile-secret':mpWorkerSecret }));
-  assert.equal((await (await runWorker()).json()).attempted, 1);
+  const runWorker = async () => {
+    // The preceding financial SQL suite leaves unrelated synthetic attempts in
+    // this same disposable database. Keep them out of this worker run.
+    await db.query('update actv_payments.mercadopago_attempts set checked_at=now() where order_id<>$1', [reserved.orderId]);
+    const result = await reconcileMercadoPago(post('reconcile', {}, { 'x-actv-mp-reconcile-secret':mpWorkerSecret }));
+    const value = await result.json();
+    assert(result.ok, JSON.stringify(value));
+    assert.equal(value.attempted, 1);
+  };
+  await runWorker();
   const issued = await checkout({ action:'open_mp', ...credentials });
   assert.equal(issued.status, 'issued');
   assert.equal(issued.folios.length, 1);
   await notify(signature);
-  assert.equal((await (await runWorker()).json()).attempted, 1);
+  await runWorker();
   assert.deepEqual((await checkout({ action:'open_mp', ...credentials })).folios, issued.folios);
   const { count, fee } = (await db.query(`select count(c.order_id)::int as count,max(a.fee_observed)::int as fee
     from actv_payments.mercadopago_attempts a join actv_payments.captures c on c.order_id=a.order_id

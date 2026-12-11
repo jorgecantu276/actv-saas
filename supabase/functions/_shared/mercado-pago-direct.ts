@@ -29,7 +29,8 @@ export function mercadoPagoWebhookConfig() {
 export function mercadoPagoDirectConfig() {
   // The global seller exists for local fixtures. A hosted project must use
   // organizer-linked OAuth even if old global sandbox credentials are present.
-  if (URL.parse(Deno.env.get('SUPABASE_URL') ?? '')?.hostname.endsWith('.supabase.co')) return;
+  const host = URL.parse(Deno.env.get('SUPABASE_URL') ?? '')?.hostname;
+  if (!host || (!['localhost', '127.0.0.1'].includes(host) && !host.endsWith('.invalid'))) return;
   const webhook = mercadoPagoWebhookConfig();
   const publicKey = Deno.env.get('ACTV_MP_DIRECT_TEST_PUBLIC_KEY')?.trim();
   const accessToken = Deno.env.get('ACTV_MP_TEST_SELLER_TOKEN')?.trim();
