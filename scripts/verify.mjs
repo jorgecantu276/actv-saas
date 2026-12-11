@@ -25,6 +25,10 @@ const denoArgs = [join(root, 'node_modules/deno/bin.cjs')];
 const check = { startedAt: new Date().toISOString(), sourceSha: sync('git', ['rev-parse', 'HEAD']),
   dirtySource: Boolean(sync('git', ['status', '--porcelain'])),
   scope: 'source_candidate_synthetic_only', productionQualified: false, steps: [] };
+if (process.env.GITHUB_ACTIONS === 'true') {
+  check.ciRunId = process.env.GITHUB_RUN_ID;
+  check.ciRunAttempt = Number(process.env.GITHUB_RUN_ATTEMPT);
+}
 let containerId;
 const containerName = 'actv-verify-' + randomUUID();
 

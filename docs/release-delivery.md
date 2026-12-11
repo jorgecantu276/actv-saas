@@ -1,8 +1,10 @@
 # ACTV staging and release delivery
 
 `ACTV candidate verification` establishes clean exact-source CI. A successful
-canonical main push automatically triggers `ACTV release delivery`, which
-packages and deploys that exact verified source to the enrolled synthetic stage.
+canonical main push triggers `ACTV release delivery`, which packages that
+exact source. Automatic deployment to synthetic staging requires the repository
+variable `ACTV_AUTO_STAGE=true`. Leave it unset during read-only audits and while
+reconciling interrupted releases.
 The controller runs reviewed default-branch code, checks the actual GitHub run
 through the API, rejects PR/fork/failed triggers and skips superseded main runs.
 Manual preparation/deployment uses the same normalized implementation path;
@@ -106,8 +108,9 @@ outcomes without including personal data or credentials.
 
 ## Automatic staging and manual preparation
 
-After a reviewed main merge passes candidate verification, follow its automatic
-staging run. Do not dispatch another deployment for the same completed trigger.
+After a reviewed main merge passes candidate verification, follow the automatic
+release preparation. If automatic staging is enabled, follow that deployment.
+Check the running version before considering a second deployment.
 The controller verifies event type, canonical repository, workflow path, exact
 SHA/run and current main identity before staging can obtain environment secrets.
 Concurrency serializes the stage; a late successful old-main run is skipped.
@@ -116,12 +119,14 @@ For a deliberate manual preparation or rehearsal, dispatch
 `.github/workflows/release.yml` on the reviewed branch, with:
 
 1. `source_sha`: full 40-character commit with successful candidate verification.
-2. `ci_run_id`: that exact verification run, including its retained evidence.
+2. `ci_run_id`: the numeric ID from the candidate verification summary or
+   Actions URL. Record the exact commit and attempt with it. Reruns retain the
+   same run ID and get a new attempt-specific artifact.
 3. `target=staging`.
 4. `deploy=false` to prepare only, or `deploy=true` for the enrolled stage.
 
 The workflow reads the successful run through GitHub, downloads its exact
-source-evidence artifact, validates every required verification step and builds
+source-evidence artifact for the current attempt, validates every required verification step and builds
 a source payload from Git objects. Its release manifest pins the Git tree;
 the hosting adapter reconstructs that tree and verifies every uploaded source
 file plus the two declared identity overlays. Missing/extra/changed files,
@@ -173,7 +178,12 @@ or open sales. Deployment metadata does not establish transactional health.
 ## Recovery
 
 Keep the hosting intent, exact source package, observed release/build ID and
-backend state together. A failed build does not authorize a second allocator or
+backend state together. After cancellation, use the backend journal as a lead,
+then reconcile the actual migration ledger, active function versions and web
+identity. A journal entry marked started may have reached Supabase without a
+recorded acknowledgment. A forced stop can prevent the journal upload. Require
+an observed full backend receipt and matching web identity for staging
+acceptance. A failed build does not authorize a second allocator or
 an old database restore. Before new obligations, use the rehearsed compatible
 app recovery. After any new order/attempt, pause new creation, retain callbacks,
 lookup and reconciliation, and use compatible app rollback or forward repair.
@@ -192,3 +202,6 @@ references used: [Hostinger CLI](https://github.com/hostinger/api-cli/tree/v5.0.
 [Node versions](https://www.hostinger.com/support/how-to-select-the-node-js-version-for-your-application/),
 [Supabase Management API](https://supabase.com/docs/reference/api/introduction),
 [Supabase billing](https://supabase.com/docs/guides/platform/billing-on-supabase).
+
+See [integration rules](integration-rules.md) for branch composition,
+provider contracts and evidence handoff.

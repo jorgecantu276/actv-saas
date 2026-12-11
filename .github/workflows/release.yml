@@ -4,6 +4,7 @@ on:
   workflow_run:
     workflows: [ACTV candidate verification]
     types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       source_sha:
@@ -29,7 +30,11 @@ permissions:
   actions: read
 
 concurrency:
-  group: actv-release-${{ github.event_name == 'workflow_run' && 'staging' || inputs.target }}
+  group: >-
+    ${{ ((github.event_name == 'workflow_run' && vars.ACTV_AUTO_STAGE == 'true') ||
+      (github.event_name == 'workflow_dispatch' && inputs.deploy)) &&
+      format('actv-release-{0}', github.event_name == 'workflow_run' && 'staging' || inputs.target) ||
+      format('actv-prepare-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
@@ -54,6 +59,7 @@ jobs:
         id: source
         env:
           GH_TOKEN: ${{ github.token }}
+          ACTV_AUTO_STAGE: ${{ vars.ACTV_AUTO_STAGE }}
         run: node scripts/releases/select.mjs
 
   prepare:
@@ -72,6 +78,7 @@ jobs:
         with:
           node-version: 24.22.2
       - name: Validate immutable inputs and successful source run
+        id: source-evidence
         shell: bash
         env:
           SOURCE_SHA: ${{ needs.select.outputs.source_sha }}
@@ -86,9 +93,15 @@ jobs:
             git merge-base --is-ancestor "$SOURCE_SHA" origin/main
           fi
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID" > "$RUNNER_TEMP/source-run.json"
+          attempt="$(jq -er '.run_attempt | select(type == "number" and . >= 1 and floor == .)' "$RUNNER_TEMP/source-run.json")"
+          artifact="actv-source-evidence-$SOURCE_SHA"
+          if [[ "$attempt" != 1 ]]; then
+            artifact="$artifact-attempt-$attempt"
+          fi
+          printf 'artifact=%s\n' "$artifact" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: actv-source-evidence-${{ needs.select.outputs.source_sha }}
+          name: ${{ steps.source-evidence.outputs.artifact }}
           run-id: ${{ needs.select.outputs.ci_run_id }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/source-evidence
@@ -158,6 +171,7 @@ jobs:
           name: actv-staging-deployment-${{ needs.select.outputs.source_sha }}
           path: |
             ${{ runner.temp }}/backend-receipt.json
+            ${{ runner.temp }}/backend-receipt.json.journal
             ${{ runner.temp }}/hosting-intent.json
             ${{ runner.temp }}/hosting-intent.json.observed.json
           if-no-files-found: warn

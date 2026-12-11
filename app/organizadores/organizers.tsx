@@ -680,7 +680,7 @@ export default function Organizers({ initialEventId, shouldResume, linkFailed }:
                       <button type="button" className={styles.textLink} disabled={busy || signingOut} onClick={() => stripeAction('status')}>Consultar conexión</button>
                     </div>
                     {showFeedback('stripe')}
-                  </section>
+                  </section>}
                   <section id="pagina-inscripcion" className={styles.fields} aria-labelledby="registration-page-title">
                     <h3 id="registration-page-title">Página de inscripción</h3>
                     {editingAddress ? <form className={`${styles.fields} actv-reveal`} onSubmit={saveAddress}>

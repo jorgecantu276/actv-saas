@@ -36,7 +36,10 @@ const backend = { format: 'actv-backend-receipt-v1', sourceSha, sourceTree, supa
 test('automatic delivery selects only successful exact canonical main push verification', async () => {
   const observed = { ...run, name: 'ACTV candidate verification', head_branch: 'main' };
   const event = { repository: run.repository, workflow_run: observed };
-  const selected = await selectRelease('workflow_run', event, { fetchRun: async () => observed, fetchMain: async () => sourceSha });
+  const access = { fetchRun: async () => observed, fetchMain: async () => sourceSha };
+  const prepared = await selectRelease('workflow_run', event, access);
+  assert.deepEqual(prepared, { eligible: true, source_sha: sourceSha, ci_run_id: '123', target: 'staging', deploy: false });
+  const selected = await selectRelease('workflow_run', event, { ...access, automaticStaging: true });
   assert.deepEqual(selected, { eligible: true, source_sha: sourceSha, ci_run_id: '123', target: 'staging', deploy: true });
 });
 
@@ -56,6 +59,8 @@ test('late superseded main runs skip delivery and event/API source mismatches fa
   const event = { repository: run.repository, workflow_run: observed };
   const result = await selectRelease('workflow_run', event, { fetchRun: async () => observed, fetchMain: async () => 'd'.repeat(40) });
   assert.equal(result.reason, 'superseded_main_verification');
+  const rerun = await selectRelease('workflow_run', event, { fetchRun: async () => ({ ...observed, run_attempt: 2 }), fetchMain: async () => sourceSha });
+  assert.equal(rerun.reason, 'superseded_ci_attempt');
   await assert.rejects(() => selectRelease('workflow_run', event, { fetchRun: async () => ({ ...observed, head_sha: 'd'.repeat(40) }) }), /disagrees/);
 });
 
@@ -65,6 +70,16 @@ test('manual release uses the same normalized path and production remains main-o
   const selected = await selectRelease('workflow_dispatch', event, { ref: 'refs/heads/main', fetchRun: async () => run });
   assert.equal(selected.target, 'production'); assert.equal(selected.deploy, true);
   await assert.rejects(() => selectRelease('workflow_dispatch', { ...event, inputs: { ...event.inputs, ci_run_id: 'not-an-id' } }, { ref: 'refs/heads/main' }), /Immutable/);
+});
+
+test('manual staging deployment requires the verified source branch; preparation remains read-only', async () => {
+  const event = { repository: run.repository, inputs: { source_sha: sourceSha, ci_run_id: '123', target: 'staging', deploy: 'true' } };
+  const access = { ref: 'refs/heads/main', fetchRun: async () => ({ ...run, head_branch: 'candidate' }) };
+  await assert.rejects(() => selectRelease('workflow_dispatch', event, access), /verified source branch/);
+  const selected = await selectRelease('workflow_dispatch', event, { ...access, ref: 'refs/heads/candidate' });
+  assert.equal(selected.deploy, true);
+  event.inputs.deploy = 'false';
+  assert.equal((await selectRelease('workflow_dispatch', event, access)).deploy, false);
 });
 
 test('staging refuses production backend, host, live provider and unexpected secret fields', () => {
@@ -78,6 +93,11 @@ test('staging refuses production backend, host, live provider and unexpected sec
 
 test('source verification requires exact clean evidence and canonical workflow/repository', () => {
   assert.equal(validateCi(run, evidence, sourceSha).runId, 123);
+  const rerun = { ...run, run_attempt: 2 };
+  assert.equal(validateCi(rerun, { ...evidence, ciRunId: '123', ciRunAttempt: 2 }, sourceSha).runAttempt, 2);
+  assert.throws(() => validateCi(rerun, evidence, sourceSha), /attempt/);
+  assert.throws(() => validateCi(rerun, { ...evidence, ciRunId: '123', ciRunAttempt: 1 }, sourceSha), /attempt/);
+  assert.throws(() => validateCi(rerun, { ...evidence, ciRunId: '456', ciRunAttempt: 2 }, sourceSha), /run ID/);
   for (const patch of [{ head_sha: 'd'.repeat(40) }, { conclusion: 'failure' },
     { head_repository: { full_name: 'other/repo' } }, { path: '.github/workflows/product-record.yml' }]) {
     assert.throws(() => validateCi({ ...run, ...patch }, evidence, sourceSha));
