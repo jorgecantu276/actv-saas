@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { checkoutHandler } from '../actv-checkout/index.ts';
-import { mercadoPagoDirectConfig } from './mercado-pago-direct.ts';
+import { getMercadoPagoDirectState, mercadoPagoDirectConfig } from './mercado-pago-direct.ts';
 
 const orderId = '11111111-1111-4111-8111-111111111111';
 const token = '22222222-2222-4222-8222-222222222222';
@@ -100,6 +100,47 @@ Deno.test('integrated Mercado Pago reconciles a lost POST once, then captures on
     for (const [key, value] of saved) {
       if (value === undefined) Deno.env.delete(key);
       else Deno.env.set(key, value);
+    }
+  }
+});
+
+Deno.test('a valid notice for a different attempt cannot bind a payment to this order', async () => {
+  const env: Record<string, string> = { ACTV_STRIPE_MODE: 'test', ACTV_MP_DIRECT_TEST_PUBLIC_KEY: 'TEST-public-key',
+    ACTV_MP_TEST_SELLER_TOKEN: 'TEST-seller-key', ACTV_MP_TEST_COLLECTOR_ID: order.mercadopago_collector_id,
+    ACTV_MP_TEST_WEBHOOK_SECRET: 'fixture-secret',
+    ACTV_MP_TEST_WEBHOOK_URL: 'https://fixture.invalid/functions/v1/actv-mercadopago-webhook',
+    SUPABASE_URL: 'https://fixture.invalid', SUPABASE_SERVICE_ROLE_KEY: 'fixture-service-key' };
+  const saved = new Map(Object.keys(env).map(name => [name, Deno.env.get(name)]));
+  const oldFetch = globalThis.fetch;
+  let discarded = 0;
+  try {
+    for (const [key, value] of Object.entries(env)) Deno.env.set(key, value);
+    globalThis.fetch = async (input, init) => {
+      const request = new Request(input, init), url = new URL(request.url);
+      if (url.hostname === 'api.mercadopago.com') return Response.json({ id: 52222222,
+        collector_id: Number(order.mercadopago_collector_id), external_reference: crypto.randomUUID() });
+      switch (url.pathname.split('/').at(-1)) {
+        case 'actv_claim_mp_direct': return Response.json({ id: attemptId, payment_id: null,
+          notice_payment_id: '52222222', notice_version: 7, order });
+        case 'actv_mp_discard_foreign_notice': {
+          const args = await request.json();
+          assert.equal(args.p_notice_version, 7); assert.equal(args.p_attempt_id, attemptId); discarded++;
+          return Response.json(null);
+        }
+        case 'actv_mp_attempt_state': return Response.json({ state: 'processing' });
+        default: throw new Error(`Unexpected fixture ${url.pathname}`);
+      }
+    };
+    const result = await getMercadoPagoDirectState({ ...order, provider: 'mercadopago', channel: 'online',
+      state: 'pending', mercadopago_direct: true, account_id: null, reader_id: null,
+      provider_session_id: null, provider_payment_id: null });
+    assert.equal(discarded, 1);
+    assert.equal(result.order.state, 'pending');
+    assert.equal(result.retryAllowed, false);
+  } finally {
+    globalThis.fetch = oldFetch;
+    for (const [key, value] of saved) {
+      if (value === undefined) Deno.env.delete(key); else Deno.env.set(key, value);
     }
   }
 });

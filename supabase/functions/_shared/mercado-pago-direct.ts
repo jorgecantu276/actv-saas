@@ -1,6 +1,7 @@
 import { field, HttpError, liveMode, rpc } from './http.ts';
 import { getMercadoPagoPayment, providerId, requestMercadoPago, toMinor, verifyMercadoPagoTestSeller } from './mercado-pago.ts';
 import type { Order } from './orders.ts';
+import { connectedMercadoPago } from './mercado-pago-oauth.ts';
 
 type DirectOrder = Order & { mercadopago_direct: true };
 type Attempt = {
@@ -13,21 +14,30 @@ type Attempt = {
   send?: boolean;
 };
 
-export function mercadoPagoDirectConfig() {
+export function mercadoPagoWebhookConfig() {
   if (liveMode()) return;
+  const webhookSecret = Deno.env.get('ACTV_MP_TEST_WEBHOOK_SECRET');
+  const webhookUrl = URL.parse(Deno.env.get('ACTV_MP_TEST_WEBHOOK_URL') ?? '');
+  if (!webhookSecret || !webhookUrl ||
+    webhookUrl.protocol !== 'https:' || webhookUrl.username || webhookUrl.password || webhookUrl.hash ||
+    webhookUrl.search || !webhookUrl.pathname.endsWith('/actv-mercadopago-webhook')) return;
+  return { webhookSecret, webhookUrl };
+}
+
+export function mercadoPagoDirectConfig() {
+  const webhook = mercadoPagoWebhookConfig();
   const publicKey = Deno.env.get('ACTV_MP_DIRECT_TEST_PUBLIC_KEY')?.trim();
   const accessToken = Deno.env.get('ACTV_MP_TEST_SELLER_TOKEN')?.trim();
   const collectorId = providerId(Deno.env.get('ACTV_MP_TEST_COLLECTOR_ID'));
-  const webhookSecret = Deno.env.get('ACTV_MP_TEST_WEBHOOK_SECRET');
-  const webhookUrl = URL.parse(Deno.env.get('ACTV_MP_TEST_WEBHOOK_URL') ?? '');
-  if (!publicKey || !accessToken || !collectorId || !webhookSecret || !webhookUrl ||
-    webhookUrl.protocol !== 'https:' || webhookUrl.username || webhookUrl.password || webhookUrl.hash ||
-    webhookUrl.search || !webhookUrl.pathname.endsWith('/actv-mercadopago-webhook')) return;
-  return { publicKey, accessToken, collectorId, webhookSecret, webhookUrl };
+  if (!webhook || !publicKey || !accessToken || !collectorId) return;
+  return { ...webhook, publicKey, accessToken, collectorId };
 }
 
-function settings(order?: Order) {
-  const config = mercadoPagoDirectConfig();
+async function settings(eventId?: string, order?: Order) {
+  const webhook = mercadoPagoWebhookConfig();
+  const oauthEnabled = !!Deno.env.get('ACTV_MP_OAUTH_CLIENT_ID');
+  const connected = oauthEnabled && webhook ? await connectedMercadoPago(eventId ?? null, order?.order_id ?? null) : null;
+  const config = connected && webhook ? { ...connected, ...webhook } : oauthEnabled ? undefined : mercadoPagoDirectConfig();
   if (!config) throw new HttpError(503, 'mercadopago_not_available');
   if (order && (order.provider !== 'mercadopago' || order.live_mode || order.channel !== 'online' ||
     order.currency !== 'mxn' || order.mercadopago_collector_id !== config.collectorId)) {
@@ -37,7 +47,7 @@ function settings(order?: Order) {
 }
 
 export async function reserveMercadoPagoDirect(eventId: string, requestId: string, items: unknown[], email: string) {
-  const config = settings();
+  const config = await settings(eventId);
   await verifyMercadoPagoTestSeller(config.accessToken, config.collectorId);
   return rpc<DirectOrder>('actv_reserve_mp_direct', {
     p_event_id: eventId, p_request_id: requestId, p_items: items, p_buyer_email: email,
@@ -56,8 +66,9 @@ export function readMercadoPagoDirect(orderId: string, orderToken: string) {
 }
 
 export async function mercadoPagoAvailableForEvent(eventId: string) {
-  const config = mercadoPagoDirectConfig();
-  return !!config && await rpc<boolean>('actv_mp_direct_available', {
+  let config;
+  try { config = await settings(eventId); } catch { return false; }
+  return await rpc<boolean>('actv_mp_direct_available', {
     p_event_id: eventId, p_collector_id: config.collectorId, p_live_mode: false,
   });
 }
@@ -69,7 +80,7 @@ export function closeMercadoPagoDirect(order: DirectOrder) {
 export type MercadoPagoChallenge = { url: string; creq: string };
 
 async function syncAttempt(order: DirectOrder, attempt: Attempt) {
-  const config = settings(order);
+  const config = await settings(undefined, order);
   let paymentId = attempt.payment_id ?? attempt.notice_payment_id ?? undefined;
   if (!paymentId) {
     const query = new URLSearchParams({ external_reference: attempt.id, limit: '2', range: 'date_created',
@@ -81,6 +92,12 @@ async function syncAttempt(order: DirectOrder, attempt: Attempt) {
   }
   if (!paymentId) return { order, challenge: undefined };
   const payment = await getMercadoPagoPayment(config.accessToken, paymentId);
+  if (!attempt.payment_id && attempt.notice_payment_id === paymentId &&
+    (providerId(payment.collector_id) !== config.collectorId || payment.external_reference !== attempt.id)) {
+    await rpc('actv_mp_discard_foreign_notice', { p_attempt_id: attempt.id, p_payment_id: paymentId,
+      p_notice_version: attempt.notice_version });
+    return { order, challenge: undefined };
+  }
   if (providerId(payment.collector_id) !== config.collectorId || payment.live_mode !== order.live_mode ||
     payment.external_reference !== attempt.id || payment.currency_id !== 'MXN' ||
     toMinor(payment.transaction_amount) !== order.amount || payment.installments !== 1 ||
@@ -128,7 +145,7 @@ function readChallenge(value: unknown): MercadoPagoChallenge | undefined {
 }
 
 export async function submitMercadoPagoDirect(order: DirectOrder, input: Record<string, unknown>) {
-  const config = settings(order);
+  const config = await settings(undefined, order);
   const token = field(input.cardToken, 256);
   const method = field(input.method, 40);
   const issuer = input.issuer == null || input.issuer === '' ? undefined : providerId(input.issuer);
@@ -166,7 +183,7 @@ export async function submitMercadoPagoDirect(order: DirectOrder, input: Record<
 }
 
 export async function getMercadoPagoDirectState(order: DirectOrder) {
-  const config = settings(order);
+  const config = await settings(undefined, order);
   const attempt = await rpc<(Attempt & { order: DirectOrder }) | null>('actv_claim_mp_direct', {
     p_order_id: order.order_id, p_live_mode: order.live_mode,
   });
@@ -185,7 +202,7 @@ export async function getMercadoPagoDirectState(order: DirectOrder) {
 }
 
 export async function reconcileMercadoPagoDirect() {
-  if (!mercadoPagoDirectConfig()) return false;
+  if (!mercadoPagoWebhookConfig()) return false;
   const attempt = await rpc<(Attempt & { order: DirectOrder }) | null>('actv_claim_mp_direct', {
     p_order_id: null, p_live_mode: false,
   });

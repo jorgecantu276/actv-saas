@@ -22,7 +22,8 @@
     "attendance observations and audited corrections retained independently of payment eligibility",
     "health reporting for reconciliation and kit-evidence cleanup",
     "recoverable Stripe Payment Element checkout and late-capture review",
-    "event-scoped Mercado Pago Payments API sandbox integration"
+    "event-scoped Mercado Pago Payments API sandbox integration",
+    "organizer-scoped online payment provider selection"
   ],
   "excluded": [
     "new merchandise storefront",
@@ -65,7 +66,10 @@
     "20261126013400_actv_worker_health.sql",
     "20261210012900_actv_stripe_elements.sql",
     "20261210013100_actv_late_stripe_capture.sql",
-    "20261210013200_actv_mercadopago_direct.sql"
+    "20261210013200_actv_mercadopago_direct.sql",
+    "20261210013300_actv_organizer_provider.sql",
+    "20261210013400_actv_mercadopago_oauth_state.sql",
+    "20261210013500_actv_mp_oauth_credentials.sql"
   ],
   "functions": [
     "actv-checkout",
@@ -77,7 +81,8 @@
     "actv-kit-evidence",
     "actv-evidence-cleanup",
     "actv-mercadopago-webhook",
-    "actv-mercadopago-reconcile"
+    "actv-mercadopago-reconcile",
+    "actv-mercadopago-connect"
   ],
   "configurationNames": [
     "NEXT_PUBLIC_SUPABASE_URL",
@@ -100,7 +105,11 @@
     "ACTV_MP_TEST_COLLECTOR_ID",
     "ACTV_MP_TEST_WEBHOOK_SECRET",
     "ACTV_MP_TEST_WEBHOOK_URL",
-    "ACTV_MP_RECONCILE_SECRET"
+    "ACTV_MP_RECONCILE_SECRET",
+    "ACTV_MP_OAUTH_CLIENT_ID",
+    "ACTV_MP_OAUTH_CLIENT_SECRET",
+    "ACTV_MP_OAUTH_REDIRECT_URL",
+    "ACTV_MP_OAUTH_ENCRYPTION_KEY"
   ],
   "verification": "npm run verify",
   "evidenceIndex": ".verification/evidence-index.json",

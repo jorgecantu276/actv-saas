@@ -6,6 +6,9 @@ verify_jwt = false
 [functions.actv-organizer-connect]
 verify_jwt = false
 
+[functions.actv-mercadopago-connect]
+verify_jwt = false
+
 [functions.actv-stripe-terminal]
 verify_jwt = false
 

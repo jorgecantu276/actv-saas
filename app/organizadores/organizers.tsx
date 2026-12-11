@@ -25,6 +25,8 @@ type ConnectionState = {
   slug?: string | null;
   eventName?: string;
 };
+type MercadoPagoStatus = { provider: 'stripe' | 'mercadopago' | null; ready: boolean;
+  online_enabled: boolean; collector_id: string | null; live_mode: boolean };
 
 const isEventUuid = (value: string) => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
 const validRaceSlug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -304,6 +306,7 @@ export default function Organizers({ initialEventId, shouldResume, linkFailed }:
   const [slug, setSlug] = useState('');
   const [onlineEnabled, setOnlineEnabled] = useState(false);
   const [connection, setConnection] = useState<ConnectionState | null>(null);
+  const [mpStatus, setMpStatus] = useState<MercadoPagoStatus | null>(null);
   const [detail, setDetail] = useState<EventDetail | null>(null);
   const [detailError, setDetailError] = useState('');
   const [detailRefresh, setDetailRefresh] = useState(0);
@@ -333,6 +336,8 @@ export default function Organizers({ initialEventId, shouldResume, linkFailed }:
           return;
         }
         const result = data as EventDetail;
+        const mp = await supabase.rpc('actv_mp_organizer_status', { p_event_id: initialEventId });
+        if (!controller.signal.aborted && !mp.error) setMpStatus(mp.data as MercadoPagoStatus);
         setDetail(result);
         setConnection({
           accountId: result.account_id, ready: result.ready,
@@ -392,6 +397,43 @@ export default function Organizers({ initialEventId, shouldResume, linkFailed }:
     } finally {
       setBusy(false);
     }
+  }
+
+  async function chooseProvider(provider: 'stripe' | 'mercadopago') {
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const { error } = await supabase.rpc('actv_set_organizer_payment_provider', { p_event_id: eventId, p_provider: provider });
+      if (error) throw error;
+      setDetailRefresh(value => value + 1);
+      setNotice('Proveedor actualizado para todas tus carreras.');
+    } catch { setError('No se pudo actualizar el proveedor de pago.'); }
+    finally { setBusy(false); }
+  }
+
+  async function connectMercadoPago() {
+    if (!session?.access_token) return;
+    setBusy(true); setError('');
+    try {
+      const response = await fetch('/api/mercadopago/start', { method: 'POST',
+        headers: { authorization: `Bearer ${session.access_token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ eventId }), cache: 'no-store' });
+      if (!response.ok) throw new Error('connection_failed');
+      const data = await response.json();
+      const url = typeof data.authorizationUrl === 'string' ? URL.parse(data.authorizationUrl) : null;
+      if (url?.origin !== 'https://auth.mercadopago.com.mx' || url.pathname !== '/authorization') throw new Error('invalid_redirect');
+      window.location.assign(url.href);
+    } catch { setError('No se pudo iniciar la conexión con Mercado Pago.'); setBusy(false); }
+  }
+
+  async function configureMercadoPago(enabled: boolean) {
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const { data, error } = await supabase.rpc('actv_mp_configure_event', { p_event_id: eventId, p_enabled: enabled });
+      if (error) throw error;
+      setMpStatus(data as MercadoPagoStatus);
+      setNotice(enabled ? 'Inscripciones con Mercado Pago abiertas.' : 'Inscripciones con Mercado Pago pausadas.');
+    } catch { setError('No se pudo actualizar la inscripción con Mercado Pago.'); }
+    finally { setBusy(false); }
   }
 
   async function publish(event: FormEvent<HTMLFormElement>) {
@@ -473,7 +515,23 @@ export default function Organizers({ initialEventId, shouldResume, linkFailed }:
                 <div className={styles.notice}><Link className={primaryButton} href={`/operaciones?evento=${eventId}`}>Abrir inscripciones, kits y asistencia</Link></div>
                 <section id="inscripcion-en-linea" className={styles.settings} aria-labelledby="checkout-title">
                   <h2 id="checkout-title" className={styles.heading}>Inscripción en línea</h2>
+                  {mpStatus && <section className={styles.fields} aria-label="Proveedor de pago">
+                    <h3>Proveedor de pago del organizador</h3>
+                    <p className={styles.muted}>La selección aplica a todas tus carreras. Los pedidos existentes conservan su proveedor.</p>
+                    <div className={styles.actions}>
+                      <button type="button" className={mpStatus.provider === 'stripe' ? primaryButton : outlineButton} disabled={busy} onClick={() => chooseProvider('stripe')}>Stripe</button>
+                      <button type="button" className={mpStatus.provider === 'mercadopago' ? primaryButton : outlineButton} disabled={busy || mpStatus.live_mode} onClick={() => chooseProvider('mercadopago')}>Mercado Pago de prueba</button>
+                    </div>
+                  </section>}
                   <div className={styles.settingsGrid}>
+                  {mpStatus?.provider === 'mercadopago' ? <section className={styles.fields}>
+                    <h3>Cobros con Mercado Pago de prueba</h3>
+                    <p className={styles.muted}>{mpStatus.ready ? 'Cuenta vinculada.' : 'Conecta la cuenta del organizador para cobrar.'}</p>
+                    <div className={styles.actions}>
+                      <button type="button" className={primaryButton} disabled={busy || signingOut} onClick={connectMercadoPago}>{mpStatus.ready ? 'Volver a vincular' : 'Conectar Mercado Pago'} <ArrowUpRight size={16} aria-hidden="true" /></button>
+                      <button type="button" className={outlineButton} disabled={busy || (!mpStatus.ready && !mpStatus.online_enabled)} onClick={() => configureMercadoPago(!mpStatus.online_enabled)}>{mpStatus.online_enabled ? 'Pausar inscripciones' : 'Abrir inscripciones'}</button>
+                    </div>
+                  </section> : <>
                   <section className={styles.fields} aria-labelledby="stripe-title">
                     <h3 id="stripe-title">Cobros con Stripe</h3>
                     {shouldResume && !ready && <p className={styles.muted}>Continúa en Stripe para renovar el enlace de registro.</p>}
@@ -505,6 +563,7 @@ export default function Organizers({ initialEventId, shouldResume, linkFailed }:
                       </Link>}
                     </div>
                   </form>
+                  </>}
                   </div>
                   {notice && <p className={styles.notice} role="status">{notice}</p>}
                 </section>

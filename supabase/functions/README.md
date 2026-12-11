@@ -75,17 +75,22 @@ Run `node tests/stripe-sandbox-evidence.mjs` with a securely supplied `ACTV_STRI
 
 ### Mercado Pago Payments API sandbox
 
-Create a Mexican Checkout API Marketplace application for Split 1:1. Configure `ACTV_MP_DIRECT_TEST_PUBLIC_KEY`
-with the integrator's public key. Use the seller's test OAuth access token in `ACTV_MP_TEST_SELLER_TOKEN`, its
-seller ID in `ACTV_MP_TEST_COLLECTOR_ID`, and the application signing secret in `ACTV_MP_TEST_WEBHOOK_SECRET`.
+Create a Mexican Checkout API Marketplace application for Split 1:1. For organizer OAuth set
+`ACTV_MP_OAUTH_CLIENT_ID`, `ACTV_MP_OAUTH_CLIENT_SECRET`, `ACTV_MP_OAUTH_REDIRECT_URL` and
+`ACTV_MP_OAUTH_ENCRYPTION_KEY` as server-only secrets. The encryption key must be 32 random bytes encoded
+as unpadded base64url, backed up securely and shared consistently by the Edge functions. Losing or changing
+it makes stored connections unreadable. Configure the identical static HTTPS callback in Mercado Pago and
+enable PKCE on the application. Deploy `actv-mercadopago-connect` and the callback/start web routes.
+Use the application signing secret in `ACTV_MP_TEST_WEBHOOK_SECRET`.
 Use the deployed HTTPS `/functions/v1/actv-mercadopago-webhook` URL in `ACTV_MP_TEST_WEBHOOK_URL` and select
 payment webhooks for the test application. Deploy `actv-mercadopago-reconcile` with a separate
 `ACTV_MP_RECONCILE_SECRET` of at least 32 characters. Configure `actv_mp_reconcile_url` and
 `actv_mp_reconcile_secret` in sandbox Vault and apply `supabase/operations/schedule-mercadopago-reconciliation.sql`.
-Register the same collector ID for the staging organizer in
-`actv_payments.mercadopago_accounts` with `live_mode=false` and `ready=true`, then enable `mercadopago_enabled`
-for that staging event. A seller from another event cannot receive the payment. The sandbox adapter is
-explicitly unavailable in live mode. Token refresh or rotation for this sandbox seller is managed externally.
+The organizer selects Mercado Pago, links a Mexican test seller, then opens online sales for the event.
+Each seller's encrypted access and refresh tokens are bound to its organizer and test mode; an ambiguous
+refresh requires a fresh authorization. A seller from another event cannot receive the payment. The sandbox
+adapter is explicitly unavailable in live mode. The older single-seller variables remain a fallback only when
+the OAuth client ID is not configured; do not use that fallback for a multi-organizer pilot.
 
 The runner stays on the race page using MercadoPago.js hosted card fields and, when required, the issuing bank's
 3DS iframe. ACTV stores the order and an attempt before any provider POST, sends `application_fee` and the amount
