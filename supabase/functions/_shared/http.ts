@@ -1,7 +1,9 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.103.3';
 
+type SandboxPaymentDiagnostic = { providerStatus: number; providerError?: string; providerCauseCodes?: string[] };
+
 export class HttpError extends Error {
-  constructor(public status: number, public code: string) {
+  constructor(public status: number, public code: string, public diagnostic?: SandboxPaymentDiagnostic) {
     super(code);
   }
 }
@@ -159,7 +161,7 @@ export function handler(name: string, run: (request: Request) => Promise<unknown
       return Response.json(await run(request), { headers });
     } catch (error) {
       if (error instanceof HttpError) {
-        return Response.json({ error: error.code }, { status: error.status, headers });
+        return Response.json({ error: error.code, ...(error.diagnostic && { diagnostic: error.diagnostic }) }, { status: error.status, headers });
       }
       const kind = error instanceof Error ? error.name : typeof error;
       console.error(JSON.stringify({ component: name, kind }));

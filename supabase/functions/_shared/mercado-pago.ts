@@ -75,6 +75,7 @@ export async function requestMercadoPago(accessToken: string, path: string, body
   if (!accessToken || !/^[A-Za-z0-9._~+/=-]+$/.test(accessToken)) {
     throw new HttpError(503, 'mercadopago_credentials_required');
   }
+  const diagnoseSandboxPayment = path === '/v1/payments' && body && accessToken.startsWith('TEST-');
   let response: Response;
   try {
     response = await fetch(api + path, {
@@ -89,15 +90,25 @@ export async function requestMercadoPago(accessToken: string, path: string, body
       redirect: 'error',
       signal: AbortSignal.timeout(6_000),
     });
-  } catch {
-    throw new HttpError(503, 'mercadopago_provider_unavailable');
+  } catch (error) {
+    const providerError = error instanceof DOMException && error.name === 'TimeoutError' ? 'timeout' : 'transport_error';
+    throw new HttpError(503, 'mercadopago_provider_unavailable',
+      diagnoseSandboxPayment ? { providerStatus: 0, providerError } : undefined);
   }
   if (!response.ok) {
-    await response.body?.cancel();
-    throw new HttpError(
-      503,
-      response.status === 404 ? 'mercadopago_resource_pending' : 'mercadopago_provider_unavailable',
-    );
+    const code = response.status === 404 ? 'mercadopago_resource_pending' : 'mercadopago_provider_unavailable';
+    if (!diagnoseSandboxPayment) {
+      await response.body?.cancel();
+      throw new HttpError(503, code);
+    }
+    // Provider messages can contain personal or payment data. Retain only status and known code shapes.
+    const problem = record(await response.json().catch(() => null));
+    const error = problem?.error;
+    const providerError = typeof error === 'string' && /^(bad_request|forbidden|unauthorized|not_found|invalid_[a-z_]{1,24}|internal_server_error)$/.test(error)
+      ? error : undefined;
+    const providerCauseCodes = Array.isArray(problem?.cause) ? problem.cause.slice(0, 5)
+      .map(item => String(record(item)?.code ?? '')).filter(value => /^\d{1,10}$/.test(value)) : [];
+    throw new HttpError(503, code, { providerStatus: response.status, providerError, providerCauseCodes });
   }
   const value = record(await response.json().catch(() => null));
   if (!value) throw new HttpError(503, 'mercadopago_provider_unavailable');
