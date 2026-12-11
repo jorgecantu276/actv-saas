@@ -168,7 +168,7 @@ export async function submitMercadoPagoDirect(order: DirectOrder, input: Record<
     issuer_id: issuer,
     installments: 1,
     transaction_amount: order.amount / 100,
-    application_fee: order.application_fee_amount / 100,
+    application_fee: order.application_fee_amount > 0 ? order.application_fee_amount / 100 : undefined,
     description: order.items.map(item => item.name).join(', ').slice(0, 200),
     external_reference: attempt.id,
     payer: { email: order.buyer_email },

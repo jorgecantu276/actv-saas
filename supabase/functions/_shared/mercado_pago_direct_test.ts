@@ -13,7 +13,8 @@ const order = {
   expires_at: new Date(Date.now() + 60_000).toISOString(),
 };
 
-Deno.test('integrated Mercado Pago reconciles a lost POST once, then captures only the exact payment', async () => {
+for (const fee of [0, 1500]) Deno.test(`integrated Mercado Pago reconciles a lost POST once with a fee of ${fee}`, async () => {
+  const paymentOrder = { ...order, application_fee_amount: fee };
   const env = {
     ACTV_STRIPE_MODE: 'test', ACTV_APP_URL: 'http://localhost:3000',
     ACTV_MP_DIRECT_TEST_PUBLIC_KEY: 'TEST-public-key', ACTV_MP_TEST_SELLER_TOKEN: 'TEST-seller-key',
@@ -27,7 +28,7 @@ Deno.test('integrated Mercado Pago reconciles a lost POST once, then captures on
   let notices = 0;
   let attemptState = 'processing';
   let challenge = true;
-  const attempt = { id: attemptId, payment_id: null, notice_payment_id: null, notice_version: 0, order };
+  const attempt = { id: attemptId, payment_id: null, notice_payment_id: null, notice_version: 0, order: paymentOrder };
   const bank = { external_resource_url: 'https://bank.example.invalid/3ds', creq: 'Y2hhbGxlbmdl' };
   try {
     for (const [key, value] of Object.entries(env)) Deno.env.set(key, value);
@@ -42,7 +43,8 @@ Deno.test('integrated Mercado Pago reconciles a lost POST once, then captures on
           assert.equal(request.headers.get('x-idempotency-key'), attemptId);
           const payload = await request.json();
           assert.equal(payload.transaction_amount, 350);
-          assert.equal(payload.application_fee, 15);
+          assert.equal(Object.hasOwn(payload, 'application_fee'), fee > 0);
+          if (fee > 0) assert.equal(payload.application_fee, fee / 100);
           assert.equal(payload.installments, 1);
           assert.equal(payload.external_reference, attemptId);
           assert.equal(payload.three_d_secure_mode, 'optional');
@@ -56,24 +58,24 @@ Deno.test('integrated Mercado Pago reconciles a lost POST once, then captures on
         assert.equal(url.pathname, '/v1/payments/52222222');
         return Response.json({ id: 52222222, currency_id: 'MXN', collector_id: 42222222, live_mode: false,
           external_reference: attemptId, payment_type_id: 'credit_card', transaction_amount: 350,
-          installments: 1, captured: !challenge, fee_details: [{ type: 'application_fee', amount: 15 }],
+          installments: 1, captured: !challenge, fee_details: fee > 0 ? [{ type: 'application_fee', amount: fee / 100 }] : [],
           status: challenge ? 'pending' : 'approved', status_detail: challenge ? 'pending_challenge' : 'accredited',
           three_ds_info: challenge ? bank : undefined });
       }
       switch (url.pathname.split('/').at(-1)) {
         case 'actv_mp_direct_status':
           assert.equal((await request.json()).p_status_token, token);
-          return Response.json(order);
+          return Response.json(paymentOrder);
         case 'actv_begin_mp_direct': return Response.json({ ...attempt, send: posts === 0 });
         case 'actv_claim_mp_direct': return Response.json(attempt);
         case 'actv_mp_attempt_state': return Response.json({ state: attemptState });
         case 'actv_apply_mp_direct': {
           const args = await request.json();
           assert.equal(args.p_state, challenge ? 'action_required' : 'captured');
-          assert.equal(args.p_fee, 1500);
+          assert.equal(args.p_fee, fee || null);
           attemptState = args.p_state;
           notices++;
-          return Response.json(challenge ? order : { ...order, state: 'issued', mercadopago_payment_id: '52222222',
+          return Response.json(challenge ? paymentOrder : { ...paymentOrder, state: 'issued', mercadopago_payment_id: '52222222',
             registrations: [{ folio_asignado: '001' }] });
         }
         default: throw new Error(`Unexpected fixture request ${url.pathname}`);
