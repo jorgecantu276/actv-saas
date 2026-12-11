@@ -6,6 +6,9 @@ const preferenceIdPattern = /^[A-Za-z0-9-]{1,128}$/;
 const numericId = /^[1-9][0-9]{0,18}$/;
 const eligiblePaymentTypes = new Set(['credit_card', 'debit_card', 'prepaid_card', 'account_money']);
 const marketplaceFeeNames = new Set(['marketplace_fee', 'application_fee']);
+// These validation failures occur before authorization. Unknown codes, duplicates,
+// transport failures, throttling and server failures must remain reconcilable.
+const invalidCardInputCauses = new Set(['2006', '2009', '2062', '3000', '3001', '3003', '3012', '3013', '3015', '3016']);
 
 interface MercadoPagoOrder {
   orderId: string;
@@ -108,6 +111,11 @@ export async function requestMercadoPago(accessToken: string, path: string, body
       ? error : undefined;
     const causes = Array.isArray(problem?.cause) ? problem.cause.slice(0, 5).map(record) : [];
     const providerCauseCodes = causes.map(item => String(item?.code ?? '')).filter(value => /^\d{1,10}$/.test(value));
+    if (response.status === 400 && problem?.id == null && providerError === 'bad_request' &&
+      Array.isArray(problem?.cause) && problem.cause.length === 1 && providerCauseCodes.length === 1 &&
+      invalidCardInputCauses.has(providerCauseCodes[0])) {
+      throw new HttpError(422, 'mercadopago_card_input_rejected');
+    }
     const vocabulary = /\b(?:application_fee|additional_info|binary_mode|card_token|capture|collector|credential|credentials|currency|email|external_reference|identification|installments|issuer|issuer_id|marketplace|notification_url|payer|payment_method|payment_method_id|scope|site_id|sponsor|sponsor_id|test|three_d_secure_mode|token|transaction_amount|webhook|unsupported|required|invalid|enabled|allowed|missing|forbidden|mandatory|not_supported|not_allowed|not_enabled)\b/gi;
     const messageFields = [problem?.message, ...causes.map(item => item?.description)]
       .flatMap(value => typeof value === 'string' ? value.slice(0, 500).toLowerCase().match(vocabulary) ?? [] : []);

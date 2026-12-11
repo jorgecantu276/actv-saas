@@ -107,7 +107,7 @@ export default function Checkout({ slug }: { slug: string }) {
       setOrder(current => current?.orderId === orderId ? { ...current, ...status } : current);
       setPayment(payment);
       setMercadoPago(mercadoPago);
-      setChecking(status.status === 'pending' && !payment && !mercadoPago?.retryAllowed);
+      setChecking(status.status === 'pending' && !status.paymentNeedsReview && !payment && !mercadoPago?.retryAllowed);
     }).catch(() => {
       if (!controller.signal.aborted) setError('No pudimos abrir el pago. Vuelve a consultar este pedido.');
     });
@@ -121,14 +121,21 @@ export default function Checkout({ slug }: { slug: string }) {
     let retries = 0;
     const check = async () => {
       try {
-        const { mercadoPago, ...status } = await paymentFunction<OrderStatus & { mercadoPago?: MercadoPagoState }>('actv-checkout', {
-          action: usesMercadoPago ? 'open_mp' : 'status', orderId, orderToken,
+        const { mercadoPago, payment, ...status } = await paymentFunction<OrderStatus & {
+          mercadoPago?: MercadoPagoState;
+          payment?: StripeElementsPayment;
+        }>('actv-checkout', {
+          action: usesMercadoPago ? 'open_mp' : 'open_elements', orderId, orderToken,
         }, controller.signal);
         if (controller.signal.aborted) return;
         setOrder(current => current?.orderId === orderId ? { ...current, ...status } : current);
         if (mercadoPago?.challenge || mercadoPago?.retryAllowed || status.status !== 'pending') setMercadoPago(mercadoPago);
-        setError('');
-        if (status.status !== 'pending' || mercadoPago?.retryAllowed) { setChecking(false); return; }
+        if (payment) setPayment(payment);
+        if (status.status !== 'pending' || status.paymentNeedsReview) setError('');
+        if (status.status !== 'pending' || status.paymentNeedsReview || payment || mercadoPago?.retryAllowed) {
+          setChecking(false);
+          return;
+        }
       } catch (error) {
         if (controller.signal.aborted) return;
         if (error instanceof PaymentsError && [400, 403, 404].includes(error.status)) {
@@ -361,8 +368,12 @@ export default function Checkout({ slug }: { slug: string }) {
       });
       setOrder(current => current?.orderId === orderId ? { ...current, ...status } : current);
       setMercadoPago(mercadoPago);
-      setChecking(status.status === 'pending' && !mercadoPago?.retryAllowed);
-      if (mercadoPago?.retryAllowed) setError('El intento anterior terminó sin pago. Puedes usar otra tarjeta.');
+      setChecking(status.status === 'pending' && !status.paymentNeedsReview && !mercadoPago?.retryAllowed);
+      if (mercadoPago?.cardInputRejected) {
+        setError('El intento terminó sin cobro. Revisa los datos de la tarjeta e inténtalo de nuevo.');
+      } else if (mercadoPago?.retryAllowed) {
+        setError('El intento anterior terminó sin pago. Puedes usar otra tarjeta.');
+      }
     } catch {
       setMercadoPago(undefined);
       setChecking(true);
@@ -443,7 +454,7 @@ export default function Checkout({ slug }: { slug: string }) {
         </>}
         {order.status === 'pending' && (payment ? <StripePayment payment={payment}
           amount={formattedPrice(order.amount ?? optionsTotal, order.currency ?? 'mxn')}
-          verify={() => { setPayment(undefined); setChecking(true); }} cancel={cancelOrder} />
+          verify={message => { setError(message ?? ''); setPayment(undefined); setChecking(true); }} cancel={cancelOrder} />
           : mercadoPago?.challenge ? <MercadoPagoChallenge {...mercadoPago.challenge} />
           : mercadoPago?.retryAllowed && order.amount ? <>
             <MercadoPagoPayment publicKey={mercadoPago.publicKey} amount={order.amount}
@@ -452,7 +463,9 @@ export default function Checkout({ slug }: { slug: string }) {
               Cancelar el pedido
             </button>
           </> : <>
-          <p role="status">{checking ? 'Estamos verificando tu pago.' : 'El pago sigue pendiente.'}</p>
+          <p role="status">{order.paymentNeedsReview
+            ? 'Venció la reserva y el pago sigue sin confirmarse. Conserva este pedido y comunícate con ACTV antes de volver a pagar.'
+            : checking ? 'Estamos verificando tu pago.' : 'El pago sigue pendiente.'}</p>
           <button type="button" className={styles.outline} disabled={submitting} onClick={() => {
             setChecking(false); setError(''); setOpenRound(round => round + 1);
           }}>Revisar o continuar pago</button>

@@ -24,6 +24,7 @@ export async function handleMercadoPagoDirect(input: Record<string, unknown>, on
       : await getMercadoPagoDirectState(order);
     return { ...await onlineStatus(result.order), mercadoPago: {
       publicKey: result.publicKey, retryAllowed: result.retryAllowed, challenge: result.challenge,
+      cardInputRejected: result.cardInputRejected,
     } };
   }
   throw new HttpError(400, 'invalid_action');

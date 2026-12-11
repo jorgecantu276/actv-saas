@@ -80,7 +80,11 @@ async function refreshCheckout(stripe: Stripe, order: Order, account: string, se
 type GuestParticipant = { folio: string; name: string | null; package_name: string | null };
 
 async function onlineStatus(order: Order, checkoutUrl?: string) {
-  const { registrations, ...result } = orderResult(order);
+  const { registrations, ...summary } = orderResult(order);
+  const result = {
+    ...summary,
+    paymentNeedsReview: order.state === 'pending' && Date.parse(order.expires_at) <= Date.now(),
+  };
   if (!order.event_id) return { ...result, checkoutUrl };
 
   // The order has already been authorized by its private status token.

@@ -162,7 +162,7 @@ export async function submitMercadoPagoDirect(order: DirectOrder, input: Record<
   if (!attempt.send) return await getMercadoPagoDirectState(order);
   const url = new URL(config.webhookUrl);
   url.searchParams.set('attempt_id', attempt.id);
-  const payment = await requestMercadoPago(config.accessToken, '/v1/payments', {
+  const payload = {
     token,
     payment_method_id: method,
     issuer_id: issuer,
@@ -176,7 +176,18 @@ export async function submitMercadoPagoDirect(order: DirectOrder, input: Record<
     three_d_secure_mode: 'optional',
     capture: true,
     binary_mode: false,
-  }, attempt.id);
+  };
+  let payment;
+  try {
+    payment = await requestMercadoPago(config.accessToken, '/v1/payments', payload, attempt.id);
+  } catch (error) {
+    if (!(error instanceof HttpError) || error.code !== 'mercadopago_card_input_rejected') throw error;
+    const rejected = await rpc<boolean>('actv_reject_mp_submission', {
+      p_attempt_id: attempt.id, p_live_mode: order.live_mode,
+    });
+    const current = await getMercadoPagoDirectState(order);
+    return { ...current, cardInputRejected: rejected && current.retryAllowed };
+  }
   const paymentId = providerId(payment.id);
   if (!paymentId) throw new HttpError(503, 'mercadopago_payment_pending');
   const challenge = payment.status_detail === 'pending_challenge' ? readChallenge(payment.three_ds_info) : undefined;
@@ -204,7 +215,8 @@ export async function getMercadoPagoDirectState(order: DirectOrder) {
   }
   return { ...current, publicKey: config.publicKey, challenge: current.challenge ??
     (status?.state === 'action_required' ? readChallenge({ external_resource_url: status.challenge_url, creq: status.challenge_request }) : undefined),
-    retryAllowed: current.order.state === 'pending' && !expired && safeWithoutCharge };
+    retryAllowed: current.order.state === 'pending' && !expired && safeWithoutCharge,
+    cardInputRejected: false };
 }
 
 export async function reconcileMercadoPagoDirect() {

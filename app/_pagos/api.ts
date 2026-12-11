@@ -35,6 +35,7 @@ export type OrderStatus = {
   amount?: number;
   currency?: string;
   provider?: OnlineProvider;
+  paymentNeedsReview?: boolean;
   race?: RaceDetails;
   participants?: { folio: string; name: string; packageName: string }[];
 };
@@ -50,6 +51,7 @@ export type StripeElementsPayment = {
 export type MercadoPagoPayment = {
   publicKey: string;
   retryAllowed: boolean;
+  cardInputRejected?: boolean;
   challenge?: { url: string; creq: string };
 };
 

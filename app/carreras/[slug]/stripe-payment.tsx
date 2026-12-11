@@ -7,7 +7,7 @@ import styles from '../../_pagos/race-journey.module.css';
 function CardForm({ payment, amount, verify, cancel }: {
   payment: StripeElementsPayment;
   amount: string;
-  verify: () => void;
+  verify: (message?: string) => void;
   cancel: () => Promise<void>;
 }) {
   const stripe = useStripe();
@@ -30,10 +30,10 @@ function CardForm({ payment, amount, verify, cancel }: {
           confirmParams: { return_url: `${location.origin}${location.pathname}?pago=retomar` },
           redirect: 'if_required',
         });
-      if (!payment.actionRequired && (result.error?.type === 'validation_error' || result.error?.type === 'card_error')) {
+      if (!payment.actionRequired && result.error?.type === 'validation_error') {
         setError(result.error.message ?? 'Revisa los datos de la tarjeta y vuelve a intentar.');
       } else {
-        verify();
+        verify(result.error?.type === 'card_error' ? result.error.message : undefined);
       }
     } catch {
       verify();
@@ -79,7 +79,7 @@ export default function StripePayment(props: Parameters<typeof CardForm>[0]) {
   }, [stripe]);
   if (unavailable) return <div className={styles.fields}>
     <p role="alert" className={styles.error}>No pudimos cargar Stripe. Tu pedido sigue disponible.</p>
-    <button type="button" className={styles.outline} onClick={props.verify}>Consultar el pedido</button>
+    <button type="button" className={styles.outline} onClick={() => props.verify()}>Consultar el pedido</button>
   </div>;
   return <Elements stripe={stripe} options={{ clientSecret, locale: 'es-419' }}><CardForm {...props} /></Elements>;
 }

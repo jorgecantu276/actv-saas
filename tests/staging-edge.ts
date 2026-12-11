@@ -26,6 +26,7 @@ const mpWorkerSecret = 'mercado-pago-reconciliation-worker-fixture';
 let mpAttempt: string | undefined;
 let mpPosts = 0;
 let mpCaptured = false;
+let stripeIntentPosts = 0;
 
 const rpcArguments: Record<string, string[]> = {
   actv_guest_order_participants: ['p_order_id','p_status_token'],
@@ -38,6 +39,7 @@ const rpcArguments: Record<string, string[]> = {
   actv_recover_mp_direct: ['p_request_id','p_event_id','p_live_mode'],
   actv_mp_direct_status: ['p_order_id','p_status_token'],
   actv_begin_mp_direct: ['p_order_id'],
+  actv_reject_mp_submission: ['p_attempt_id','p_live_mode'],
   actv_record_mp_direct_notice: ['p_attempt_id','p_payment_id','p_live_mode','p_challenge_url','p_challenge_request'],
   actv_claim_mp_direct: ['p_order_id','p_live_mode'],
   actv_apply_mp_direct: ['p_attempt_id','p_payment_id','p_state','p_refunded','p_fee','p_notice_version'],
@@ -100,9 +102,14 @@ globalThis.fetch = async (input, init) => {
       assert.equal(payload.transaction_amount, 350);
       assert.equal(payload.application_fee, 15);
       assert.equal(new URL(payload.notification_url).searchParams.get('attempt_id'), mpAttempt);
-      return Response.json({ id: mpPaymentId, status_detail: 'pending_challenge', three_ds_info: {
-        external_resource_url: 'https://bank.fixture.invalid/challenge', creq: 'Y2hhbGxlbmdl',
-      } });
+      if (payload.token === 'invalid-fixture-token') {
+        return Response.json({ error: 'bad_request', cause: [{ code: 2062 }] }, { status: 400 });
+      }
+      throw new TypeError('Provider received payment creation but the response was lost');
+    }
+    if (url.pathname === '/v1/payments/search') {
+      assert.equal(url.searchParams.get('external_reference'), mpAttempt);
+      return Response.json({ results: [{ id: mpPaymentId }] });
     }
     assert.equal(url.pathname, '/v1/payments/' + mpPaymentId);
     return Response.json({
@@ -111,12 +118,16 @@ globalThis.fetch = async (input, init) => {
       payment_type_id: 'credit_card', captured: mpCaptured,
       status: mpCaptured ? 'approved' : 'pending',
       status_detail: mpCaptured ? 'accredited' : 'pending_challenge',
+      three_ds_info: mpCaptured ? undefined : {
+        external_resource_url: 'https://bank.fixture.invalid/challenge', creq: 'Y2hhbGxlbmdl',
+      },
       fee_details: [{ type: 'application_fee', amount: 15 }],
     });
   }
   assert.equal(url.hostname,'api.stripe.com');
   assert.equal(request.headers.get('stripe-account'),account);
   if (url.pathname === '/v1/payment_intents' && request.method === 'POST') {
+    stripeIntentPosts++;
     const form = new URLSearchParams(await request.text());
     const order = form.get('metadata[actv_order_id]')!;
     assert.equal(request.headers.get('idempotency-key'), 'actv-elements-' + order);
@@ -226,19 +237,29 @@ async function verifyIntegratedPayment() {
   const bound = (await db.query('select provider_payment_id from actv_payments.orders where id=$1',[reserved.orderId])).rows[0];
   assert.equal(bound.provider_payment_id,intent);
   const fixture = fixtures.get(intent)!;
+  const initialPosts = stripeIntentPosts;
+  fixture.status = 'processing';
+  const uncertain = await checkout({ action:'open_elements',...credentials });
+  assert.equal(uncertain.status,'pending');
+  assert.equal(uncertain.payment,undefined);
+  assert.deepEqual(uncertain.folios,[]);
+  fixture.status = 'requires_payment_method';
+  assert.equal((await checkout({ action:'open_elements',...credentials })).payment.clientSecret, opened.payment.clientSecret);
   Object.assign(fixture,{ status:'succeeded',amount_received:35000,latest_charge:{
     id:'ch_' + intent.slice(3),captured:true,paid:true,livemode:false,currency:'mxn',amount_captured:35000,
     payment_intent:intent,payment_method_details:{ type:'card' },amount_refunded:0,disputed:false,
   } });
   const event = { id:'evt_' + intent.slice(3),account,type:'payment_intent.succeeded',
     livemode:false,data:{ object:{ id:intent,metadata:fixture.metadata } } };
-  await sendEvent(event);
-  const issued = await checkout({ action:'status',...credentials });
+  const issued = await checkout({ action:'open_elements',...credentials });
   assert.equal(issued.status,'issued');
   assert.equal(issued.folios.length,1);
+  await sendEvent(event);
   assert.equal((await sendEvent(event)).duplicate,true);
   assert.deepEqual((await checkout({ action:'status',...credentials })).folios,issued.folios);
-  console.log('[edge-postgres] Integrated Stripe reserved, recovered, captured, and issued one folio after webhook replay');
+  assert.equal(stripeIntentPosts,initialPosts);
+  assert.equal((await db.query('select count(*)::int as n from actv_payments.captures where order_id=$1', [reserved.orderId])).rows[0].n,1);
+  console.log('[edge-postgres] Stripe resumed one PaymentIntent after uncertainty and recovered one folio before webhook replay');
 }
 
 async function verifyMercadoPagoPayment() {
@@ -277,10 +298,19 @@ async function verifyMercadoPagoPayment() {
   assert.deepEqual(reserved.folios, []);
   assert.equal((await checkout({ action:'recover_mp', ...request })).orderId, reserved.orderId);
   const credentials = { orderId:reserved.orderId, orderToken:reserved.orderToken };
-  const submitted = await checkout({ action:'submit_mp', ...credentials, cardToken:'fixture-card-token', method:'visa' });
+  const invalid = await checkout({ action:'submit_mp', ...credentials, cardToken:'invalid-fixture-token', method:'visa' });
+  assert.equal(invalid.mercadoPago.cardInputRejected,true);
+  assert.equal(invalid.mercadoPago.retryAllowed,true);
+  assert.deepEqual(invalid.folios,[]);
+  const rejectedAttempt = mpAttempt;
+  const paymentInput = { action:'submit_mp', ...credentials, cardToken:'fixture-card-token', method:'visa' };
+  assert.equal((await checkoutHandler(post('checkout', paymentInput))).status,503);
+  assert.notEqual(mpAttempt,rejectedAttempt);
+  await db.query('update actv_payments.mercadopago_attempts set checked_at=null where id=$1', [mpAttempt]);
+  const submitted = await checkout(paymentInput);
   assert.deepEqual(submitted.folios, []);
   assert.equal(submitted.mercadoPago.challenge.url, 'https://bank.fixture.invalid/challenge');
-  assert.equal(mpPosts, 1);
+  assert.equal(mpPosts, 2);
   assert(mpAttempt);
   mpCaptured = true;
   const requestId = 'mp-staging-fixture-request';
@@ -314,8 +344,8 @@ async function verifyMercadoPagoPayment() {
     where a.order_id=$1`, [reserved.orderId])).rows[0];
   assert.equal(count, 1);
   assert.equal(fee, 1500);
-  assert.equal(mpPosts, 1);
-  console.log('[edge-postgres] Mercado Pago linked seller, challenge, signed notice, worker capture and replay verified');
+  assert.equal(mpPosts, 2);
+  console.log('[edge-postgres] Mercado Pago recovered from a definite rejection and a lost response without resubmitting the uncertain payment');
   for (const name of Object.keys(environment)) Deno.env.delete(name);
   Deno.env.set('ACTV_APP_URL', 'http://localhost:3000');
 }
