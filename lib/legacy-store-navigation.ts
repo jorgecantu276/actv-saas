@@ -1,4 +1,4 @@
-import { wordpressOrigin as storeOrigin } from './wordpress-origin.ts';
+import { wordpressOrigin as storeOrigin } from './wordpress-origin.mjs';
 
 export function legacyStoreRoute(section: 'carrito' | 'finalizar-compra' | 'ajustes') {
   return async function GET(request: Request, context: { params: Promise<{ parts?: string[] }> }) {

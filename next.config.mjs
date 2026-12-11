@@ -1,11 +1,12 @@
-import type { NextConfig } from "next";
-import { wordpressOrigin } from './lib/wordpress-origin';
+// @ts-check
+import { wordpressOrigin } from './lib/wordpress-origin.mjs';
 
 const verificationBrowserId = process.env.ACTV_VERIFY_BROWSER_ID;
 if (verificationBrowserId && !/^[a-f0-9]{32}$/.test(verificationBrowserId)) {
   throw new Error('Invalid isolated browser verification identity');
 }
-const nextConfig: NextConfig = {
+/** @type {import('next').NextConfig} */
+const nextConfig = {
   output: 'standalone',
   ...(verificationBrowserId ? {
     distDir: `.next/actv-browser-${verificationBrowserId}`,

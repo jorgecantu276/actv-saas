@@ -1,4 +1,4 @@
-import { wordpressOrigin as wordpressSite } from '@/lib/wordpress-origin';
+import { wordpressOrigin as wordpressSite } from '@/lib/wordpress-origin.mjs';
 
 export { wordpressSite };
 
