@@ -8,6 +8,7 @@ import {
   type Stripe,
   stripeOptions,
   syncCheckout,
+  syncElementsIntent,
   syncTerminal,
 } from './stripe.ts';
 
@@ -123,6 +124,15 @@ export async function applyEvent(stripe: Stripe, record: StoredEvent) {
   } else if (type.startsWith('checkout.session.')) {
     await syncCheckout(stripe, account, id, order_id ?? undefined);
   } else if (type.startsWith('payment_intent.')) {
+    const order = order_id ? await rpc<Order | null>('actv_read_order', { p_order_id: order_id }) : null;
+    if (order?.stripe_elements) {
+      if (order.account_id !== account || order.live_mode !== record.live_mode) return;
+      if (!order.provider_payment_id && order.state === 'pending') {
+        throw new HttpError(503, 'provider_attachment_pending');
+      }
+      if (order.provider_payment_id === id) await syncElementsIntent(stripe, account, order);
+      return;
+    }
     await syncTerminal(stripe, account, id, order_id ?? undefined);
   } else if (type.startsWith('refund.')) {
     await recordAdjustment(account, await stripe.refunds.retrieve(id, {}, options), 'refund');
@@ -152,12 +162,20 @@ export async function syncPendingOrder(
     | 'live_mode'
     | 'provider_session_id'
     | 'provider_payment_id'
+    | 'stripe_elements'
     | 'expires_at'
   >,
 ) {
   const account = order.account_id;
   if (!account?.startsWith('acct_') || order.live_mode !== liveMode()) {
     throw new HttpError(409, 'payment_mode_mismatch');
+  }
+  if (order.stripe_elements) {
+    if (await rpc<boolean>('actv_claim_stripe_elements_check', { p_order_id: order.order_id })) {
+      const full = await rpc<Order | null>('actv_read_order', { p_order_id: order.order_id });
+      if (full) await syncElementsIntent(stripe, account, full);
+    }
+    return;
   }
   await rpc('actv_checked_order', { p_order_id: order.order_id });
   if (order.channel === 'online' && order.provider_session_id) {

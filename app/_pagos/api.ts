@@ -12,6 +12,7 @@ export type Race = {
   description?: string | null;
   available: number | null;
   paymentProviders?: OnlineProvider[];
+  stripeElementsAvailable?: boolean;
   limits?: { maxParticipants?: number };
   options: { id: PackageNumber; name: string; amountMinor: number; currency: string }[];
   registrationPolicy?: RegistrationPolicy;
@@ -20,10 +21,25 @@ export type Race = {
 export type OrderStatus = {
   status: 'pending' | 'issued' | 'closed' | 'review' | 'voided';
   folios: string[];
+  amount?: number;
+  currency?: string;
   provider?: OnlineProvider;
   race?: { name: string; date: string | null; distance: string | null };
 };
 export type StartedOrder = OrderStatus & { orderId: string; orderToken: string; checkoutUrl?: string | null };
+
+export type StripeElementsPayment = {
+  account: string;
+  publishableKey: string;
+  clientSecret: string;
+  actionRequired: boolean;
+};
+
+export type MercadoPagoPayment = {
+  publicKey: string;
+  retryAllowed: boolean;
+  challenge?: { url: string; creq: string };
+};
 
 export class PaymentsError extends Error {
   constructor(readonly status: number) {

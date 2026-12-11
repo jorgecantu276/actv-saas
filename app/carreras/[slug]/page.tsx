@@ -5,7 +5,7 @@ import { PublicSite, publicButton } from '../../_pagos/public-site';
 import { legacyRacePages, wordpressSite } from '../../inicio/wordpress-content';
 import Checkout from './checkout';
 
-export const metadata: Metadata = { title: 'Inscripciones en línea | ACTV' };
+export const metadata: Metadata = { title: 'Inscripciones en línea | ACTV', referrer: 'no-referrer' };
 
 async function checkoutAvailability(slug: string) {
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -28,10 +28,13 @@ async function checkoutAvailability(slug: string) {
   return 'unavailable';
 }
 
-export default async function RaceCheckoutPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function RaceCheckoutPage({ params, searchParams }: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ pago?: string }>;
+}) {
   const { slug } = await params;
   const legacyRace = legacyRacePages.find((race) => race.slug === slug);
-  if (!legacyRace) return <Checkout key={slug} slug={slug} />;
+  if (!legacyRace || (await searchParams).pago === 'retomar') return <Checkout key={slug} slug={slug} />;
 
   const availability = await checkoutAvailability(slug);
   if (availability === 'open') return <Checkout key={slug} slug={slug} />;
@@ -52,6 +55,7 @@ export default async function RaceCheckoutPage({ params }: { params: Promise<{ s
           ? <p className="mt-5 text-lg">Esta carrera forma parte del archivo de ACTV.</p>
           : <p className="mt-5 text-lg" role="alert">No pudimos comprobar si las inscripciones están abiertas. Intenta de nuevo.</p>}
         <div className="mt-7 flex flex-wrap gap-4">
+          <Link href={`${racePath}?pago=retomar`} className="font-semibold underline underline-offset-4">Consultar un pedido</Link>
           {availability === 'unavailable' && <a href={racePath} className={publicButton}>Volver a intentar</a>}
           {legacyLink && <a href={legacyLink} className={publicButton}>Ver ficha original</a>}
           <Link href="/inicio#race-archive-title" className="self-center font-semibold underline underline-offset-4">Comunidad ACTV</Link>

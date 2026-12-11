@@ -4,6 +4,9 @@ import {
   startMercadoPagoCheckout,
   syncMercadoPagoCheckout,
 } from '../_shared/mercado-pago-checkout.ts';
+import { mercadoPagoAvailableForEvent } from '../_shared/mercado-pago-direct.ts';
+import { handleMercadoPagoDirect } from '../_shared/mercado-pago-actions.ts';
+import { handleStripeElements } from '../_shared/stripe-elements-actions.ts';
 import {
   createOrder,
   getOrder,
@@ -15,12 +18,14 @@ import {
 import {
   attachProvider,
   createCheckoutSession,
+  elementsPublishableKey,
   objectId,
   type Stripe,
   stripeClient,
   stripeOptions,
   stripeRedirect,
   syncCheckout,
+  syncElementsIntent,
 } from '../_shared/stripe.ts';
 
 interface Catalog {
@@ -74,6 +79,9 @@ export const checkoutHandler = handler('actv-checkout', async (request) => {
     const catalog = await rpc<Catalog | null>('actv_catalog', { p_slug: slug });
     if (!catalog) throw new HttpError(404, 'event_not_found');
     const { event_id, name, date, description, available, currency, packages } = catalog;
+    const availableProviders = catalog.payment_providers ?? ['stripe'];
+    const mercadoPagoAvailable = availableProviders.includes('mercadopago') &&
+      await mercadoPagoAvailableForEvent(event_id).catch(() => false);
     return {
       event: {
         id: event_id,
@@ -83,8 +91,9 @@ export const checkoutHandler = handler('actv-checkout', async (request) => {
         description,
         available,
         registrationPolicy: catalog.registration_policy,
-        paymentProviders: (catalog.payment_providers ?? ['stripe']).filter((provider) =>
-          provider === 'stripe' || mercadoPagoEnabled()
+        stripeElementsAvailable: !!elementsPublishableKey(),
+        paymentProviders: availableProviders.filter((provider) =>
+          provider === 'stripe' || mercadoPagoAvailable
         ),
         options: packages.map((item) => ({
           id: item.package,
@@ -95,9 +104,29 @@ export const checkoutHandler = handler('actv-checkout', async (request) => {
       },
     };
   }
+  if (typeof input.action === 'string' &&
+    ['reserve_mp', 'recover_mp', 'open_mp', 'submit_mp', 'cancel_mp'].includes(input.action)) {
+    return handleMercadoPagoDirect(input, onlineStatus);
+  }
+  if (typeof input.action === 'string' &&
+    ['reserve_elements', 'recover_elements', 'open_elements', 'cancel_elements'].includes(input.action)) {
+    return handleStripeElements(input, onlineStatus);
+  }
+
   if (input.action === 'status' || input.action === 'resume') {
     let order = await getOrder(uuid(input.orderId), uuid(input.orderToken), null);
     if (order.channel !== 'online') throw new HttpError(404, 'record_not_found');
+    if (order.stripe_elements) {
+      if (order.state === 'pending' && (order.provider_payment_id || Date.parse(order.expires_at) <= Date.now()) &&
+        await rpc<boolean>('actv_claim_stripe_elements_check', { p_order_id: order.order_id })) {
+        const account = providerContext(order, 'online');
+        const current = await syncElementsIntent(stripeClient(), account, order);
+        const stripeRetryAllowed = current.order.state === 'pending' &&
+          current.intent?.status === 'requires_payment_method' && !!current.intent.last_payment_error;
+        return { ...await onlineStatus(current.order), stripeRetryAllowed };
+      }
+      return onlineStatus(order);
+    }
     if (order.provider === 'mercadopago') {
       if (
         order.state === 'pending' && typeof input.paymentId === 'string' &&
@@ -143,6 +172,7 @@ export const checkoutHandler = handler('actv-checkout', async (request) => {
         : undefined,
     };
   }
+  if (elementsPublishableKey()) throw new HttpError(409, 'embedded_payment_required');
   const stripe = stripeClient();
   const order = await createOrder({
     eventId: uuid(input.eventId),

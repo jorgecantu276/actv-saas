@@ -1,8 +1,8 @@
 # ACTV Stripe pilot operations
 
-The Edge Functions use the same ACTV Postgres accounting model for hosted Checkout and an eligible
-connected-account Terminal reader. Checkout uses Stripe Standard accounts and hosted links, then makes direct
-MXN card charges on the connected account. Stripe Terminal creates direct MXN `card_present` PaymentIntents
+The Edge Functions use the same ACTV Postgres accounting model for Stripe Elements, existing hosted Checkout
+sessions and an eligible connected-account Terminal reader. New public purchases use Elements on the race page
+and a direct MXN card PaymentIntent in the connected account. Stripe Terminal creates direct MXN `card_present` PaymentIntents
 with automatic capture. Reader hardware, sandbox and live activation are separate verification steps. The
 integration has no route that fabricates payment confirmation.
 
@@ -10,11 +10,10 @@ integration has no route that fabricates payment confirmation.
 
 Use a separate Supabase project with synthetic data and a Stripe sandbox. Once the staging ACTV baseline
 schema is in place, apply every pending migration for the deployed revision, including shared schema changes
-used by Stripe and Mercado Pago. For the hosted online Stripe pilot, deploy `actv-checkout`,
+used by Stripe and Mercado Pago. For the integrated Stripe pilot, deploy `actv-checkout`,
 `actv-organizer-connect`, `actv-stripe-webhook` and `actv-stripe-reconcile`. Deploy `actv-admin-payments`
 for the `/pagos` checks and `actv-stripe-terminal` for in-person payments. For a Stripe-only staging event, keep
-`mercadopago_enabled=false`. Its `ACTV_MP_TEST_*` settings and `actv-mercadopago-webhook` are only needed
-for the separate Mercado Pago test.
+`mercadopago_enabled=false`. Deploy `actv-mercadopago-webhook` for the separate Mercado Pago Payments API sandbox.
 
 Set these values through Supabase Edge secret management. Put local-only values in an ignored env file.
 Keep Stripe secrets, webhook signing secrets, and privileged Supabase keys on the server.
@@ -23,6 +22,7 @@ Keep Stripe secrets, webhook signing secrets, and privileged Supabase keys on th
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ACTV_STRIPE_MODE`             | `test` for Stripe sandbox, `live` only on the approved production setup                                                                                                                   |
 | `ACTV_STRIPE_SECRET_KEY`       | Platform Stripe API secret scoped to the configured mode, with Connect account/link, Checkout, PaymentIntent, refund read/write for the admin panel, dispute read, payout/balance read, and opted-in Terminal permissions |
+| `ACTV_STRIPE_PUBLISHABLE_KEY`  | Platform Stripe publishable key for the same sandbox or live mode. Set it with the matching migration, Edge Functions and race page to activate new integrated purchases. |
 | `ACTV_STRIPE_WEBHOOK_SECRET`   | Signing secret for this exact Connect event destination in the configured mode                                                                                                            |
 | `ACTV_STRIPE_RECONCILE_SECRET` | Unique unpredictable worker secret of at least 32 characters                                                                                                                              |
 | `ACTV_APP_URL`                 | `https://staging-pdv.actv.mx` for hosted staging. `http://localhost:3000` is supported for a local test |
@@ -31,16 +31,18 @@ Keep Stripe secrets, webhook signing secrets, and privileged Supabase keys on th
 The Supabase runtime provides `SUPABASE_URL` and `SUPABASE_SECRET_KEYS` (default `secret` key) or the legacy
 `SUPABASE_SERVICE_ROLE_KEY`. `supabase/config.toml` configures the Edge gateway. The organizer, admin and
 terminal handlers verify the Supabase user token and the database checks scoped assignments. The public
-checkout requires both order UUID and opaque status token for status/resume. The status token travels in the
-return URL fragment. Use the same Stripe sandbox for the platform key, connected Mexican Standard account and
-webhook destination.
+checkout requires both order UUID and opaque status token for status/resume. The integrated race page retains
+the random request ID and event ID in session storage before requesting a reservation. It can use those to
+recover its private order after a lost response or reload. It never stores the PaymentIntent client secret.
+Historical hosted sessions keep their original return links. Use the same Stripe sandbox for the platform key,
+connected Mexican Standard account and webhook destination.
 
 Use the Stripe Connect destination for **events on connected accounts**, snapshot format, for
 `actv-stripe-webhook`. Subscribe to the set enumerated in `_shared/stripe-events.ts`. Stripe’s endpoint path
 is `/functions/v1/actv-stripe-webhook`. Keep legacy JWT relay verification disabled for this specific
 function. The function verifies the exact signed body and rejects a bad signature before any database access.
 It stores minimal IDs and type, fetches the current provider object scoped to the signed account, and only
-confirms an already attached ACTV Checkout session or Terminal PaymentIntent. Install and verify the test
+matches the bound online PaymentIntent, historical Checkout session or Terminal PaymentIntent. Install and verify the test
 destination before exposing a published event.
 
 Schedule a single invocation each minute of `POST /functions/v1/actv-stripe-reconcile`,
@@ -52,8 +54,51 @@ claims due provider events one at a time, up to the requested limit. A claim res
 minutes while its worker is active. If that worker stops before finishing, a later run can claim the event
 after the lease expires. Acknowledgments from an expired lease cannot change the event. A successful direct
 Stripe delivery can still complete it immediately. Provider failures keep an exponential retry delay of
-15 seconds to one hour. The worker also checks pending orders with attached IDs and recovers eligible admin
-refund records using read-only Stripe lookups.
+15 seconds to one hour. The worker gives the oldest due order a turn before processing other queues. It checks
+bound pending payments, closes expired integrated orders with no linked intent, and recovers eligible admin
+refund records using read-only Stripe lookups. User-initiated status reads can also check the bound online
+intent, throttled in Postgres. Only verified captured money can issue a folio.
+
+### Verify Stripe authentication and platform credit
+
+In the ACTV Stripe sandbox use the Mexican connected organizer, a staging race with a $350 MXN package and a
+$15 MXN sandbox fee per folio, and a [Stripe test card that requires a challenge](https://docs.stripe.com/testing#3ds-cards).
+Open the race page and complete the challenge. Verify that the session returns to the same race, ACTV issues
+exactly one folio after capture, and repeating the status request leaves that folio unchanged. Repeat with a
+second order whose challenge is abandoned. It must not issue a folio. The read-only evidence script checks
+the completed ACTV PaymentIntent, the Charge's authenticated `challenge` outcome, the platform Application Fee,
+and its own Stripe balance transaction. This is evidence of a balance credit in test mode, not a bank payout.
+
+Run `node tests/stripe-sandbox-evidence.mjs` with a securely supplied `ACTV_STRIPE_SANDBOX_SECRET_KEY`,
+`ACTV_STRIPE_SANDBOX_CONNECTED_ACCOUNT` and `ACTV_STRIPE_SANDBOX_PAYMENT_INTENT`. The fixture defaults to
+35000 and 1500 centavos, with overrides `ACTV_STRIPE_EXPECTED_AMOUNT_MINOR` and `ACTV_STRIPE_EXPECTED_FEE_MINOR`.
+
+### Mercado Pago Payments API sandbox
+
+Create a Mexican Checkout API Marketplace application for Split 1:1. For organizer OAuth set
+`ACTV_MP_OAUTH_CLIENT_ID`, `ACTV_MP_OAUTH_CLIENT_SECRET`, `ACTV_MP_OAUTH_REDIRECT_URL` and
+`ACTV_MP_OAUTH_ENCRYPTION_KEY` as server-only secrets. The encryption key must be 32 random bytes encoded
+as unpadded base64url, backed up securely and shared consistently by the Edge functions. Losing or changing
+it makes stored connections unreadable. Configure the identical static HTTPS callback in Mercado Pago and
+enable PKCE on the application. Deploy `actv-mercadopago-connect` and the callback/start web routes.
+Use the application signing secret in `ACTV_MP_TEST_WEBHOOK_SECRET`.
+Use the deployed HTTPS `/functions/v1/actv-mercadopago-webhook` URL in `ACTV_MP_TEST_WEBHOOK_URL` and select
+payment webhooks for the test application. Deploy `actv-mercadopago-reconcile` with a separate
+`ACTV_MP_RECONCILE_SECRET` of at least 32 characters. Configure `actv_mp_reconcile_url` and
+`actv_mp_reconcile_secret` in sandbox Vault and apply `supabase/operations/schedule-mercadopago-reconciliation.sql`.
+The organizer selects Mercado Pago, links a Mexican test seller, then opens online sales for the event.
+Each seller's encrypted access and refresh tokens are bound to its organizer and test mode; an ambiguous
+refresh requires a fresh authorization. A seller from another event cannot receive the payment. The sandbox
+adapter is explicitly unavailable in live mode. The older single-seller variables remain a fallback only when
+the OAuth client ID is not configured; do not use that fallback for a multi-organizer pilot.
+
+The runner stays on the race page using MercadoPago.js hosted card fields and, when required, the issuing bank's
+3DS iframe. ACTV stores the order and an attempt before any provider POST, sends `application_fee` and the amount
+from Postgres, and recovers ambiguous outcomes through `/v1/payments` and the attempt's external reference.
+Only a verified rejection or cancellation enables another attempt on that order. A registered webhook queues
+the payment identity for read-only reconciliation. The Mercado Pago schedule checks that queue independently of
+Stripe. Test a correct payment, a lost response, a rejection, a challenge and a late webhook; verify actual
+commission credit with the [Split 1:1 sales report](https://www.mercadopago.com.mx/developers/es/docs/split-payments/split-1-1/additional-content/reports/sales-report/report-fields).
 Provision the scheduler explicitly in staging and production. This repository does not install credentials, a
 hosted event destination, or a cron schedule by itself.
 

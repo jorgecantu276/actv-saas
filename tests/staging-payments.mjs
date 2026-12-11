@@ -71,6 +71,35 @@ function percentile(samples, fraction) {
   return Math.round(samples.sort((a, b) => a - b)[Math.ceil(samples.length * fraction) - 1] * 100) / 100;
 }
 
+async function checkWorkerHealth() {
+  const sample = async () => {
+    await db.query('select actv_payments.observe_payment_health(false,true)');
+    return (await db.query('select signals,metrics from actv_payments.health_samples where not live_mode order by observed_minute desc limit 1')).rows[0];
+  };
+  assert.deepEqual((await sample()).signals, []);
+  await db.query(`insert into actv_payments.worker_health (live_mode,worker,enabled_at) values
+    (false,'stripe_reconciliation',now()-interval '6 minutes'),
+    (false,'kit_evidence_cleanup',now()-interval '27 hours'),
+    (true,'stripe_reconciliation',now()-interval '6 minutes')`);
+  await assert.rejects(rpc('actv_record_worker_health', [false, 'stripe_reconciliation', true], cashier),
+    { code: '42501' });
+  const previous = await sample();
+  assert.deepEqual(previous.signals, ['kit_evidence_cleanup_stale', 'stripe_reconciliation_stale']);
+  assert.equal(previous.metrics.workers.kit_evidence_cleanup.last_succeeded_at, null);
+  await rpc('actv_record_worker_health', [false, 'kit_evidence_cleanup', true]);
+  await rpc('actv_record_worker_health', [false, 'stripe_reconciliation', false]);
+  assert.deepEqual((await sample()).signals, ['stripe_reconciliation_stale', 'stripe_reconciliation_failed']);
+  await rpc('actv_record_worker_health', [false, 'stripe_reconciliation', true]);
+  const recovered = await sample();
+  assert.deepEqual(recovered.signals, []);
+  assert.ok(recovered.metrics.workers.stripe_reconciliation.last_succeeded_at);
+  assert.equal((await db.query(`select count(*)::int as count from actv_payments.health_incidents
+    where not live_mode and delivery_state='pending' and cardinality(signals)=0`)).rows[0].count, 1);
+  assert.equal((await db.query(`select last_succeeded_at from actv_payments.worker_health
+    where live_mode and worker='stripe_reconciliation'`)).rows[0].last_succeeded_at, null);
+  await db.query('truncate actv_payments.health_incidents,actv_payments.health_samples,actv_payments.worker_health');
+}
+
 try {
   const started = performance.now();
   await db.query(await readFile(new URL('./staging-base.sql', import.meta.url), 'utf8'));
@@ -78,6 +107,7 @@ try {
   for (const path of (await readdir(migrations)).filter(name => name.endsWith('.sql')).sort()) {
     await db.query(await readFile(new URL(path, migrations), 'utf8'));
   }
+  await checkWorkerHealth();
   // The candidate installs paused. Only this owned synthetic workload opens it.
   assert.equal((await db.query('select paused from actv_payments.sales_control')).rows[0].paused, true);
   await db.query('update actv_payments.sales_control set paused=false');
@@ -89,6 +119,48 @@ try {
   await db.query('update actv_payments.events set sandbox_fee_per_folio=1500 where event_id=$1', [smallerRace]);
   const raceCatalog = await rpc('actv_catalog', [race, null]);
   assert.equal(raceCatalog.packages[0].amount, 50000);
+
+  const elementsRace = await event(4);
+  const elementsRequest = randomUUID();
+  const reserve = (request) => rpc('actv_reserve_stripe_elements',
+    [elementsRace, request, JSON.stringify([buyer]), 'elements@example.invalid', false]);
+  const elementsOrder = await reserve(elementsRequest);
+  const elementsId = elementsOrder.order_id;
+  const elementsIntent = id('pi', 'elements');
+  assert.equal(elementsOrder.stripe_elements, true);
+  assert.deepEqual(await reserve(elementsRequest), elementsOrder);
+  assert.deepEqual(await rpc('actv_recover_stripe_elements', [elementsRequest, elementsRace, false]), elementsOrder);
+  assert.equal(await rpc('actv_recover_stripe_elements', [elementsRequest, smallerRace, false]), null);
+  await assert.rejects(rpc('actv_recover_stripe_elements', [elementsRequest, elementsRace, false], cashier), /permission denied/);
+  await assert.rejects(rpc('actv_authorize_provider_attempt', [elementsId, 'checkout', 'canonical']), /incompatible/);
+  assert.equal(await rpc('actv_authorize_provider_attempt', [elementsId, 'online_intent', 'canonical']), true);
+  await assert.rejects(capture(elementsId, 'elements', { session: null }), /no coincide/);
+  assert.equal((await rpc('actv_attach_stripe_elements', [elementsId, stripeAccount, false, elementsIntent]))
+    .provider_payment_id, elementsIntent);
+  const unaffected = await rpc('actv_close_stripe_elements', [elementsId, stripeAccount, false, null]);
+  assert.equal(unaffected.state, 'pending');
+  const captured = await capture(elementsId, 'elements', { session: null });
+  assert.equal(captured.state, 'issued');
+  assert.equal(captured.registrations.length, 1);
+  assert.deepEqual(await capture(elementsId, 'elements', { session: null }), captured);
+  const canceledElements = await reserve(randomUUID());
+  await rpc('actv_close_stripe_elements', [canceledElements.order_id, stripeAccount, false, null]);
+  const lateAttach = await rpc('actv_attach_stripe_elements', [canceledElements.order_id, stripeAccount, false, id('pi', 'lateElements')]);
+  assert.equal(lateAttach.state, 'closed');
+  assert.equal(lateAttach.provider_payment_id, null);
+
+  const lateOrder = await reserve(randomUUID());
+  const lateId = lateOrder.order_id;
+  const lateIntent = id('pi', 'capturedafterclose');
+  await rpc('actv_attach_stripe_elements', [lateId, stripeAccount, false, lateIntent]);
+  await rpc('actv_close_stripe_elements', [lateId, stripeAccount, false, lateIntent]);
+  const lateCapture = () => capture(lateId, 'capturedafterclose', { session: null });
+  const lateCaptureResult = await lateCapture();
+  assert.equal(lateCaptureResult.state, 'review');
+  assert.deepEqual(lateCaptureResult.registrations, []);
+  assert.deepEqual(await lateCapture(), lateCaptureResult);
+  assert.equal((await db.query('select count(*)::int as total from actv_payments.captures where order_id=$1',
+    [lateId])).rows[0].total, 1);
 
   // Use local fixture accounts to exercise both modes without a live Stripe call.
   const liveRace = await event(12);
@@ -262,6 +334,157 @@ try {
   await db.query(`update actv_payments.events set mercadopago_enabled=true,sandbox_fee_per_folio=1500
     where event_id=$1`, [multigatewayRace]);
   assert.deepEqual((await rpc('actv_catalog', [multigatewayRace, null])).payment_providers, ['stripe','mercadopago']);
+  // An organizer's choice binds new online orders and the public catalog.
+  const selected = await rpc('actv_set_organizer_payment_provider',[multigatewayRace,'stripe'],cashier);
+  assert.equal(selected.provider,'stripe');
+  const selectedCatalog = await rpc('actv_catalog',[multigatewayRace,null]);
+  assert.deepEqual(selectedCatalog.payment_providers,['stripe']);
+  assert.ok(selectedCatalog.registration_policy?.required_fields);
+  await assert.rejects(mpStart(randomUUID()), /otro proveedor/);
+  await assert.rejects(rpc('actv_set_organizer_payment_provider',[multigatewayRace,'mercadopago'],randomUUID()), /autorizado/);
+  await assert.rejects(rpc('actv_set_organizer_payment_provider',[multigatewayRace,'cash'],cashier));
+  assert.equal((await rpc('actv_set_organizer_payment_provider',[multigatewayRace,'mercadopago'],cashier)).provider,'mercadopago');
+  assert.deepEqual((await rpc('actv_catalog',[multigatewayRace,null])).payment_providers,['mercadopago']);
+  await assert.rejects(online(multigatewayRace), /otro proveedor/);
+  const browserHash = 'd'.repeat(64);
+  const oauthHash = 'a'.repeat(64), encryptedVerifier = 'ciphertext-fixture-'.repeat(4);
+  await assert.rejects(rpc('actv_mp_oauth_begin',[cashier,multigatewayRace,false,oauthHash,browserHash,encryptedVerifier],cashier), /permission denied/);
+  await assert.rejects(rpc('actv_mp_oauth_begin',[randomUUID(),multigatewayRace,false,oauthHash,browserHash,encryptedVerifier]), /autorizado/);
+  await rpc('actv_mp_oauth_begin',[cashier,multigatewayRace,false,oauthHash,browserHash,encryptedVerifier]);
+  assert.equal(await rpc('actv_mp_oauth_consume',[oauthHash,'f'.repeat(64),false]),null);
+  assert.equal(await rpc('actv_mp_oauth_consume',[oauthHash,browserHash,true]),null);
+  const consumed = await Promise.all(Array.from({length:8},()=>rpc('actv_mp_oauth_consume',[oauthHash,browserHash,false])));
+  assert.equal(consumed.filter(Boolean).length,1);
+  assert.equal(consumed.find(Boolean).organizer_id,'00000000-0000-4000-8000-000000000ac7');
+  assert.equal(consumed.find(Boolean).verifier_ciphertext,encryptedVerifier);
+  const expiredHash='b'.repeat(64);
+  await rpc('actv_mp_oauth_begin',[cashier,multigatewayRace,false,expiredHash,browserHash,encryptedVerifier]);
+  await db.query("update actv_payments.mercadopago_oauth_states set expires_at=now()-interval '1 second' where state_hash=$1",[expiredHash]);
+  assert.equal(await rpc('actv_mp_oauth_consume',[expiredHash,browserHash,false]),null);
+  const changedHash='c'.repeat(64);
+  await rpc('actv_mp_oauth_begin',[cashier,multigatewayRace,false,changedHash,browserHash,encryptedVerifier]);
+  await rpc('actv_set_organizer_payment_provider',[multigatewayRace,'stripe'],cashier);
+  assert.equal(await rpc('actv_mp_oauth_consume',[changedHash,browserHash,false]),null);
+  await rpc('actv_set_organizer_payment_provider',[multigatewayRace,'mercadopago'],cashier);
+  const organizerId='00000000-0000-4000-8000-000000000ac7';
+  const generation=(await db.query('select mercadopago_oauth_generation from actv_payments.organizers where id=$1',[organizerId])).rows[0].mercadopago_oauth_generation;
+  const expiry=new Date(Date.now()+3600000).toISOString();
+  const saveArgs=[cashier,multigatewayRace,organizerId,generation,false,mpCollector,'TEST-public-key',encryptedVerifier,encryptedVerifier,expiry];
+  await assert.rejects(rpc('actv_mp_oauth_save',saveArgs,cashier), /permission denied/);
+  await assert.rejects(rpc('actv_mp_oauth_save',[randomUUID(),...saveArgs.slice(1)]), /autorizada/);
+  await assert.rejects(rpc('actv_mp_oauth_save',[...saveArgs.slice(0,3),randomUUID(),...saveArgs.slice(4)]), /autorizada/);
+  await rpc('actv_mp_oauth_save',saveArgs);
+  assert.equal((await rpc('actv_mp_organizer_status',[multigatewayRace],cashier)).ready,true);
+  assert.equal((await rpc('actv_mp_oauth_credentials',[multigatewayRace,null,false])).collector_id,mpCollector);
+  assert.equal(await rpc('actv_mp_oauth_credentials',[randomUUID(),null,false]),null);
+  await db.query("update actv_payments.mercadopago_credentials set expires_at=now()+interval '1 minute' where organizer_id=$1",[organizerId]);
+  const claims=await Promise.all(Array.from({length:8},()=>rpc('actv_mp_oauth_claim_refresh',[organizerId,false,mpCollector])));
+  assert.equal(claims.filter(Boolean).length,1);
+  const refreshClaim=claims.find(Boolean).refresh_claim;
+  assert.ok(refreshClaim);
+  assert.equal(await rpc('actv_mp_oauth_finish_refresh',[organizerId,false,mpCollector,randomUUID(),encryptedVerifier,encryptedVerifier,'TEST-public-key',expiry]),false);
+  assert.equal(await rpc('actv_mp_oauth_finish_refresh',[organizerId,false,mpCollector,refreshClaim,encryptedVerifier,encryptedVerifier,'TEST-public-key',expiry]),true);
+  await db.query("update actv_payments.mercadopago_credentials set expires_at=now()+interval '1 minute' where organizer_id=$1",[organizerId]);
+  assert.ok((await rpc('actv_mp_oauth_claim_refresh',[organizerId,false,mpCollector])).refresh_claim);
+  await db.query("update actv_payments.mercadopago_credentials set refresh_started=now()-interval '3 minutes' where organizer_id=$1",[organizerId]);
+  assert.equal(await rpc('actv_mp_oauth_claim_refresh',[organizerId,false,mpCollector]),null);
+  assert.equal(await rpc('actv_mp_oauth_credentials',[multigatewayRace,null,false]),null);
+  assert.equal((await rpc('actv_mp_organizer_status',[multigatewayRace],cashier)).ready,false);
+  await rpc('actv_mp_oauth_save',saveArgs);
+  assert.equal((await rpc('actv_mp_configure_event',[multigatewayRace,true],cashier)).online_enabled,true);
+  await db.query("update actv_payments.organizers set payment_provider_preference=null where id='00000000-0000-4000-8000-000000000ac7'");
+  const directRace = await event(4);
+  await db.query('update actv_payments.events set mercadopago_enabled=true,sandbox_fee_per_folio=1500 where event_id=$1', [directRace]);
+  const secondOrganizer = randomUUID();
+  const secondCollector = '555000099';
+  await db.query('insert into actv_payments.organizers(id,name) values($1,$2)',[secondOrganizer,'Segundo organizador']);
+  await db.query('insert into actv_payments.mercadopago_accounts(organizer_id,live_mode,collector_id,ready) values($1,false,$2,true)',[secondOrganizer,secondCollector]);
+  const secondRace = await event(2);
+  await db.query('update actv_payments.events set organizer_id=$1,mercadopago_enabled=true where event_id=$2',[secondOrganizer,secondRace]);
+  assert.equal(await rpc('actv_mp_direct_available',[secondRace,secondCollector,false]),true);
+  assert.equal(await rpc('actv_mp_direct_available',[secondRace,mpCollector,false]),false);
+  await assert.rejects(rpc('actv_reserve_mp_direct',[secondRace,randomUUID(),JSON.stringify([buyer]),'buyer@example.invalid',mpCollector,false]));
+  const secondOrder = await rpc('actv_reserve_mp_direct',[secondRace,randomUUID(),JSON.stringify([buyer]),'buyer@example.invalid',secondCollector,false]);
+  assert.equal(secondOrder.mercadopago_collector_id,secondCollector);
+  const foreignAttempt = await rpc('actv_begin_mp_direct',[secondOrder.order_id]);
+  await rpc('actv_record_mp_direct_notice',[foreignAttempt.id,'53338111',false]);
+  await rpc('actv_record_mp_direct_notice',[foreignAttempt.id,'53338222',false]);
+  await rpc('actv_mp_discard_foreign_notice',[foreignAttempt.id,'53338111',1]);
+  assert.equal((await rpc('actv_claim_mp_direct',[secondOrder.order_id,false])).notice_payment_id,'53338222');
+  await rpc('actv_mp_discard_foreign_notice',[foreignAttempt.id,'53338222',2]);
+  assert.equal((await rpc('actv_claim_mp_direct',[secondOrder.order_id,false])).notice_payment_id,null);
+  const directRequest = randomUUID();
+  const direct = await rpc('actv_reserve_mp_direct', [directRace,directRequest,JSON.stringify([buyer]),
+    'buyer@example.invalid',mpCollector,false]);
+  // A request and an order stay bound to the provider selected at reservation.
+  await assert.rejects(rpc('actv_reserve_stripe_elements', [directRace,directRequest,JSON.stringify([buyer]),'buyer@example.invalid',false]));
+  await assert.rejects(rpc('actv_authorize_provider_attempt', [direct.order_id,'online_intent','canonical']));
+  assert.equal(await rpc('actv_recover_stripe_elements',[directRequest,directRace,false]),null);
+  const stripeOnlyRequest = randomUUID();
+  const stripeOnly = await rpc('actv_reserve_stripe_elements', [directRace,stripeOnlyRequest,JSON.stringify([buyer]),'buyer@example.invalid',false]);
+  await assert.rejects(rpc('actv_reserve_mp_direct', [directRace,stripeOnlyRequest,JSON.stringify([buyer]),'buyer@example.invalid',mpCollector,false]));
+  await assert.rejects(rpc('actv_begin_mp_direct',[stripeOnly.order_id]));
+  assert.equal(await rpc('actv_recover_mp_direct',[stripeOnlyRequest,directRace,false]),null);
+  await rpc('actv_close_stripe_elements',[stripeOnly.order_id,stripeAccount,false,null]);
+  assert.equal(direct.mercadopago_direct,true);
+  assert.equal(direct.application_fee_amount,1500);
+  assert.equal(await rpc('actv_mp_direct_available',[directRace,mpCollector,false]),true);
+  assert.equal(await rpc('actv_mp_direct_status',[direct.order_id,randomUUID()]),null);
+  assert.deepEqual(await rpc('actv_recover_mp_direct',[directRequest,directRace,false]),direct);
+  const attempts = await Promise.all(Array.from({length:6},()=>rpc('actv_begin_mp_direct',[direct.order_id])));
+  assert.equal(attempts.filter(attempt=>attempt.send).length,1);
+  assert.equal(new Set(attempts.map(attempt=>attempt.id)).size,1);
+  const directAttempt = attempts[0].id;
+  assert.equal((await rpc('actv_close_mp_direct',[direct.order_id])).state,'pending');
+  await rpc('actv_record_mp_direct_notice',[directAttempt,'53338001',false,'https://bank.example.invalid/3ds','Y2hhbGxlbmdl']);
+  const claimedDirect = await rpc('actv_claim_mp_direct',[direct.order_id,false]);
+  assert.equal(claimedDirect.notice_payment_id,'53338001');
+  assert.equal(claimedDirect.challenge_request,'Y2hhbGxlbmdl');
+  assert.equal((await rpc('actv_apply_mp_direct',[directAttempt,'53338001','action_required',0,null,1])).state,'pending');
+  const directPaid = await rpc('actv_apply_mp_direct',[directAttempt,'53338001','captured',0,1500,1]);
+  assert.equal(directPaid.state,'issued');
+  assert.equal(directPaid.mercadopago_payment_id,'53338001');
+  assert.deepEqual(await rpc('actv_apply_mp_direct',[directAttempt,'53338001','captured',0,1500,1]),directPaid);
+  assert.equal((await rpc('actv_apply_mp_direct',[directAttempt,'53338001','reversed',50000,1500,1])).state,'voided');
+  assert.deepEqual((await rpc('actv_apply_mp_direct',[directAttempt,'53338001','captured',0,1500,1])).registrations,[]);
+  // Stress both integrated payment contracts against the same isolated database.
+  for (const provider of ['stripe_elements', 'mercadopago_direct']) {
+    const stressRace = await event(1500);
+    await db.query('update actv_payments.events set mercadopago_enabled=true,sandbox_fee_per_folio=1500 where event_id=$1', [stressRace]);
+    let nextBuyer = 0;
+    const start = performance.now();
+    await Promise.all(Array.from({ length: 28 }, async () => {
+      while (nextBuyer < 1500) {
+        const number = ++nextBuyer;
+        const request = randomUUID();
+        if (provider === 'stripe_elements') {
+          const order = await rpc('actv_reserve_stripe_elements', [stressRace,request,JSON.stringify([buyer]),'stress@example.invalid',false]);
+          const suffix = 'stress' + number;
+          await rpc('actv_attach_stripe_elements', [order.order_id,stripeAccount,false,id('pi',suffix)]);
+          const issued = await capture(order.order_id,suffix,{ session:null });
+          assert.equal(issued.state,'issued');
+          if (number % 5 === 0) assert.deepEqual(await capture(order.order_id,suffix,{ session:null }),issued);
+        } else {
+          const order = await rpc('actv_reserve_mp_direct', [stressRace,request,JSON.stringify([buyer]),'stress@example.invalid',mpCollector,false]);
+          const attempt = await rpc('actv_begin_mp_direct',[order.order_id]);
+          assert.equal(attempt.send,true);
+          const paymentId = String(700000000 + number);
+          const issued = await rpc('actv_apply_mp_direct',[attempt.id,paymentId,'captured',0,1500,0]);
+          assert.equal(issued.state,'issued');
+          if (number % 5 === 0) assert.deepEqual(await rpc('actv_apply_mp_direct',[attempt.id,paymentId,'captured',0,1500,0]),issued);
+        }
+      }
+    }));
+    const summary = (await db.query(`select count(*)::int as registrations,
+      count(distinct r.folio_asignado)::int as folios,
+      count(*) filter (where c.order_id is null or c.amount<>o.amount)::int as unfunded
+      from inscripciones r join actv_payments.items i on i.id=r.actv_order_item_id
+      join actv_payments.orders o on o.id=i.order_id left join actv_payments.captures c on c.order_id=o.id
+      where r.evento_id=$1`, [stressRace])).rows[0];
+    assert.deepEqual(summary,{ registrations:1500,folios:1500,unfunded:0 });
+    console.log(JSON.stringify({ provider, ...summary, duplicateConfirmations:300,
+      parallelBuyers:28, seconds:Number(((performance.now()-start)/1000).toFixed(2)) }));
+  }
   const mp = await mpStart(mpRequest);
   assert.equal(mp.provider,'mercadopago');
   assert.equal(mp.mercadopago_collector_id,mpCollector);

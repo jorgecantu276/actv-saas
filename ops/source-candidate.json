@@ -1,8 +1,8 @@
 {
-  "version": "0.2.0-rc.4",
+  "version": "0.2.0-rc.5",
   "product": "ACTV",
   "kind": "source_candidate",
-  "sourceRef": "codex/actv-snapshots-operations",
+  "sourceRef": "codex/actv-pilot-integration",
   "productionQualified": false,
   "supported": [
     "legacy staff workflows",
@@ -15,13 +15,21 @@
     "shared server sale receipts",
     "server sales pause and original-order recovery",
     "immutable registration snapshots and manager-audited corrections",
-    "unified permission-based event operations workspace"
+    "unified permission-based event operations workspace",
+    "verified recipient-bound participant invitations",
+    "participant-scoped refund and durable recovery contracts",
+    "audited event cancellation and postponement",
+    "attendance observations and audited corrections retained independently of payment eligibility",
+    "health reporting for reconciliation and kit-evidence cleanup",
+    "recoverable Stripe Payment Element checkout and late-capture review",
+    "event-scoped Mercado Pago Payments API sandbox integration",
+    "organizer-scoped online payment provider selection"
   ],
   "excluded": [
     "new merchandise storefront",
     "external timing/results imports",
     "external historical migration",
-    "Mercado Pago checkout activation"
+    "Mercado Pago production checkout activation"
   ],
   "migrations": [
     "20261114010000_actv_paid_folios.sql",
@@ -49,7 +57,19 @@
     "20261126012500_actv_registration_snapshots.sql",
     "20261126012600_actv_event_operations.sql",
     "20261126012700_actv_snapshot_receipts.sql",
-    "20261126012800_actv_club_operations.sql"
+    "20261126012800_actv_club_operations.sql",
+    "20261126012900_actv_participant_linking.sql",
+    "20261126013000_actv_participant_refunds.sql",
+    "20261126013100_actv_event_lifecycle.sql",
+    "20261126013200_actv_operations_lifecycle.sql",
+    "20261126013300_actv_adjusted_receipts.sql",
+    "20261126013400_actv_worker_health.sql",
+    "20261210012900_actv_stripe_elements.sql",
+    "20261210013100_actv_late_stripe_capture.sql",
+    "20261210013200_actv_mercadopago_direct.sql",
+    "20261210013300_actv_organizer_provider.sql",
+    "20261210013400_actv_mercadopago_oauth_state.sql",
+    "20261210013500_actv_mp_oauth_credentials.sql"
   ],
   "functions": [
     "actv-checkout",
@@ -59,7 +79,10 @@
     "actv-stripe-reconcile",
     "actv-admin-payments",
     "actv-kit-evidence",
-    "actv-evidence-cleanup"
+    "actv-evidence-cleanup",
+    "actv-mercadopago-webhook",
+    "actv-mercadopago-reconcile",
+    "actv-mercadopago-connect"
   ],
   "configurationNames": [
     "NEXT_PUBLIC_SUPABASE_URL",
@@ -75,7 +98,18 @@
     "ACTV_STRIPE_RECONCILE_SECRET",
     "ACTV_STAFF_ORIGIN",
     "SUPABASE_SERVICE_ROLE_KEY",
-    "ACTV_EVIDENCE_CLEANUP_SECRET"
+    "ACTV_EVIDENCE_CLEANUP_SECRET",
+    "ACTV_STRIPE_PUBLISHABLE_KEY",
+    "ACTV_MP_DIRECT_TEST_PUBLIC_KEY",
+    "ACTV_MP_TEST_SELLER_TOKEN",
+    "ACTV_MP_TEST_COLLECTOR_ID",
+    "ACTV_MP_TEST_WEBHOOK_SECRET",
+    "ACTV_MP_TEST_WEBHOOK_URL",
+    "ACTV_MP_RECONCILE_SECRET",
+    "ACTV_MP_OAUTH_CLIENT_ID",
+    "ACTV_MP_OAUTH_CLIENT_SECRET",
+    "ACTV_MP_OAUTH_REDIRECT_URL",
+    "ACTV_MP_OAUTH_ENCRYPTION_KEY"
   ],
   "verification": "npm run verify",
   "evidenceIndex": ".verification/evidence-index.json",

@@ -1,10 +1,11 @@
-import { db, env, handler, HttpError, rpc } from '../_shared/http.ts';
+import { db, env, handler, HttpError, liveMode, rpc } from '../_shared/http.ts';
 import { cleanupEvidence, type EvidenceClaim, sameSecret } from '../_shared/evidence-cleanup.ts';
 
 export const evidenceCleanupHandler = handler('actv-evidence-cleanup', async (request) => {
   const token = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ?? '';
   if (!sameSecret(token, env('ACTV_EVIDENCE_CLEANUP_SECRET'))) throw new HttpError(401, 'cleanup_authorization_required');
-  return await cleanupEvidence({
+  const mode = liveMode();
+  const result = await cleanupEvidence({
     claim: () => rpc<EvidenceClaim | null>('actv_evidence_claim_cleanup', {}),
     remove: async (path) => {
       const { error } = await db().storage.from('evidencias_kits').remove([path]);
@@ -14,5 +15,11 @@ export const evidenceCleanupHandler = handler('actv-evidence-cleanup', async (re
       p_evidence: claim.id, p_lease: claim.lease, p_error: error,
     }),
   });
+  await rpc('actv_record_worker_health', {
+    p_live_mode: mode,
+    p_worker: 'kit_evidence_cleanup',
+    p_healthy: result.failed === 0,
+  });
+  return result;
 });
 if (import.meta.main) Deno.serve(evidenceCleanupHandler);
