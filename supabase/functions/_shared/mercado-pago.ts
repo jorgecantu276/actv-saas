@@ -89,7 +89,7 @@ export async function listMercadoPagoRefunds(accessToken: string, paymentId: str
   return value as Data[];
 }
 
-async function mercadoPagoResponse(accessToken: string, path: string, body?: Data, idempotencyKey?: string): Promise<unknown> {
+async function mercadoPagoResponse(accessToken: string, path: string, body?: Data, idempotencyKey?: string, caller?: string): Promise<unknown> {
   if (!accessToken || !/^[A-Za-z0-9._~+/=-]+$/.test(accessToken)) {
     throw new HttpError(503, 'mercadopago_credentials_required');
   }
@@ -100,6 +100,7 @@ async function mercadoPagoResponse(accessToken: string, path: string, body?: Dat
       method: body ? 'POST' : 'GET',
       headers: {
         authorization: 'Bearer ' + accessToken,
+        ...(caller ? { 'x-caller-id': caller } : {}),
         accept: 'application/json',
         'content-type': 'application/json',
         ...(idempotencyKey ? { 'X-Idempotency-Key': idempotencyKey } : {}),
@@ -138,6 +139,19 @@ async function mercadoPagoResponse(accessToken: string, path: string, body?: Dat
     throw new HttpError(503, code, { providerStatus: response.status, providerError, providerCauseCodes, providerFields });
   }
   return await response.json().catch(() => null);
+}
+
+export async function getMercadoPagoChargeback(accessToken: string, collector: string, caseId: string) {
+  if (!providerId(collector) || !providerId(caseId)) throw new HttpError(409, 'mercadopago_chargeback_mismatch');
+  const result = record(await mercadoPagoResponse(accessToken, '/v1/chargebacks/' + caseId, undefined, undefined, collector));
+  const payments = Array.isArray(result?.payments) && result.payments.length <= 100
+    ? result.payments.map(value => providerId(value)) : [];
+  if (
+    !result || providerId(result.id) !== caseId || result.live_mode !== false || result.currency !== 'MXN' ||
+    !payments.length || payments.some(id => id === null) ||
+    (result.coverage_applied != null && typeof result.coverage_applied !== 'boolean')
+  ) throw new HttpError(409, 'mercadopago_chargeback_mismatch');
+  return { payments: [...new Set(payments as string[])], coverage: result.coverage_applied as boolean | null ?? null };
 }
 
 export async function verifyMercadoPagoTestSeller(accessToken: string, collectorId: string) {
@@ -388,16 +402,20 @@ export async function verifyMercadoPagoReversal(
   return { ...proof, state };
 }
 
-export async function verifyMercadoPagoWebhook(request: Request, secret: string, now = Date.now()) {
+export const mercadoPagoChargebackTopic = 'topic_chargebacks_wh';
+export async function verifyMercadoPagoWebhook(request: Request, secret: string, now = Date.now(),
+  topic: 'payment' | typeof mercadoPagoChargebackTopic = 'payment') {
   if (!secret) throw new HttpError(503, 'mercadopago_webhook_configuration');
   const url = new URL(request.url);
   const ids = url.searchParams.getAll('data.id');
   const types = url.searchParams.getAll('type');
+  // Some chargeback deliveries carry the topic only in the JSON body.
+  const validTopic = types.length === 1 ? types[0] === topic : types.length === 0 && topic === mercadoPagoChargebackTopic;
   const signature = request.headers.get('x-signature');
   const requestId = request.headers.get('x-request-id');
   if (
     request.method !== 'POST' || ids.length !== 1 || !numericId.test(ids[0]) ||
-    types.length !== 1 || types[0] !== 'payment' || !signature || signature.length > 512 ||
+    !validTopic || !signature || signature.length > 512 ||
     !requestId || !/^[A-Za-z0-9_-]{1,160}$/.test(requestId)
   ) throw new HttpError(401, 'mercadopago_invalid_signature');
 

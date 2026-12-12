@@ -21,6 +21,7 @@ const originalFetch = globalThis.fetch;
 const mpSellerToken = 'TEST-staging-seller-fixture';
 const mpCollector = '86206342';
 const mpPaymentId = '234567890';
+const mpCase = '233000061680860001';
 const mpSigningSecret = 'mercado-pago-signing-secret-fixture';
 const mpWorkerSecret = 'mercado-pago-reconciliation-worker-fixture';
 let mpAttempt: string | undefined;
@@ -41,6 +42,10 @@ const rpcArguments: Record<string, string[]> = {
   actv_begin_mp_direct: ['p_order_id'],
   actv_reject_mp_submission: ['p_attempt_id','p_live_mode'],
   actv_record_mp_direct_notice: ['p_attempt_id','p_payment_id','p_live_mode','p_challenge_url','p_challenge_request'],
+  actv_queue_mp_chargeback: ['p_case','p_payment','p_collector'],
+  actv_claim_mp_chargeback: [],
+  actv_note_mp_chargeback: ['p_case','p_version','p_lease','p_error'],
+  actv_apply_mp_chargeback: ['p_case','p_version','p_lease','p_collector','p_payments','p_coverage'],
   actv_claim_mp_direct: ['p_order_id','p_live_mode'],
   actv_apply_mp_direct: ['p_attempt_id','p_payment_id','p_state','p_refunded','p_fee','p_notice_version'],
   actv_mp_attempt_state: ['p_order_id'],
@@ -110,6 +115,10 @@ globalThis.fetch = async (input, init) => {
     if (url.pathname === '/v1/payments/search') {
       assert.equal(url.searchParams.get('external_reference'), mpAttempt);
       return Response.json({ results: [{ id: mpPaymentId }] });
+    }
+    if (url.pathname === '/v1/chargebacks/' + mpCase) {
+      assert.equal(request.headers.get('x-caller-id'), String(mpCollector));
+      return Response.json({ id: mpCase, currency: 'MXN', live_mode: false, payments: [Number(mpPaymentId)], coverage_applied: null });
     }
     assert.equal(url.pathname, '/v1/payments/' + mpPaymentId);
     return Response.json({
@@ -348,6 +357,21 @@ async function verifyMercadoPagoPayment() {
   assert.equal(fee, 1500);
   assert.equal(mpPosts, 2);
   console.log('[edge-postgres] Mercado Pago recovered from a definite rejection and a lost response without resubmitting the uncertain payment');
+  const chargebackHash = Array.from(new Uint8Array(await crypto.subtle.sign('HMAC', hmacKey,
+    encoder.encode(`id:${mpCase};request-id:${requestId};ts:${ts};`)))).map(byte => byte.toString(16).padStart(2, '0')).join('');
+  const chargeback = () => mercadoPagoWebhook(post(`webhook?data.id=${mpCase}`,
+    { data:{ id:Number(mpCase), payment_id:Number(mpPaymentId) }, user_id:mpCollector, type:'topic_chargebacks_wh' },
+    { 'x-request-id':requestId, 'x-signature':`ts=${ts},v1=${chargebackHash}` }));
+  for (let repeat = 0; repeat < 2; repeat++) {
+    assert.deepEqual(await (await chargeback()).json(), { received:true, queued:true });
+    const worked = await reconcileMercadoPago(post('reconcile', {}, { 'x-actv-mp-reconcile-secret':mpWorkerSecret }));
+    assert.equal((await worked.json()).chargebackAttempted, true);
+  }
+  const afterChargeback = (await db.query(`select o.state,r.folio_asignado,r.actv_eligible
+    from actv_payments.orders o join actv_payments.items i on i.order_id=o.id
+    join public.inscripciones r on r.actv_order_item_id=i.id where o.id=$1`, [reserved.orderId])).rows;
+  assert.deepEqual(afterChargeback, [{ state:'review', folio_asignado:issued.folios[0], actv_eligible:false }]);
+  assert.equal((await db.query('select count(*)::int n from actv_payments.mercadopago_chargebacks')).rows[0].n, 1);
   for (const name of Object.keys(environment)) Deno.env.delete(name);
   Deno.env.set('ACTV_APP_URL', 'http://localhost:3000');
 }

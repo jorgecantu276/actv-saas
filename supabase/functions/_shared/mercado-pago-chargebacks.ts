@@ -1,0 +1,25 @@
+import { HttpError, liveMode, rpc } from './http.ts';
+import { getMercadoPagoChargeback } from './mercado-pago.ts';
+import { connectedMercadoPago } from './mercado-pago-oauth.ts';
+
+type Job = { case_id: string; version: number; lease: string; order_id: string | null };
+
+export async function reconcileMercadoPagoChargeback(readCase = getMercadoPagoChargeback) {
+  if (liveMode()) return false;
+  const job = await rpc<Job | null>('actv_claim_mp_chargeback', {});
+  if (!job) return false;
+  const identity = { p_case: job.case_id, p_version: job.version, p_lease: job.lease };
+  try {
+    const seller = job.order_id ? await connectedMercadoPago(null, job.order_id) : null;
+    if (!seller) throw new HttpError(409, 'mercadopago_chargeback_seller_unresolved');
+    const result = await readCase(seller.accessToken, seller.collectorId, job.case_id);
+    await rpc('actv_apply_mp_chargeback', {
+      ...identity, p_collector: seller.collectorId, p_payments: result.payments, p_coverage: result.coverage,
+    });
+  } catch (failure) {
+    await rpc('actv_note_mp_chargeback', { ...identity,
+      p_error: failure instanceof HttpError ? failure.code : 'mercadopago_chargeback_lookup_unavailable',
+    });
+  }
+  return true;
+}

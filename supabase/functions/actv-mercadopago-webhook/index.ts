@@ -1,11 +1,32 @@
-import { handler, HttpError, liveMode, rpc, uuid } from '../_shared/http.ts';
-import { verifyMercadoPagoWebhook } from '../_shared/mercado-pago.ts';
+import { body, handler, HttpError, liveMode, rpc, uuid } from '../_shared/http.ts';
+import { mercadoPagoChargebackTopic, providerId, verifyMercadoPagoWebhook } from '../_shared/mercado-pago.ts';
 import { mercadoPagoConfig, syncMercadoPagoCheckout } from '../_shared/mercado-pago-checkout.ts';
 import type { Order } from '../_shared/orders.ts';
 import { mercadoPagoWebhookConfig } from '../_shared/mercado-pago-direct.ts';
 
 export const webhookHandler = handler('actv-mercadopago-webhook', async (request) => {
-  const attempts = new URL(request.url).searchParams.getAll('attempt_id');
+  const params = new URL(request.url).searchParams;
+  const topic = params.get('type');
+  let chargeback: Record<string, unknown> | undefined;
+  if (topic === mercadoPagoChargebackTopic || topic === null) chargeback = await body(request);
+  if (topic === mercadoPagoChargebackTopic || (topic === null && chargeback?.type === mercadoPagoChargebackTopic)) {
+    const config = mercadoPagoWebhookConfig();
+    if (!config) throw new HttpError(503, 'mercadopago_not_available');
+    const { paymentId: caseId } = await verifyMercadoPagoWebhook(request, config.webhookSecret, Date.now(), mercadoPagoChargebackTopic);
+    if (chargeback?.live_mode === true || (chargeback?.type != null && chargeback.type !== mercadoPagoChargebackTopic)) {
+      throw new HttpError(400, 'mercadopago_chargeback_mismatch');
+    }
+    const data = chargeback?.data as { id?: unknown; payment_id?: unknown } | undefined;
+    // Large numeric case IDs lose precision in JSON. The query value is the signed identity.
+    const bodyId = providerId(data?.id);
+    if (bodyId && bodyId !== caseId) throw new HttpError(400, 'mercadopago_chargeback_mismatch');
+    await rpc('actv_queue_mp_chargeback', {
+      p_case: caseId, p_payment: providerId(data?.payment_id), p_collector: providerId(chargeback?.user_id),
+    });
+    return { received: true, queued: true };
+  }
+
+  const attempts = params.getAll('attempt_id');
   if (attempts.length) {
     const config = mercadoPagoWebhookConfig();
     if (!config) throw new HttpError(503, 'mercadopago_not_available');
