@@ -74,7 +74,10 @@ async function rpcResponse(path: string, request: Request) {
   const name = path.split('/').at(-1)!;
   assert(name in rpcArguments, name);
   const data = await request.json();
-  const values = rpcArguments[name].map(key => Array.isArray(data[key]) ? JSON.stringify(data[key]) : data[key] ?? null);
+  // The chargeback RPC takes a PostgreSQL text array. Other array inputs here are JSONB.
+  const values = rpcArguments[name].map(key =>
+    Array.isArray(data[key]) && key !== 'p_payments' ? JSON.stringify(data[key]) : data[key] ?? null
+  );
   const sql = `select public.${name}(${values.map((_, index) => '$'+(index+1)).join(',')}) as result`;
   const client = await db.connect();
   try {
