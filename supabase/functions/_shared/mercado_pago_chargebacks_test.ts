@@ -32,19 +32,22 @@ Deno.test('a signed chargeback is queued by its full case ID with seller and pay
     const hash = new Uint8Array(await crypto.subtle.sign('HMAC', key,
       encoder.encode('id:' + caseId + ';request-id:' + requestId + ';ts:' + ts + ';')));
     const hex = Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('');
-    const run = (type: string | null, id = caseId, live_mode = false) => {
+    const run = (type: string | null, id = caseId, live_mode = false, simulated = false) => {
       const query = new URLSearchParams({ 'data.id': id });
       if (type) query.set('type', type);
       return webhookHandler(new Request(origin + '/functions/v1/actv-mercadopago-webhook?' + query, {
         method: 'POST', headers: { 'x-request-id': requestId, 'x-signature': 'ts=' + ts + ',v1=' + hex },
-        body: JSON.stringify({ type: mercadoPagoChargebackTopic, live_mode, user_id: Number(collector),
-          data: { id: Number(caseId), payment_id: Number(paymentId) } }),
+        body: JSON.stringify({ type: simulated ? 'test' : mercadoPagoChargebackTopic, action: simulated ? 'test.created' : undefined, live_mode, user_id: Number(collector),
+          data: { id: simulated ? caseId : Number(caseId), payment_id: Number(paymentId) } }),
       }));
     };
     assert.equal((await run(mercadoPagoChargebackTopic, '233000061680860002')).status, 401);
     assert.equal((await run(mercadoPagoChargebackTopic, caseId, true)).status, 400);
     assert.equal((await run(mercadoPagoChargebackTopic)).status, 200);
     assert.equal((await run(null)).status, 200);
+    assert.equal((await run(mercadoPagoChargebackTopic, caseId, false, true)).status, 200);
+    assert.equal((await run(mercadoPagoChargebackTopic, caseId, true, true)).status, 400);
+    assert.equal((await run(mercadoPagoChargebackTopic, '233000061680860002', false, true)).status, 401);
     assert.deepEqual(received, Array.from({ length: 2 }, () => ({
       p_case: caseId, p_payment: paymentId, p_collector: collector,
     })));

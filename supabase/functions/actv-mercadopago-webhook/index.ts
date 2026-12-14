@@ -13,6 +13,13 @@ export const webhookHandler = handler('actv-mercadopago-webhook', async (request
     const config = mercadoPagoWebhookConfig();
     if (!config) throw new HttpError(503, 'mercadopago_not_available');
     const { paymentId: caseId } = await verifyMercadoPagoWebhook(request, config.webhookSecret, Date.now(), mercadoPagoChargebackTopic);
+    // Mercado Pago's dashboard sends a generic test.created body for a simulated
+    // chargeback. Acknowledge only the signed sandbox probe; it is not a case.
+    if (chargeback?.type === 'test' && chargeback?.action === 'test.created' && chargeback?.live_mode === false) {
+      const data = chargeback.data as { id?: unknown } | undefined;
+      if (providerId(data?.id) !== caseId) throw new HttpError(400, 'mercadopago_chargeback_mismatch');
+      return { received: true, simulated: true };
+    }
     if (chargeback?.live_mode === true || (chargeback?.type != null && chargeback.type !== mercadoPagoChargebackTopic)) {
       throw new HttpError(400, 'mercadopago_chargeback_mismatch');
     }
