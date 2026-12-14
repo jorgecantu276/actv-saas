@@ -47,6 +47,7 @@ const rpcArguments: Record<string, string[]> = {
   actv_note_mp_chargeback: ['p_case','p_version','p_lease','p_error'],
   actv_apply_mp_chargeback: ['p_case','p_version','p_lease','p_collector','p_payments','p_coverage'],
   actv_claim_mp_direct: ['p_order_id','p_live_mode'],
+  actv_note_mp_direct_lookup: ['p_attempt_id','p_checked_at','p_notice_version','p_failure'],
   actv_apply_mp_direct: ['p_attempt_id','p_payment_id','p_state','p_refunded','p_fee','p_notice_version'],
   actv_mp_attempt_state: ['p_order_id'],
   actv_authorize_provider_attempt: ['p_order_id','p_kind','p_attempt'],
