@@ -154,7 +154,7 @@ create or replace function public.actv_admin_mp_reconciliation(p_operator uuid,p
 returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare result jsonb;
 begin
-  if not actv_payments.is_manager(p_operator) then raise insufficient_privilege; end if;
+  if not actv_payments.is_manager(p_operator) then raise exception 'No autorizado' using errcode='42501'; end if;
   select jsonb_agg(to_jsonb(detail) order by detail.created_at desc) into result
   from (
     select a.id,a.payment_id,a.created_at,a.last_lookup_error,a.retry_after,
