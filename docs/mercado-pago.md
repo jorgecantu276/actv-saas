@@ -1,8 +1,26 @@
-# Excluded Mercado Pago experiment
-
-This document preserves historical sandbox research. The supported 0.2.0-rc.1 candidate hard-disables Mercado Pago checkout even when test credentials are present. It is not an enabled buyer option or launch requirement. Shared SQL dependencies remain; see consolidation.md and ops/source-candidate.json. Re-enabling requires a separately reviewed scope and qualification change.
-
 # Mercado Pago en ACTV
+
+## Integración vigente en staging
+
+ACTV usa Checkout API Payments dentro de la inscripción en MXN. La app de prueba
+está vinculada por OAuth al vendedor mexicano de ensayo. Se comprobó el cobro,
+la recuperación del mismo pedido, los avisos repetidos y la devolución de un
+cobro tardío. La simulación de Contracargos del panel recibió HTTP 200. El
+recorrido de conciliación y bloqueo de kits se ensayó con un caso simulado.
+La prueba con un contracargo emitido por Mercado Pago sigue abierta.
+
+Ante un pago sin confirmar, **Pagos → Detalle del pago → Conciliación de
+Mercado Pago** muestra la referencia del intento y la próxima hora de consulta.
+Buscar el intento original en el proveedor antes de considerar otro cobro.
+Si el detalle muestra un movimiento adicional, cotejar sus referencias en el
+panel de Mercado Pago y conservar el cargo que financia los folios. Una
+devolución externa solo cuenta tras verificarla en el proveedor.
+
+La configuración de Checkout API en ACTV es de prueba. Antes de vender quedan
+por completar la aceptación con cuentas reales, el reparto de comisiones, la
+conciliación de liquidaciones y la cobertura de la matriz de pagos.
+
+## Investigación histórica de Checkout Pro
 
 ## Qué se habilita
 

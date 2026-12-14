@@ -59,6 +59,13 @@ type Reason = 'requested_by_customer' | 'duplicate' | 'late_payment';
 type Details = {
   providerUnavailable?: boolean;
   lateCapture?: boolean;
+  mercadoPagoReconciliation?: {
+    id: string;
+    payment_id: string | null;
+    last_lookup_error: string | null;
+    retry_after: string | null;
+    additional_charge: boolean;
+  }[];
   refundRequest: {
     reason: Reason;
     requested_at: string;
@@ -762,6 +769,19 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh }: {
     <details className={styles.detailId}><summary>Ver referencia del pago</summary>
       <code>{payment.provider_payment_id ?? payment.id}</code>
     </details>
+    {!!details.mercadoPagoReconciliation?.length && <section aria-label="Conciliación de Mercado Pago">
+      <h3>Conciliación de Mercado Pago</h3>
+      <ul className={styles.adjustments}>
+        {details.mercadoPagoReconciliation.map((attempt) => <li key={attempt.id}>
+          <strong>{attempt.additional_charge ? 'Movimiento adicional en el pedido'
+            : attempt.last_lookup_error === 'mercadopago_payment_not_found' ? 'Pago pendiente de localizar'
+            : 'Pago pendiente de verificación'}</strong>
+          <small>Intento <code>{attempt.id}</code></small>
+          {attempt.payment_id && <small>Pago <code>{attempt.payment_id}</code></small>}
+          {attempt.retry_after && <small>Se vuelve a consultar a partir del {formatDate(attempt.retry_after)}</small>}
+        </li>)}
+      </ul>
+    </section>}
     {details.adjustments.length > 0 && <ul className={styles.adjustments}>
       {details.adjustments.map((item) => <li key={item.id}>
         <strong>{item.kind === 'refund' ? 'Reembolso' : 'Contracargo'} {formatMoney(item.amount)}</strong>
@@ -776,7 +796,7 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh }: {
       {refundRequest.provider_refund_id && <> Referencia del reembolso <code>{refundRequest.provider_refund_id}</code>.</>}
       {!mercadoPago && (refundRequest.refund_application_fee ? ' Incluye la devolución de la comisión de ACTV.' : ' Conserva la comisión de ACTV.')}
     </p>}
-    {!late && <details className={styles.refundOptions}>
+    {!late && !mercadoPago && <details className={styles.refundOptions}>
       <summary>Reembolsar uno o varios participantes</summary>
       <ParticipantRefunds orderId={payment.id} onChanged={refresh} readOnly={details.providerUnavailable} />
     </details>}

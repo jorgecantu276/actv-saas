@@ -315,6 +315,9 @@ export const adminPaymentsHandler = handler('actv-admin-payments', async (reques
   }
   let provider: Awaited<ReturnType<typeof providerDetails>> = null;
   let providerUnavailable = false;
+  const mercadoPagoReconciliation = payment.provider === 'mercadopago'
+    ? await rpc('actv_admin_mp_reconciliation', { p_operator: actor, p_live_mode: mode, p_order: payment.id })
+    : undefined;
   try {
     provider = await providerDetails(payment, mode);
   } catch (failure) {
@@ -329,6 +332,7 @@ export const adminPaymentsHandler = handler('actv-admin-payments', async (reques
     adjustments: payment.adjustments,
     provider,
     providerUnavailable,
+    mercadoPagoReconciliation,
   };
 }, true);
 
