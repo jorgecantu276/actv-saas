@@ -31,10 +31,21 @@ export async function executeMercadoPagoRefund(row: MercadoPagoRefund) {
     throw new HttpError(409, 'provider_capture_mismatch');
   }
   const path = '/v1/payments/' + row.payment_id + '/refunds';
+  // The seller-scoped payment includes its refund history. Some sandbox
+  // accounts cannot use the standalone list endpoint.
+  const embedded = Array.isArray(payment.refunds)
+    ? payment.refunds.map((entry: unknown) => {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+        throw new HttpError(409, 'refund_needs_reconciliation');
+      }
+      return entry as Record<string, unknown>;
+    }) : undefined;
   let refund;
   if (row.provider_refund_id) {
     if (!providerId(row.provider_refund_id)) throw new HttpError(409, 'provider_refund_mismatch');
-    refund = await requestMercadoPago(seller.accessToken, path + '/' + row.provider_refund_id);
+    const known = embedded?.filter((entry) => providerId(entry.id) === row.provider_refund_id) ?? [];
+    if (known.length > 1) throw new HttpError(409, 'refund_needs_reconciliation');
+    refund = known[0] ?? await requestMercadoPago(seller.accessToken, path + '/' + row.provider_refund_id);
   } else {
     const age = Date.now() - Date.parse(row.requested_at);
     if (row.status !== 'requested' || !Number.isFinite(age) || age < 0 || age >= 15 * 60_000 ||
@@ -42,7 +53,7 @@ export async function executeMercadoPagoRefund(row: MercadoPagoRefund) {
       throw new HttpError(409, 'refund_needs_reconciliation');
     }
     const known = row.known_refunds ?? {};
-    const refunds = await listMercadoPagoRefunds(seller.accessToken, row.payment_id);
+    const refunds = embedded ?? await listMercadoPagoRefunds(seller.accessToken, row.payment_id);
     const ids = new Set<string>();
     let total = 0;
     for (const existing of refunds) {
