@@ -65,6 +65,10 @@ type Details = {
     last_lookup_error: string | null;
     retry_after: string | null;
     additional_charge: boolean;
+    duplicate_refundable?: boolean;
+    duplicate_amount?: number;
+    duplicate_refund_status?: string | null;
+    duplicate_refund_id?: string | null;
   }[];
   refundRequest: {
     reason: Reason;
@@ -713,6 +717,37 @@ function MovementTable({ rows, disabled, onInspect }: {
   </>;
 }
 
+function DuplicateRefund({ orderId, attempt, refresh }: {
+  orderId: string;
+  attempt: NonNullable<Details['mercadoPagoReconciliation']>[number];
+  refresh: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  if (attempt.duplicate_refund_status === 'succeeded') {
+    return <small>Devolución confirmada <code>{attempt.duplicate_refund_id}</code></small>;
+  }
+  if (!attempt.duplicate_refundable || !attempt.payment_id) return null;
+  return <details>
+    <summary>{attempt.duplicate_refund_status ? 'Consultar devolución del cargo adicional' : 'Devolver solo el cargo adicional'}</summary>
+    <p>{money(attempt.duplicate_amount ?? null, 'MXN')} · Pago <code>{attempt.payment_id}</code>. Se conservan el cargo original y sus folios.</p>
+    <button type="button" className={styles.danger} disabled={busy} onClick={async () => {
+      setMessage('');
+      setBusy(true);
+      try {
+        const result = await paymentFunction<{ status: string }>('actv-admin-payments', {
+          action: 'refund-mp-duplicate', orderId, attemptId: attempt.id, confirmed: true,
+        });
+        setMessage(result.status === 'succeeded' ? 'Devolución confirmada.' : 'Devolución pendiente de confirmación.');
+        refresh();
+      } catch {
+        setMessage('La devolución requiere verificación. Consulta este mismo cargo antes de actuar.');
+      } finally { setBusy(false); }
+    }}>{busy ? 'Consultando…' : attempt.duplicate_refund_status ? 'Consultar estado' : 'Confirmar devolución'}</button>
+    {message && <p role="status">{message}</p>}
+  </details>;
+}
+
 function PaymentDetails({ selection, loading, close, sendRefund, refresh }: {
   selection: Selection; loading: boolean; close: () => void;
   sendRefund: (payment: Payment, reason: Reason, refundCommission: boolean) => Promise<void>;
@@ -779,6 +814,7 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh }: {
           <small>Intento <code>{attempt.id}</code></small>
           {attempt.payment_id && <small>Pago <code>{attempt.payment_id}</code></small>}
           {attempt.retry_after && <small>Se vuelve a consultar a partir del {formatDate(attempt.retry_after)}</small>}
+          {attempt.additional_charge && <DuplicateRefund orderId={payment.id} attempt={attempt} refresh={refresh} />}
         </li>)}
       </ul>
     </section>}
@@ -796,7 +832,7 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh }: {
       {refundRequest.provider_refund_id && <> Referencia del reembolso <code>{refundRequest.provider_refund_id}</code>.</>}
       {!mercadoPago && (refundRequest.refund_application_fee ? ' Incluye la devolución de la comisión de ACTV.' : ' Conserva la comisión de ACTV.')}
     </p>}
-    {!late && !mercadoPago && <details className={styles.refundOptions}>
+    {!late && <details className={styles.refundOptions}>
       <summary>Reembolsar uno o varios participantes</summary>
       <ParticipantRefunds orderId={payment.id} onChanged={refresh} readOnly={details.providerUnavailable} />
     </details>}

@@ -58,7 +58,7 @@ function RefundBody({ orderId, registrationId, onChanged, readOnly }: RefundProp
      p_items: existing?.item_ids ?? items, p_reason: existing?.reason ?? reason,
      p_participant_scoped: existing?.participant_scoped ?? accessDecision === 'selected', p_shift: data.shift.id, p_disbursed: confirmed });
     if (error) throw error;
-   } else await paymentFunction('actv-admin-payments', { action: 'participant-refund', orderId: data.id, requestId: id,
+   } else await paymentFunction('actv-admin-payments', { action: 'participant-refund', provider: data.provider, orderId: data.id, requestId: id,
     itemIds: existing?.item_ids ?? items, reason: existing?.reason ?? reason, participantScoped: existing?.participant_scoped ?? accessDecision === 'selected',
     refundCommission: existing?.refund_application_fee ?? fee, confirmed: true });
    setMessage('Solicitud consultada. Revisa el estado en el historial.'); setItems([]); setConfirmed(false); setRequestId(null); onChanged?.();
@@ -82,7 +82,7 @@ function RefundBody({ orderId, registrationId, onChanged, readOnly }: RefundProp
    <p>{r.participant_scoped ? 'Decisión registrada: conservar acceso de participantes no devueltos.' : 'Revisión de acceso del pedido completo.'}</p>
    {!readOnly && data.channel !== 'cash' && ['requested', 'pending', 'requires_action'].includes(r.status) && <button type="button" className={styles.iconButton}
     disabled={busy || (requestId !== null && requestId !== r.id)} onClick={() => void submit(r)}>Recuperar esta solicitud</button>}</div>)}
-  {readOnly ? <p>Actualiza el detalle del pago para volver a habilitar las acciones.</p> : data.provider === 'mercadopago' ? <p>Gestiona la devolución en Mercado Pago y concilia su estado antes de habilitar accesos.</p> : <form onSubmit={(event) => { event.preventDefault(); if (canSubmit) void submit(); }}>
+  {readOnly ? <p>Actualiza el detalle del pago para volver a habilitar las acciones.</p> : <form onSubmit={(event) => { event.preventDefault(); if (canSubmit) void submit(); }}>
    {data.channel === 'cash' && !data.shift && <p>Para registrar una devolución en efectivo, primero abre una caja con fondos.</p>}
    <fieldset disabled={busy || Boolean(requestId)}>
     <legend>Participantes cuyo importe se devolverá</legend>
@@ -99,8 +99,9 @@ function RefundBody({ orderId, registrationId, onChanged, readOnly }: RefundProp
      onChange={() => { setAccessDecision('review-order'); setConfirmed(false); }} />Enviar el acceso del pedido completo a revisión.</label>
    </fieldset>
    <label>Motivo del reembolso (queda en el historial)<textarea required minLength={3} maxLength={500} value={reason} disabled={busy || Boolean(requestId)} onChange={(e) => setReason(e.target.value)} /></label>
-   {data.channel !== 'cash' && <label className={styles.check}><input type="checkbox" checked={fee} disabled={busy || Boolean(requestId)} onChange={(e) => setFee(e.target.checked)} />Solicitar a Stripe la reversión proporcional de la comisión al organizador.</label>}
-   <p>{data.channel === 'cash' ? 'El gerente entrega el importe desde su caja abierta y registra la salida real para el corte.' : 'Stripe devuelve a la tarjeta original. El organizador debe disponer de fondos; una solicitud pendiente no acredita devolución.'}</p>
+   {data.channel !== 'cash' && data.provider !== 'mercadopago' && <label className={styles.check}><input type="checkbox" checked={fee} disabled={busy || Boolean(requestId)} onChange={(e) => setFee(e.target.checked)} />Solicitar a Stripe la reversión proporcional de la comisión al organizador.</label>}
+   <p>{data.channel === 'cash' ? 'El gerente entrega el importe desde su caja abierta y registra la salida real para el corte.' :
+    'El proveedor devuelve el importe al medio de pago original. La devolución queda acreditada cuando el proveedor la confirma.'}</p>
    <label className={styles.check}><input type="checkbox" checked={confirmed} disabled={busy} onChange={(e) => setConfirmed(e.target.checked)} />{data.channel === 'cash' ? `Confirmo que entregué ${money(selectedAmount)} en efectivo.` : `Confirmo la devolución de ${money(selectedAmount)} a la tarjeta original para los participantes seleccionados.`}</label>
    {endedRequest ? <button className={styles.iconButton} type="button" onClick={() => {
     setRequestId(null); setItems([]); setConfirmed(false); setMessage('Consulta el estado de la solicitud anterior en el historial.');

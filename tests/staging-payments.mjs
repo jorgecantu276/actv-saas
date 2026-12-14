@@ -465,6 +465,39 @@ try {
   assert.deepEqual(await rpc('actv_apply_mp_direct',[directAttempt,'53338001','captured',0,1500,1]),directPaid);
   assert.equal((await rpc('actv_apply_mp_direct',[directAttempt,'53338001','reversed',50000,1500,1])).state,'voided');
   assert.deepEqual((await rpc('actv_apply_mp_direct',[directAttempt,'53338001','captured',0,1500,1])).registrations,[]);
+  const group = await rpc('actv_reserve_mp_direct',[directRace,randomUUID(),JSON.stringify([
+    {...buyer,nombre:'Primero'}, {...buyer,nombre:'Segundo',telefono:'8685550112'},
+  ]),'group@example.invalid',mpCollector,false]);
+  const firstAttempt = await rpc('actv_begin_mp_direct',[group.order_id]);
+  await rpc('actv_reject_mp_submission',[firstAttempt.id,false]);
+  const secondAttempt = await rpc('actv_begin_mp_direct',[group.order_id]);
+  const groupPaid = await rpc('actv_apply_mp_direct',[firstAttempt.id,'53338002','captured',0,3000,0]);
+  assert.equal(groupPaid.registrations.length,2);
+  await rpc('actv_apply_mp_direct',[secondAttempt.id,'53338003','captured',0,3000,0]);
+  const selection = (await db.query(`select i.id,r.folio_asignado,r.actv_eligible from actv_payments.items i
+    join public.inscripciones r on r.actv_order_item_id=i.id where i.order_id=$1 order by i.number`,[group.order_id])).rows;
+  const duplicate = target=>rpc('actv_begin_mp_scoped_refund',[cashier,group.order_id,null,null,null,null,target]);
+  await assert.rejects(duplicate(firstAttempt.id),{code:'23514'});
+  const duplicateRequests=await Promise.all([duplicate(secondAttempt.id),duplicate(secondAttempt.id)]);
+  assert.equal(duplicateRequests[0].id,duplicateRequests[1].id);
+  assert.equal(duplicateRequests[0].payment_id,'53338003');
+  for(let i=0;i<2;i++) await rpc('actv_record_mp_scoped_refund',[duplicateRequests[0].id,secondAttempt.id,'73338003','succeeded']);
+  assert.deepEqual(await rpc('actv_mp_direct_status',[group.order_id,group.status_token]),groupPaid);
+  const request = randomUUID();
+  const partial = id=>rpc('actv_begin_mp_scoped_refund',[cashier,group.order_id,id,[selection[0].id],'Parcial de ensayo',true,null]);
+  const partialRequest=await partial(request);
+  assert.equal(partialRequest.payment_id,'53338002');
+  assert.equal(partialRequest.amount,50000);
+  assert.equal((await partial(request)).id,request);
+  await assert.rejects(partial(randomUUID()),{code:'23514'});
+  for(let i=0;i<2;i++) await rpc('actv_record_mp_scoped_refund',[request,firstAttempt.id,'73338002','succeeded']);
+  await rpc('actv_apply_mp_direct',[firstAttempt.id,'53338002','captured',0,3000,0]);
+  const after = (await db.query(`select i.id,r.folio_asignado,r.actv_eligible from actv_payments.items i
+    join public.inscripciones r on r.actv_order_item_id=i.id where i.order_id=$1 order by i.number`,[group.order_id])).rows;
+  assert.deepEqual(after,selection.map((row,i)=>({...row,actv_eligible:i===1})));
+  assert.deepEqual((await db.query('select amount::int from actv_payments.mercadopago_refund_movements where order_id=$1',[group.order_id])).rows,[{amount:50000}]);
+  await rpc('actv_apply_mp_direct',[firstAttempt.id,'53338002','reversed',60000,3000,0]);
+  assert.equal((await db.query(`select count(*)::int n from actv_payments.financial_item_state($1) where eligible`,[group.order_id])).rows[0].n,0);
   // Stress both integrated payment contracts against the same isolated database.
   for (const provider of ['stripe_elements', 'mercadopago_direct']) {
     const stressRace = await event(1500);

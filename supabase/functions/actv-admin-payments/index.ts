@@ -3,6 +3,7 @@ import { verifyAdminRefund } from '../_shared/refund-recovery.ts';
 import { executeParticipantRefund, type ParticipantRefund } from '../_shared/participant-refunds.ts';
 import { getMercadoPagoPayment, listMercadoPagoRefunds, providerId, requestMercadoPago, toMinor } from '../_shared/mercado-pago.ts';
 import { connectedMercadoPago } from '../_shared/mercado-pago-oauth.ts';
+import { executeMercadoPagoRefund, type MercadoPagoRefund } from '../_shared/mercado-pago-refunds.ts';
 import { objectId, Stripe, stripeClient, stripeOptions } from '../_shared/stripe.ts';
 
 type RefundReason = 'requested_by_customer' | 'duplicate' | 'late_payment';
@@ -265,9 +266,26 @@ export const adminPaymentsHandler = handler('actv-admin-payments', async (reques
     });
     return { ...result, liveMode: mode };
   }
+  if (input.action === 'refund-mp-duplicate') {
+    if (mode || input.confirmed !== true) throw new HttpError(400, 'invalid_request');
+    const row = await rpc<MercadoPagoRefund>('actv_begin_mp_scoped_refund', {
+      p_operator: actor, p_order: uuid(input.orderId), p_request: null,
+      p_items: null, p_reason: null, p_scoped: null, p_duplicate: uuid(input.attemptId),
+    });
+    return executeMercadoPagoRefund(row);
+  }
   if (input.action === 'participant-refund') {
     if (input.confirmed !== true || !Array.isArray(input.itemIds) || input.itemIds.length < 1 || input.itemIds.length > 20 ||
       typeof input.refundCommission !== 'boolean' || typeof input.participantScoped !== 'boolean') throw new HttpError(400, 'invalid_request');
+    if (input.provider === 'mercadopago') {
+      if (mode || input.refundCommission) throw new HttpError(400, 'invalid_request');
+      const row = await rpc<MercadoPagoRefund>('actv_begin_mp_scoped_refund', {
+        p_operator: actor, p_order: uuid(input.orderId), p_request: uuid(input.requestId),
+        p_items: input.itemIds.map((id) => uuid(id)), p_reason: field(input.reason, 500),
+        p_scoped: input.participantScoped, p_duplicate: null,
+      });
+      return executeMercadoPagoRefund(row);
+    }
     const row = await rpc<ParticipantRefund>('actv_begin_participant_refund', {
       p_operator: actor, p_live_mode: mode, p_order: uuid(input.orderId), p_request: uuid(input.requestId),
       p_items: input.itemIds.map((id) => uuid(id)), p_reason: field(input.reason, 500),
