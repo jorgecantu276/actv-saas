@@ -9,6 +9,7 @@ type Attempt = {
   payment_id: string | null;
   notice_payment_id: string | null;
   notice_version: number;
+  checked_at?: string;
   challenge_url?: string;
   challenge_request?: string;
   send?: boolean;
@@ -96,7 +97,7 @@ async function syncAttempt(order: DirectOrder, attempt: Attempt) {
     if (results.length > 1) throw new HttpError(409, 'mercadopago_multiple_payments');
     paymentId = providerId(results[0]?.id) ?? undefined;
   }
-  if (!paymentId) return { order, challenge: undefined };
+  if (!paymentId) return { order, challenge: undefined, unmatched: true };
   const payment = await getMercadoPagoPayment(config.accessToken, paymentId);
   if (!attempt.payment_id && attempt.notice_payment_id === paymentId &&
     (providerId(payment.collector_id) !== config.collectorId || payment.external_reference !== attempt.id)) {
@@ -204,7 +205,7 @@ export async function getMercadoPagoDirectState(order: DirectOrder) {
   const attempt = await rpc<(Attempt & { order: DirectOrder }) | null>('actv_claim_mp_direct', {
     p_order_id: order.order_id, p_live_mode: order.live_mode,
   });
-  const current = attempt ? await syncAttempt(attempt.order, attempt) : { order, challenge: undefined };
+  const current = attempt ? await lookupAttempt(attempt) : { order, challenge: undefined, failure: null };
   const status = await rpc<Pick<Attempt, 'challenge_url' | 'challenge_request'> & { state: string } | null>(
     'actv_mp_attempt_state', { p_order_id: order.order_id },
   );
@@ -213,18 +214,42 @@ export async function getMercadoPagoDirectState(order: DirectOrder) {
   if (expired && current.order.state === 'pending' && safeWithoutCharge) {
     current.order = await closeMercadoPagoDirect(current.order);
   }
-  return { ...current, publicKey: config.publicKey, challenge: !expired && current.order.state === 'pending' ? current.challenge ??
+  return { order: current.order, publicKey: config.publicKey, challenge: !current.failure && !expired && current.order.state === 'pending' ? current.challenge ??
     (status?.state === 'action_required' ? readChallenge({ external_resource_url: status.challenge_url, creq: status.challenge_request }) : undefined) : undefined,
-    retryAllowed: current.order.state === 'pending' && !expired && safeWithoutCharge,
+    retryAllowed: !current.failure && current.order.state === 'pending' && !expired && safeWithoutCharge,
     cardInputRejected: false };
 }
 
+async function lookupAttempt(attempt: Attempt & { order: DirectOrder }) {
+  let current: Awaited<ReturnType<typeof syncAttempt>>;
+  let failure: string | null = null;
+  try {
+    current = await syncAttempt(attempt.order, attempt);
+    if (current.unmatched) failure = 'mercadopago_payment_not_found';
+  } catch (error) {
+    if (!(error instanceof HttpError)) throw error;
+    failure = error.code;
+    current = { order: attempt.order, challenge: undefined };
+  }
+  if (attempt.checked_at) {
+    await rpc('actv_note_mp_direct_lookup', {
+      p_attempt_id: attempt.id, p_checked_at: attempt.checked_at, p_notice_version: attempt.notice_version,
+      p_failure: failure,
+    });
+  }
+  return { ...current, failure };
+}
+
 export async function reconcileMercadoPagoDirect() {
-  if (!mercadoPagoWebhookConfig()) return false;
+  if (!mercadoPagoWebhookConfig()) return null;
   const attempt = await rpc<(Attempt & { order: DirectOrder }) | null>('actv_claim_mp_direct', {
     p_order_id: null, p_live_mode: false,
   });
-  if (!attempt) return false;
-  await syncAttempt(attempt.order, attempt);
-  return true;
+  if (!attempt) return null;
+  const { failure } = await lookupAttempt(attempt);
+  if (failure && failure !== 'mercadopago_payment_not_found') {
+    console.error(JSON.stringify({ component: 'actv-mercadopago-reconcile', code: failure,
+      orderId: attempt.order.order_id, attemptId: attempt.id }));
+  }
+  return { failed: !!failure && failure !== 'mercadopago_payment_not_found' };
 }

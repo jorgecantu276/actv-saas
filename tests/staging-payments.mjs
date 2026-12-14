@@ -440,8 +440,19 @@ try {
   const claimedDirect = await rpc('actv_claim_mp_direct',[direct.order_id,false]);
   assert.equal(claimedDirect.notice_payment_id,'53338001');
   assert.equal(claimedDirect.challenge_request,'Y2hhbGxlbmdl');
-  assert.equal((await rpc('actv_apply_mp_direct',[directAttempt,'53338001','action_required',0,null,1])).state,'pending');
-  const directPaid = await rpc('actv_apply_mp_direct',[directAttempt,'53338001','captured',0,1500,1]);
+  await rpc('actv_note_mp_direct_lookup',[directAttempt,claimedDirect.checked_at,1,'mercadopago_provider_unavailable']);
+  await db.query("update actv_payments.mercadopago_attempts set checked_at=now()-interval '16 seconds',retry_after=now()+interval '1 minute' where id=$1",[directAttempt]);
+  assert.equal(await rpc('actv_claim_mp_direct',[direct.order_id,false]),null);
+  assert.equal((await rpc('actv_begin_mp_direct',[direct.order_id])).send,false);
+  await rpc('actv_record_mp_direct_notice',[directAttempt,'53338001',false]);
+  const resumedDirect = await rpc('actv_claim_mp_direct',[direct.order_id,false]);
+  assert.equal(resumedDirect.notice_version,2);
+  await rpc('actv_note_mp_direct_lookup',[directAttempt,resumedDirect.checked_at,2,null]);
+  await rpc('actv_note_mp_direct_lookup',[directAttempt,claimedDirect.checked_at,1,'late_failure']);
+  assert.deepEqual((await db.query('select lookup_failures,last_lookup_error,retry_after from actv_payments.mercadopago_attempts where id=$1',[directAttempt])).rows[0],
+    { lookup_failures:0,last_lookup_error:null,retry_after:null });
+  assert.equal((await rpc('actv_apply_mp_direct',[directAttempt,'53338001','action_required',0,null,2])).state,'pending');
+  const directPaid = await rpc('actv_apply_mp_direct',[directAttempt,'53338001','captured',0,1500,2]);
   assert.equal(directPaid.state,'issued');
   assert.equal(directPaid.mercadopago_payment_id,'53338001');
   assert.deepEqual(await rpc('actv_apply_mp_direct',[directAttempt,'53338001','captured',0,1500,1]),directPaid);
