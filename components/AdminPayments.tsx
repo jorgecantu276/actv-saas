@@ -34,7 +34,8 @@ type Result = {
   totals: { captured: number; refunded: number; disputesLost: number };
 };
 type Movement = {
-  id: string; kind: 'refund' | 'dispute' | 'payout'; amount: number; currency: string; state: string;
+  id: string; kind: 'refund' | 'dispute' | 'payout' | 'duplicate_charge' | 'duplicate_refund';
+  amount: number; currency: string; state: string; date_is_estimated?: boolean;
   recorded_at: string; order_id: string | null; label: string; channel: string | null;
 };
 type Outflows = { liveMode: boolean; rows: Movement[]; hasMore: boolean };
@@ -423,7 +424,7 @@ function PaymentsWorkspace({ initialQuery }: { initialQuery?: LookupQuery }) {
         </button>
         <button type="button" aria-pressed={view === 'outflows'} disabled={loading}
           onClick={() => { if (view !== 'outflows') void changeView('outflows'); }}>
-          <ArrowDownLeft size={18} strokeWidth={1.7} />Reembolsos y depósitos
+          <ArrowDownLeft size={18} strokeWidth={1.7} />Movimientos
         </button>
         <button type="button" aria-pressed={isHealth} disabled={loading || environment === undefined}
           onClick={() => { if (!isHealth) void changeView('health'); }}>
@@ -436,7 +437,7 @@ function PaymentsWorkspace({ initialQuery }: { initialQuery?: LookupQuery }) {
     <section className={`${styles.main} actv-reveal`} aria-labelledby="admin-payment-title">
       <header className={styles.header}>
         <div>
-          <h1 id="admin-payment-title" tabIndex={-1} ref={mainHeading}>{isHealth ? 'Incidencias' : isList ? 'Pagos' : 'Reembolsos y depósitos'}</h1>
+          <h1 id="admin-payment-title" tabIndex={-1} ref={mainHeading}>{isHealth ? 'Incidencias' : isList ? 'Pagos' : 'Movimientos'}</h1>
         </div>
         {environment !== undefined && <span className={styles.environment} data-test={!environment}>
           <span />{environment ? 'Producción' : 'Modo de prueba'}
@@ -694,7 +695,10 @@ function PaymentTable({ rows, selected, disabled, onSelect }: {
 function MovementTable({ rows, disabled, onInspect }: {
   rows: Movement[]; disabled: boolean; onInspect: (orderId: string, trigger: HTMLButtonElement) => void;
 }) {
-  const kinds = { payout: 'Depósito bancario', refund: 'Reembolso', dispute: 'Contracargo' };
+  const kinds: Record<Movement['kind'], string> = {
+    payout: 'Depósito bancario', refund: 'Reembolso', dispute: 'Contracargo',
+    duplicate_charge: 'Cobro duplicado de Mercado Pago', duplicate_refund: 'Devolución de cobro duplicado de Mercado Pago',
+  };
   return <>
     <div className={styles.tableWrap}>
       <table className={styles.table}>
@@ -707,8 +711,12 @@ function MovementTable({ rows, disabled, onInspect }: {
               onClick={(event) => { if (row.order_id) onInspect(row.order_id, event.currentTarget); }}>Abrir pago</button>}
             <details className={styles.reference}><summary>Ver referencia</summary><code>{row.id}</code></details>
           </td>
-          <td className={styles.dateColumn}>{formatDate(row.recorded_at, time)}</td>
-          <td><Status value={row.state} label={labelRefund(row.state)} /></td>
+          <td className={styles.dateColumn}>{formatDate(row.recorded_at, time)}
+            {row.date_is_estimated && <small className={styles.reference}>
+              {row.kind === 'duplicate_charge' ? 'Fecha del intento' : 'Fecha de solicitud'}
+            </small>}
+          </td>
+          <td><Status value={row.state} label={row.kind === 'duplicate_charge' ? 'Cobrado' : labelRefund(row.state)} /></td>
           <td className={styles.number}><strong>{money(row.amount, row.currency)}</strong></td>
         </tr>)}</tbody>
       </table>
