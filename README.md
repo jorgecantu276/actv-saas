@@ -6,7 +6,7 @@ Start with the [repository map](docs/repository-map.md) to find a workflow's rou
 
 ## Develop and verify
 
-Use Node 24 and install the locked dependencies with `npm ci`. Use `npm run dev` with configuration for an isolated development environment.
+Use Node 24 and install the locked dependencies with `npm ci`. See [local development](docs/local-development.md) for a first run and isolated backend setup.
 
 Run `npm run lint`, `npm run typecheck`, and `npm run test:unit` for fast checks. For a production build, supply the app variables for the intended environment and run `npm run build`. The full verification command supplies its own synthetic build configuration.
 

@@ -40,7 +40,7 @@ export async function verifyOperationsBrowser(context) {
   const { db, apiUrl, anonKey, serviceKey } = context;
   assert.equal(new URL(apiUrl).hostname, '127.0.0.1');
   assert.equal(JSON.parse(readFileSync(join(root, 'node_modules/playwright/package.json'), 'utf8')).version, '1.65.1');
-  assert(!readdirSync(root).some(name => name.startsWith('.env')), 'Browser staging refuses inherited dotenv files');
+  assert(!readdirSync(root).some(name => name.startsWith('.env') && name !== '.env.example'), 'Browser staging refuses inherited dotenv files');
   const buildFile = join(root, '.next/BUILD_ID');
   const productionBuild = existsSync(buildFile) ? readFileSync(buildFile, 'utf8') : null;
   const rootTypeScriptConfig = readFileSync(join(root, 'tsconfig.json'), 'utf8');
