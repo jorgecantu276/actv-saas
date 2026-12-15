@@ -211,7 +211,7 @@ and running `/api/version` afterward. Do not automatically trigger an app
 rollback without proving that compatibility. Recovery time, retained cash and
 provider records, backup restore and responder escalation still need W6 proof.
 
-Verification: `node --test tests/release-delivery.test.mjs`, `npm run test:unit`,
+Verification: `node --test tests/delivery/release-delivery.test.mjs`, `npm run test:unit`,
 lint, TypeScript, production build and mandatory exact-source CI. Official API
 references used: [Hostinger CLI](https://github.com/hostinger/api-cli/tree/v5.0.0),
 [Node versions](https://www.hostinger.com/support/how-to-select-the-node-js-version-for-your-application/),
@@ -220,3 +220,5 @@ references used: [Hostinger CLI](https://github.com/hostinger/api-cli/tree/v5.0.
 
 See [integration rules](integration-rules.md) for branch composition,
 provider contracts and evidence handoff.
+
+The staging hosting preflight checks the reviewed site before backend mutations. Use the [staging rehearsal](staging-rehearsal.md) to record operator, device, alert and recovery evidence.

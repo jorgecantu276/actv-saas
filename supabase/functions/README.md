@@ -69,7 +69,7 @@ second order whose challenge is abandoned. It must not issue a folio. The read-o
 the completed ACTV PaymentIntent, the Charge's authenticated `challenge` outcome, the platform Application Fee,
 and its own Stripe balance transaction. This is evidence of a balance credit in test mode, not a bank payout.
 
-Run `node tests/stripe-sandbox-evidence.mjs` with a securely supplied `ACTV_STRIPE_SANDBOX_SECRET_KEY`,
+Run `node tests/payments/stripe-sandbox-evidence.mjs` with a securely supplied `ACTV_STRIPE_SANDBOX_SECRET_KEY`,
 `ACTV_STRIPE_SANDBOX_CONNECTED_ACCOUNT` and `ACTV_STRIPE_SANDBOX_PAYMENT_INTENT`. The fixture defaults to
 35000 and 1500 centavos, with overrides `ACTV_STRIPE_EXPECTED_AMOUNT_MINOR` and `ACTV_STRIPE_EXPECTED_FEE_MINOR`.
 
@@ -136,7 +136,7 @@ separately if those features are in scope. The offline commands below exercise s
 fixture signatures.
 
 ```sh
-deno test --allow-env --config supabase/functions/deno.json supabase/functions/_shared/payments_test.ts
+deno test --allow-env --config supabase/functions/deno.json supabase/functions/_shared/payments/stripe/payments_test.ts
 deno lint --config supabase/functions/deno.json supabase/functions
 ```
 

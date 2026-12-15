@@ -1,9 +1,9 @@
 import { body, handler, HttpError, liveMode, matchesWorkerSecret, rpc } from '../_shared/http.ts';
-import type { Order } from '../_shared/orders.ts';
-import { claimRefundRecovery, noteRefundRecovery, recoverAdminRefund } from '../_shared/refund-recovery.ts';
-import { recoverParticipantRefunds } from '../_shared/participant-refunds.ts';
-import { acknowledgeEvent, applyEvent, type EventRetry, syncPendingOrder } from '../_shared/stripe-events.ts';
-import { type Stripe, stripeClient, stripeErrorCode } from '../_shared/stripe.ts';
+import type { Order } from '../_shared/registration/orders.ts';
+import { claimRefundRecovery, noteRefundRecovery, recoverAdminRefund } from '../_shared/payments/stripe/refund-recovery.ts';
+import { recoverParticipantRefunds } from '../_shared/payments/participant-refunds.ts';
+import { acknowledgeEvent, applyEvent, type EventRetry, syncPendingOrder } from '../_shared/payments/stripe/stripe-events.ts';
+import { type Stripe, stripeClient, stripeErrorCode } from '../_shared/payments/stripe/stripe.ts';
 
 async function retryEvent(stripe: Stripe, mode: boolean, count: { attempted: number; failed: number }) {
   const event = await rpc<EventRetry | null>('actv_claim_stripe_event_retry', { p_live_mode: mode });

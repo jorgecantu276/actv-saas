@@ -1,5 +1,5 @@
 // @ts-check
-import { wordpressOrigin } from './lib/wordpress-origin.mjs';
+import { wordpressOrigin } from './features/legacy-store/wordpress-origin.mjs';
 
 const verificationBrowserId = process.env.ACTV_VERIFY_BROWSER_ID;
 if (verificationBrowserId && !/^[a-f0-9]{32}$/.test(verificationBrowserId)) {

@@ -1,6 +1,6 @@
 import { ImageResponse } from 'next/og';
-import { raceDate } from '../../_pagos/race-date';
-import { getAchievement } from './achievement-data';
+import { raceDate } from '@/shared/ui/race-date';
+import { getAchievement } from '@/features/runner-account/achievement-data';
 
 export const dynamic = 'force-dynamic';
 export const alt = 'Tarjeta ACTV de asistencia confirmada';

@@ -17,4 +17,4 @@ jobs:
         with:
           node-version: '22'
       - run: node ops/status.mjs --check
-      - run: node --test ops/tests/status.test.mjs
+      - run: node --test tests/delivery/status.test.mjs

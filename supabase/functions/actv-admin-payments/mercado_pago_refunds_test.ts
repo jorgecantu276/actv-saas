@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
-import { encryptOAuthSecret, oauthKey, oauthRandom } from '../_shared/mercado-pago-oauth-crypto.ts';
+import { encryptOAuthSecret, oauthKey, oauthRandom } from '../_shared/payments/mercado-pago/mercado-pago-oauth-crypto.ts';
 import { adminPaymentsHandler } from './index.ts';
-import { executeMercadoPagoRefund, type MercadoPagoRefund } from '../_shared/mercado-pago-refunds.ts';
+import { executeMercadoPagoRefund, type MercadoPagoRefund } from '../_shared/payments/mercado-pago/mercado-pago-refunds.ts';
 
 Deno.test('a partial refund uses the sandbox payment history and reads the same refund on replay', async () => {
   const order = crypto.randomUUID(), actor = crypto.randomUUID(), attempt = crypto.randomUUID();

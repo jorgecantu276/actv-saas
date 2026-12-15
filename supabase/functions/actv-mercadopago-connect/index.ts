@@ -1,7 +1,7 @@
 import { body, handler, HttpError, operator, rpc, uuid } from '../_shared/http.ts';
-import { createOAuthProof, decryptOAuthSecret, encryptOAuthSecret, oauthHash, oauthRandom } from '../_shared/mercado-pago-oauth-crypto.ts';
-import { exchangeOAuthToken, oauthConfig, sealTokens } from '../_shared/mercado-pago-oauth.ts';
-import { verifyMercadoPagoTestSeller } from '../_shared/mercado-pago.ts';
+import { createOAuthProof, decryptOAuthSecret, encryptOAuthSecret, oauthHash, oauthRandom } from '../_shared/payments/mercado-pago/mercado-pago-oauth-crypto.ts';
+import { exchangeOAuthToken, oauthConfig, sealTokens } from '../_shared/payments/mercado-pago/mercado-pago-oauth.ts';
+import { verifyMercadoPagoTestSeller } from '../_shared/payments/mercado-pago/mercado-pago.ts';
 
 type Context = { organizer_id: string; live_mode: boolean };
 type State = { organizer_id: string; event_id: string; operator_id: string; generation: string; verifier_ciphertext: string };

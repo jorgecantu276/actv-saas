@@ -1,0 +1,870 @@
+'use client';
+
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import Image from 'next/image';
+import Link from 'next/link';
+import {
+  ArrowDownLeft, ArrowLeft, ArrowRight, ArrowUpRight, Banknote, ChevronDown, ChevronLeft,
+  ChevronRight, CreditCard, List, Search, ShieldAlert, Wallet, X,
+} from 'lucide-react';
+import { paymentFunction, PaymentsError } from './payment-api';
+import { supabase } from '@/shared/supabase/client';
+import styles from './AdminPayments.module.css';
+import ParticipantRefunds from './ParticipantRefunds';
+
+type Payment = {
+  id: string;
+  event_name: string;
+  provider_payment_id: string | null;
+  transaction_at: string;
+  channel: string;
+  provider?: 'stripe' | 'mercadopago' | 'cash';
+  state: string;
+  amount: number;
+  captured: number | null;
+  refunded: number;
+  refund_status: string | null;
+  application_fee_amount: number;
+  folios: string[];
+};
+type Result = {
+  liveMode: boolean;
+  rows: Payment[];
+  hasMore: boolean;
+  totals: { captured: number; refunded: number; disputesLost: number };
+};
+type Movement = {
+  id: string; kind: 'refund' | 'dispute' | 'payout' | 'duplicate_charge' | 'duplicate_refund';
+  amount: number; currency: string; state: string; date_is_estimated?: boolean;
+  recorded_at: string; order_id: string | null; label: string; channel: string | null;
+};
+type Outflows = { liveMode: boolean; rows: Movement[]; hasMore: boolean };
+type Lookup = Pick<Result, 'liveMode' | 'rows' | 'hasMore'> & { eventName?: string | null };
+type EventLookup = { eventId: string; state?: string };
+type LookupQuery = { reference: string } | { orderId: string } | EventLookup;
+type Health = {
+  observed_at: string;
+  counts: { captured_without_eligible_folios: number; failed_payouts: number };
+  webhooks: {
+    pending: number; overdue: number; failed: number;
+    examples: { event_id: string; order_id?: string | null; type: string; received_at: string; attempts: number; failure_code: string | null }[];
+  };
+  refund_recovery: {
+    pending: number; failed: number;
+    examples: { id: string; order_id: string; requested_at: string; recovery_attempts: number; recovery_failure: string | null }[];
+  };
+  captured_without_eligible_folios: { order_id: string; captured_at: string; amount: number; currency: string }[];
+  failed_payouts: { payout_id: string; recorded_at: string; amount: number; currency: string }[];
+};
+type Reason = 'requested_by_customer' | 'duplicate' | 'late_payment';
+type Details = {
+  providerUnavailable?: boolean;
+  lateCapture?: boolean;
+  mercadoPagoReconciliation?: {
+    id: string;
+    payment_id: string | null;
+    last_lookup_error: string | null;
+    retry_after: string | null;
+    additional_charge: boolean;
+    duplicate_refundable?: boolean;
+    duplicate_amount?: number;
+    duplicate_refund_status?: string | null;
+    duplicate_refund_id?: string | null;
+  }[];
+  refundRequest: {
+    reason: Reason;
+    requested_at: string;
+    requested_by: string | null;
+    refund_application_fee: boolean;
+    provider_refund_id: string | null;
+    status: string | null;
+  } | null;
+  adjustments: { id: string; kind: string; amount: number; status: string; date: string }[];
+  provider: {
+    type: string | null;
+    brand: string | null;
+    last4: string | null;
+    country: string | null;
+    funding: string | null;
+    wallet: string | null;
+    stripeFees: number | null;
+    organizerNet: number | null;
+    balanceCurrency: string | null;
+    commission: number | null;
+    canRefund: boolean;
+  } | null;
+};
+type Filters = { from: string; to: string; search: string; channel: string; state: string };
+type Selection = { payment: Payment; details: Details };
+
+const channels: Record<string, string> = { online: 'Tarjeta en línea', terminal: 'Tarjeta en terminal', cash: 'Efectivo' };
+const states: Record<string, string> = {
+  pending: 'Pendiente', issued: 'Pagado', closed: 'Cerrado sin pago', review: 'En revisión', voided: 'Reembolsado',
+};
+const refundStates: Record<string, string> = {
+  requested: 'Solicitud registrada', succeeded: 'Reembolso confirmado', pending: 'Pendiente',
+  requires_action: 'Requiere acción en Stripe', failed: 'Reembolso fallido', canceled: 'Reembolso cancelado',
+  needs_response: 'Requiere respuesta', under_review: 'En revisión', won: 'Ganado', lost: 'Perdido',
+  paid: 'Pagado', in_transit: 'En tránsito',
+};
+const funding: Record<string, string> = { credit: 'Crédito', debit: 'Débito', prepaid: 'Prepago' };
+const countries = new Intl.DisplayNames('es-MX', { type: 'region' });
+const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Matamoros', year: 'numeric', month: '2-digit', day: '2-digit' });
+const localCalendar = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const paymentDate = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'America/Matamoros' });
+const timestamp = new Intl.DateTimeFormat('es-MX', {
+  timeZone: 'America/Matamoros', dateStyle: 'medium', timeStyle: 'short',
+});
+const time = new Intl.DateTimeFormat('es-MX', {
+  timeZone: 'America/Matamoros', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
+});
+const amountText = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', currencyDisplay: 'narrowSymbol' });
+const formatMoney = (value: number) => amountText.format(value / 100);
+function formatDate(value: string, formatter = timestamp) {
+  const date = Date.parse(value);
+  return Number.isFinite(date) ? formatter.format(date) : 'Sin fecha';
+}
+
+function dateRange({ from, to }: Filters) {
+  return `${formatDate(`${from}T12:00:00Z`, localCalendar)} – ${formatDate(`${to}T12:00:00Z`, localCalendar)}`;
+}
+
+function Status({ value, label }: { value: string; label: string }) {
+  const tone = ['issued', 'succeeded', 'paid', 'won'].includes(value) ? 'positive'
+    : ['pending', 'review', 'requires_action', 'needs_response', 'in_transit'].includes(value) ? 'pending'
+    : ['failed', 'lost', 'voided', 'canceled'].includes(value) ? 'negative' : 'neutral';
+  return <span className={styles.status} data-tone={tone}>{label}</span>;
+}
+
+function Method({ channel, provider }: { channel: string; provider?: Payment['provider'] }) {
+  const Icon = channel === 'cash' ? Banknote : CreditCard;
+  return <span className={styles.method}><Icon size={15} strokeWidth={1.7} />{
+    provider === 'mercadopago' ? 'Mercado Pago' : channels[channel] ?? channel
+  }</span>;
+}
+
+function paymentError(error: unknown) {
+  if (error instanceof PaymentsError) {
+    if (error.status === 401 || error.status === 403) return 'Tu sesión no tiene permiso para administrar pagos.';
+    if (error.status === 400) return 'Revisa las fechas, los filtros o los datos de la solicitud.';
+    if (error.status === 404) return 'No se encontró ese pago.';
+    if (error.status === 409) return 'El pago cambió de estado. Consulta el detalle antes de intentar otra devolución.';
+  }
+  return 'No se pudo confirmar la operación. Consulta el detalle antes de volver a intentarla.';
+}
+
+const labelRefund = (status: string) => refundStates[status] ?? status;
+const money = (value: number | null, currency: string) => value === null ? '—'
+  : new Intl.NumberFormat('es-MX', { style: 'currency', currency: currency.toUpperCase() }).format(value / 100);
+
+export default function AdminPayments({ initialQuery }: { initialQuery?: LookupQuery }) {
+  const [access, setAccess] = useState<'loading' | 'signed-out' | 'denied' | 'unavailable' | 'allowed'>('loading');
+  const [account, setAccount] = useState('');
+  useEffect(() => {
+    let active = true;
+    let userId: string | null = null;
+    let initial = true;
+    let inflight: AbortController | undefined;
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!initial && userId === (session?.user.id ?? null)) return;
+      initial = false;
+      userId = session?.user.id ?? null;
+      inflight?.abort();
+      if (!session) {
+        setAccount('');
+        setAccess('signed-out');
+        return;
+      }
+      setAccount('');
+      setAccess('loading');
+      const request = new AbortController();
+      inflight = request;
+      setTimeout(() => {
+        if (!active || request.signal.aborted) return;
+        void (async () => {
+          try {
+            const { data, error } = await supabase.rpc('actv_is_payment_manager').abortSignal(request.signal);
+            if (!active || request.signal.aborted) return;
+            if (error) { setAccess('unavailable'); return; }
+            if (!data) { setAccess('denied'); return; }
+            setAccount(session.user.id);
+            setAccess('allowed');
+          } catch {
+            if (active && !request.signal.aborted) setAccess('unavailable');
+          }
+        })();
+      }, 0);
+    });
+    return () => { active = false; inflight?.abort(); subscription.unsubscribe(); };
+  }, []);
+
+  if (access === 'allowed') return <PaymentsWorkspace key={account} initialQuery={initialQuery} />;
+  return <main className={styles.accessPage}>
+    <div className={styles.accessPanel}>
+      <span className={styles.accessIcon}><Wallet size={22} /></span>
+      <h1>Pagos</h1>
+      <p role="status">{{
+        loading: 'Verificando tu acceso…',
+        'signed-out': 'Inicia sesión con tu cuenta de operaciones para abrir el espacio de pagos.',
+        denied: 'Tu cuenta no tiene permisos de gestión de pagos.',
+        unavailable: 'No pudimos comprobar tu acceso. Vuelve al punto de venta e inténtalo de nuevo.',
+      }[access]}</p>
+      {access !== 'loading' && <Link className={styles.primary} href="/operaciones">{access === 'signed-out' ? 'Iniciar sesión en Operaciones' : 'Volver a Operaciones'}<ArrowRight size={16} aria-hidden="true" /></Link>}
+    </div>
+  </main>;
+}
+
+function PaymentsWorkspace({ initialQuery }: { initialQuery?: LookupQuery }) {
+  const [filters, setFilters] = useState<Filters>(() => ({
+    from: day.format(new Date(Date.now() - 6 * 86400_000)), to: day.format(new Date()), search: '', channel: '', state: '',
+  }));
+  const [applied, setApplied] = useState(filters);
+  const [result, setResult] = useState<Result | null>(null);
+  const [reference, setReference] = useState(initialQuery && 'orderId' in initialQuery ? initialQuery.orderId : '');
+  const [eventState, setEventState] = useState('');
+  const [appliedEventState, setAppliedEventState] = useState('');
+  const [lookup, setLookup] = useState<{ query: LookupQuery; result: Lookup } | null>(null);
+  const [outflows, setOutflows] = useState<Outflows | null>(null);
+  const [view, setView] = useState<'list' | 'outflows' | 'health'>('list');
+  const [offset, setOffset] = useState(0);
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const busy = useRef(false);
+  const referenceField = useRef<HTMLInputElement>(null);
+  const detailTrigger = useRef<HTMLElement | null>(null);
+  const mainHeading = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    const signal = new AbortController();
+    void (async () => {
+      setLoading(true);
+      try {
+        if (initialQuery) {
+          const match = await paymentFunction<Lookup>('actv-admin-payments', { action: 'find', ...initialQuery }, signal.signal);
+          if (!active) return;
+          setLookup({ query: initialQuery, result: match });
+          const payment = 'orderId' in initialQuery ? match.rows[0] : null;
+          if (payment) {
+            const details = await paymentFunction<Details>('actv-admin-payments', { action: 'detail', orderId: payment.id }, signal.signal);
+            if (active) setSelection({ payment, details });
+          }
+        } else {
+          const first = await paymentFunction<Result>('actv-admin-payments', { action: 'list', ...applied, offset: 0 }, signal.signal);
+          if (active) setResult(first);
+        }
+      } catch (failure) {
+        if (active) setError(paymentError(failure));
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => { active = false; signal.abort(); };
+    // Only the initial request uses this effect. Form submissions load their explicit filters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const run = async (work: () => Promise<void>) => {
+    if (busy.current) return;
+    busy.current = true;
+    setLoading(true);
+    setError('');
+    setNotice('');
+    try {
+      await work();
+    } catch (failure) {
+      setError(paymentError(failure));
+    } finally {
+      busy.current = false;
+      setLoading(false);
+    }
+  };
+
+  const load = async (nextFilters: Filters, nextOffset: number, nextView = view) => {
+    if (nextView === 'health') return;
+    const payload = { action: nextView, ...nextFilters, offset: nextOffset };
+    if (nextView === 'outflows') setOutflows(await paymentFunction<Outflows>('actv-admin-payments', payload));
+    else setResult(await paymentFunction<Result>('actv-admin-payments', payload));
+    setApplied(nextFilters);
+    setOffset(nextOffset);
+  };
+
+  const changeView = (nextView: typeof view) => run(async () => {
+    if (nextView === 'list' && lookup && 'eventId' in lookup.query) {
+      const first = await paymentFunction<Lookup>('actv-admin-payments', { action: 'find', ...lookup.query });
+      setLookup({ query: lookup.query, result: first });
+    } else if (nextView !== 'list' || !lookup) await load(applied, 0, nextView);
+    setOffset(0);
+    setSelection(null);
+    setView(nextView);
+  });
+
+  const showDetails = async (payment: Payment) => {
+    const details = await paymentFunction<Details>('actv-admin-payments', { action: 'detail', orderId: payment.id });
+    setSelection({ payment, details });
+  };
+
+  const inspect = (payment: Payment, trigger: HTMLButtonElement) => run(async () => {
+    detailTrigger.current = trigger;
+    await showDetails(payment);
+  });
+
+  const inspectLinkedOrder = (orderId: string, trigger: HTMLButtonElement) => run(async () => {
+    const match = await paymentFunction<Lookup>('actv-admin-payments', { action: 'find', orderId });
+    const payment = match.rows[0];
+    if (!payment) { setError('No se encontró el pago en este entorno.'); return; }
+    detailTrigger.current = trigger;
+    await showDetails(payment);
+  });
+
+  const closePayment = () => {
+    setSelection(null);
+    requestAnimationFrame(() => {
+      const trigger = detailTrigger.current;
+      (trigger?.isConnected ? trigger : mainHeading.current)?.focus();
+    });
+  };
+
+  const showPage = (next: number) => run(async () => {
+    if (view === 'list' && lookup && 'eventId' in lookup.query) {
+      const match = await paymentFunction<Lookup>('actv-admin-payments', { action: 'find', ...lookup.query, offset: next });
+      setLookup({ query: lookup.query, result: match });
+      setOffset(next);
+    } else await load(applied, next);
+    setSelection(null);
+  });
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (filters.from > filters.to || Date.parse(filters.to) - Date.parse(filters.from) > 92 * 86400_000) {
+      setError('Elige un periodo de hasta 93 días con una fecha final igual o posterior a la inicial.');
+      return;
+    }
+    void run(async () => {
+      await load({ ...filters, search: view === 'list' ? reference.trim() : '' }, 0);
+      if (view === 'list') setLookup(null);
+      setSelection(null);
+    });
+  };
+
+  const findReference = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const value = reference.trim();
+    if (!value) return;
+    const query = { reference: value };
+    void run(async () => {
+      const match = await paymentFunction<Lookup>('actv-admin-payments', { action: 'find', ...query });
+      setLookup({ query, result: match });
+      setSelection(null);
+      setOffset(0);
+      const payment = match.rows.length === 1 ? match.rows[0] : null;
+      if (payment) {
+        detailTrigger.current = referenceField.current;
+        await showDetails(payment);
+      }
+    });
+  };
+
+  const filterEventPayments = (eventId: string, state = eventState) => {
+    const query = { eventId, state: state || undefined };
+    void run(async () => {
+      const match = await paymentFunction<Lookup>('actv-admin-payments', { action: 'find', ...query });
+      setLookup({ query, result: match });
+      setAppliedEventState(state);
+      setOffset(0);
+      setSelection(null);
+    });
+  };
+
+  const refreshPayment = async (payment: Payment) => {
+    let refreshedPayment: Payment | undefined;
+    if (view === 'list' && lookup) {
+      const refreshed = await paymentFunction<Lookup>('actv-admin-payments', { action: 'find', ...lookup.query, offset });
+      setLookup({ query: lookup.query, result: refreshed });
+      refreshedPayment = refreshed.rows.find((row) => row.id === payment.id);
+    } else if (view !== 'health') await load(applied, offset);
+    if (!refreshedPayment) {
+      const match = await paymentFunction<Lookup>('actv-admin-payments', { action: 'find', orderId: payment.id });
+      refreshedPayment = match.rows[0] ?? payment;
+    }
+    const details = await paymentFunction<Details>('actv-admin-payments', { action: 'detail', orderId: payment.id });
+    setSelection({ payment: refreshedPayment, details });
+  };
+
+  const sendRefund = (payment: Payment, reason: Reason, refundCommission: boolean) => run(async () => {
+    const response = await paymentFunction<{ id: string; status: string }>('actv-admin-payments', {
+      action: 'refund', orderId: payment.id, reason, refundCommission, confirmed: true,
+    });
+    setNotice(labelRefund(response.status) + ' · ' + response.id);
+    await refreshPayment(payment);
+  });
+
+  const activePage = view === 'list' ? lookup?.result ?? result : outflows;
+  const environment = lookup?.result.liveMode ?? result?.liveMode ?? outflows?.liveMode;
+  const isList = view === 'list';
+  const isHealth = view === 'health';
+  const eventResults = Boolean(lookup && 'eventId' in lookup.query);
+  const scopedEventId = initialQuery && 'eventId' in initialQuery ? initialQuery.eventId : null;
+  const periodSummary = [dateRange(applied), isList && applied.channel && channels[applied.channel],
+    isList && applied.state && states[applied.state]].filter(Boolean).join(' · ');
+  const detailPanel = selection && <PaymentDetails key={selection.payment.id} selection={selection} loading={loading}
+    close={closePayment} sendRefund={sendRefund} refresh={() => void run(() => refreshPayment(selection.payment))} />;
+  return <main className={styles.workspace}>
+    <aside className={styles.sidebar}>
+      <div className={styles.brand}>
+        <Image src="/icon-public.png" width={34} height={34} alt="ACTV" />
+        <strong>Pagos</strong>
+      </div>
+      <nav className={styles.navigation} aria-label="Operaciones de pagos">
+        <button type="button" aria-pressed={isList} disabled={loading}
+          onClick={() => { if (!isList) void changeView('list'); }}>
+          <List size={18} strokeWidth={1.7} />Pagos
+        </button>
+        <button type="button" aria-pressed={view === 'outflows'} disabled={loading}
+          onClick={() => { if (view !== 'outflows') void changeView('outflows'); }}>
+          <ArrowDownLeft size={18} strokeWidth={1.7} />Movimientos
+        </button>
+        <button type="button" aria-pressed={isHealth} disabled={loading || environment === undefined}
+          onClick={() => { if (!isHealth) void changeView('health'); }}>
+          <ShieldAlert size={18} strokeWidth={1.7} />Incidencias
+        </button>
+      </nav>
+      <Link className={styles.back} href="/operaciones"><ArrowLeft size={17} strokeWidth={1.7} aria-hidden="true" /> Volver a Operaciones</Link>
+    </aside>
+
+    <section className={`${styles.main} actv-reveal`} aria-labelledby="admin-payment-title">
+      <header className={styles.header}>
+        <div>
+          <h1 id="admin-payment-title" tabIndex={-1} ref={mainHeading}>{isHealth ? 'Incidencias' : isList ? 'Pagos' : 'Movimientos'}</h1>
+        </div>
+        {environment !== undefined && <span className={styles.environment} data-test={!environment}>
+          <span />{environment ? 'Producción' : 'Modo de prueba'}
+        </span>}
+      </header>
+
+      {error && <p role="alert" className={styles.error}>{error}</p>}
+      {notice && <p role="status" className={styles.notice}>{notice}</p>}
+      {isHealth && environment !== undefined && <div className={styles.activity} data-split={Boolean(selection)}>
+        <HealthPanel liveMode={environment} disabled={loading} onInspect={inspectLinkedOrder} />
+        {detailPanel}
+      </div>}
+      {!isHealth && <>
+      {isList && <form className={styles.exactLookup} onSubmit={findReference} aria-label="Buscar pago por referencia exacta">
+        <label>
+          <span>Buscar pagos</span><span className={styles.controlWithIcon}><Search size={20} aria-hidden="true" />
+            <input ref={referenceField} className="actv-control" type="search" maxLength={120} required placeholder="Folio, pedido o referencia exacta" value={reference}
+              onChange={(event) => setReference(event.target.value)} />
+          </span>
+        </label>
+        <button type="submit" className={styles.primary} disabled={loading || !reference.trim()}>Buscar en todas las fechas</button>
+      </form>}
+
+      <details className={styles.filterDisclosure} key={view} open={view === 'outflows' || undefined}>
+        <summary>
+          <ChevronDown size={16} aria-hidden="true" />{isList && scopedEventId ? 'Filtros de la carrera' : 'Filtros por periodo'}
+          {(!isList || !lookup) && <span>{periodSummary}</span>}
+        </summary>
+        {isList && scopedEventId ? <form className={styles.filter} data-view="event" onSubmit={(event) => {
+          event.preventDefault(); filterEventPayments(scopedEventId);
+        }} aria-label="Filtrar pagos de esta carrera">
+          <div className={styles.filterField}><label htmlFor="event-payment-state">Estado del pago</label>
+          <select id="event-payment-state" className="actv-control" value={eventState} onChange={(event) => setEventState(event.target.value)}>
+            <option value="">Todos los estados</option>{Object.entries(states).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select></div>
+          <button className={styles.filterButton} type="submit" disabled={loading}>Filtrar carrera</button>
+          <Link className={styles.iconButton} href="/pagos">Salir de esta carrera</Link>
+        </form> : <form className={styles.filter} data-view={view} onSubmit={submit} aria-label="Filtrar movimientos por periodo">
+          <label>Desde<input className="actv-control" type="date" lang="es-MX" required value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} /></label>
+          <label>Hasta<input className="actv-control" type="date" lang="es-MX" required value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} /></label>
+          {isList && <>
+            <div className={styles.filterField}><label htmlFor="period-payment-method">Método</label>
+            <select id="period-payment-method" className="actv-control" value={filters.channel} onChange={(e) => setFilters({ ...filters, channel: e.target.value })}>
+              <option value="">Todos</option>{Object.entries(channels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select></div>
+            <div className={styles.filterField}><label htmlFor="period-payment-state">Estado</label>
+            <select id="period-payment-state" className="actv-control" value={filters.state} onChange={(e) => setFilters({ ...filters, state: e.target.value })}>
+              <option value="">Todos</option>{Object.entries(states).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select></div>
+          </>}
+          <button className={styles.filterButton} type="submit" disabled={loading}>Aplicar filtros</button>
+          {isList && <p className={styles.filterHint}>Para buscar por nombre de carrera, escríbelo arriba y aplica estos filtros.</p>}
+        </form>}
+      </details>
+
+      {isList && !lookup && result && <dl className={styles.ledger} aria-label="Totales del periodo para el entorno completo">
+        {([
+          ['Total cobrado', result.totals.captured, ArrowUpRight],
+          ['Total reembolsado', result.totals.refunded, ArrowDownLeft],
+          ['Contracargos perdidos', result.totals.disputesLost, ShieldAlert],
+        ] as const).map(([label, total, Icon]) => <div key={label} className={styles.metric}>
+          <dt>{label}<Icon size={17} strokeWidth={1.65} aria-hidden="true" /></dt>
+          <dd>{formatMoney(total)}<span>MXN</span></dd>
+        </div>)}
+      </dl>}
+      {!activePage && !error && <p className={styles.empty} role="status">Cargando movimientos…</p>}
+      {isList && lookup && <div className={styles.lookupState}><p className="actv-feedback" role="status">
+        {'eventId' in lookup.query ? (lookup.result.eventName ? `Pagos de ${lookup.result.eventName} · Todas las fechas` : 'Carrera no disponible')
+          : 'orderId' in lookup.query ? 'Pedido vinculado' : `Coincidencias exactas para «${lookup.query.reference}»`}
+        {eventResults && appliedEventState && ` · ${states[appliedEventState]}`}
+        {lookup.result.rows.length === 0 ? ' · No se encontraron pagos en este entorno.' : eventResults ? '' : ` · ${lookup.result.rows.length} ${lookup.result.rows.length === 1 ? 'pago' : 'pagos'}.`}
+        {!eventResults && lookup.result.hasMore && ' Usa el número de pedido para identificar un pago específico.'}
+      </p>{!eventResults && <button className={styles.filterButton} type="button" disabled={loading} onClick={() => {
+        if (scopedEventId) {
+          setReference('');
+          setEventState(appliedEventState);
+          filterEventPayments(scopedEventId, appliedEventState);
+        } else void run(async () => { await load(applied, 0); setReference(applied.search); setLookup(null); setSelection(null); });
+      }}>{scopedEventId ? 'Volver a la carrera' : 'Volver al periodo'}</button>}</div>}
+
+      <div className={styles.activity} data-split={Boolean(selection)}>
+        <div className={styles.register} aria-busy={loading}>
+          {isList && activePage && <PaymentTable rows={(lookup?.result ?? result)?.rows ?? []} selected={selection?.payment.id} disabled={loading}
+            onSelect={inspect} />}
+          {!isList && outflows && <MovementTable rows={outflows.rows} disabled={loading} onInspect={inspectLinkedOrder} />}
+          {activePage && !(isList && lookup && !eventResults) && <footer className={styles.tableFooter}>
+            <span>{activePage.rows.length ? `${offset + 1}–${offset + activePage.rows.length}` : '0 resultados'}</span>
+            {(offset > 0 || activePage.hasMore) && <nav aria-label="Páginas de movimientos">
+              <button type="button" className={styles.iconButton} disabled={loading || offset === 0}
+                onClick={() => void showPage(offset - 25)} aria-label="Página anterior"><ChevronLeft size={18} /></button>
+              <button type="button" className={styles.iconButton} disabled={loading || !activePage.hasMore}
+                onClick={() => void showPage(offset + 25)} aria-label="Página siguiente"><ChevronRight size={18} /></button>
+            </nav>}
+          </footer>}
+        </div>
+        {detailPanel}
+      </div>
+      </>}
+    </section>
+  </main>;
+}
+
+function HealthPanel({ liveMode, disabled, onInspect }: {
+  liveMode: boolean; disabled: boolean; onInspect: (orderId: string, trigger: HTMLButtonElement) => void;
+}) {
+  const [health, setHealth] = useState<Health | null>(null);
+  const [error, setError] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    let busy = false;
+    const loadHealth = async () => {
+      if (busy || controller.signal.aborted || document.visibilityState === 'hidden') return;
+      busy = true;
+      try {
+        const { data, error } = await supabase.rpc('actv_payment_health', { p_live_mode: liveMode })
+          .abortSignal(controller.signal);
+        if (controller.signal.aborted) return;
+        setError(Boolean(error || !data));
+        if (!error && data) setHealth(data as Health);
+      } catch {
+        if (!controller.signal.aborted) setError(true);
+      } finally {
+        busy = false;
+      }
+    };
+    void loadHealth();
+    const interval = window.setInterval(() => void loadHealth(), 60_000);
+    const onVisibility = () => void loadHealth();
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      controller.abort();
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [liveMode, refresh]);
+
+  const groups = health ? [
+    {
+      name: 'Cobros sin folio', count: health.counts.captured_without_eligible_folios,
+      guidance: 'Si el evento está lleno, revisa el pedido con el organizador.',
+      rows: health.captured_without_eligible_folios.map((row) => ({
+        id: row.order_id, orderId: row.order_id, label: `Pago de ${money(row.amount, row.currency)}`, date: row.captured_at,
+      })),
+    },
+    {
+      name: 'Avisos de Stripe atrasados', count: health.webhooks.overdue,
+      guidance: 'Si el aviso sigue pendiente, comparte la referencia con soporte.',
+      rows: health.webhooks.examples.map((row) => ({
+        id: row.event_id, orderId: row.order_id, label: row.failure_code ? 'En reintento' : 'En espera de confirmación',
+        detail: `${row.type} · ${row.attempts} intentos${row.failure_code ? ` · ${row.failure_code}` : ''}`,
+        date: row.received_at,
+      })),
+    },
+    {
+      name: 'Reembolsos en seguimiento', count: health.refund_recovery.pending,
+      guidance: 'Consulta el pago original antes de pedir otro reembolso.',
+      rows: health.refund_recovery.examples.map((row) => ({
+        id: row.id, orderId: row.order_id, label: 'Pendiente de confirmación', detail: `${row.recovery_attempts} intentos · Orden ${row.order_id}${row.recovery_failure ? ` · ${row.recovery_failure}` : ''}`,
+        date: row.requested_at,
+      })),
+    },
+    {
+      name: 'Depósitos fallidos', count: health.counts.failed_payouts,
+      guidance: 'Revisa la cuenta bancaria del organizador y el último depósito en Stripe.',
+      rows: health.failed_payouts.map((row) => ({
+        id: row.payout_id, label: `Depósito de ${money(row.amount, row.currency)}`, date: row.recorded_at,
+      })),
+    },
+  ] : [];
+
+  return <div className={styles.healthPanel}>
+    <div className={styles.healthToolbar}>
+      {health && <span>Actualizado {formatDate(health.observed_at)}</span>}
+      <button type="button" className={styles.iconButton} onClick={() => setRefresh((value) => value + 1)}>Actualizar</button>
+    </div>
+    {error && <p className={styles.error} role="alert">No pudimos actualizar las incidencias.{health ? ' Mostramos la última consulta disponible.' : ''}</p>}
+    {!health && !error && <p className={styles.empty} role="status">Consultando incidencias…</p>}
+    {health && <>
+      <dl className={`${styles.ledger} ${styles.healthLedger}`}>
+        {groups.map((group) => <div className={styles.metric} key={group.name}>
+          <dt>{group.name}</dt><dd>{group.count}</dd>
+        </div>)}
+      </dl>
+      <div className={styles.healthGroups}>
+        {groups.filter((group) => group.rows.length).map((group) => <section className={styles.register} key={group.name}>
+          <h2 className={styles.tableTitle}>{group.name}</h2>
+          <p className={styles.guidance}>{group.guidance}</p>
+          <ul>{group.rows.map((row) => <li key={row.id}>
+            <div><strong>{row.label}</strong>
+              <details><summary>Ver referencia</summary><code>{row.id}</code>
+                {'detail' in row && typeof row.detail === 'string' && <p>{row.detail}</p>}
+              </details>
+            </div>
+            <div className={styles.incidentAction}>
+              <time dateTime={row.date}>{formatDate(row.date, time)}</time>
+              {'orderId' in row && typeof row.orderId === 'string' && <button type="button" className={styles.iconButton} disabled={disabled}
+                onClick={(event) => { if (typeof row.orderId === 'string') onInspect(row.orderId, event.currentTarget); }}>Abrir pago</button>}
+            </div>
+          </li>)}</ul>
+        </section>)}
+        {groups.every((group) => group.rows.length === 0) && <p className={styles.empty}>Sin incidencias.</p>}
+      </div>
+    </>}
+  </div>;
+}
+
+function PaymentTable({ rows, selected, disabled, onSelect }: {
+  rows: Payment[]; selected?: string; disabled: boolean; onSelect: (payment: Payment, trigger: HTMLButtonElement) => void;
+}) {
+  const tableId = useId();
+  return <>
+    <div className={styles.tableWrap}>
+      <table className={styles.table}>
+        <thead><tr>
+          <th scope="col">Pedido</th><th scope="col" className={styles.dateColumn}>Fecha</th>
+          <th scope="col" className={styles.methodColumn}>Método de pago</th><th scope="col">Estado</th>
+          <th scope="col" className={styles.number}>Importe</th><th scope="col"><span className="sr-only">Detalle</span></th>
+        </tr></thead>
+        <tbody>{rows.map((payment) => {
+          const repeated = rows.some((other) => other.id !== payment.id && payment.folios.some((folio) => other.folios.includes(folio)));
+          const shortOrder = payment.id.slice(-8);
+          const rowContext = `${tableId}-${payment.id}`;
+          return <tr key={payment.id} data-selected={selected === payment.id}>
+          <td>
+            <strong className={styles.event}>{payment.event_name}</strong>
+            <span id={rowContext} hidden>{payment.event_name} · Pedido {shortOrder} · {formatDate(payment.transaction_at)}</span>
+            {payment.folios.length > 0 && <span className={styles.reference}>Folio {payment.folios.join(', ')}</span>}
+            {(!payment.folios.length || repeated) && <span className={`${styles.reference} ${styles.orderReference}`}>Pedido {shortOrder}</span>}
+            <span className={`${styles.reference} ${styles.compactFacts}`}>
+              <time dateTime={payment.transaction_at}>{formatDate(payment.transaction_at, paymentDate)}</time>
+              <Method channel={payment.channel} provider={payment.provider} />
+            </span>
+          </td>
+          <td className={styles.dateColumn}>{formatDate(payment.transaction_at, time)}</td>
+          <td className={styles.methodColumn}><Method channel={payment.channel} provider={payment.provider} /></td>
+          <td>
+            <Status value={payment.state} label={states[payment.state] ?? payment.state} />
+            {payment.refund_status && payment.state !== 'voided' && <span className={styles.reference}>{labelRefund(payment.refund_status)}</span>}
+          </td>
+          <td className={styles.number}>
+            <strong>{formatMoney(payment.captured ?? payment.amount)}</strong>
+            {payment.refunded > 0 && <span className={styles.reference}>−{formatMoney(payment.refunded)}</span>}
+          </td>
+          <td><button type="button" className={styles.rowAction} aria-label={`Ver pago ${payment.folios[0] && !repeated ? `del folio ${payment.folios[0]}` : `del pedido ${shortOrder}`}`}
+            aria-describedby={rowContext} aria-expanded={selected === payment.id} disabled={disabled} onClick={(event) => onSelect(payment, event.currentTarget)}>Ver pago <ChevronRight size={16} aria-hidden="true" /></button></td>
+        </tr>;
+        })}</tbody>
+      </table>
+      {!rows.length && <p className={styles.empty}>Sin pagos para estos filtros.</p>}
+    </div>
+  </>;
+}
+
+function MovementTable({ rows, disabled, onInspect }: {
+  rows: Movement[]; disabled: boolean; onInspect: (orderId: string, trigger: HTMLButtonElement) => void;
+}) {
+  const kinds: Record<Movement['kind'], string> = {
+    payout: 'Depósito bancario', refund: 'Reembolso', dispute: 'Contracargo',
+    duplicate_charge: 'Cobro duplicado de Mercado Pago', duplicate_refund: 'Devolución de cobro duplicado de Mercado Pago',
+  };
+  return <>
+    <div className={styles.tableWrap}>
+      <table className={styles.table}>
+        <thead><tr><th scope="col">Movimiento</th><th scope="col" className={styles.dateColumn}>Fecha de registro</th>
+          <th scope="col">Estado</th><th scope="col" className={styles.number}>Importe</th></tr></thead>
+        <tbody>{rows.map((row) => <tr key={`${row.kind}:${row.id}`}>
+          <td><strong className={styles.event}>{kinds[row.kind]}</strong>
+            <span className={styles.reference}>{row.label}</span>
+            {row.order_id && <button type="button" className={styles.iconButton} disabled={disabled}
+              onClick={(event) => { if (row.order_id) onInspect(row.order_id, event.currentTarget); }}>Abrir pago</button>}
+            <details className={styles.reference}><summary>Ver referencia</summary><code>{row.id}</code></details>
+          </td>
+          <td className={styles.dateColumn}>{formatDate(row.recorded_at, time)}
+            {row.date_is_estimated && <small className={styles.reference}>
+              {row.kind === 'duplicate_charge' ? 'Fecha del intento' : 'Fecha de solicitud'}
+            </small>}
+          </td>
+          <td><Status value={row.state} label={row.kind === 'duplicate_charge' ? 'Cobrado' : labelRefund(row.state)} /></td>
+          <td className={styles.number}><strong>{money(row.amount, row.currency)}</strong></td>
+        </tr>)}</tbody>
+      </table>
+      {!rows.length && <p className={styles.empty}>Sin movimientos en el periodo.</p>}
+    </div>
+  </>;
+}
+
+function DuplicateRefund({ orderId, attempt, refresh }: {
+  orderId: string;
+  attempt: NonNullable<Details['mercadoPagoReconciliation']>[number];
+  refresh: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  if (attempt.duplicate_refund_status === 'succeeded') {
+    return <small>Devolución confirmada <code>{attempt.duplicate_refund_id}</code></small>;
+  }
+  if (!attempt.duplicate_refundable || !attempt.payment_id) return null;
+  return <details>
+    <summary>{attempt.duplicate_refund_status ? 'Consultar devolución del cargo adicional' : 'Devolver solo el cargo adicional'}</summary>
+    <p>{money(attempt.duplicate_amount ?? null, 'MXN')} · Pago <code>{attempt.payment_id}</code>. Se conservan el cargo original y sus folios.</p>
+    <button type="button" className={styles.danger} disabled={busy} onClick={async () => {
+      setMessage('');
+      setBusy(true);
+      try {
+        const result = await paymentFunction<{ status: string }>('actv-admin-payments', {
+          action: 'refund-mp-duplicate', orderId, attemptId: attempt.id, confirmed: true,
+        });
+        setMessage(result.status === 'succeeded' ? 'Devolución confirmada.' : 'Devolución pendiente de confirmación.');
+        refresh();
+      } catch {
+        setMessage('La devolución requiere verificación. Consulta este mismo cargo antes de actuar.');
+      } finally { setBusy(false); }
+    }}>{busy ? 'Consultando…' : attempt.duplicate_refund_status ? 'Consultar estado' : 'Confirmar devolución'}</button>
+    {message && <p role="status">{message}</p>}
+  </details>;
+}
+
+function PaymentDetails({ selection, loading, close, sendRefund, refresh }: {
+  selection: Selection; loading: boolean; close: () => void;
+  sendRefund: (payment: Payment, reason: Reason, refundCommission: boolean) => Promise<void>;
+  refresh: () => void;
+}) {
+  const { payment, details } = selection;
+  const panel = useRef<HTMLElement>(null);
+  const { provider, refundRequest } = details;
+  const mercadoPago = payment.provider === 'mercadopago';
+  const late = refundRequest?.reason === 'late_payment' ||
+    (payment.state === 'review' && details.lateCapture === true);
+  const hasRefundId = Boolean(refundRequest?.provider_refund_id) && !(mercadoPago && refundRequest?.status === 'pending');
+  const [confirming, setConfirming] = useState(false);
+  const [reason, setReason] = useState<Reason>(refundRequest?.reason ?? (late ? 'late_payment' : 'requested_by_customer'));
+  const canRefundCommission = !mercadoPago && Boolean(provider?.commission);
+  const [commission, setCommission] = useState(refundRequest?.refund_application_fee ?? canRefundCommission);
+  const [understood, setUnderstood] = useState(false);
+  const canRequest = Boolean(provider && (provider.canRefund || refundRequest) && !hasRefundId);
+  const cardCountry = provider?.country && /^[A-Z]{2}$/.test(provider.country) ? countries.of(provider.country) : null;
+  const cardDescription = [provider?.brand, provider?.last4 && `•••• ${provider.last4}`,
+    provider?.funding && funding[provider.funding], cardCountry, provider?.wallet].filter(Boolean).join(' · ');
+
+  useEffect(() => {
+    panel.current?.focus({ preventScroll: true });
+    if (window.matchMedia('(max-width: 1100px)').matches) panel.current?.scrollIntoView({ block: 'nearest' });
+  }, []);
+
+  return <section ref={panel} tabIndex={-1} aria-label="Detalle del pago" className={styles.detail}>
+    <header className={styles.detailHeader}>
+      <h2>Detalle del pago</h2>
+      <button className={styles.iconButton} type="button" disabled={loading} onClick={close} aria-label="Cerrar detalle"><X size={18} /></button>
+    </header>
+    <div className={styles.detailHero}>
+      <Status value={payment.state} label={states[payment.state] ?? payment.state} />
+      <p className={styles.detailAmount}>{money(payment.captured ?? payment.amount, 'MXN')}</p>
+      <strong>{payment.event_name}</strong>
+      <small>{formatDate(payment.transaction_at)}</small>
+    </div>
+    <dl className={styles.detailFacts}>
+      <div><dt>Método de pago</dt><dd><Method channel={payment.channel} provider={payment.provider} />
+        {cardDescription && <small>{cardDescription}</small>}</dd></div>
+      {payment.folios.length > 0 && <div><dt>Folios</dt><dd>{payment.folios.join(', ')}</dd></div>}
+      {provider && !mercadoPago && <div><dt>Comisión de ACTV</dt><dd>{money(provider.commission, 'MXN')}</dd></div>}
+      {provider && !mercadoPago && <div><dt>Comisión de Stripe e impuestos</dt><dd>{money(provider.stripeFees, provider.balanceCurrency ?? 'MXN')}</dd></div>}
+      {provider && !mercadoPago && <div><dt>Importe neto del pago</dt><dd>{money(provider.organizerNet, provider.balanceCurrency ?? 'MXN')}</dd></div>}
+    </dl>
+    {mercadoPago && payment.captured !== null && !late && <p className={styles.audit}>
+      Consulta comisiones y haz reembolsos en Mercado Pago.
+    </p>}
+    {details.providerUnavailable && <p className={styles.audit} role="status">
+      Mostramos lo registrado en ACTV. No se pudieron verificar los datos del proveedor. Actualiza el detalle antes de actuar sobre este cobro.
+      <button type="button" className={styles.iconButton} onClick={refresh} disabled={loading}>Volver a verificar</button>
+    </p>}
+    <details className={styles.detailId}><summary>Ver referencia del pago</summary>
+      <code>{payment.provider_payment_id ?? payment.id}</code>
+    </details>
+    {!!details.mercadoPagoReconciliation?.length && <section aria-label="Conciliación de Mercado Pago">
+      <h3>Conciliación de Mercado Pago</h3>
+      <ul className={styles.adjustments}>
+        {details.mercadoPagoReconciliation.map((attempt) => <li key={attempt.id}>
+          <strong>{attempt.additional_charge ? 'Movimiento adicional en el pedido'
+            : attempt.last_lookup_error === 'mercadopago_payment_not_found' ? 'Pago pendiente de localizar'
+            : 'Pago pendiente de verificación'}</strong>
+          <small>Intento <code>{attempt.id}</code></small>
+          {attempt.payment_id && <small>Pago <code>{attempt.payment_id}</code></small>}
+          {attempt.retry_after && <small>Se vuelve a consultar a partir del {formatDate(attempt.retry_after)}</small>}
+          {attempt.additional_charge && <DuplicateRefund orderId={payment.id} attempt={attempt} refresh={refresh} />}
+        </li>)}
+      </ul>
+    </section>}
+    {details.adjustments.length > 0 && <ul className={styles.adjustments}>
+      {details.adjustments.map((item) => <li key={item.id}>
+        <strong>{item.kind === 'refund' ? 'Reembolso' : 'Contracargo'} {formatMoney(item.amount)}</strong>
+        <Status value={item.status} label={labelRefund(item.status)} />
+        <small>{formatDate(item.date)}</small><code>{item.id}</code>
+      </li>)}
+    </ul>}
+    {refundRequest && <p className={styles.audit}>
+      Solicitud del {formatDate(refundRequest.requested_at)}
+      {refundRequest.requested_by && ` por ${refundRequest.requested_by}`}.
+      {refundRequest.reason === 'late_payment' && ' Motivo: cobro con reserva vencida.'}
+      {refundRequest.provider_refund_id && <> Referencia del reembolso <code>{refundRequest.provider_refund_id}</code>.</>}
+      {!mercadoPago && (refundRequest.refund_application_fee ? ' Incluye la devolución de la comisión de ACTV.' : ' Conserva la comisión de ACTV.')}
+    </p>}
+    {!late && <details className={styles.refundOptions}>
+      <summary>Reembolsar uno o varios participantes</summary>
+      <ParticipantRefunds orderId={payment.id} onChanged={refresh} readOnly={details.providerUnavailable} />
+    </details>}
+    {canRequest && !confirming && <button type="button" className={styles.refundAction} disabled={loading} onClick={() => setConfirming(true)}>
+      <ArrowDownLeft size={17} aria-hidden="true" />{refundRequest ? 'Recuperar reembolso del pedido completo' : 'Reembolsar el pedido completo'}
+    </button>}
+    {canRequest && confirming && <form className={styles.refundForm} onSubmit={(event) => {
+      event.preventDefault();
+      if (understood) void sendRefund(payment, reason, commission);
+    }}>
+      <h3>Reembolsar el pedido completo</h3>
+      <p><strong>Importe total {money(payment.captured ?? payment.amount, 'MXN')}</strong></p>
+      <p>Se devuelve a la tarjeta original. Al confirmarse, {payment.folios.length === 1 ? `se anulará el folio ${payment.folios[0]}.` :
+        payment.folios.length > 1 ? `se anularán los folios ${payment.folios.join(', ')}.` :
+          'el pedido quedará reembolsado sin folios.'}</p>
+      {late ? <p>Motivo del reembolso · Cobro con reserva vencida</p> : <label>Motivo<select value={reason} disabled={loading || Boolean(refundRequest)} onChange={(e) => setReason(e.target.value as Reason)}>
+        <option value="requested_by_customer">Solicitado por el participante</option><option value="duplicate">Cobro duplicado</option>
+      </select></label>}
+      {canRefundCommission && <label className={styles.check}><input type="checkbox" checked={commission} disabled={loading || Boolean(refundRequest)} onChange={(e) => setCommission(e.target.checked)} />Devolver al organizador la comisión de ACTV{provider?.commission ? ` (${formatMoney(provider.commission)})` : ''}</label>}
+      <label className={styles.check}><input type="checkbox" checked={understood} disabled={loading} onChange={(e) => setUnderstood(e.target.checked)} />{payment.folios.length ? 'Confirmo el importe total y la anulación de todos los folios de este pedido.' : 'Confirmo el reembolso por el importe total.'}</label>
+      <div className={styles.confirmActions}>
+        <button className={styles.danger} type="submit" disabled={loading || !understood}>{loading ? 'Procesando…' : refundRequest ? 'Recuperar reembolso completo' : 'Confirmar reembolso completo'}</button>
+        <button className={styles.iconButton} type="button" disabled={loading} onClick={() => { setUnderstood(false); setConfirming(false); }}>Volver</button>
+      </div>
+    </form>}
+  </section>;
+}

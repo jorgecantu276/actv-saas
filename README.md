@@ -1,12 +1,14 @@
 # ACTV supported source candidate
 
-Version **0.2.0-rc.5**, November 26, 2026. This adds verified participant linking, refund recovery, event cancellation and audited attendance history. See [contracts and limits](docs/linking-refunds-history.md). The [product board](https://github.com/users/jorgecantu276/projects/2), [scope](docs/project-scope.md), [plan](docs/implementation-plan.md), and [readiness](docs/implementation-readiness.json) remain the business/acceptance references.
+Version **0.2.0-rc.5**, November 26, 2026. This adds verified participant linking, refund recovery, event cancellation and audited attendance history. See [contracts and limits](docs/workflows/linking-refunds-history.md). The [product board](https://github.com/users/jorgecantu276/projects/2), [scope](docs/project-scope.md), [plan](docs/implementation-plan.md), and [readiness](docs/implementation-readiness.json) remain the business/acceptance references.
+
+Find the implementation and tests for each workflow in the [repository map](docs/repository-map.md). Use the [local development guide](docs/local-development.md) for a first run.
 
 ## Supported composition
 
-Public race discovery and guest Stripe checkout; Mi ACTV private attendance/account workflows; organizer event operations; retained staff sales/athletes/kits/reports/quotations; payment/refund/reconciliation recovery. [Source manifest](ops/source-candidate.json) identifies functions, migration filenames, configuration names and remaining gates.
+Public race discovery and guest checkout with Stripe and Mercado Pago sandbox; Mi ACTV private attendance/account workflows; organizer event operations; retained staff sales/athletes/kits/reports/quotations; payment/refund/reconciliation recovery. [Source manifest](ops/source-candidate.json) identifies functions, migration filenames, configuration names and remaining gates.
 
-The existing merchandise store keeps its redirects and recovery URLs. New storefront and timing/import experiments remain preserved in the original development checkout and are absent here. Shared SQL migrations 114/115 remain because Stripe/cash use their order/reporting contracts; unfinished Mercado Pago checkout cannot be enabled by environment settings. Timing migrations 117/118 are omitted from this source candidate. Never remove applied migration history or replay these files blindly on an existing database.
+The existing merchandise store keeps its redirects and recovery URLs. New storefront and timing/import experiments remain preserved in the original development checkout and are absent here. The current Mercado Pago checkout uses organizer-linked sandbox accounts. Live Mercado Pago and launch acceptance remain open. Timing migrations 117/118 are omitted from this source candidate. Never remove applied migration history or replay these files blindly on an existing database.
 
 ## Reproduce verification
 
@@ -26,10 +28,10 @@ For source development use `npm run dev` with isolated approved configuration. F
 
 ## Remaining release gates
 
-The complete captured operational baseline and staff lifecycle are verified locally; actual hosted adoption/configuration, real tablet/PT210/card, full recovery, operating-policy and cutover acceptance remain separate gates. See W0–W7 and [candidate details](docs/consolidation.md). Existing private records and the original dirty checkout were preserved.
+The complete captured operational baseline and staff lifecycle are verified locally; actual hosted adoption/configuration, real tablet/PT210/card, full recovery, operating-policy and cutover acceptance remain separate gates. See W0–W7 and [candidate details](docs/archive/candidate-consolidation.md). Existing private records and the original dirty checkout were preserved.
 
-The [complete staging baseline and staff lifecycle](docs/staging-baseline.md) describes the fresh catalog comparison, actual local services, atomic role/assignment management and retained-identity recovery.
+The [complete staging baseline and staff lifecycle](docs/verification/staging-baseline.md) describes the fresh catalog comparison, actual local services, atomic role/assignment management and retained-identity recovery.
 
-The [evidence, receipt and sales recovery guide](docs/evidence-receipts-recovery.md) describes the new controls, safe defaults and remaining operating decisions. Installing this candidate keeps new sales paused until an authorized manager explicitly opens them.
+The [evidence, receipt and sales recovery guide](docs/workflows/evidence-receipts-recovery.md) describes the new controls, safe defaults and remaining operating decisions. Installing this candidate keeps new sales paused until an authorized manager explicitly opens them.
 
-The [registration and operations guide](docs/registration-operations.md) describes immutable order-time facts, audited corrections and the shared event workspace at `/operaciones`.
+The [registration and operations guide](docs/workflows/registration-operations.md) describes immutable order-time facts, audited corrections and the shared event workspace at `/operaciones`.

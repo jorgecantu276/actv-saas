@@ -150,19 +150,10 @@ jobs:
           path: ${{ runner.temp }}/actv-release
       - name: Install the verified deployment client
         run: bash scripts/releases/install-hostinger.sh
-      - name: Check access to Hostinger staging before deploying
+      - name: Check access to Hostinger staging before backend changes
         env:
           HOSTINGER_API_TOKEN: ${{ secrets.HOSTINGER_API_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [[ -z "${HOSTINGER_API_TOKEN:-}" ]]; then
-            echo "::error::HOSTINGER_API_TOKEN is missing for staging"
-            exit 1
-          fi
-          if ! hostinger hosting nodejs list-builds staging-pdv.actv.mx --per-page 1 --format json --no-input 2>/dev/null | jq -e '.data | type == "array"' >/dev/null; then
-            echo "::error::Cannot list builds for staging-pdv.actv.mx with the enrolled Hostinger credential. Check its validity and access."
-            exit 1
-          fi
+        run: node scripts/releases/hostinger-preflight.mjs ops/staging-target.json
       - name: Deploy forward schema and candidate functions only to synthetic staging
         env:
           SOURCE_SHA: ${{ needs.select.outputs.source_sha }}

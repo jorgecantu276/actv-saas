@@ -1,8 +1,8 @@
 import { body, handler, HttpError, liveMode, rpc, uuid } from '../_shared/http.ts';
-import { mercadoPagoChargebackTopic, providerId, verifyMercadoPagoWebhook } from '../_shared/mercado-pago.ts';
-import { mercadoPagoConfig, syncMercadoPagoCheckout } from '../_shared/mercado-pago-checkout.ts';
-import type { Order } from '../_shared/orders.ts';
-import { mercadoPagoWebhookConfig } from '../_shared/mercado-pago-direct.ts';
+import { mercadoPagoChargebackTopic, providerId, verifyMercadoPagoWebhook } from '../_shared/payments/mercado-pago/mercado-pago.ts';
+import { mercadoPagoConfig, syncMercadoPagoCheckout } from '../_shared/payments/mercado-pago/mercado-pago-checkout.ts';
+import type { Order } from '../_shared/registration/orders.ts';
+import { mercadoPagoWebhookConfig } from '../_shared/payments/mercado-pago/mercado-pago-direct.ts';
 
 export const webhookHandler = handler('actv-mercadopago-webhook', async (request) => {
   const params = new URL(request.url).searchParams;

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import RunnerSpace from './runner-space';
+import RunnerSpace from '@/features/runner-account/runner-space';
 
 export const metadata: Metadata = {
   title: 'Mi ACTV | Tu pasaporte de carreras',
