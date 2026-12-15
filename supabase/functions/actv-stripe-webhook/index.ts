@@ -8,8 +8,8 @@ import {
   noteFailedEvent,
   recordEvent,
   type StoredEvent,
-} from '../_shared/stripe-events.ts';
-import { providerOrderId, Stripe, stripeClient, stripeErrorCode } from '../_shared/stripe.ts';
+} from '../_shared/payments/stripe/stripe-events.ts';
+import { providerOrderId, Stripe, stripeClient, stripeErrorCode } from '../_shared/payments/stripe/stripe.ts';
 
 type BackgroundGlobal = typeof globalThis & { EdgeRuntime?: { waitUntil: (work: Promise<void>) => void } };
 

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import EventOperations from '@/components/EventOperations';
+import EventOperations from '@/features/event-operations/EventOperations';
 
 export const metadata: Metadata = { title: 'Operaciones | ACTV', robots: { index: false, follow: false }, referrer: 'no-referrer' };
 export default async function OperationsPage({ searchParams }: { searchParams: Promise<{ evento?: string }> }) {

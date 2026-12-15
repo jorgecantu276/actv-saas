@@ -1,5 +1,5 @@
 import { db, env, handler, HttpError, rpc } from '../_shared/http.ts';
-import { cleanupEvidence, type EvidenceClaim, sameSecret } from '../_shared/evidence-cleanup.ts';
+import { cleanupEvidence, type EvidenceClaim, sameSecret } from '../_shared/kit-handover/evidence-cleanup.ts';
 
 export const evidenceCleanupHandler = handler('actv-evidence-cleanup', async (request) => {
   const token = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ?? '';

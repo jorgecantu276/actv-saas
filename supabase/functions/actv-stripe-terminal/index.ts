@@ -1,5 +1,5 @@
 import { body, handler, HttpError, operator, uuid } from '../_shared/http.ts';
-import { authorizeProviderAttempt } from '../_shared/sales-gate.ts';
+import { authorizeProviderAttempt } from '../_shared/registration/sales-gate.ts';
 import {
   createOrder,
   getOrder,
@@ -7,7 +7,7 @@ import {
   orderResult,
   parseItems,
   providerContext,
-} from '../_shared/orders.ts';
+} from '../_shared/registration/orders.ts';
 import {
   attachProvider,
   cancelTerminal,
@@ -18,7 +18,7 @@ import {
   stripeErrorCode,
   stripeOptions,
   syncTerminal,
-} from '../_shared/stripe.ts';
+} from '../_shared/payments/stripe/stripe.ts';
 
 async function createIntent(stripe: Stripe, order: Order, account: string): Promise<string> {
   const intent = await createTerminalIntent(stripe, order, account);
