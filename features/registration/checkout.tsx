@@ -117,9 +117,13 @@ export default function Checkout({ slug }: { slug: string }) {
   useEffect(() => {
     if (!checking || !orderId || !orderToken) return;
     const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     let retries = 0;
+    let inFlight = false;
     const check = async () => {
+      if (controller.signal.aborted || inFlight) return;
+      clearTimeout(timer);
+      inFlight = true;
       try {
         const { mercadoPago, payment, ...status } = await paymentFunction<OrderStatus & {
           mercadoPago?: MercadoPagoState;
@@ -143,11 +147,22 @@ export default function Checkout({ slug }: { slug: string }) {
           setChecking(false);
           return;
         }
+      } finally {
+        inFlight = false;
       }
       if (!controller.signal.aborted) timer = setTimeout(check, Math.min(4000 * 2 ** retries++, 20_000));
     };
+    const onOnline = () => {
+      retries = 0;
+      void check();
+    };
+    window.addEventListener('online', onOnline);
     void check();
-    return () => { controller.abort(); clearTimeout(timer); };
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+      window.removeEventListener('online', onOnline);
+    };
   }, [checking, orderId, orderToken, usesMercadoPago]);
 
   useEffect(() => {

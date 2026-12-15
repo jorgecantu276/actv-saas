@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { createClient } from '@supabase/supabase-js';
 import { chromium } from 'playwright';
 import { verifyLinkingBrowser } from './linking-browser.mjs';
+import { verifyCheckoutReconnect } from '../registration/checkout-reconnect-browser.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const delay = milliseconds => new Promise(done => setTimeout(done, milliseconds));
@@ -172,6 +173,8 @@ export async function verifyOperationsBrowser(context) {
         assert(response?.ok(), 'Owned anonymous public route must finish compiling');
       }
     } finally { await warming.close(); }
+    console.info('ACTV browser phase: checkout reconnect');
+    const checkoutReconnect = await verifyCheckoutReconnect({ browser, appOrigin, apiUrl });
     const contexts = [];
     const open = async (user, viewport, expectedName = 'Browser Original Participant') => {
       const isolated = await browser.newContext({ viewport, serviceWorkers: 'block' });
@@ -301,7 +304,7 @@ export async function verifyOperationsBrowser(context) {
     restoreNextEnv();
     if (productionBuild !== null) equal(readFileSync(buildFile, 'utf8'), productionBuild);
     equal(readFileSync(join(root, 'tsconfig.json'), 'utf8'), rootTypeScriptConfig);
-    return { assertions, linking, browserVersion, actualBrowserAuthAndPostgrest: true, isolatedTemporaryBrowserContexts: true, publicRoutesWarmedAnonymously: true,
+    return { assertions, linking, checkoutReconnect, browserVersion, actualBrowserAuthAndPostgrest: true, isolatedTemporaryBrowserContexts: true, publicRoutesWarmedAnonymously: true,
       managerCorrectionAndReceipt: true, staffAndOrganizerBoundaries: true, activeRevocation: true,
       externalRequests: blockedExternal, externalProviderRequests, fontMode: 'synthetic_local_system_fallback',
       screenshots: ['operations-desktop.png', 'operations-tablet.png'].map(path => ({ path,
