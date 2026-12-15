@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import { wordpressOrigin } from './lib/wordpress-origin';
+import { wordpressOrigin } from './features/legacy-store/wordpress-origin';
 
 const verificationBrowserId = process.env.ACTV_VERIFY_BROWSER_ID;
 if (verificationBrowserId && !/^[a-f0-9]{32}$/.test(verificationBrowserId)) {

@@ -3,7 +3,7 @@ import {
   mercadoPagoEnabled,
   startMercadoPagoCheckout,
   syncMercadoPagoCheckout,
-} from '../_shared/mercado-pago-checkout.ts';
+} from '../_shared/payments/mercado-pago/mercado-pago-checkout.ts';
 import {
   createOrder,
   getOrder,
@@ -11,7 +11,7 @@ import {
   orderResult,
   parseItems,
   providerContext,
-} from '../_shared/orders.ts';
+} from '../_shared/registration/orders.ts';
 import {
   attachProvider,
   createCheckoutSession,
@@ -21,7 +21,7 @@ import {
   stripeOptions,
   stripeRedirect,
   syncCheckout,
-} from '../_shared/stripe.ts';
+} from '../_shared/payments/stripe/stripe.ts';
 
 interface Catalog {
   event_id: string;

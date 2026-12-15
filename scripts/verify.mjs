@@ -56,7 +56,7 @@ function digests(directory) {
 
 try {
   await run('lint', node, ['node_modules/eslint/bin/eslint.js', '.']);
-  await run('unit', node, ['--test', 'ops/tests/status.test.mjs', 'tests/runner-history.test.mjs', 'tests/legacy-store.test.mjs', 'tests/candidate-composition.test.mjs', 'tests/staff-provisioning.test.mjs', 'tests/staging-bindings.test.mjs', 'tests/release-delivery.test.mjs']);
+  await run('unit', node, ['--test', 'tests/**/*.test.mjs']);
   await run('record', node, ['ops/status.mjs', '--check']);
   await run('types', node, ['node_modules/typescript/bin/tsc', '--noEmit']);
   await run('build', node, ['node_modules/next/dist/bin/next', 'build', '--webpack']);
@@ -75,10 +75,10 @@ try {
   if (!/^127\.0\.0\.1:\d+$/.test(binding)) throw Error('Staging port must be loopback-only');
   const port = binding.split(':')[1];
   environment.ACTV_STAGING_DB = `postgresql://postgres@127.0.0.1:${port}/actv_payment_staging`;
-  await run('financial-sql', node, ['tests/staging-payments.mjs']);
+  await run('financial-sql', node, ['tests/payments/staging-payments.mjs']);
   await run('edge-postgres', node, [...denoArgs, 'run', '--allow-env', `--allow-net=127.0.0.1:${port}`,
-    '--config', 'supabase/functions/deno.json', 'tests/staging-edge.ts']);
-  await run('portal-contracts', node, ['tests/portal-contracts.mjs']);
+    '--config', 'supabase/functions/deno.json', 'tests/payments/staging-edge.ts']);
+  await run('portal-contracts', node, ['tests/portals/portal-contracts.mjs']);
   await run('full-staging', node, ['scripts/full-staging.mjs']);
   check.fullStagingEvidenceSha256 = createHash('sha256').update(readFileSync(join(artifactDirectory, 'full-staging.json'))).digest('hex');
   check.baselineCatalogSha256 = createHash('sha256').update(readFileSync(join(root, 'tests/staging/baseline-catalog.json'))).digest('hex');

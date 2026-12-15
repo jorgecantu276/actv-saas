@@ -1,6 +1,6 @@
 import { body, field, handler, HttpError, liveMode, operator, rpc, uuid } from '../_shared/http.ts';
-import { verifyAdminRefund } from '../_shared/refund-recovery.ts';
-import { objectId, Stripe, stripeClient, stripeOptions } from '../_shared/stripe.ts';
+import { verifyAdminRefund } from '../_shared/payments/stripe/refund-recovery.ts';
+import { objectId, Stripe, stripeClient, stripeOptions } from '../_shared/payments/stripe/stripe.ts';
 
 type RefundReason = 'requested_by_customer' | 'duplicate';
 type AdminPayment = {

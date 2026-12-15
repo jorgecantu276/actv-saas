@@ -36,7 +36,7 @@ return URL fragment. Use the same Stripe sandbox for the platform key, connected
 webhook destination.
 
 Use the Stripe Connect destination for **events on connected accounts**, snapshot format, for
-`actv-stripe-webhook`. Subscribe to the set enumerated in `_shared/stripe-events.ts`. Stripe’s endpoint path
+`actv-stripe-webhook`. Subscribe to the set enumerated in `_shared/payments/stripe/stripe-events.ts`. Stripe’s endpoint path
 is `/functions/v1/actv-stripe-webhook`. Keep legacy JWT relay verification disabled for this specific
 function. The function verifies the exact signed body and rejects a bad signature before any database access.
 It stores minimal IDs and type, fetches the current provider object scoped to the signed account, and only
@@ -90,7 +90,7 @@ separately if those features are in scope. The offline commands below exercise s
 fixture signatures.
 
 ```sh
-deno test --allow-env --config supabase/functions/deno.json supabase/functions/_shared/payments_test.ts
+deno test --allow-env --config supabase/functions/deno.json supabase/functions/_shared/payments/stripe/payments_test.ts
 deno lint --config supabase/functions/deno.json supabase/functions
 ```
 

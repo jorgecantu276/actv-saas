@@ -26,7 +26,7 @@ The `ACTV product record` workflow validates this record/tool only. The separate
 
 ## Supported source verification
 
-The consolidated source uses npm run verify and ops/source-candidate.json. This creates a fresh synthetic container for each run and records source-only evidence under ignored .verification/. Never run staging SQL against retained/hosted data. Full operational schema and W6/W7 acceptance remain open. See docs/consolidation.md.
+The consolidated source uses npm run verify and ops/source-candidate.json. This creates a fresh synthetic container for each run and records source-only evidence under ignored .verification/. Never run staging SQL against retained/hosted data. Full operational schema and W6/W7 acceptance remain open. See docs/archive/candidate-consolidation.md.
 
 ## Release delivery
 

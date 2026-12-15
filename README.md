@@ -1,35 +1,19 @@
-# ACTV supported source candidate
+# ACTV
 
-Version **0.2.0-rc.4**, November 26, 2026. This adds order-time registration snapshots, audited corrections and one permission-based event operations workspace. The [product board](https://github.com/users/jorgecantu276/projects/2), [scope](docs/project-scope.md), [plan](docs/implementation-plan.md), and [readiness](docs/implementation-readiness.json) remain the business/acceptance references.
+ACTV runs public race discovery and registration, private runner attendance, organizer tools, and in-person race operations. It covers checkout, paid folios, receipts, payment recovery, staff access, and kit handover. The merchandise store continues to run on WordPress.
 
-## Supported composition
+Start with the [repository map](docs/repository-map.md) to find a workflow's routes, implementation, tests, and operating guides. The [project scope](docs/project-scope.md), [implementation plan](docs/implementation-plan.md), and [readiness record](docs/implementation-readiness.json) track what is in scope and what has been accepted.
 
-Public race discovery and guest Stripe checkout; Mi ACTV private attendance/account workflows; organizer event operations; retained staff sales/athletes/kits/reports/quotations; payment/refund/reconciliation recovery. [Source manifest](ops/source-candidate.json) identifies functions, migration filenames, configuration names and remaining gates.
+## Develop and verify
 
-The existing merchandise store keeps its redirects and recovery URLs. New storefront and timing/import experiments remain preserved in the original development checkout and are absent here. Shared SQL migrations 114/115 remain because Stripe/cash use their order/reporting contracts; unfinished Mercado Pago checkout cannot be enabled by environment settings. Timing migrations 117/118 are omitted from this source candidate. Never remove applied migration history or replay these files blindly on an existing database.
+Use Node 24 and install the locked dependencies with `npm ci`. Use `npm run dev` with configuration for an isolated development environment.
 
-## Reproduce verification
+Run `npm run lint`, `npm run typecheck`, and `npm run test:unit` for fast checks. For a production build, supply the app variables for the intended environment and run `npm run build`. The full verification command supplies its own synthetic build configuration.
 
-Use Node 24, Git, Docker with Linux containers, and `npm ci`. Deno 2.9.6 and Playwright are pinned in devDependencies. Install the verification browser with `node node_modules/playwright/cli.js install --only-shell chromium` (Linux also needs `--with-deps`). Then run:
+To reproduce CI, start Docker with Linux containers and install the browser with `node node_modules/playwright/cli.js install --only-shell chromium`. On Linux add `--with-deps`. Then run `npm run verify`. It runs the app build, Edge tests, and workflow contracts against disposable PostgreSQL and Supabase services. It uses synthetic data and writes evidence to `.verification/`.
 
-```powershell
-npm run verify
-```
+## Delivery and release readiness
 
-This runs lint, Node regressions, readiness validation, TypeScript, the Next build, Edge unit tests, a fresh PostgreSQL financial fixture, actual Edge handlers against that fixture, and portal permission/ownership contracts. It creates owned disposable test resources and removes only those resources. The full Supabase stage uses an owned loopback-only Docker bridge. Inherited ACTV/provider/backend configuration is stripped and replaced with synthetic build/test settings. It does not use an existing local or hosted database, charge, send email, print, migrate production or deploy.
+The [source manifest](ops/source-candidate.json) lists the supported candidate and remaining gates. Use `node ops/status.mjs` to see source, CI, publication, and recorded installation status. See the [delivery procedure](docs/release-delivery.md) for artifact preparation, staging, production approval, and recovery.
 
-PostgreSQL durability settings are relaxed only inside that disposable synthetic fixture. These checks prove transactional contract behavior, not crash durability or production performance. The fast payment fixture remains bounded; a separate full operational stage recreates the captured nine-table baseline on actual local Supabase Auth, Storage and PostgREST, then tests clean and retained-record adoption.
-
-Logs and a source/configuration-mode/build/schema/function evidence index are written under ignored `.verification/`. GitHub CI runs this same command on the exact PR source SHA and retains its evidence artifact. Its workflow performs candidate verification only; production deployment requires the plan's separate W6/W7 evidence and acceptance.
-
-For source development use `npm run dev` with isolated approved configuration. For status use `node ops/status.mjs`; it distinguishes source, recorded readiness, CI, publication and actual installation. Record validation and CI do not automatically accept an open release scenario.
-
-## Remaining release gates
-
-The complete captured operational baseline and staff lifecycle are verified locally; actual hosted adoption/configuration, real tablet/PT210/card, full recovery, operating-policy and cutover acceptance remain separate gates. See W0–W7 and [candidate details](docs/consolidation.md). Existing private records and the original dirty checkout were preserved.
-
-The [complete staging baseline and staff lifecycle](docs/staging-baseline.md) describes the fresh catalog comparison, actual local services, atomic role/assignment management and retained-identity recovery.
-
-The [evidence, receipt and sales recovery guide](docs/evidence-receipts-recovery.md) describes the new controls, safe defaults and remaining operating decisions. Installing this candidate keeps new sales paused until an authorized manager explicitly opens them.
-
-The [registration and operations guide](docs/registration-operations.md) describes immutable order-time facts, audited corrections and the shared event workspace at `/operaciones`.
+Local verification covers the app and backend contracts. Hosted provider, physical device, recovery, and cutover acceptance are tracked in the [readiness record](docs/implementation-readiness.json).

@@ -1,4 +1,4 @@
-import { legacyStoreRoute } from '@/lib/legacy-store-navigation';
+import { legacyStoreRoute } from '@/features/legacy-store/legacy-store-navigation';
 
 export const GET = legacyStoreRoute('ajustes');
 

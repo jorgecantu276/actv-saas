@@ -1,7 +1,7 @@
 import { handler, HttpError, rpc, uuid } from '../_shared/http.ts';
-import { verifyMercadoPagoWebhook } from '../_shared/mercado-pago.ts';
-import { mercadoPagoConfig, syncMercadoPagoCheckout } from '../_shared/mercado-pago-checkout.ts';
-import type { Order } from '../_shared/orders.ts';
+import { verifyMercadoPagoWebhook } from '../_shared/payments/mercado-pago/mercado-pago.ts';
+import { mercadoPagoConfig, syncMercadoPagoCheckout } from '../_shared/payments/mercado-pago/mercado-pago-checkout.ts';
+import type { Order } from '../_shared/registration/orders.ts';
 
 export const webhookHandler = handler('actv-mercadopago-webhook', async (request) => {
   const { webhookSecret } = mercadoPagoConfig();
