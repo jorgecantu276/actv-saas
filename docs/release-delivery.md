@@ -49,8 +49,10 @@ Staging environment secrets:
   `ACTV_LEGACY_WORDPRESS_ORIGIN`, `ACTV_STAFF_ORIGIN` and optional telemetry setting. The backend
   URL must match the enrolled project. The provider access key stays in Edge
   secrets, not in this app configuration.
-- `HOSTINGER_API_TOKEN`: the hosting credential, available from the existing
-  repository secret or a narrower environment secret.
+- `HOSTINGER_API_TOKEN`: use an `actv-staging` environment secret for the
+  approved staging-site credential. GitHub falls back to the repository secret
+  when the environment secret is absent. The staging job verifies read access
+  to the reviewed Hostinger site before changing the Supabase backend.
 
 Hostinger's environment-read API masks values. Never copy its `********`
 values into a replacement request. Deployment sends the full desired real
@@ -165,3 +167,6 @@ references used: [Hostinger CLI](https://github.com/hostinger/api-cli/tree/v5.0.
 [Node versions](https://www.hostinger.com/support/how-to-select-the-node-js-version-for-your-application/),
 [Supabase Management API](https://supabase.com/docs/reference/api/introduction),
 [Supabase billing](https://supabase.com/docs/guides/platform/billing-on-supabase).
+
+Use the [staging race rehearsal](staging-rehearsal.md) to record workflow,
+operator, device, alerts, and recovery evidence for the staged release.

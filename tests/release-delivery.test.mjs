@@ -8,6 +8,7 @@ import { digest, identityFor, validateCi, validateProductionAcceptance, validate
 import { prepareRelease } from '../scripts/releases/package.mjs';
 import { observeDeployment } from '../scripts/releases/probe.mjs';
 import { migrationTransaction } from '../scripts/releases/staging-backend.mjs';
+import { checkStagingHostingAccess } from '../scripts/releases/hostinger-preflight.mjs';
 import { deployHostinger, validateAppEnvironment } from '../scripts/releases/hostinger.mjs';
 import { sha256 } from '../scripts/releases/contract.mjs';
 import { gitObject, sourceTreeHash, verifyPayload } from '../scripts/releases/payload.mjs';
@@ -231,4 +232,26 @@ test('source packaging binds committed bytes and backend jobs; ignores untracked
     put('private-configuration.json', 'synthetic-private-marker');
     assert.throws(() => prepareRelease({ cwd: repo, sourceSha: sha, target: staging, run: { ...run, head_sha: sha }, evidence: { ...evidence, sourceSha: sha }, output: join(temp, 'refused') }), /clean/);
   } finally { rmSync(temp, { recursive: true, force: true }); }
+});
+
+test('staging hosting preflight uses only the reviewed build inventory and omits provider errors', () => {
+  const environment = { HOSTINGER_API_TOKEN: 'synthetic-credential' };
+  let calls = 0;
+  const runCommand = (executable, args, options) => {
+    calls++;
+    assert.equal(executable, 'hostinger');
+    assert.deepEqual(args, ['hosting', 'nodejs', 'list-builds', 'staging-pdv.actv.mx',
+      '--per-page', '1', '--format', 'json', '--no-input']);
+    assert.equal(options.env, environment);
+    return '{"data":[]}';
+  };
+  assert.throws(() => checkStagingHostingAccess(production, { environment, runCommand }), /reviewed staging target/);
+  assert.throws(() => checkStagingHostingAccess(staging, { environment: {}, runCommand }), /actv-staging/);
+  assert.equal(calls, 0);
+  checkStagingHostingAccess(staging, { environment, runCommand });
+  assert.equal(calls, 1);
+  assert.throws(() => checkStagingHostingAccess(staging, { environment, runCommand: () => '{}' }), /unexpected staging build inventory/);
+  assert.throws(() => checkStagingHostingAccess(staging, {
+    environment, runCommand: () => { throw Error('private provider response'); },
+  }), { message: 'Cannot read the staging Hostinger build inventory. Verify the GitHub staging credential and site access.' });
 });
