@@ -11,6 +11,6 @@ The base of this branch is `3deb008e28ef9638b6251423437b143835145fea`, observed 
 | Local payment work | Bring forward reconnect polling for the existing Stripe or Mercado Pago order. Keep the deployed provider handlers, rejection states, release modes, and late-capture migration. The migration and some local handler deltas were already present on the staged source. |
 | Local UI work | Review the new access and organizer service routes, palette, and navigation against the current runner, staff, and organizer flows in a separate UI change. Their working files remain in the original checkout. |
 
-The checkout browser regression stalls the ordinary backoff, reconnects during a pending order, sends two online notifications, and verifies that the existing order is checked once and displays its folio. The browser uses an intercepted provider response.
+For Stripe and Mercado Pago, the browser regression reconnects once during backoff and once while a poll is pending. In each scenario, it sends duplicate online notifications and verifies one additional check of the original order and display of the folio. The browser uses intercepted responses.
 
 Confirm the exact integrated SHA and synthetic database/browser evidence before requesting independent review. Hosted provider, physical station, recovery, operator, and cutover acceptance remain in the [readiness record](implementation-readiness.json). Keep deployments and sales activation separate from this source review.

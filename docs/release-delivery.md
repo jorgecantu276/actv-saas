@@ -62,8 +62,10 @@ hash, race mode, WordPress origin and staff origin, so changing those values
 requires a new target binding and release identity. Server credentials are never
 hashed into that identity. Public credentials must be an anon-role JWT for the
 target or a publishable key; a service-role/secret key is refused in that slot.
-Read-only Auth checks verify both keys against the selected backend before any
-hosting mutation. Secret values, raw CLI logs and private files
+Staging validates the app configuration and verifies both keys against the
+selected backend with read-only Auth requests before applying migrations or
+deploying Edge functions. Hosting checks the configuration and keys again
+before publishing the app. Secret values, raw CLI logs and private files
 never enter the source/published evidence artifacts.
 
 The staging backend adapter checks the real project identity, refuses unknown

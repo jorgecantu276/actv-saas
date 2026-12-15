@@ -150,9 +150,10 @@ jobs:
           path: ${{ runner.temp }}/actv-release
       - name: Install the verified deployment client
         run: bash scripts/releases/install-hostinger.sh
-      - name: Check access to Hostinger staging before backend changes
+      - name: Check staging hosting, application configuration and Auth before backend changes
         env:
           HOSTINGER_API_TOKEN: ${{ secrets.HOSTINGER_API_TOKEN }}
+          ACTV_APP_ENV_JSON: ${{ secrets.ACTV_APP_ENV_JSON }}
         run: node scripts/releases/hostinger-preflight.mjs ops/staging-target.json
       - name: Deploy forward schema and candidate functions only to synthetic staging
         env:

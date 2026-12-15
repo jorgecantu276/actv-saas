@@ -120,6 +120,7 @@ export default function Checkout({ slug }: { slug: string }) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let retries = 0;
     let inFlight = false;
+    let checkOnReconnect = false;
     const check = async () => {
       if (controller.signal.aborted || inFlight) return;
       clearTimeout(timer);
@@ -150,10 +151,20 @@ export default function Checkout({ slug }: { slug: string }) {
       } finally {
         inFlight = false;
       }
-      if (!controller.signal.aborted) timer = setTimeout(check, Math.min(4000 * 2 ** retries++, 20_000));
+      if (controller.signal.aborted) return;
+      if (checkOnReconnect) {
+        checkOnReconnect = false;
+        void check();
+        return;
+      }
+      timer = setTimeout(check, Math.min(4000 * 2 ** retries++, 20_000));
     };
     const onOnline = () => {
       retries = 0;
+      if (inFlight) {
+        checkOnReconnect = true;
+        return;
+      }
       void check();
     };
     window.addEventListener('online', onOnline);

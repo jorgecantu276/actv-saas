@@ -97,7 +97,7 @@
     {
       "id": "E4",
       "scope": "historical_source_defect",
-      "reference": "Pre-0.2.0-rc.3 features/kit-handover/TabEntregaKits.tsx",
+      "reference": "Pre-0.2.0-rc.3 components/TabEntregaKits.tsx",
       "supports": "Guarded handover rejects zero-row success; file removal is attempted without checking success; other update errors skip that cleanup"
     },
     {
@@ -157,7 +157,7 @@
     {
       "id": "E14",
       "scope": "2026-12-11_exact_source_and_provider_gap",
-      "reference": "https://github.com/jorgecantu276/actv-saas/actions/runs/48704251269; supabase/functions/_shared/payments/mercado-pago/mercado-pago-oauth.ts at 5055f92",
+      "reference": "https://github.com/jorgecantu276/actv-saas/actions/runs/48704251269; https://github.com/jorgecantu276/actv-saas/blob/5055f926f6b5edfea3c5eb5eea41f1ff5bf38421/supabase/functions/_shared/mercado-pago-oauth.ts",
       "supports": "The payment candidate passed synthetic source CI. The completed f6e554a staging receipt records provider acceptance not run and scheduled jobs not enrolled. Mercado Pago organizer OAuth and direct checkout in the candidate are sandbox-only. Both providers still need hosted checkout, and Mercado Pago needs live-mode support before launch."
     },
     {
