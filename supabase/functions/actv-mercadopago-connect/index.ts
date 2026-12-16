@@ -19,7 +19,7 @@ export const mercadoPagoConnectHandler = handler('actv-mercadopago-connect', asy
     const verifier = await encryptOAuthSecret(proof.verifier, config.key, context.organizer_id, false);
     await rpc('actv_mp_oauth_begin', { p_operator: actor, p_event_id: event, p_live_mode: false,
       p_state_hash: proof.stateHash, p_browser_hash: await oauthHash(browser), p_verifier_ciphertext: verifier });
-    const url = new URL('https://auth.mercadopago.com/authorization');
+    const url = new URL('https://auth.mercadopago.com.mx/authorization');
     url.search = new URLSearchParams({ response_type: 'code', client_id: config.clientId, platform_id: 'mp',
       redirect_uri: config.redirect, state: proof.state, code_challenge: proof.challenge, code_challenge_method: 'S256' }).toString();
     return { authorizationUrl: url.href, browserSecret: browser };

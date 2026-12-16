@@ -456,7 +456,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
       if (!response.ok) throw new Error('connection_failed');
       const data = await response.json();
       const url = typeof data.authorizationUrl === 'string' ? URL.parse(data.authorizationUrl) : null;
-      if (url?.origin !== 'https://auth.mercadopago.com' || url.pathname !== '/authorization') throw new Error('invalid_redirect');
+      if (url?.origin !== 'https://auth.mercadopago.com.mx' || url.pathname !== '/authorization') throw new Error('invalid_redirect');
       window.location.assign(url.href);
     } catch { setError('No se pudo iniciar la conexión con Mercado Pago.'); setBusy(false); }
   }
@@ -686,7 +686,11 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                   {showFeedback('provider')}
                   {usesMercadoPago ? <section className={styles.fields} aria-labelledby="mercado-pago-title">
                      <h2 id="mercado-pago-title">Cobros con Mercado Pago de prueba</h2>
-                     <p className={styles.muted}>{mpStatus?.ready ? 'Cuenta vinculada.' : 'Conecta la cuenta del organizador para cobrar.'}</p>
+                     {mpStatus?.ready ? <p className={styles.muted}>Cuenta vinculada.</p>
+                       : <p className={styles.muted}>Inicia sesión con el vendedor de prueba antes de autorizar la conexión.</p>}
+                     <a data-actv-command="secondary" href="https://www.mercadopago.com.mx/developers/panel/app" target="_blank" rel="noopener noreferrer">
+                       Abrir Mercado Pago <ArrowUpRight size={16} aria-hidden="true" />
+                     </a>
                      <button data-actv-command="primary" type="button" disabled={busy || signingOut} onClick={connectMercadoPago}>
                        {mpStatus?.ready ? 'Volver a vincular' : 'Conectar Mercado Pago'} <ArrowUpRight size={16} aria-hidden="true" />
                      </button>
