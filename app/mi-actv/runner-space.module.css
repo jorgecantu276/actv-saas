@@ -27,6 +27,7 @@
 .passportHero { display: grid; grid-template-columns: 1fr 1.35fr; margin-top: 18px; border: 1px solid var(--line); background: var(--paper); }
 .passportIntro { margin-top: 12px; color: var(--muted); }
 .passportPhoto { min-height: clamp(156px, 24vw, 290px); }
+.passportPhoto figcaption { max-width: calc(100% - 24px); border-radius: 6px; background: var(--paper); color: var(--ink); }
 .runnerEmail { margin: 5px 0 0; color: var(--muted); font-size: .84rem; overflow-wrap: anywhere; }
 .passportCount { position: relative; display: flex; flex-direction: column; justify-content: center; overflow: hidden; padding: 32px 40px; background: #202d29; color: #fcfbf8; }
 .passportCount > :not(.track) { position: relative; }
