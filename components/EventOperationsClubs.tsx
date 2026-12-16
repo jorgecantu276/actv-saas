@@ -156,7 +156,7 @@ export default function EventOperationsClubs() {
   }
 
   return <section className="space-y-6" aria-label="Directorio de clubes">
-    <header><h2 className="text-xl font-bold">Clubes y equipos</h2><p className="mt-1 text-sm text-slate-600">Directorio de personal. Los conteos e integrantes se consultan en el servidor por páginas.</p></header>
+    <header><h2 className="text-xl font-bold">Clubes y equipos</h2></header>
     {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-red-800">{error}</p>}
     {message && <p role="status" className="rounded-lg bg-slate-100 p-3 text-sm">{message}</p>}
     <form onSubmit={event => void save(event)} className="space-y-3 rounded-xl border border-slate-200 p-4">

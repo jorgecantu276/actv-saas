@@ -36,6 +36,7 @@ export type OrderStatus = {
   currency?: string;
   provider?: OnlineProvider;
   paymentNeedsReview?: boolean;
+  resumeInApp?: boolean;
   race?: RaceDetails;
   participants?: { folio: string; name: string; packageName: string }[];
 };
@@ -82,6 +83,9 @@ export const formattedPrice = (amount: number, currency: string) =>
 
 export const orderStatusPath = (orderId: string, orderToken: string) =>
   `/registro/estado?orden=${encodeURIComponent(orderId)}#token=${encodeURIComponent(orderToken)}`;
+
+export const resumeOrderPath = (slug: string, orderId: string, orderToken: string) =>
+  `/carreras/${encodeURIComponent(slug)}?pago=retomar&orden=${encodeURIComponent(orderId)}#token=${encodeURIComponent(orderToken)}`;
 
 export const providerLabels = { stripe: 'Stripe', mercadopago: 'Mercado Pago' } as const;
 

@@ -25,7 +25,8 @@ export async function verifyLinkingBrowser({ managerPage, browser, appOrigin, ap
   await managerPage.getByLabel('Buscar carrera', { exact: true }).fill(raceName);
   await managerPage.getByRole('listitem').filter({ hasText: raceName }).getByRole('button', { name: 'Operar carrera', exact: true }).click();
   const row = managerPage.getByRole('row').filter({ hasText: 'Browser Linking Participant' });
-  await row.getByRole('button', { name: 'Detalle', exact: true }).click();
+  await row.getByRole('button').click();
+  await managerPage.getByRole('region', { name: 'Inscripción seleccionada', exact: true }).getByRole('button', { name: 'Detalle', exact: true }).click();
   const linking = managerPage.getByRole('region', { name: 'Vinculación personal del participante', exact: true });
   mark('staff invitation create and lost-response recovery');
   await linking.getByLabel('Correo confirmado del participante', { exact: true }).fill(recipient.email);
@@ -100,11 +101,11 @@ export async function verifyLinkingBrowser({ managerPage, browser, appOrigin, ap
     }));
     await managerPage.getByRole('button', { name: 'Cerrar detalle', exact: true }).click();
     mark('original attendance observation');
-    await row.getByRole('button', { name: 'Registrar asistencia', exact: true }).click();
+    await managerPage.getByRole('region', { name: 'Inscripción seleccionada', exact: true }).getByRole('button', { name: 'Registrar asistencia', exact: true }).click();
     await managerPage.getByRole('status').filter({ hasText: 'Asistencia confirmada · Folio ' + registration.folio_asignado }).waitFor();
-    await row.getByText('Presente', { exact: true }).waitFor();
+    await managerPage.getByRole('region', { name: 'Inscripción seleccionada', exact: true }).getByText('Presente', { exact: true }).waitFor();
     check(await managerPage.getByRole('searchbox', { name: 'Folio o participante' }).evaluate(element => element === document.activeElement));
-    await row.getByRole('button', { name: 'Detalle', exact: true }).click();
+    await managerPage.getByRole('region', { name: 'Inscripción seleccionada', exact: true }).getByRole('button', { name: 'Detalle', exact: true }).click();
     const attendance = managerPage.locator('section').filter({ has: managerPage.getByRole('heading', { name: 'Historial de asistencia', exact: true }) }).last();
     await attendance.getByText('Asistencia confirmada · Revisión 0', { exact: true }).waitFor();
     mark('audited attendance stale revision recovery');

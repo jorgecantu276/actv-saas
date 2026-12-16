@@ -2,37 +2,40 @@
 
 import Image from 'next/image';
 import { useState } from 'react';
+import type { EditorialPhoto } from './race-photography';
 import styles from './race-journey.module.css';
 
-export function RacePhoto({ src, alt = '', caption, priority = false, retainFrame = false, className, sizes }: {
-  src: string | null | undefined;
+const localPhoto = /^(?:\/historico\/[a-z\d-]+\.jpg|\/actv-corredores-matamoros\.jpg)$/;
+
+function usableSource(src: string | null | undefined) {
+  if (!src) return false;
+  if (localPhoto.test(src)) return true;
+  const url = URL.parse(src);
+  return url?.protocol === 'https:' && !url.username && !url.password;
+}
+
+export function RacePhoto({ src, alt = '', caption, fallback, priority = false, retainFrame = false, className, sizes }: {
+  src?: string | null;
   alt?: string;
   caption?: string;
+  fallback?: EditorialPhoto;
   priority?: boolean;
   retainFrame?: boolean;
   className?: string;
   sizes: string;
 }) {
-  const [failedSource, setFailedSource] = useState<string | null>(null);
-  if (!src) return null;
-
-  const local = /^\/historico\/[a-z\d-]+\.jpg$/.test(src);
-  if (!local) {
-    try {
-      const url = new URL(src);
-      if (url.protocol !== 'https:' || url.username || url.password) return null;
-    } catch {
-      return null;
-    }
-  }
-
-  if (failedSource === src) return retainFrame ? <div aria-hidden="true" className={`${styles.photo} ${className ?? ''}`} /> : null;
+  const [failedSources, setFailedSources] = useState<string[]>([]);
+  const photo = src && usableSource(src) && !failedSources.includes(src)
+    ? { src, alt, caption }
+    : fallback && !failedSources.includes(fallback.src) ? fallback : null;
+  const frame = `${styles.photo} ${className ?? ''}`;
+  if (!photo) return retainFrame ? <div aria-hidden="true" className={frame} /> : null;
 
   return (
-    <figure className={`${styles.photo} ${className ?? ''}`}>
-      <Image src={src} alt={alt} fill sizes={sizes} preload={priority} unoptimized={!local}
-        referrerPolicy="no-referrer" onError={() => setFailedSource(src)} />
-      {caption && <figcaption>{caption}</figcaption>}
+    <figure className={frame}>
+      <Image src={photo.src} alt={photo.alt} fill sizes={sizes} preload={priority} unoptimized={!localPhoto.test(photo.src)}
+        referrerPolicy="no-referrer" onError={() => setFailedSources(previous => [...previous, photo.src])} />
+      {photo.caption && <figcaption>{photo.caption}</figcaption>}
     </figure>
   );
 }

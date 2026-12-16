@@ -16,7 +16,7 @@
 .rosterFilters{display:flex;flex-wrap:wrap;gap:8px}
 .rosterFilterSelect{display:none}
 .rosterFilters :global(.actv-choice)>span{border-radius:999px;background:transparent;border-color:var(--actv-control-edge)}
-.rosterFilters :global(.actv-choice)>input:checked+span{background:var(--actv-ink);border-color:var(--actv-ink)}
+.rosterFilters :global(.actv-choice)>input:checked+span{background:var(--actv-wash);border-color:var(--actv-violet);color:var(--actv-focus)}
 .rosterCount{min-height:20px;color:var(--actv-neutral);font-size:.85rem;font-variant-numeric:tabular-nums}
 .rosterEmpty{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
 .rosterRows[aria-busy='true']{opacity:.70}
@@ -60,7 +60,7 @@
 .roster .list button{flex:none;max-width:46%}
 .recordSection details summary{min-height:44px;align-content:center;color:var(--actv-neutral);font-weight:650;cursor:pointer}
 .recordMessage{padding:9px 12px;border-left:3px solid var(--actv-action);background:#fff1dd;font-size:.9rem}
-.surface :focus-visible,.recordDialog :focus-visible{outline:2px solid #13451f;outline-offset:3px}
+.surface :focus-visible,.recordDialog :focus-visible{outline:2px solid var(--actv-focus);outline-offset:3px}
 .eventBadge{display:inline-block;padding:3px 7px;border-radius:6px;font-weight:700;background:#edf0f4;color:#263247}.eventBadge[data-test=true]{background:#fff1dd;color:#813804}
 @media(max-width:600px){.table thead{display:none}.table,.table tbody,.table tr,.table td{display:block}.table tr{border-top:1px solid var(--actv-rule);padding:12px 0}.table td{border:0;padding:4px 0}.table td:last-child{padding-top:9px}.rosterTable tr>td:last-child{width:auto}.rosterSearch input{min-height:52px;padding-left:38px;font-size:1rem}.searchIcon{left:10px;width:18px}.clearRosterSearch{top:4px}}
 
@@ -206,4 +206,126 @@
     border-radius: 12px;
   }
   .surface[data-actv-december] .rosterTable tr + tr { margin-top: 10px; }
+}
+
+
+.surface[data-actv-december] .header { padding-block: 8px; }
+.surface[data-actv-december] .suiteBrand {
+  font: 800 clamp(1.65rem, 3.5vw, 2.4rem)/1 var(--actv-display), sans-serif;
+  letter-spacing: -.04em;
+}
+.surface[data-actv-december] .suiteName { border-inline-start: 1px solid var(--actv-chrome-edge); padding-inline-start: 10px; }
+.surface[data-actv-december] .eventHeader {
+  padding: clamp(12px, 2.5vw, 22px);
+  background: var(--actv-panel);
+  border: 1px solid var(--actv-surface-border);
+  border-radius: 14px 14px 0 0;
+}
+.surface[data-actv-december] .eventHeader h1 { font-size: clamp(1.65rem, 4vw, 2.65rem); line-height: 1.06; }
+.eventContext { margin: 0 0 8px; color: var(--actv-neutral); font: 650 .79rem var(--font-geist-mono), monospace; overflow-wrap: anywhere; }
+.surface[data-actv-december] .stationTabs { border-top: 0; border-radius: 0 0 12px 12px; background: var(--actv-surface); }
+.surface[data-actv-december] .stationTabs button[aria-pressed=true] { background: var(--actv-wash); }
+.surface[data-actv-december] :is(.portals a, .managementLinks button):hover { background: var(--actv-panel); }
+.surface[data-actv-december] .managementLinks button { color: var(--actv-ink); }
+.surface[data-actv-december] .workArea:is([data-tool="reports"], [data-tool="settings"], [data-tool="intake"], [data-tool="athletes"], [data-tool="clubs"], [data-tool="users"], [data-tool="quotes"], [data-tool="kits"]) {
+  background: var(--actv-surface);
+  padding: clamp(10px, 1.7vw, 19px);
+  border: 1px solid var(--actv-surface-border);
+  border-radius: 12px;
+}
+.workArea { min-width: 0; }
+.workArea[data-tool] :global(.bg-white):not(img) { background-color: var(--actv-control-paper); }
+.workArea[data-tool] :global(.bg-slate-50),
+.workArea[data-tool] :global(.bg-slate-100) { background-color: var(--actv-panel); }
+.workArea[data-tool] :global(.border-slate-100),
+.workArea[data-tool] :global(.border-slate-200) { border-color: var(--actv-rule); }
+.workArea[data-tool] :global(.ring-slate-200) { --tw-ring-color: var(--actv-rule); }
+.workArea[data-tool] :global(.text-slate-900) { color: var(--actv-ink); }
+.workArea[data-tool] :global(.text-slate-400),
+.workArea[data-tool] :global(.text-slate-500) { color: var(--actv-neutral); }
+.workArea[data-tool] :global(.rounded-3xl) { border-radius: 12px; }
+.workArea[data-tool] :global(.rounded-2xl) { border-radius: 10px; }
+.workArea[data-tool] :is(button,a):global(.bg-slate-900):not(:disabled) {
+  background-color: var(--actv-violet);
+  color: var(--actv-on-action);
+}
+.workArea[data-tool] :is(button,a):global(.bg-slate-900):hover:not(:disabled) { background-color: var(--actv-violet-hover); }
+.workArea[data-tool] :is(input, select, textarea):not([type=radio], [type=checkbox], [type=file]) {
+  min-height: 44px;
+  color: var(--actv-ink);
+  border-radius: var(--actv-radius);
+}
+.workArea[data-tool] :is(th, thead tr):global([class*="bg-slate-"]) { background-color: var(--actv-panel); }
+.workArea[data-tool] :is(h2, h3):global(.font-black) { font-weight: 720; }
+.surface[data-actv-december] :is(.field input, .field select, .field textarea, .input) {
+  background: var(--actv-control-paper); color: var(--actv-ink); border-color: var(--actv-control-edge);
+}
+.surface[data-actv-december] .button:not(.primary,.danger) { background: var(--actv-control-paper); }
+.surface[data-actv-december] .rosterDesk {
+  display: grid;
+  grid-template-columns: minmax(0, .62fr) minmax(0, 1fr);
+  padding: 0;
+  border-radius: 12px;
+  background: var(--actv-surface);
+}
+.deskIndex {
+  min-width: 0;
+  background: var(--actv-panel);
+  border-radius: 12px 0 0 12px;
+  padding: clamp(12px, 2.5vw, 22px);
+  border-inline-end: 1px solid var(--actv-rule);
+}
+.deskResults table { width: 100%; text-align: left; border-collapse: separate; border-spacing: 0 3px; }
+.deskResults td { width: 100%; padding: 0; }
+.deskResults button { display: grid; width: 100%; gap: 3px; padding: 9px 11px; border: 1px solid transparent; border-radius: var(--actv-radius); text-align: left; cursor: pointer; }
+.deskResults button span { color: var(--actv-neutral); font-size: .82rem; overflow-wrap: anywhere; }
+.deskResults button strong { overflow-wrap: anywhere; }
+.deskResults button[aria-pressed="true"] { background: var(--actv-wash); border-color: var(--actv-violet); color: var(--actv-focus); }
+.deskResults button:hover:not([aria-pressed="true"]) { background: var(--actv-surface); }
+.deskTask { min-width: 0; padding: clamp(12px, 2.6vw, 26px); }
+.deskTask h2 { font: 720 clamp(1.4rem, 3.2vw, 2.2rem)/1.07 var(--actv-ui); overflow-wrap: anywhere; }
+.deskFolio { margin-bottom: 7px; font: 650 .9rem var(--font-geist-mono), monospace; color: var(--actv-neutral); overflow-wrap: anywhere; }
+.deskEmpty p { max-width: 44ch; margin-top: 12px; color: var(--actv-neutral); }
+.deskFacts { margin: 18px 0; }
+.deskFacts > div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px 15px; padding: 9px 0; border-bottom: 1px solid var(--actv-rule); }
+.deskFacts dt { color: var(--actv-neutral); }
+.deskFacts dd { font-weight: 650; }
+.deskActions { display: flex; flex-wrap: wrap; gap: 8px; }
+.deskActions button { border: 1px solid var(--actv-control-edge); border-radius: var(--actv-radius); }
+.deskActions .rosterAction:hover:not(:disabled) { background: var(--actv-panel); }
+.surface[data-actv-december] .deskActions .checkInAction,
+.surface[data-actv-december] :global(button.bg-slate-900[type="submit"]):not(:disabled) {
+  background: var(--actv-violet); color: var(--actv-on-action); border-color: var(--actv-violet);
+}
+.surface[data-actv-december] .deskActions .checkInAction:hover:not(:disabled),
+.surface[data-actv-december] :global(button.bg-slate-900[type="submit"]):hover:not(:disabled) { background: var(--actv-violet-hover); }
+.surface[data-actv-december] .recordDialog { background: var(--actv-surface); color: var(--actv-ink); }
+.deskResults[aria-busy=true] { opacity: .72; }
+@media (max-width: 740px) {
+  .surface[data-actv-december] .rosterDesk { grid-template-columns: minmax(0, 1fr); }
+  .deskIndex { border-inline-end: 0; border-bottom: 1px solid var(--actv-rule); border-radius: 12px 12px 0 0; }
+}
+@media (max-width: 360px) {
+  .surface[data-actv-december] .suiteName { display: none; }
+}
+@media (min-width: 1100px) {
+  .stationWorkspace {
+    display: grid;
+    grid-template-columns: minmax(11rem, .24fr) minmax(0, 1fr);
+    gap: 10px;
+    padding-top: 10px;
+  }
+  .surface[data-actv-december] .stationTabs {
+    flex-direction: column;
+    align-items: stretch;
+    align-self: start;
+    gap: 3px;
+    padding: 6px;
+    margin: 0;
+    border: 1px solid var(--actv-rule);
+    border-radius: 10px;
+    background: var(--actv-panel);
+  }
+  .surface[data-actv-december] .stationTabs button { justify-content: start; text-align: start; line-height: 1.24; }
+  .surface[data-actv-december] .eventHeader { border-radius: 12px; }
 }

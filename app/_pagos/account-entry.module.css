@@ -41,10 +41,6 @@
   padding-block: 24px 34px;
 }
 
-.layout[data-compact='true'] {
-  grid-template-columns: minmax(0, 1fr);
-  min-height: 0;
-}
 
 .imagePanel {
   position: relative;
@@ -168,34 +164,48 @@
   .switcher { margin-bottom: 19px; }
 }
 
-.surface[data-actv-december] .header { width: 100%; padding-inline: max(16px, calc((100% - 1250px) / 2)); }
-.surface[data-actv-december] .imagePanel img { filter: grayscale(1); }
-.surface[data-actv-december] .formPanel { background: var(--actv-control-paper); border-top: 2px solid var(--actv-ink); }
-.surface[data-actv-december] .switcher button[aria-pressed=true] { border-bottom-color: var(--actv-focus); }
 
-.surface[data-actv-december] .submit { background: var(--actv-action); color: var(--actv-ink); border-radius: var(--actv-radius); }
-.surface[data-actv-december] .submit:hover:not(:disabled) { background: var(--actv-action-hover); }
-
-.surface[data-actv-december] .layout { align-items: stretch; max-width: 1050px; gap: 16px; padding-block: clamp(18px, 5vw, 56px); }
-.surface[data-actv-december] .imagePanel { border-radius: 18px; }
-.surface[data-actv-december] .imagePanel img { filter: saturate(.76); }
-.surface[data-actv-december] .formPanel {
-  padding: clamp(16px, 4vw, 44px);
+.surface[data-actv-december] { background: var(--actv-paper); color: var(--actv-ink); }
+.surface[data-actv-december] .header { width: 100%; padding-inline: max(16px, calc((100% - 1160px) / 2)); }
+.surface[data-actv-december] .layout {
+  align-items: stretch;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .8fr);
+  max-width: 940px;
+  min-height: 0;
+  gap: 12px;
+  padding-block: clamp(16px, 4vw, 42px);
+}
+.surface[data-actv-december] .accessTitle {
+  grid-column: 1 / -1;
+  padding: 14px clamp(14px, 3vw, 24px);
+  background: var(--actv-panel);
   border: 1px solid var(--actv-surface-border);
-  border-radius: 18px;
+  border-radius: 12px;
+  font-size: clamp(1.75rem, 4vw, 2.65rem);
+  line-height: 1.08;
+}
+.surface[data-actv-december] .imagePanel { grid-column: 2; grid-row: 2; border-radius: 12px; min-height: 0; background: var(--actv-panel); }
+.surface[data-actv-december] .imagePanel figcaption { background: var(--actv-chrome); color: var(--actv-chrome-ink); }
+.surface[data-actv-december] .formPanel {
+  grid-column: 1;
+  grid-row: 2;
+  padding: clamp(14px, 3vw, 28px);
+  background: var(--actv-surface);
+  border: 1px solid var(--actv-surface-border);
+  border-radius: 12px;
   box-shadow: var(--actv-card-shadow);
 }
-.surface[data-actv-december] .formInner h1 {
-  font-family: var(--actv-december-display);
-  font-size: clamp(1.65rem, 4vw, 2.65rem);
-  font-style: normal;
-  line-height: 1.12;
-  text-transform: none;
+.surface[data-actv-december] .formPanel h2 { margin: 0 0 8px; font: 720 clamp(1.35rem, 3vw, 1.9rem)/1.12 var(--actv-ui); }
+.surface[data-actv-december] .formInner p:not(.error) { color: var(--actv-neutral); }
+.surface[data-actv-december] .switcher { gap: 4px; border: 0; padding: 3px; background: var(--actv-panel); border-radius: 10px; }
+.surface[data-actv-december] .switcher button { flex: 1 1 auto; min-height: 44px; border: 0; border-radius: 8px; color: var(--actv-ink); }
+.surface[data-actv-december] .switcher button[aria-pressed=true] { color: var(--actv-focus); background: var(--actv-wash); box-shadow: 0 1px 3px #263f5529; }
+.surface[data-actv-december] .formInner input {
+  min-width: 0; color: var(--actv-ink); background: var(--actv-control-paper); border-color: var(--actv-control-edge); border-radius: var(--actv-radius);
 }
-.surface[data-actv-december] .formInner input { min-width: 0; border-radius: var(--actv-radius); }
-.surface[data-actv-december] .switcher { gap: 4px; border: 0; padding: 3px; background: var(--actv-paper); border-radius: 10px; }
-.surface[data-actv-december] .switcher button { flex: 1 1 auto; min-height: 44px; border: 0; border-radius: 8px; }
-.surface[data-actv-december] .switcher button[aria-pressed=true] { color: var(--actv-focus); background: var(--actv-control-paper); box-shadow: 0 1px 4px #21133116; }
+.surface[data-actv-december] .submit { background: var(--actv-violet); color: var(--actv-on-action); border-radius: var(--actv-radius); }
+.surface[data-actv-december] .submit:hover:not(:disabled) { background: var(--actv-violet-hover); }
 @media (max-width: 760px) {
-  .surface[data-actv-december] .layout { gap: 12px; }
+  .surface[data-actv-december] .layout { grid-template-columns: minmax(0, 1fr); }
+  .surface[data-actv-december] .imagePanel { grid-column: 1; grid-row: 3; }
 }

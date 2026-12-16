@@ -11,6 +11,10 @@ import { AccountEntry } from '@/app/_pagos/account-entry';
 import { supabase } from '@/lib/supabase';
 import { attendanceMilestones, runnerHistory, type Registration } from './runner-history';
 import { actvDisplay } from '@/app/_pagos/public-type';
+import { ActvMasthead } from '@/app/_pagos/actv-masthead';
+import { RacePhoto } from '@/app/_pagos/race-art';
+import { actvPhotography } from '@/app/_pagos/race-photography';
+import journey from '../_pagos/race-journey.module.css';
 import styles from './runner-space.module.css';
 import ParticipantLinkRedeemer, { ParticipantInvitationInbox } from './participant-link';
 import { PendingOrders } from './pending-orders';
@@ -61,19 +65,15 @@ export default function RunnerSpace({ liveMode, recoverOrders }: { liveMode: boo
 
   if (session === null) return <AccountEntry audience="runner" returnPath={recoverOrders ? '/mi-actv?pedidos=1' : '/mi-actv'} linkFailed={linkFailed} />;
 
-  return <div data-actv-december className={actvDisplay.variable + ' ' + styles.site}>
-    <header className={styles.header} data-actv-masthead>
-      <div className={styles.shell}>
-        <Link href="/inicio" className={styles.brand} aria-label="Inicio de ACTV">ACTV</Link>
-        <nav aria-label="Mi ACTV">
+  return <div data-actv-motion data-actv-december className={actvDisplay.variable + ' ' + styles.site}>
+    <ActvMasthead suite="Mi ACTV"
+        actions={<nav aria-label="Mi ACTV">
           <Link href="/carreras" className={styles.racesLink}>Ver carreras <ArrowUpRight size={15} aria-hidden="true" /></Link>
           {session && <button type="button" className={styles.signOut} disabled={signingOut} onClick={() => void signOut()}>
             <LogOut size={17} aria-hidden="true" /><span>{signingOut ? 'Cerrando…' : 'Cerrar sesión'}</span>
           </button>}
-        </nav>
-      </div>
-    </header>
-    <main className={styles.shell}>
+        </nav>} />
+    <main className={styles.shell} data-actv-entry>
       {message && <p role="alert" className={styles.error}>{message}</p>}
       {session === undefined
         ? <p role="status" className={styles.loading}>Cargando Mi ACTV…</p>
@@ -117,7 +117,7 @@ function RunnerHistory({ email, liveMode, recoverOrders }: { email?: string; liv
   const previous = otherPast.filter(race => !changed.includes(race));
 
   function rows(items: Registration[]) {
-    return <ul className={styles.raceList}>
+    return <ul className={`${styles.raceList} actv-reveal`}>
       {items.map((item) => <RaceRow key={item.event_id + ':' + item.folio} race={item} today={today}
         onShareChange={(slug) => {
           setDashboard((current) => current && ({
@@ -130,8 +130,13 @@ function RunnerHistory({ email, liveMode, recoverOrders }: { email?: string; liv
   }
 
   return <div className={styles.history}>
-    <h1 className={styles.runnerTitle}>Mi ACTV</h1>
-    {email && <p className={styles.runnerEmail}>{email}</p>}
+    <header data-window-heading data-compact="true" className={journey.photoContext}>
+      <div>
+        <h1 className={styles.runnerTitle}>Mis inscripciones</h1>
+        {email && <p className={styles.runnerEmail}>{email}</p>}
+      </div>
+      <RacePhoto fallback={actvPhotography.roadRunners} className={journey.contextPhoto} sizes="(max-width: 620px) 36vw, 39vw" />
+    </header>
     <ParticipantLinkRedeemer onLinked={retry}/>
     <nav className={styles.sectionNav} aria-label="Secciones de Mi ACTV">
       <a href="#inscripciones">Mis folios</a>
@@ -139,7 +144,7 @@ function RunnerHistory({ email, liveMode, recoverOrders }: { email?: string; liv
       <a href="#pasaporte">Mi pasaporte{dashboard ? ' · ' + history.count : ''}</a>
       <a href="#folios-anteriores">Otras inscripciones</a>
     </nav>
-    <section id="inscripciones" className={styles.historyPanel} aria-labelledby="runner-history-title">
+    <section id="inscripciones" className={`${styles.historyPanel} ${styles.ticketPanel}`} aria-labelledby="runner-history-title">
       <div className={styles.sectionHeader}>
         <h2 id="runner-history-title">Mis próximos folios</h2>
       </div>
@@ -157,6 +162,7 @@ function RunnerHistory({ email, liveMode, recoverOrders }: { email?: string; liv
         <p role="alert">No pudimos actualizar tus folios.</p>
         <button type="button" className={styles.textButton} onClick={retry}>Volver a intentar <RefreshCw size={16} aria-hidden="true" /></button>
       </div>}
+      {dashboard && upcoming.length > 0 && <p className={styles.ticketLabel}>Pase de corredor</p>}
       {dashboard && (upcoming.length > 0
         ? rows(upcoming)
         : <div className={styles.empty}>
@@ -179,7 +185,7 @@ function RunnerHistory({ email, liveMode, recoverOrders }: { email?: string; liv
       {!dashboard && <p role="status" className={styles.loading}>{error ? 'Tu pasaporte no está disponible. Vuelve a intentar arriba.' : 'Abriendo tu pasaporte…'}</p>}
       {dashboard && <>
         <div className={styles.passportHero}>
-          <div className={styles.passportCount}>
+          <div className={`${styles.passportCount} actv-reveal`}>
             <svg className={styles.track} viewBox="0 0 360 280" fill="none" aria-hidden="true">
               <path d="M-40 235H215a91 91 0 0 0 0-182H140a55 55 0 0 0 0 110h260M-40 252H215a108 108 0 0 0 0-216H140a72 72 0 0 0 0 144h260" />
             </svg>

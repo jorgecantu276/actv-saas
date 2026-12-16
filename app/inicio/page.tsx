@@ -5,6 +5,7 @@ import { ArrowDown, ArrowRight, ArrowUpRight } from 'lucide-react';
 import { PublicSite, raceDate } from '../_pagos/public-site';
 import { loadPublicRaces } from '../_pagos/public-races';
 import { RacePhoto } from '../_pagos/race-art';
+import { actvPhotography } from '../_pagos/race-photography';
 import journey from '../_pagos/race-journey.module.css';
 import { additionalRaceArticles, raceArchive, wordpressAccountLinks, wordpressPaths, wordpressResources, wordpressSite } from './wordpress-content';
 import styles from './home.module.css';
@@ -25,9 +26,8 @@ export default async function PublicHome() {
     <PublicSite active="/inicio">
       <section className={styles.hero} aria-labelledby="home-title">
         <div className={styles.heroCanvas}>
-          {featured ? <RacePhoto src={featured.image_url} priority retainFrame sizes="100vw" className={styles.heroPhoto} />
-            : <RacePhoto src="/historico/atleta-playero-podio.jpg" alt="Tres corredoras celebran en el podio del 5K Atleta Playero"
-                caption="5K Atleta Playero · Archivo ACTV" priority retainFrame sizes="100vw" className={styles.heroPhoto} />}
+          <RacePhoto src={featured?.image_url} fallback={featured ? actvPhotography.runners : actvPhotography.podium}
+            priority retainFrame sizes="100vw" className={styles.heroPhoto} />
           <div className={styles.heroCopy}>
             <p className={journey.kicker}>{featured ? 'Próxima carrera' : 'Matamoros, Tamaulipas'}</p>
             <h1 id="home-title">{featured?.name ?? 'Carreras en Matamoros'}</h1>
@@ -83,11 +83,11 @@ export default async function PublicHome() {
           <a className={styles.textLink} href={wordpressSite + wordpressPaths.archive}>Archivo de eventos <ArrowUpRight size={17} aria-hidden /></a>
         </div>
         <ul className={styles.stories}>
-          {raceArchive.map((race, index) => (
-            <li key={race.path} className={index === 0 ? styles.leadStory : undefined}>
+          {raceArchive.map(race => (
+            <li key={race.path}>
               <article>
                 <a href={wordpressSite + race.path} className={styles.storyLink}>
-                  <Image src={race.image} alt={race.alt} width={768} height={512} sizes={index === 0 ? '(max-width: 760px) 100vw, 56vw' : '(max-width: 760px) 40vw, 19vw'} />
+                  <Image src={race.image} alt={race.alt} width={768} height={512} sizes="(max-width: 480px) 90vw, (max-width: 940px) 45vw, 31vw" />
                   <div className={styles.storyCopy}>
                     <time dateTime={race.date}>{raceDate(race.date)}</time>
                     <h3>{race.title}</h3>
@@ -99,7 +99,7 @@ export default async function PublicHome() {
           ))}
         </ul>
         <details className={styles.otherStories}>
-          <summary>Más crónicas de 2026 <ArrowDown size={17} aria-hidden /></summary>
+          <summary>Más crónicas de 2026 <ArrowDown size={17} data-actv-chevron aria-hidden /></summary>
           <ul>
             {additionalRaceArticles.map((race) => (
               <li key={race.path}>

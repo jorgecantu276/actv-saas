@@ -5,6 +5,9 @@ import { ArrowUpRight } from 'lucide-react';
 import { PublicSite, raceDate } from '../_pagos/public-site';
 import { loadPublicRaces, type PublicRace } from '../_pagos/public-races';
 import { raceArchive } from '../inicio/wordpress-content';
+import { RacePhoto } from '../_pagos/race-art';
+import { actvPhotography } from '../_pagos/race-photography';
+import journey from '../_pagos/race-journey.module.css';
 import styles from './calendar.module.css';
 
 export const dynamic = 'force-dynamic';
@@ -50,7 +53,10 @@ export default async function RacesPage({ searchParams }: { searchParams: Promis
   return (
     <PublicSite active="/carreras">
       <div className={styles.page}>
-        <h1 className={styles.title}>Calendario de carreras</h1>
+        <header className={journey.photoContext}>
+          <h1 className={styles.title}>Calendario de carreras</h1>
+          <RacePhoto fallback={actvPhotography.startingLine} className={journey.contextPhoto} priority sizes="(max-width: 620px) 95vw, 39vw" />
+        </header>
         <div className={styles.layout}>
           <section aria-labelledby="upcoming-races">
             <h2 id="upcoming-races" className={styles.sectionTitle}>Próximas carreras</h2>

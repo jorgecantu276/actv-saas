@@ -4,7 +4,7 @@ import {
   startMercadoPagoCheckout,
   syncMercadoPagoCheckout,
 } from '../_shared/mercado-pago-checkout.ts';
-import { mercadoPagoAvailableForEvent } from '../_shared/mercado-pago-direct.ts';
+import { mercadoPagoAvailableForEvent, readMercadoPagoDirect } from '../_shared/mercado-pago-direct.ts';
 import { handleMercadoPagoDirect } from '../_shared/mercado-pago-actions.ts';
 import { handleStripeElements } from '../_shared/stripe-elements-actions.ts';
 import {
@@ -83,6 +83,7 @@ async function onlineStatus(order: Order, checkoutUrl?: string) {
   const { registrations, ...summary } = orderResult(order);
   const result = {
     ...summary,
+    resumeInApp: Boolean(order.stripe_elements || order.mercadopago_direct),
     paymentNeedsReview: order.state === 'pending' && Date.parse(order.expires_at) <= Date.now(),
   };
   if (!order.event_id) return { ...result, checkoutUrl };
@@ -186,6 +187,10 @@ export const checkoutHandler = handler('actv-checkout', async (request) => {
       return onlineStatus(order);
     }
     if (order.provider === 'mercadopago') {
+      if (order.state === 'pending') {
+        const directOrder = await readMercadoPagoDirect(order.order_id, statusToken);
+        if (directOrder) return onlineStatus(directOrder);
+      }
       if (
         order.state === 'pending' && typeof input.paymentId === 'string' &&
         /^[1-9]\d{0,18}$/.test(input.paymentId)

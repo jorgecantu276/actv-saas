@@ -232,7 +232,8 @@ export async function verifyOperationsBrowser(context) {
       check(await trigger.evaluate(element => element === document.activeElement));
     }
     await managerPage.setViewportSize({ width: 1440, height: 1080 });
-    await managerPage.getByRole('row').filter({ hasText: 'Browser Original Participant' }).getByRole('button', { name: 'Detalle', exact: true }).click();
+    await managerPage.getByRole('row').filter({ hasText: 'Browser Original Participant' }).getByRole('button').click();
+    await managerPage.getByRole('region', { name: 'Inscripción seleccionada', exact: true }).getByRole('button', { name: 'Detalle', exact: true }).click();
     const detail = managerPage.getByRole('region', { name: 'Datos e historial de inscripción', exact: true });
     await detail.getByRole('button', { name: 'Corregir datos con motivo', exact: true }).click();
     await detail.getByLabel('Nombre', { exact: true }).fill('Browser Corrected');
@@ -247,14 +248,15 @@ export async function verifyOperationsBrowser(context) {
       throw new Error('ACTV operations browser phase failed: original manager correction detail close');
     });
     const row = managerPage.getByRole('row').filter({ hasText: 'Browser Corrected Participant' });
-    await row.waitFor(); await row.getByRole('button', { name: 'Recibo', exact: true }).click();
+    await row.waitFor(); await row.getByRole('button').click();
+    await managerPage.getByRole('region', { name: 'Inscripción seleccionada', exact: true }).getByRole('button', { name: 'Recibo', exact: true }).click();
     const receipt = managerPage.getByRole('dialog', { name: 'Recibo de inscripción', exact: true });
     await receipt.getByText('Browser Corrected Participant', { exact: false }).waitFor();
     check((await receipt.innerText()).includes(registration.folio_asignado));
     check((await receipt.innerText()).includes('500.00'));
     // Opening/reopening the same receipt never invokes print or another payment.
     await receipt.getByRole('button', { name: 'Cerrar', exact: true }).click();
-    await row.getByRole('button', { name: 'Recibo', exact: true }).click(); await receipt.waitFor();
+    await managerPage.getByRole('region', { name: 'Inscripción seleccionada', exact: true }).getByRole('button', { name: 'Recibo', exact: true }).click(); await receipt.waitFor();
     await receipt.getByRole('button', { name: 'Cerrar', exact: true }).click();
     equal((await db.query('select count(*)::integer as n from public.inscripciones where evento_id=$1', [race])).rows[0].n, 1);
     mkdirSync(join(root, '.verification'), { recursive: true });
@@ -266,7 +268,8 @@ export async function verifyOperationsBrowser(context) {
     equal(await staffPage.getByRole('button', { name: 'Usuarios y asignaciones', exact: true }).count(), 0);
     equal(await staffPage.getByRole('button', { name: 'Conciliación financiera', exact: true }).count(), 0);
     await staffPage.locator('summary').filter({ hasText: 'Administración y reportes' }).click();
-    await staffPage.getByRole('row').filter({ hasText: 'Browser Corrected Participant' }).getByRole('button', { name: 'Detalle', exact: true }).click();
+    await staffPage.getByRole('row').filter({ hasText: 'Browser Corrected Participant' }).getByRole('button').click();
+    await staffPage.getByRole('region', { name: 'Inscripción seleccionada', exact: true }).getByRole('button', { name: 'Detalle', exact: true }).click();
     const staffDetail = staffPage.getByRole('region', { name: 'Datos e historial de inscripción', exact: true });
     await staffDetail.getByText('Revisión 1 · Datos conservados al aceptar la orden', { exact: true }).waitFor();
     equal(await staffDetail.getByRole('button', { name: 'Corregir datos con motivo', exact: true }).count(), 0);

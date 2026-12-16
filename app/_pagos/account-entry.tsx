@@ -1,11 +1,13 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, Mail, MoveUpRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { actvDisplay } from './public-type';
+import { ActvMasthead } from './actv-masthead';
+import { RacePhoto } from './race-art';
+import { actvPhotography } from './race-photography';
 import { useClientReady } from '@/lib/use-client-ready';
 import styles from './account-entry.module.css';
 
@@ -105,21 +107,16 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
   const mailbox = sentTo ? localMailbox() : '';
 
   return (
-    <main data-actv-december={audience === "runner" ? "" : undefined} className={actvDisplay.variable + ' ' + styles.surface}>
-      <header className={styles.header} data-actv-masthead>
-        <Link className={styles.wordmark} href="/inicio" aria-label="Inicio de ACTV">
-          <Image src="/icon-public.png" alt="" width={43} height={43} />
-        </Link>
-        <nav className={styles.nav} aria-label="Accesos de ACTV">
+    <main data-actv-motion data-actv-december data-actv-role={audience} className={actvDisplay.variable + ' ' + styles.surface}>
+      <ActvMasthead suite={audience === 'runner' ? 'Mi ACTV' : 'Organizadores'}
+        actions={<nav className={styles.nav} aria-label="Accesos de ACTV">
           <Link href="/carreras">Ver carreras</Link>
           <Link href={labels.otherPath}>{labels.otherLabel} <MoveUpRight size={13} aria-hidden /></Link>
-        </nav>
-      </header>
-      <div className={styles.layout} data-compact={audience === 'organizer'}>
-        {audience === 'runner' && <figure className={styles.imagePanel}>
-          <Image src="/actv-corredores-matamoros.jpg" alt="Corredores de ACTV en Matamoros" fill sizes="(max-width: 760px) 95vw, 49vw" />
-          <figcaption>Matamoros, Tamaulipas · Foto de ACTV</figcaption>
-        </figure>}
+        </nav>} />
+      <div className={styles.layout} data-actv-entry data-window-heading>
+        <h1 className={styles.accessTitle}>{audience === 'runner' ? 'Entra a tu espacio.' : 'Organiza tu carrera.'}</h1>
+        <RacePhoto fallback={audience === 'runner' ? actvPhotography.runners : actvPhotography.expo}
+          className={styles.imagePanel} sizes="(max-width: 760px) 95vw, 39vw" />
         <section className={styles.formPanel} aria-labelledby="account-entry-title">
           <div className={styles.formInner}>
             <div className={styles.switcher} role="group" aria-label="Acceso a tu cuenta">
@@ -130,7 +127,7 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
               <div className={styles.sent}>
                 <div className={styles.mailIcon}><Mail size={24} aria-hidden /></div>
                 <div role="status">
-                  <h1 id="account-entry-title">Revisa tu correo</h1>
+                  <h2 id="account-entry-title">Revisa tu correo</h2>
                   {mode === 'signup'
                     ? <p>Enviamos un enlace a <strong>{sentTo}</strong>. Ábrelo para confirmar tu correo y entrar.</p>
                     : <p>Si hay una cuenta con el correo <strong>{sentTo}</strong>, recibirás un enlace para entrar.</p>}
@@ -140,7 +137,7 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
               </div>
             ) : (
               <>
-                <h1 id="account-entry-title">{mode === 'signup' ? labels.signupTitle : labels.loginTitle}</h1>
+                <h2 id="account-entry-title">{mode === 'signup' ? labels.signupTitle : labels.loginTitle}</h2>
                 <p>{mode === 'password' ? 'Usa el correo y la contraseña de tu cuenta de ACTV.' : 'Te enviamos un enlace para confirmar tu correo y entrar.'}</p>
                 {audience === 'runner' && <p>{hasInvitation
                   ? 'Entra con el correo de la invitación. Encontrarás el folio en Invitaciones.'

@@ -10,8 +10,10 @@ import {
 } from '../../_pagos/api';
 import { PublicSite, raceDate } from '../../_pagos/public-site';
 import { RacePhoto } from '../../_pagos/race-art';
+import { actvPhotography } from '../../_pagos/race-photography';
 import styles from '../../_pagos/race-journey.module.css';
 import { consentFor } from '../../../lib/registration-contract';
+import { paymentRouteId } from '@/lib/actv-payment-paths';
 import {
   createParticipant, editableFields, emailId, normalizedBirthDate, participantInputId,
   participantName, validateBuyer, validateParticipant, type FieldIssue, type ParticipantForm,
@@ -61,6 +63,7 @@ export default function Checkout({ slug }: { slug: string }) {
   const [checking, setChecking] = useState(false);
   const orderId = order?.orderId;
   const orderToken = order?.orderToken;
+  const orderIsPending = order?.status === 'pending';
   const usesMercadoPago = order?.provider === 'mercadopago';
 
   useEffect(() => {
@@ -72,6 +75,20 @@ export default function Checkout({ slug }: { slug: string }) {
     const controller = new AbortController();
     async function recover() {
       try {
+        if (url.searchParams.get('pago') === 'retomar' && url.searchParams.has('orden')) {
+          const requestedOrder = paymentRouteId(url.searchParams.get('orden'));
+          const requestedToken = paymentRouteId(new URLSearchParams(url.hash.slice(1)).get('token'));
+          if (!requestedOrder || !requestedToken) throw new Error('Enlace incompleto');
+          const current = await paymentFunction<OrderStatus>('actv-checkout', {
+            action: 'status', orderId: requestedOrder, orderToken: requestedToken,
+          }, controller.signal);
+          if (controller.signal.aborted) return;
+          if (current.race?.slug !== slug || (current.status === 'pending' && !current.resumeInApp)) {
+            throw new Error('Pedido incompatible');
+          }
+          setOrder({ ...current, orderId: requestedOrder, orderToken: requestedToken });
+          return;
+        }
         const saved = sessionStorage.getItem(storageKey);
         if (!saved) return;
         const identity = JSON.parse(saved) as RequestIdentity;
@@ -95,10 +112,10 @@ export default function Checkout({ slug }: { slug: string }) {
     }
     void recover();
     return () => controller.abort();
-  }, [storageKey, recoveryRound]);
+  }, [slug, storageKey, recoveryRound]);
 
   useEffect(() => {
-    if (!orderId || !orderToken) return;
+    if (!orderId || !orderToken || !orderIsPending) return;
     const controller = new AbortController();
     paymentFunction<OrderStatus & { payment?: StripeElementsPayment; mercadoPago?: MercadoPagoState }>('actv-checkout', {
       action: usesMercadoPago ? 'open_mp' : 'open_elements', orderId, orderToken,
@@ -112,7 +129,7 @@ export default function Checkout({ slug }: { slug: string }) {
       if (!controller.signal.aborted) setError('No pudimos abrir el pago. Vuelve a consultar este pedido.');
     });
     return () => controller.abort();
-  }, [orderId, orderToken, openRound, usesMercadoPago]);
+  }, [orderId, orderToken, orderIsPending, openRound, usesMercadoPago]);
 
   useEffect(() => {
     if (!checking || !orderId || !orderToken) return;
@@ -405,7 +422,8 @@ export default function Checkout({ slug }: { slug: string }) {
     <PublicSite active="/carreras">
       <div className={styles.section} data-registration-intro={!compactContext}>
       <Link className={styles.back} href="/carreras"><ArrowLeft size={16} aria-hidden="true" /> Calendario</Link>
-      <header className={compactContext ? styles.entryContext : styles.heading}>
+      <header className={`${compactContext ? styles.entryContext : styles.heading} ${styles.photoContext}`} data-compact={compactContext}>
+        <div>
         {!compactContext && <p className={styles.kicker}>Detalles de la carrera</p>}
         <h1>{race?.name ?? 'Inscripción a la carrera'}</h1>
         {race && <p className={styles.raceMeta}>
@@ -415,6 +433,9 @@ export default function Checkout({ slug }: { slug: string }) {
           {race.venue && <span>{race.venue}</span>}
         </p>}
         {!compactContext && race?.description && <p className={styles.description}>{race.description}</p>}
+        </div>
+        <RacePhoto src={race?.image_url} fallback={actvPhotography.norteno} className={styles.contextPhoto}
+          sizes="(max-width: 620px) 95vw, 39vw" />
       </header>
       {loading && <p role="status" className={styles.notice}>Cargando la carrera…</p>}
       {!race && error && (
@@ -430,10 +451,10 @@ export default function Checkout({ slug }: { slug: string }) {
           setRecovering(true); setRecoveryFailed(false); setRecoveryRound(round => round + 1);
         }}>Volver a consultar</button>
       </div>}
-      {order && <section className={styles.participant} aria-live="polite">
+      {order && <section className={`${styles.participant} actv-reveal`} aria-live="polite">
         {!payment && error && <p role="alert" className={styles.error}>{error}</p>}
         {order.status === 'issued' && order.folios.length > 0 && <>
-          <h2>Inscripción confirmada</h2>
+          <h2 data-actv-swap>Inscripción confirmada</h2>
           <ul>{order.folios.map(folio => <li key={folio}>Folio {folio}</li>)}</ul>
           <Link className={styles.outline} href={orderStatusPath(order.orderId, order.orderToken)}>Consultar folios y recibo</Link>
         </>}
@@ -448,6 +469,8 @@ export default function Checkout({ slug }: { slug: string }) {
             setProviderLocked(false);
             const url = new URL(location.href);
             url.searchParams.delete('pago');
+            url.searchParams.delete('orden');
+            url.hash = '';
             window.history.replaceState(window.history.state, '', url);
             setOrder(null); setReviewing(false); setError(''); setLoading(true); setReload(round => round + 1);
           }}>Volver a la inscripción</button>
@@ -463,7 +486,7 @@ export default function Checkout({ slug }: { slug: string }) {
               Cancelar el pedido
             </button>
           </> : <>
-          <p role="status">{order.paymentNeedsReview
+          <p role="status" data-actv-swap>{order.paymentNeedsReview
             ? 'Venció la reserva y el pago sigue sin confirmarse. Conserva este pedido y comunícate con ACTV antes de volver a pagar.'
             : checking ? 'Estamos verificando tu pago.' : 'El pago sigue pendiente.'}</p>
           <button type="button" className={styles.outline} disabled={submitting} onClick={() => {
@@ -488,7 +511,6 @@ export default function Checkout({ slug }: { slug: string }) {
               {!race.sales_paused && race.phase !== 'cancelled' && <p className={styles.notice}>No hay lugares disponibles para inscripción en línea.</p>}
               {error && <p role="alert" className={styles.error}>{error}</p>}
               {race.phase !== 'cancelled' && <button type="button" id="checkout-refresh-availability" className={styles.outline} onClick={refreshRace} disabled={loading}>Actualizar disponibilidad</button>}
-              <RacePhoto src={race.image_url} className={styles.eventPhoto} sizes="(max-width: 760px) 90vw, 34rem" />
             </>
           ) : (
             <>
@@ -504,10 +526,9 @@ export default function Checkout({ slug }: { slug: string }) {
                 Empezar inscripción <ArrowRight size={19} aria-hidden="true" />
               </button>
             </section>
-            <RacePhoto src={race.image_url} className={styles.eventPhoto} sizes="(max-width: 760px) 90vw, 34rem" />
             </>}
             <form noValidate onSubmit={startCheckout} className={styles.layout + (reviewEdit ? ' ' + styles.focusedEdit : '')}>
-              {reviewing ? <section className={styles.fields} aria-labelledby={reviewHeadingId}>
+              {reviewing ? <section key="review" className={`${styles.fields} actv-reveal`} aria-labelledby={reviewHeadingId}>
                 <h2 id={reviewHeadingId} className={styles.workflowTitle} tabIndex={-1}>2. Revisa tu inscripción</h2>
                 <div className={styles.reviewContact}>
                   <p>Correo de contacto <strong>{buyerEmail.trim()}</strong></p>
@@ -533,7 +554,7 @@ export default function Checkout({ slug }: { slug: string }) {
                 {!providerLocked && participants.length < maxParticipants && <button type="button" className={styles.outline} onClick={addParticipant}>
                   Agregar participante <Plus size={15} aria-hidden="true" />
                 </button>}
-              </section> : <section className={styles.fields} aria-labelledby={formHeadingId}>
+              </section> : <section key="entry" className={`${styles.fields} actv-reveal`} aria-labelledby={formHeadingId}>
                 <h2 id={formHeadingId} className={styles.workflowTitle} tabIndex={-1}>
                   {reviewEdit === 'contact' ? 'Edita el correo de contacto' : '1. Datos de inscripción'}
                 </h2>
@@ -580,7 +601,7 @@ export default function Checkout({ slug }: { slug: string }) {
                     setRemoveRequested(true);
                     focus('checkout-confirm-remove');
                   } : undefined} />}
-                {removeRequested && active && <div className={styles.removeConfirm}>
+                {removeRequested && active && <div className={`${styles.removeConfirm} actv-reveal`}>
                   <p>¿Quitar a {participantName(active) || 'este participante'} de tu inscripción?</p>
                   <button id="checkout-confirm-remove" type="button" className={styles.outline} onClick={removeParticipant}>Sí, quitar</button>
                   <button type="button" className={styles.textButton} onClick={() => pickParticipant(active.rowId)}>Conservar</button>
@@ -597,7 +618,7 @@ export default function Checkout({ slug }: { slug: string }) {
                   </div>
                   <p className={styles.total} aria-live="polite">
                     {hasUnselectedPackage ? <span>Elige un paquete para cada participante y consulta el total.</span> : <>
-                      <span>Total</span> <strong>{formattedPrice(optionsTotal, race.options[0].currency)} {race.options[0].currency.toUpperCase()}</strong>
+                      <span>Total</span> <strong key={optionsTotal} data-actv-swap>{formattedPrice(optionsTotal, race.options[0].currency)} {race.options[0].currency.toUpperCase()}</strong>
                     </>}
                   </p>
                   </>}

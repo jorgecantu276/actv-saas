@@ -32,6 +32,7 @@ export interface Order {
   provider_session_id: string | null;
   provider_payment_id: string | null;
   stripe_elements?: boolean;
+  mercadopago_direct?: boolean;
   registrations?: Registration[];
 }
 

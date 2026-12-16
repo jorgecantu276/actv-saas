@@ -149,3 +149,12 @@
 .receiptActions button { display: inline-flex; flex: 1 1 auto; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 6px 10px; border: 1px solid var(--actv-surface-border); border-radius: var(--actv-radius); font-size: .85rem; font-weight: 680; cursor: pointer; }
 .receiptActions button:first-child { background: var(--actv-action); color: var(--actv-ink); }
 .receiptActions button:disabled { opacity: .6; cursor: wait; }
+
+
+.workspace { background: var(--actv-surface); }
+.shiftBar { background: var(--actv-panel); }
+.participants { background: var(--actv-surface); }
+.order { background: var(--actv-panel); }
+.prepare:not(:disabled), .receiptActions button:first-child { background: var(--actv-violet); color: var(--actv-on-action); }
+.prepare:hover:not(:disabled), .receiptActions button:first-child:hover:not(:disabled) { background: var(--actv-violet-hover); }
+.receiptDialog { background: var(--actv-surface); }

@@ -73,7 +73,7 @@ export function centavos(value: string): number | null {
 
 const buttons = 'min-h-11 rounded-[var(--actv-radius)] px-4 py-2 text-sm font-semibold disabled:opacity-45';
 const submit = `${buttons} bg-[var(--actv-ink)] text-white hover:opacity-90`;
-const secondary = `${buttons} border border-[var(--actv-rule)] bg-white text-[var(--actv-ink)] hover:bg-[var(--actv-paper)]`;
+const secondary = `${buttons} border border-[var(--actv-rule)] bg-[var(--actv-control-paper)] text-[var(--actv-ink)] hover:bg-[var(--actv-paper)]`;
 const field = 'actv-control mt-1 block';
 
 const orderLabels: Record<State, string> = {
@@ -461,7 +461,7 @@ function CajaBody({ eventId, userId, cart, estimate, onLock, onReceipt, children
         {closedShift && <>Cierre registrado. Esperado {formatMoney(closedShift.expected)} · contado {formatMoney(closedShift.counted ?? 0)} · diferencia {formatMoney(closedShift.variance ?? 0)}.</>}
       </p>
       <section id="caja-turno" ref={shiftPanel} tabIndex={-1} hidden={!shiftOpen} aria-label="Turno de caja"
-        className={`rounded-xl border border-[var(--actv-rule)] bg-white p-4 ${shiftOpen ? 'actv-reveal' : ''}`}>
+        className={`rounded-xl border border-[var(--actv-rule)] bg-[var(--actv-control-paper)] p-4 ${shiftOpen ? 'actv-reveal' : ''}`}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 className="text-base font-bold">Turno de efectivo</h3>
@@ -482,7 +482,7 @@ function CajaBody({ eventId, userId, cart, estimate, onLock, onReceipt, children
         </form>}
       </section>
       <section id="caja-recovery" hidden={!recoveryOpen} aria-labelledby="caja-recovery-title"
-        className={`rounded-xl border border-[var(--actv-rule)] bg-white p-4 ${recoveryOpen ? 'actv-reveal' : ''}`}>
+        className={`rounded-xl border border-[var(--actv-rule)] bg-[var(--actv-control-paper)] p-4 ${recoveryOpen ? 'actv-reveal' : ''}`}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 id="caja-recovery-title" className="text-base font-bold">Recuperar una orden existente</h3>
@@ -518,9 +518,9 @@ function CajaBody({ eventId, userId, cart, estimate, onLock, onReceipt, children
       {children}
       <section ref={orderPanel} tabIndex={-1} className={`space-y-4 ${station.order}`} aria-label="Cobro y emisión de folios">
         <div className={station.paymentTop}>
-          <div className={station.totals}>
+          <div className={station.totals} aria-live="polite">
             <h3>{order ? 'Total de la orden' : 'Total estimado'}</h3>
-            <p>{subtotal} <span>MXN</span></p>
+            <p key={subtotal} data-actv-swap>{subtotal} <span>MXN</span></p>
           </div>
           {!draft && (
             <fieldset className={station.method} disabled={loading}>
@@ -603,7 +603,7 @@ function CajaBody({ eventId, userId, cart, estimate, onLock, onReceipt, children
         )}
       </section>
       </div>
-      {sales?.can_manage && <details className="rounded-xl border border-[var(--actv-rule)] bg-white p-4">
+      {sales?.can_manage && <details className="rounded-xl border border-[var(--actv-rule)] bg-[var(--actv-control-paper)] p-4">
         <summary className="cursor-pointer font-semibold">Estado general de ventas</summary>
         <div className="mt-3">
         <div className="flex flex-wrap items-center justify-between gap-3">

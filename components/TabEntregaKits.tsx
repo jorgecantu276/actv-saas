@@ -53,23 +53,26 @@ const comprimirImagen = (file: File): Promise<File> => {
   });
 };
 
-type KitProps = Pick<StaffScreenProps, 'eventos' | 'userRole' | 'userId'> & { eventId?: string };
+type KitProps = Pick<StaffScreenProps, 'eventos' | 'userRole' | 'userId'> & {
+  eventId?: string;
+  initialSelection?: { folio: string; delivered: boolean };
+};
 export default function TabEntregaKits(props: KitProps) {
   const [chosenEvent, setChosenEvent] = useState('');
   const selectedEvent = props.eventId || chosenEvent || props.eventos[0]?.id || '';
   return <KitEventBody key={selectedEvent} {...props} selectedEvent={selectedEvent} onSelectEvent={setChosenEvent} />;
 }
-function KitEventBody({ eventos, userRole, eventId, selectedEvent, onSelectEvent }: KitProps & { selectedEvent: string; onSelectEvent: (id: string) => void }) {
+function KitEventBody({ eventos, userRole, eventId, initialSelection, selectedEvent, onSelectEvent }: KitProps & { selectedEvent: string; onSelectEvent: (id: string) => void }) {
   const isMounted = useClientReady();
 
   const [inscripciones, setInscripciones] = useState<Registration[]>([]);
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useState(initialSelection?.folio ?? '');
   const [cargando, setCargando] = useState(true);
   const [totalRegistros, setTotalRegistros] = useState(0);
   const [loadError, setLoadError] = useState('');
   const loadGeneration = React.useRef(0);
 
-  const [vistaActual, setVistaActual] = useState<'pendientes' | 'entregados'>('pendientes');
+  const [vistaActual, setVistaActual] = useState<'pendientes' | 'entregados'>(initialSelection?.delivered ? 'entregados' : 'pendientes');
 
   const [paginaActual, setPaginaActual] = useState(1);
   const itemsPorPagina = 25;
@@ -86,6 +89,9 @@ function KitEventBody({ eventos, userRole, eventId, selectedEvent, onSelectEvent
   const photoInput = useRef<HTMLInputElement>(null);
   const kitSearch = useRef<HTMLInputElement>(null);
   const restoreSearch = useRef(false);
+  useEffect(() => {
+    if (initialSelection && isMounted) kitSearch.current?.focus();
+  }, [initialSelection, isMounted]);
 
   const [modalEvidencia, setModalEvidencia] = useState<string | null>(null);
 
@@ -441,7 +447,7 @@ function KitEventBody({ eventos, userRole, eventId, selectedEvent, onSelectEvent
 
       {/* MODAL DE CONFIRMACIÓN DE ENTREGA */}
       {isMounted && modalEntrega && createPortal(
-        <dialog ref={deliveryDialog} aria-labelledby="kit-delivery-title" onClose={cerrarModal}
+        <dialog ref={deliveryDialog} data-actv-december aria-labelledby="kit-delivery-title" onClose={cerrarModal}
           onCancel={event => { if (procesando) event.preventDefault(); }}
           className="actv-reveal m-auto max-h-[90vh] w-[calc(100%_-_2rem)] max-w-md overflow-auto rounded-2xl bg-white backdrop:bg-slate-900/60">
           <div className="relative p-6 sm:p-8">
@@ -490,7 +496,7 @@ function KitEventBody({ eventos, userRole, eventId, selectedEvent, onSelectEvent
 
       {/* MODAL PARA VER LA FOTO DE EVIDENCIA */}
       {isMounted && modalEvidencia && createPortal(
-        <dialog ref={evidenceDialog} aria-labelledby="kit-evidence-title" onClose={() => setModalEvidencia(null)}
+        <dialog ref={evidenceDialog} data-actv-december aria-labelledby="kit-evidence-title" onClose={() => setModalEvidencia(null)}
           className="actv-reveal m-auto max-h-[90vh] w-[calc(100%_-_2rem)] max-w-xl overflow-auto rounded-xl bg-white p-4 backdrop:bg-slate-900/70">
           <div className="mb-3 flex items-center justify-between gap-2">
             <h3 id="kit-evidence-title" className="text-lg font-semibold">Evidencia de entrega</h3>

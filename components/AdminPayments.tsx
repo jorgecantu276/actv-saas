@@ -1,15 +1,16 @@
 'use client';
 
 import { actvDisplay } from '@/app/_pagos/public-type';
+import { ActvMasthead } from '@/app/_pagos/actv-masthead';
 
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import {
   ArrowDownLeft, ArrowLeft, ArrowRight, ArrowUpRight, Banknote, ChevronDown, ChevronLeft,
   ChevronRight, CreditCard, List, Search, ShieldAlert, Wallet, X,
 } from 'lucide-react';
 import { paymentFunction, PaymentsError } from '@/app/_pagos/api';
+import { paymentLoginPath } from '@/lib/actv-payment-paths';
 import { supabase } from '@/lib/supabase';
 import styles from './AdminPayments.module.css';
 import ParticipantRefunds from './ParticipantRefunds';
@@ -201,18 +202,23 @@ export default function AdminPayments({ initialQuery }: { initialQuery?: LookupQ
   }, []);
 
   if (access === 'allowed') return <PaymentsWorkspace key={account} initialQuery={initialQuery} />;
-  return <main className={actvDisplay.variable + ' ' + styles.accessPage} data-actv-december>
-    <div className={styles.accessPanel}>
+  return <main className={actvDisplay.variable + ' ' + styles.accessPage} data-actv-december data-actv-motion>
+    <ActvMasthead suite="Pagos" href="/pagos" />
+    <div className={styles.accessContent} data-actv-entry>
+    <section className={styles.accessPanel} data-window-heading aria-label="Acceso a Pagos">
       <span className={styles.accessIcon}><Wallet size={22} /></span>
-      <h1>Pagos</h1>
+      <h1>Revisar cobros</h1>
       <p role="status">{{
         loading: 'Verificando tu acceso…',
         'signed-out': 'Inicia sesión con tu cuenta de operaciones para abrir el espacio de pagos.',
         denied: 'Tu cuenta no tiene permisos de gestión de pagos.',
         unavailable: 'No pudimos comprobar tu acceso. Vuelve al punto de venta e inténtalo de nuevo.',
       }[access]}</p>
-      {access !== 'loading' && <Link className={styles.primary} href="/operaciones">{access === 'signed-out' ? 'Iniciar sesión en Operaciones' : 'Volver a Operaciones'}<ArrowRight size={16} aria-hidden="true" /></Link>}
-    </div>
+      {access !== 'loading' && <Link className={styles.primary}
+        href={access === 'signed-out' ? paymentLoginPath(initialQuery && !('reference' in initialQuery) ? initialQuery : undefined) : '/operaciones'}>
+        {access === 'signed-out' ? 'Iniciar sesión en Operaciones' : 'Volver a Operaciones'}<ArrowRight size={16} aria-hidden="true" />
+      </Link>}
+    </section></div>
   </main>;
 }
 
@@ -413,33 +419,30 @@ function PaymentsWorkspace({ initialQuery }: { initialQuery?: LookupQuery }) {
     isList && applied.state && states[applied.state]].filter(Boolean).join(' · ');
   const detailPanel = selection && <PaymentDetails key={selection.payment.id} selection={selection} loading={loading}
     close={closePayment} sendRefund={sendRefund} refresh={() => void run(() => refreshPayment(selection.payment))} />;
-  return <main className={actvDisplay.variable + ' ' + styles.workspace} data-actv-december>
-    <aside className={styles.sidebar}>
-      <div className={styles.brand}>
-        <Image src="/icon-public.png" width={34} height={34} alt="ACTV" />
-        <strong>Pagos</strong>
-      </div>
-      <nav className={styles.navigation} aria-label="Operaciones de pagos">
-        <button type="button" aria-pressed={isList} disabled={loading}
+  return <main className={actvDisplay.variable + ' ' + styles.workspace} data-actv-december data-actv-motion>
+    <ActvMasthead suite="Pagos" href="/pagos"
+      navigation={<nav className={styles.navigation} aria-label="Operaciones de pagos">
+        <button type="button" data-actv-nav-item aria-pressed={isList} disabled={loading}
           onClick={() => { if (!isList) void changeView('list'); }}>
           <List size={18} strokeWidth={1.7} />Pagos
         </button>
-        <button type="button" aria-pressed={view === 'outflows'} disabled={loading}
+        <button type="button" data-actv-nav-item aria-pressed={view === 'outflows'} disabled={loading}
           onClick={() => { if (view !== 'outflows') void changeView('outflows'); }}>
           <ArrowDownLeft size={18} strokeWidth={1.7} />Movimientos
         </button>
-        <button type="button" aria-pressed={isHealth} disabled={loading || environment === undefined}
+        <button type="button" data-actv-nav-item aria-pressed={isHealth} disabled={loading || environment === undefined}
           onClick={() => { if (!isHealth) void changeView('health'); }}>
           <ShieldAlert size={18} strokeWidth={1.7} />Incidencias
         </button>
-      </nav>
-      <Link className={styles.back} href="/operaciones"><ArrowLeft size={17} strokeWidth={1.7} aria-hidden="true" /> Volver a Operaciones</Link>
-    </aside>
+      </nav>}
+      actions={<Link className={styles.back} href={scopedEventId ? '/operaciones?evento=' + encodeURIComponent(scopedEventId) : '/operaciones'}>
+        <ArrowLeft size={17} strokeWidth={1.7} aria-hidden="true" /> Volver a Operaciones
+      </Link>} />
 
-    <section className={`${styles.main} actv-reveal`} aria-labelledby="admin-payment-title">
-      <header className={styles.header}>
+    <section className={styles.main} data-actv-entry aria-labelledby="admin-payment-title">
+      <header className={styles.header} data-window-heading>
         <div>
-          <h1 id="admin-payment-title" tabIndex={-1} ref={mainHeading}>{isHealth ? 'Incidencias' : isList ? 'Pagos' : 'Movimientos'}</h1>
+          <h1 id="admin-payment-title" tabIndex={-1} ref={mainHeading}>{isHealth ? 'Incidencias' : isList ? 'Revisar cobros' : 'Movimientos'}</h1>
         </div>
         {environment !== undefined && <span className={styles.environment} data-test={!environment}>
           <span />{environment ? 'Producción' : 'Modo de prueba'}
@@ -452,7 +455,8 @@ function PaymentsWorkspace({ initialQuery }: { initialQuery?: LookupQuery }) {
         <HealthPanel liveMode={environment} disabled={loading} onInspect={inspectLinkedOrder} />
         {detailPanel}
       </div>}
-      {!isHealth && <>
+      {!isHealth && <div className={styles.desk}>
+      <aside className={styles.deskSearch} aria-label="Búsqueda y filtros">
       {isList && <form className={styles.exactLookup} onSubmit={findReference} aria-label="Buscar pago por referencia exacta">
         <label>
           <span>Buscar pagos</span><span className={styles.controlWithIcon}><Search size={20} aria-hidden="true" />
@@ -465,7 +469,7 @@ function PaymentsWorkspace({ initialQuery }: { initialQuery?: LookupQuery }) {
 
       <details className={styles.filterDisclosure} key={view} open={view === 'outflows' || undefined}>
         <summary>
-          <ChevronDown size={16} aria-hidden="true" />{isList && scopedEventId ? 'Filtros de la carrera' : 'Filtros por periodo'}
+          <ChevronDown size={16} data-actv-chevron aria-hidden="true" />{isList && scopedEventId ? 'Filtros de la carrera' : 'Filtros por periodo'}
           {(!isList || !lookup) && <span>{periodSummary}</span>}
         </summary>
         {isList && scopedEventId ? <form className={styles.filter} data-view="event" onSubmit={(event) => {
@@ -494,7 +498,8 @@ function PaymentsWorkspace({ initialQuery }: { initialQuery?: LookupQuery }) {
           {isList && <p className={styles.filterHint}>Para buscar por nombre de carrera, escríbelo arriba y aplica estos filtros.</p>}
         </form>}
       </details>
-
+      </aside>
+      <div className={`${styles.deskResult} actv-reveal`} key={view}>
       {isList && !lookup && result && <dl className={styles.ledger} aria-label="Totales del periodo para el entorno completo">
         {([
           ['Total cobrado', result.totals.captured, ArrowUpRight],
@@ -502,7 +507,7 @@ function PaymentsWorkspace({ initialQuery }: { initialQuery?: LookupQuery }) {
           ['Contracargos perdidos', result.totals.disputesLost, ShieldAlert],
         ] as const).map(([label, total, Icon]) => <div key={label} className={styles.metric}>
           <dt>{label}<Icon size={17} strokeWidth={1.65} aria-hidden="true" /></dt>
-          <dd>{formatMoney(total)}<span>MXN</span></dd>
+          <dd><span key={total} data-actv-swap className={styles.metricAmount}>{formatMoney(total)}</span><span>MXN</span></dd>
         </div>)}
       </dl>}
       {!activePage && !error && <p className={styles.empty} role="status">Cargando movimientos…</p>}
@@ -537,7 +542,8 @@ function PaymentsWorkspace({ initialQuery }: { initialQuery?: LookupQuery }) {
         </div>
         {detailPanel}
       </div>
-      </>}
+      </div>
+      </div>}
     </section>
   </main>;
 }
@@ -611,7 +617,7 @@ function HealthPanel({ liveMode, disabled, onInspect }: {
     },
   ] : [];
 
-  return <div className={styles.healthPanel}>
+  return <div className={`${styles.healthPanel} actv-reveal`}>
     <div className={styles.healthToolbar}>
       {health && <span>Actualizado {formatDate(health.observed_at)}</span>}
       <button type="button" className={styles.iconButton} onClick={() => setRefresh((value) => value + 1)}>Actualizar</button>
@@ -785,7 +791,7 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh }: {
     if (window.matchMedia('(max-width: 1100px)').matches) panel.current?.scrollIntoView({ block: 'nearest' });
   }, []);
 
-  return <section ref={panel} tabIndex={-1} aria-label="Detalle del pago" className={styles.detail}>
+  return <section ref={panel} tabIndex={-1} aria-label="Detalle del pago" className={`${styles.detail} actv-reveal`}>
     <header className={styles.detailHeader}>
       <h2>Detalle del pago</h2>
       <button className={styles.iconButton} type="button" disabled={loading} onClick={close} aria-label="Cerrar detalle"><X size={18} /></button>

@@ -47,19 +47,37 @@ export const raceArchive = [
     alt: 'Un corredor saluda a la cámara durante el 5K de YAGEO Kemet',
     path: '/%F0%9F%8F%81-exito-total-en-la-decima-carrera-5k-yageo-kemet-2026-en-matamoros/',
   },
+  {
+    title: 'Rigo Tovar 5K',
+    date: '2026-03-29',
+    image: '/historico/rigo-tovar-5k.jpg',
+    alt: 'Atletas reunidos antes de la salida del Rigo Tovar 5K',
+    path: '/carrera-rigo-tovar-5k/',
+  },
+  {
+    title: '5.ª edición RoadRunners 10K',
+    date: '2026-03-22',
+    image: '/historico/roadrunners-salida.jpg',
+    alt: 'Corredores en la línea de salida del RoadRunners 10K',
+    path: '/carrera-roadrunners-10k/',
+  },
+  {
+    title: 'Bennigans 5K',
+    date: '2026-03-15',
+    image: '/historico/bennigans-5k.jpg',
+    alt: 'Grupo de participantes con sus dorsales antes del Bennigans 5K',
+    path: '/carrera-bennigans-5k/',
+  },
 ] as const;
 
 export const additionalRaceArticles = [
   { title: 'CTS 5K Norteño Run', date: '2026-04-18', path: '/carrera-cts-5k-norteno-run/' },
   { title: 'Atleta Playero 5K', date: '2026-04-08', path: '/carrera-atleta-playero-2026-5k/' },
-  { title: 'Rigo Tovar 5K', date: '2026-03-29', path: '/carrera-rigo-tovar-5k/' },
   {
     title: '1.ª Expo Carreras y Runners Matamoros',
     date: '2026-03-28',
     path: '/1er-expo-carreras-y-runners-matamoros-2026-active-tu-aliado-para-la-carrera-perfecta/',
   },
-  { title: '5.ª edición RoadRunners 10K', date: '2026-03-22', path: '/carrera-roadrunners-10k/' },
-  { title: 'Bennigans 5K', date: '2026-03-15', path: '/carrera-bennigans-5k/' },
 ] as const;
 
 export const wordpressResources = [

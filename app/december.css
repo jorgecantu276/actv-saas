@@ -1,20 +1,32 @@
-/* December palette for the race, account and operations screens using this design. */
+/* Shared window, panel and control colors for the ACTV race and operations suites. */
 [data-actv-december] {
-  --actv-ink: #17151b;
-  --actv-paper: #f6f5f9;
-  --actv-rule: #e3deeb;
-  --actv-neutral: #554c62;
-  --actv-control-paper: #fff;
-  --actv-control-edge: #80748f;
-  --actv-action: #a779ff;
-  --actv-action-hover: #bb98ff;
-  --actv-focus: #6234a5;
-  --actv-radius: .6rem;
-  --actv-night: #201630;
-  --actv-wash: #f0e9fa;
-  --actv-surface-border: #e0d9e9;
-  --actv-card-shadow: 0 8px 24px #2113310b;
-  --actv-december-display: var(--font-geist-sans), system-ui, sans-serif;
+  --actv-ink: #302d34;
+  --actv-neutral: #504954;
+  --actv-paper: #d0ccd0;
+  --actv-surface: #e1dce0;
+  --actv-panel: #c5bec6;
+  --actv-rule: #a29aa5;
+  --actv-control-paper: #eae5e9;
+  --actv-control-edge: #736978;
+  --actv-surface-border: #a49ba7;
+  --actv-chrome: #423b46;
+  --actv-chrome-hover: #574e5c;
+  --actv-chrome-ink: #f1eaf1;
+  --actv-chrome-edge: #86788b;
+  --actv-brand-red: #e74152;
+  --actv-brand-stripe: linear-gradient(115deg, transparent 6%, var(--actv-brand-red) 7% 87%, transparent 88%) clamp(12px, 4vw, 54px) bottom / 36px 3px no-repeat;
+  --actv-focus-on-chrome: #ead6ff;
+  --actv-violet: #623d86;
+  --actv-violet-hover: #512f73;
+  --actv-on-action: #f4eafa;
+  --actv-action: #d9c5e8;
+  --actv-action-hover: #cdb3e2;
+  --actv-focus: #552e76;
+  --actv-wash: #e6d9ee;
+  --actv-radius: .55rem;
+  --actv-card-shadow: 0 1px 2px #302d3427, 0 12px 28px #302d3414;
+  --actv-ui: var(--font-geist-sans), system-ui, sans-serif;
+  --actv-december-display: var(--actv-display, var(--font-geist-sans)), system-ui, sans-serif;
   color: var(--actv-ink);
   background: var(--actv-paper);
   color-scheme: light;
@@ -28,10 +40,26 @@
   overflow-wrap: anywhere;
 }
 
+[data-actv-december] [data-window-heading] h1 {
+  font-family: var(--actv-ui);
+  font-weight: 720;
+  letter-spacing: -.05em;
+}
+
+[data-actv-december] [data-actv-nav-item] {
+  min-height: 44px;
+  border-radius: var(--actv-radius);
+}
+
+[data-actv-december] [data-actv-nav-item]:is([aria-current="true"], [aria-pressed="true"]) {
+  background: var(--actv-wash);
+  color: var(--actv-focus);
+}
+
 [data-actv-december] [data-actv-masthead] {
-  background: var(--actv-night);
-  color: white;
-  border-bottom: 1px solid #3b2a50;
+  background: var(--actv-brand-stripe), var(--actv-chrome);
+  color: var(--actv-chrome-ink);
+  border-bottom: 1px solid var(--actv-chrome-edge);
 }
 
 [data-actv-december] [data-actv-masthead] :is(a, summary, button) { color: inherit; }
@@ -42,8 +70,19 @@
 }
 
 [data-actv-december] [data-actv-masthead] :focus-visible {
-  outline: 2px solid var(--actv-action);
+  outline: 2px solid var(--actv-focus-on-chrome);
   outline-offset: 3px;
+}
+
+[data-actv-december] .actv-choice:hover > span { background: var(--actv-panel); }
+[data-actv-december] .actv-choice > input:checked + span {
+  background: var(--actv-wash);
+  border-color: var(--actv-violet);
+  color: var(--actv-focus);
+}
+
+@media (forced-colors: active) {
+  [data-actv-december] .actv-choice > input:checked + span { background: Highlight; color: HighlightText; }
 }
 
 [data-actv-december] :where(input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"]), select, textarea) {

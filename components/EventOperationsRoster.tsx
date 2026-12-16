@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Check, Clock3, ReceiptText, RefreshCw, Search, X } from 'lucide-react';
+import { ArrowUpRight, Check, Clock3, PackageCheck, ReceiptText, RefreshCw, Search, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { raceDate } from '@/app/_pagos/race-date';
 import RegistrationRecord from './RegistrationRecord';
@@ -27,7 +27,11 @@ const rosterFilters = [
 ] as const;
 const resultNumber = new Intl.NumberFormat('es-MX');
 
-export default function EventOperationsRoster({ eventId, eventDate }: { eventId: string; eventDate?: string }) {
+export default function EventOperationsRoster({ eventId, eventDate, onReviewKit }: {
+  eventId: string;
+  eventDate?: string;
+  onReviewKit?: (folio: string, delivered: boolean) => void;
+}) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
   const [offset, setOffset] = useState(0);
@@ -37,10 +41,12 @@ export default function EventOperationsRoster({ eventId, eventDate }: { eventId:
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [registration, setRegistration] = useState<Roster['rows'][number] | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const search = useRef<HTMLInputElement>(null);
+  const selectedHeading = useRef<HTMLHeadingElement>(null);
   const startAttendance = useRef(false);
   const todayParts = new Intl.DateTimeFormat('en', { timeZone: 'America/Matamoros', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts();
   const today = ['year', 'month', 'day'].map(part => todayParts.find(item => item.type === part)?.value).join('-');
@@ -71,6 +77,7 @@ export default function EventOperationsRoster({ eventId, eventDate }: { eventId:
   function updateQuery(value: string) {
     setLoading(true);
     setQuery(value);
+    setSelectedId(null);
     setOffset(0);
     setNotice('');
   }
@@ -78,11 +85,22 @@ export default function EventOperationsRoster({ eventId, eventDate }: { eventId:
   function changeFilter(value: string) {
     setLoading(true);
     setFilter(value);
+    setSelectedId(null);
     setOffset(0);
     setNotice('');
   }
 
   const countText = data && !loading ? `${resultNumber.format(data.total)} ${data.total === 1 ? 'inscripción' : 'inscripciones'}` : '';
+
+  const selected = data?.rows.find(row => row.id === selectedId);
+  const canCheckIn = selected && data?.can_record && selected.entry_allowed && !selected.attended;
+  const nameOf = (row: Roster['rows'][number]) => [row.atletas?.nombre, row.atletas?.apellido].filter(Boolean).join(' ') || 'Nombre no registrado';
+  function selectRow(row: Roster['rows'][number]) {
+    setSelectedId(row.id);
+    requestAnimationFrame(() => selectedHeading.current?.focus({
+      preventScroll: !window.matchMedia('(max-width: 740px)').matches,
+    }));
+  }
 
   async function attendance(row: Roster['rows'][number]) {
     if (startAttendance.current) return;
@@ -119,7 +137,8 @@ export default function EventOperationsRoster({ eventId, eventDate }: { eventId:
   }
 
   return (
-    <section className={styles.roster} aria-label="Inscripciones y asistencia">
+    <section className={`${styles.roster} ${styles.rosterDesk}`} aria-label="Inscripciones y asistencia">
+      <div className={styles.deskIndex}>
       <div className={styles.rosterTop}>
         <h2 className={styles.heading}><label htmlFor="actv-roster-search">Folio o participante</label></h2>
         <button className={styles.rosterAction} onClick={reload} disabled={loading || busy}>
@@ -153,29 +172,14 @@ export default function EventOperationsRoster({ eventId, eventDate }: { eventId:
       {error && <p role="alert" className={styles.error}>{error}</p>}
       <p role="status" className={notice ? styles.success : styles.visuallyHidden}>{notice}</p>
       {data && <>
-        {data.rows.length > 0 && <div className={`${styles.tableWrap} ${styles.rosterRows}`} aria-busy={loading}>
-          <table className={`${styles.table} ${styles.rosterTable}`} role="table">
-            <thead><tr><th>Participante</th><th>Estado</th><th>Acciones</th></tr></thead>
-            <tbody role="rowgroup">{data.rows.map(row => {
-              const canCheckIn = data.can_record && row.entry_allowed && !row.attended;
-              const rowIdentity = `roster-${row.id}`;
-              return <tr key={row.id} role="row">
-                <td role="cell"><div id={rowIdentity}><strong className={styles.participantName}>
-                  {[row.atletas?.nombre, row.atletas?.apellido].filter(Boolean).join(' ') || 'Nombre no registrado'}
-                </strong><span className={styles.folio}>{row.folio_asignado}</span></div><small>{row.paquete_comprado}{row.atletas?.talla_playera && ` · Talla ${row.atletas.talla_playera}`}</small></td>
-                <td role="cell"><div className={styles.rowStates}>
-                  <span className={row.entry_allowed ? styles.goodBadge : styles.warningBadge}>{row.entry_allowed ? 'Acceso vigente' : 'Acceso no vigente'}</span>
-                  <span className={row.attended ? styles.goodBadge : styles.neutralBadge}>{row.attended ? 'Presente' : 'Sin registrar'}</span>
-                  <span className={styles.neutralBadge}>{row.kit_entregado ? 'Kit entregado' : 'Kit pendiente'}</span>
-                </div>{row.actv_eligible === null && <small>Pago histórico sin validar</small>}</td>
-                <td role="cell"><div className={styles.actions}>
-                  {canCheckIn && <button className={styles.checkInAction} aria-describedby={rowIdentity}
-                    onClick={() => void attendance(row)} disabled={busy || loading}><Check size={17} aria-hidden="true" /> Registrar asistencia</button>}
-                  <button className={styles.rosterAction} aria-describedby={rowIdentity} onClick={() => setRegistration(row)} disabled={loading}>Detalle <ArrowUpRight size={15} aria-hidden="true" /></button>
-                  {data.can_sell && <button className={styles.rosterAction} aria-describedby={rowIdentity} onClick={() => void openReceipt(row.id)} disabled={busy || loading}><ReceiptText size={15} aria-hidden="true" /> Recibo</button>}
-                </div></td>
-              </tr>;
-            })}</tbody>
+        {data.rows.length > 0 && <div className={styles.deskResults} aria-busy={loading}>
+          <table role="table" aria-label="Inscripciones encontradas">
+            <tbody>{data.rows.map(row => <tr key={row.id}>
+              <td><button type="button" data-actv-nav-item aria-pressed={selectedId === row.id} onClick={() => selectRow(row)} disabled={loading || busy}>
+                <strong>{nameOf(row)}</strong>
+                <span>{row.folio_asignado} · {row.attended ? 'Presente' : row.entry_allowed ? 'Acceso vigente' : 'Acceso no vigente'}</span>
+              </button></td>
+            </tr>)}</tbody>
           </table>
         </div>}
         {!loading && data.rows.length === 0 && <div className={styles.rosterEmpty}>
@@ -183,9 +187,9 @@ export default function EventOperationsRoster({ eventId, eventDate }: { eventId:
           {filter !== 'all' && <button type="button" className={styles.rosterAction} onClick={() => { changeFilter('all'); search.current?.focus(); }}>Quitar filtro</button>}
         </div>}
         {data.total > 30 && <div className={styles.pager}>
-          <button className={styles.button} disabled={offset === 0 || loading} onClick={() => setOffset(Math.max(0, offset - 30))}>Anterior</button>
+          <button className={styles.button} disabled={offset === 0 || loading} onClick={() => { setSelectedId(null); setOffset(Math.max(0, offset - 30)); }}>Anterior</button>
           <span>{offset + 1}–{Math.min(offset + 30, data.total)} de {data.total}</span>
-          <button className={styles.button} disabled={offset + 30 >= data.total || loading} onClick={() => setOffset(offset + 30)}>Siguiente</button>
+          <button className={styles.button} disabled={offset + 30 >= data.total || loading} onClick={() => { setSelectedId(null); setOffset(offset + 30); }}>Siguiente</button>
         </div>}
         <details className={styles.disclosure}>
           <summary>Totales de la carrera</summary>
@@ -196,6 +200,29 @@ export default function EventOperationsRoster({ eventId, eventDate }: { eventId:
           }).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
         </details>
       </>}
+      </div>
+      <section className={styles.deskTask} aria-label="Inscripción seleccionada">
+        {selected ? <div key={selected.id} className="actv-reveal">
+          <p className={styles.deskFolio}>{selected.folio_asignado}</p>
+          <h2 ref={selectedHeading} tabIndex={-1}>{nameOf(selected)}</h2>
+          <dl className={styles.deskFacts}>
+            <div><dt>Acceso</dt><dd>{selected.entry_allowed ? 'Vigente' : 'No vigente'}</dd></div>
+            <div><dt>Asistencia</dt><dd>{selected.attended ? 'Presente' : 'Sin registrar'}</dd></div>
+            <div><dt>Kit</dt><dd>{selected.kit_entregado ? 'Entregado' : 'Pendiente'}</dd></div>
+            {selected.paquete_comprado && <div><dt>Paquete</dt><dd>{selected.paquete_comprado}{selected.atletas?.talla_playera ? ' · ' + selected.atletas.talla_playera : ''}</dd></div>}
+            {selected.actv_eligible === null && <div><dt>Pago</dt><dd>Histórico sin validar</dd></div>}
+          </dl>
+          <div className={styles.deskActions}>
+            {canCheckIn && <button className={styles.checkInAction} onClick={() => void attendance(selected)} disabled={busy || loading}><Check size={17} aria-hidden="true" /> Registrar asistencia</button>}
+            <button className={styles.rosterAction} onClick={() => setRegistration(selected)} disabled={loading}>Detalle <ArrowUpRight size={15} aria-hidden="true" /></button>
+            {data?.can_sell && <button className={styles.rosterAction} onClick={() => void openReceipt(selected.id)} disabled={busy || loading}><ReceiptText size={15} aria-hidden="true" /> Recibo</button>}
+            {data?.can_sell && selected.folio_asignado && onReviewKit && <button type="button" className={styles.rosterAction}
+              disabled={busy || loading} onClick={() => onReviewKit(selected.folio_asignado, selected.kit_entregado === true)}>
+              <PackageCheck size={17} aria-hidden="true" /> Revisar kit
+            </button>}
+          </div>
+        </div> : <div className={styles.deskEmpty}><h2>Busca una inscripción</h2><p>Selecciona un nombre o folio para verificar la asistencia, el acceso y el kit.</p></div>}
+      </section>
       {registration && <dialog ref={dialog} className={styles.recordDialog} aria-labelledby="registration-detail-title" onClose={() => setRegistration(null)}>
         <div className={styles.recordHeader}>
           <h2 id="registration-detail-title">Folio {registration.folio_asignado}</h2>

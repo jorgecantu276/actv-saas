@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
+import styles from './EventOperations.module.css';
 
 type Invitation = { id: string; recipient_email: string; expires_at: string; state: string };
 type Status = { linked: boolean; personal: boolean; can_invite: boolean; staff_verification: boolean; payment_known: boolean; invitation: Invitation | null };
@@ -14,6 +15,7 @@ function ParticipantLinkingForm({ registrationId }: { registrationId: string }) 
   const [status, setStatus] = useState<Status | null>(null);
   const [email, setEmail] = useState('');
   const [reason, setReason] = useState('');
+  const [revokeReason, setRevokeReason] = useState('');
   const [method, setMethod] = useState('buyer_contact');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -58,31 +60,37 @@ function ParticipantLinkingForm({ registrationId }: { registrationId: string }) 
     if (!status?.invitation) return;
     const current = generation.current;
     setBusy(true); setMessage('');
-    const { data, error } = await supabase.rpc('actv_revoke_participant_invitation', { p_request_id: status.invitation.id, p_reason: reason.trim() });
+    const { data, error } = await supabase.rpc('actv_revoke_participant_invitation', { p_request_id: status.invitation.id, p_reason: revokeReason.trim() });
     if (generation.current !== current) return;
     setBusy(false);
     if (error) { setMessage('No pudimos revocar la invitación. Escribe un motivo de al menos 10 caracteres y verifica tu acceso.'); return; }
     setStatus(previous => previous && ({ ...previous, invitation: data }));
-    setLink(''); attempt.current = null; setMessage('Invitación revocada. El enlace anterior ya no puede vincular el folio.');
+    setLink(''); setRevokeReason(''); attempt.current = null; setMessage('Invitación revocada. El enlace anterior ya no puede vincular el folio.');
   }
 
-  return <section aria-label="Vinculación personal del participante">
-    <h3>Vinculación personal</h3>
+  return <section className={styles.recordSection} aria-label="Vinculación personal del participante">
+    <header className={styles.recordSectionHead}><h3>Vinculación personal</h3></header>
     <p>Comprar o registrar un folio no lo agrega automáticamente al historial personal. La persona debe aceptar con su correo confirmado.</p>
     {status?.linked && <p>Este folio ya tiene una persona vinculada. Una corrección de contacto no cambia su titular.</p>}
     {status && !status.payment_known && <p>Registro histórico: esta verificación identifica al participante; no confirma un pago.</p>}
     {status?.invitation && <p>Invitación: {status.invitation.recipient_email} · {status.invitation.state} · vence {new Date(status.invitation.expires_at).toLocaleString('es-MX')}</p>}
-    {status?.can_invite && <form onSubmit={event => { event.preventDefault(); void issue(); }}>
-      <label>Correo confirmado del participante <input type="email" required maxLength={250} value={email} onChange={event => setEmail(event.target.value)} disabled={busy} autoComplete="off" /></label>
-      <label>Verificación <select aria-label="Verificación" value={method} onChange={event => setMethod(event.target.value)} disabled={busy}>
+    {status?.can_invite && <form className={styles.recordEditor} onSubmit={event => { event.preventDefault(); void issue(); }}>
+      <label>Correo confirmado del participante <input className="actv-control" type="email" required maxLength={250} value={email} onChange={event => setEmail(event.target.value)} disabled={busy} autoComplete="off" /></label>
+      <label>Verificación <select className="actv-control" aria-label="Verificación" value={method} onChange={event => setMethod(event.target.value)} disabled={busy}>
         <option value="buyer_contact">Comprador: confirmación directa del participante</option>
         {status.staff_verification && <><option value="in_person">Personal: identidad verificada en persona</option><option value="purchase_contact">Personal: contacto de compra verificado</option></>}
       </select></label>
-      <label>Motivo y referencia de verificación (sin documentos de identidad) <textarea required minLength={10} maxLength={500} value={reason} onChange={event => setReason(event.target.value)} disabled={busy} /></label>
-      <button type="submit" disabled={busy}>{busy ? 'Procesando…' : 'Crear invitación privada'}</button>
+      <label>Motivo y referencia de verificación (sin documentos de identidad) <textarea className="actv-control" required minLength={10} maxLength={500} value={reason} onChange={event => setReason(event.target.value)} disabled={busy} /></label>
+      <div><button className={styles.checkInAction} type="submit" disabled={busy}>{busy ? 'Procesando…' : 'Crear invitación privada'}</button></div>
     </form>}
-    {status?.invitation?.state === 'pending' && <><label>Motivo para revocar <input minLength={10} maxLength={500} value={reason} onChange={event => setReason(event.target.value)} disabled={busy} /></label><button type="button" disabled={busy || reason.trim().length < 10} onClick={() => void revoke()}>Revocar invitación</button></>}
-    {link && <p><button type="button" onClick={() => void navigator.clipboard.writeText(link).then(() => setMessage('Enlace privado copiado.'), () => setMessage('No se pudo copiar. Selecciona el enlace privado.'))}>Copiar enlace privado</button> <input aria-label="Enlace privado de invitación" readOnly value={link} onFocus={event => event.target.select()} /></p>}
-    {message && <p role="status">{message}</p>}
+    {status?.invitation?.state === 'pending' && <div className={styles.recordEditor}>
+      <label>Motivo para revocar <input className="actv-control" minLength={10} maxLength={500} value={revokeReason} onChange={event => setRevokeReason(event.target.value)} disabled={busy} /></label>
+      <div><button className={styles.rosterAction} type="button" disabled={busy || revokeReason.trim().length < 10} onClick={() => void revoke()}>Revocar invitación</button></div>
+    </div>}
+    {link && <div className={styles.recordEditor}>
+      <input className="actv-control" aria-label="Enlace privado de invitación" readOnly value={link} onFocus={event => event.target.select()} />
+      <div><button className={styles.rosterAction} type="button" onClick={() => void navigator.clipboard.writeText(link).then(() => setMessage('Enlace privado copiado.'), () => setMessage('No se pudo copiar. Selecciona el enlace privado.'))}>Copiar enlace privado</button></div>
+    </div>}
+    {message && <p className="actv-feedback" role="status">{message}</p>}
   </section>;
 }

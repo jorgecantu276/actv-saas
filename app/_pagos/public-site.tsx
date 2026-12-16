@@ -1,8 +1,8 @@
-import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { actvDisplay } from './public-type';
+import { ActvMasthead } from './actv-masthead';
 import styles from './public-site.module.css';
 
 const navigation = [
@@ -11,30 +11,25 @@ const navigation = [
   { href: '/organizadores', label: 'Organizadores' },
 ] as const;
 
-export function PublicSite({ children, active, december }: { children: ReactNode; active?: string; december?: boolean }) {
+export function PublicSite({ children, active }: { children: ReactNode; active?: string }) {
   return (
-    <div data-actv-december={december ? "" : undefined} className={actvDisplay.variable + ' ' + styles.site}>
+    <div data-actv-motion data-actv-december className={actvDisplay.variable + ' ' + styles.site}>
       <a className={styles.skip} href="#contenido-actv">Ir al contenido</a>
-      <header className={styles.masthead} data-actv-masthead>
-        <div className={styles.mastheadInner}>
-          <Link className={styles.brand} href="/inicio" aria-label="Inicio de ACTV">
-            <Image src="/icon-public.png" alt="" width={43} height={43} loading="eager" />
-          </Link>
-          <nav className={styles.navigation} aria-label="Navegación principal">
+      <ActvMasthead
+        navigation={<nav className={styles.navigation} aria-label="Navegación principal">
             {navigation.map(({ href, label }) => (
               <Link key={href} href={href} aria-current={active && (active === href || href.startsWith(active + '#')) ? 'page' : undefined}>{label}</Link>
             ))}
-          </nav>
-          <Link className={styles.account} href="/mi-actv" aria-current={active === '/mi-actv' ? 'page' : undefined}>
+          </nav>}
+        actions={<Link className={styles.account} href="/mi-actv" aria-current={active === '/mi-actv' ? 'page' : undefined}>
             Mi ACTV <ArrowUpRight size={15} aria-hidden />
-          </Link>
-        </div>
-      </header>
-      <main id="contenido-actv" tabIndex={-1}>{children}</main>
+          </Link>}
+      />
+      <main id="contenido-actv" data-actv-entry tabIndex={-1}>{children}</main>
     </div>
   );
 }
 
 export { raceDate } from './race-date';
 
-export const publicButton = 'inline-flex w-fit items-center gap-3 bg-[#ff633e] px-5 py-3 text-sm font-bold text-[#181818] hover:bg-[#ff7859] focus-visible:outline-2 focus-visible:outline-offset-4';
+export const publicButton = 'inline-flex w-fit items-center gap-3 rounded-[var(--actv-radius)] bg-[var(--actv-violet)] px-5 py-3 text-sm font-bold text-[var(--actv-on-action)] hover:bg-[var(--actv-violet-hover)] focus-visible:outline-2 focus-visible:outline-offset-4';

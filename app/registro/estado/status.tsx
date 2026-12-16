@@ -3,8 +3,10 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ArrowUpRight, Check, Clipboard } from 'lucide-react';
-import { goToCheckout, orderStatusPath, paymentFunction, PaymentsError, type OrderStatus } from '../../_pagos/api';
+import { goToCheckout, orderStatusPath, paymentFunction, PaymentsError, resumeOrderPath, type OrderStatus } from '../../_pagos/api';
 import { PublicSite, raceDate } from '../../_pagos/public-site';
+import { RacePhoto } from '../../_pagos/race-art';
+import { actvPhotography } from '../../_pagos/race-photography';
 import styles from '../../_pagos/race-journey.module.css';
 
 const labels: Record<OrderStatus['status'], string> = {
@@ -93,6 +95,10 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
     setResuming(true);
     setError('');
     try {
+      if (order?.resumeInApp && order.race?.slug) {
+        window.location.assign(resumeOrderPath(order.race.slug, orderId, token));
+        return;
+      }
       const result = await paymentFunction<OrderStatus & { checkoutUrl?: string }>('actv-checkout', {
         action: 'resume', orderId, orderToken: token, paymentId: paymentId(),
       });
@@ -110,6 +116,8 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
 
   const race = order?.race;
   const eventCanceled = race?.phase === 'cancelled';
+  const canResume = !eventCanceled && order?.status === 'pending' && !order.paymentNeedsReview &&
+    (order.resumeInApp ? Boolean(race?.slug) : canceled);
   const confirmed = Boolean(order?.status === 'issued' && order.folios.length > 0 && !eventCanceled);
   const title = eventCanceled ? 'Carrera cancelada'
     : order && (order.status !== 'issued' || confirmed) ? labels[order.status] : 'Estado de la inscripción';
@@ -117,11 +125,13 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
   const statusLink = () => new URL(orderStatusPath(orderId, statusToken(orderId) ?? ''), window.location.origin).href;
 
   return (
-    <PublicSite december>
+    <PublicSite>
       <div className={styles.section}>
         <Link className={styles.back} href="/carreras"><ArrowLeft size={16} aria-hidden="true" /> Calendario</Link>
-        <header className={`${styles.heading} ${styles.statusHeading}`} aria-live="polite">
-          <h1>{title}</h1>
+        <header className={`${styles.heading} ${styles.statusHeading} ${styles.photoContext}`} data-compact="true">
+          <div aria-live="polite"><h1 key={title} data-actv-swap>{title}</h1></div>
+          <RacePhoto src={race?.image_url} fallback={actvPhotography.contas}
+            className={styles.contextPhoto} sizes="(max-width: 620px) 36vw, 39vw" />
         </header>
         {race && (eventCanceled || race.phase === 'postponed' || race.public_message) && (
           <section className={styles.workflowPanel + ' actv-reveal'} aria-labelledby="event-notice">
@@ -191,7 +201,7 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
             </p>}
             {hasToken && (
               <div className={styles.stateActions}>
-                {canceled && !eventCanceled && order?.status === 'pending' && <button type="button" className={styles.action} disabled={resuming} onClick={resumeCheckout}>{resuming ? 'Abriendo pago…' : 'Volver al pago'}</button>}
+                {canResume && <button type="button" className={styles.action} disabled={resuming} onClick={resumeCheckout}>{resuming ? 'Abriendo pago…' : 'Volver al pago'}</button>}
                 <button type="button" className={styles.outline} disabled={checking || resuming} onClick={() => { setChecking(true); setError(''); setPollRound((round) => round + 1); }}>{checking ? 'Consultando…' : 'Actualizar estado'}</button>
                 {order && <CopyText label="Copiar enlace privado del pedido" copied="Enlace privado copiado." value={statusLink} />}
               </div>

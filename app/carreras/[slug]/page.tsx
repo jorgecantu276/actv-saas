@@ -3,6 +3,9 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { PublicSite, publicButton } from '../../_pagos/public-site';
 import { legacyRacePages, wordpressSite } from '../../inicio/wordpress-content';
+import { RacePhoto } from '../../_pagos/race-art';
+import { actvPhotography } from '../../_pagos/race-photography';
+import journey from '../../_pagos/race-journey.module.css';
 import Checkout from './checkout';
 
 export const metadata: Metadata = { title: 'Inscripciones en línea | ACTV', referrer: 'no-referrer' };
@@ -50,7 +53,11 @@ export default async function RaceCheckoutPage({ params, searchParams }: {
   return (
     <PublicSite>
       <section className="mx-auto max-w-4xl px-6 pt-10 pb-20 sm:px-10">
-        <h1 className="text-4xl font-black tracking-tight sm:text-6xl">{legacyRace.title}</h1>
+        <header className={journey.photoContext}>
+          <h1 className="text-4xl font-black tracking-tight sm:text-6xl">{legacyRace.title}</h1>
+          <RacePhoto fallback={slug === 'atleta-playero-5k' ? actvPhotography.beachRun : actvPhotography.roadRunners}
+            className={journey.contextPhoto} sizes="(max-width: 620px) 95vw, 40vw" />
+        </header>
         {availability === 'missing'
           ? <p className="mt-5 text-lg">Esta carrera forma parte del archivo de ACTV.</p>
           : <p className="mt-5 text-lg" role="alert">No pudimos comprobar si las inscripciones están abiertas. Intenta de nuevo.</p>}

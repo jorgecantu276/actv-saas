@@ -237,7 +237,8 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 group-focus-within:text-slate-900 transition-colors" />
             <input
               type="text"
-              placeholder="Nombre o teléfono..."
+              aria-label="Filtrar los atletas de esta página"
+              placeholder="Filtrar esta página"
               className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-xl outline-none text-sm focus:border-slate-400 focus:ring-4 focus:ring-slate-900/5 transition-all text-slate-900 placeholder:text-slate-400 font-medium"
               value={busqueda}
               onChange={(e) => cambiarBusqueda(e.target.value)}

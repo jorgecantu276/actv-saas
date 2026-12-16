@@ -1,0 +1,75 @@
+/* Transitions.dev patterns adapted to ACTV's existing state and native controls. */
+:is([data-actv-motion], [data-actv-december]) {
+  --actv-motion-fast: 140ms;
+  --actv-motion-reveal: 220ms;
+  --actv-motion-out: cubic-bezier(.2, .75, .25, 1);
+}
+
+.actv-route-pending { min-height: 100svh; }
+.actv-route-progress { height: 3px; overflow: hidden; background: var(--actv-panel); }
+.actv-route-progress::before { content: ''; display: block; width: 30%; height: 100%; background: var(--actv-violet); }
+.actv-route-content { width: min(calc(100% - 24px), 72rem); margin: clamp(14px, 4vw, 40px) auto; }
+.actv-route-content p { margin-bottom: .6rem; font-size: .875rem; font-weight: 650; color: var(--actv-neutral); }
+.actv-route-preview {
+  display: grid;
+  grid-template-columns: minmax(0, .36fr) minmax(0, 1fr);
+  min-height: clamp(150px, 36vh, 330px);
+  border: 1px solid var(--actv-surface-border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--actv-surface);
+}
+.actv-route-preview > :first-child { background: var(--actv-panel); border-inline-end: 1px solid var(--actv-rule); }
+@media (max-width: 700px) {
+  .actv-route-preview { grid-template-columns: minmax(0, 1fr); grid-template-rows: 44px minmax(0, 1fr); }
+  .actv-route-preview > :first-child { border-inline-end: 0; border-bottom: 1px solid var(--actv-rule); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .actv-route-progress::before { animation: actv-route-progress 1s .12s var(--actv-motion-out) infinite; }
+  [data-actv-motion] > [data-actv-entry] {
+    animation: actv-page-appear var(--actv-motion-reveal) var(--actv-motion-out) both;
+  }
+  [data-actv-motion] [data-actv-pane]:not([hidden]) {
+    animation: actv-panel-appear var(--actv-motion-reveal) var(--actv-motion-out) both;
+  }
+  :is([data-actv-motion], [data-actv-december]) details[open] > :not(summary) {
+    transform-origin: top;
+    animation: actv-panel-appear var(--actv-motion-reveal) var(--actv-motion-out) both;
+  }
+  :is([data-actv-motion], [data-actv-december]) details [data-actv-chevron] {
+    transition: rotate var(--actv-motion-fast) var(--actv-motion-out);
+  }
+  :is([data-actv-motion], [data-actv-december]) details[open] > summary [data-actv-chevron] { rotate: 180deg; }
+  :is([data-actv-motion], [data-actv-december]) [aria-busy] { transition: opacity var(--actv-motion-fast) ease-out; }
+  :is([data-actv-motion], [data-actv-december]) button[aria-pressed],
+  [data-actv-motion] [data-actv-nav-item],
+  :is([data-actv-motion], [data-actv-december]) label:has(input:is([type="radio"],[type="checkbox"])) > span {
+    transition: background-color var(--actv-motion-fast) ease-out, color var(--actv-motion-fast) ease-out, border-color var(--actv-motion-fast) ease-out;
+  }
+  :is([data-actv-motion], [data-actv-december]) :is([role="alert"], .actv-feedback, [data-actv-swap]) {
+    animation: actv-panel-appear var(--actv-motion-fast) var(--actv-motion-out) both;
+  }
+  :is([data-actv-motion], [data-actv-december]) dialog[open],
+  dialog[data-actv-december][open] {
+    animation: actv-modal-appear var(--actv-motion-reveal) var(--actv-motion-out) both;
+  }
+  :is([data-actv-motion], [data-actv-december]) dialog[open]::backdrop,
+  dialog[data-actv-december][open]::backdrop {
+    animation: actv-page-appear var(--actv-motion-reveal) ease-out both;
+  }
+}
+
+@keyframes actv-route-progress { from { transform: translateX(-100%); } to { transform: translateX(335%); } }
+@keyframes actv-page-appear { from { opacity: .76; } to { opacity: 1; } }
+@keyframes actv-panel-appear { from { opacity: .45; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes actv-modal-appear { from { opacity: .35; transform: scale(.98); } to { opacity: 1; transform: scale(1); } }
+
+@media (prefers-reduced-motion: reduce) {
+  :is([data-actv-motion], [data-actv-december]) :where(*, *::before, *::after),
+  dialog[data-actv-december] {
+    animation: none !important;
+    scroll-behavior: auto !important;
+    transition: none !important;
+  }
+}
