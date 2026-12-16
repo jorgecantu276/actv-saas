@@ -516,6 +516,11 @@ export default function Checkout({ slug }: { slug: string }) {
         <RacePhoto src={race?.image_url} fallback={actvPhotography.norteno} className={styles.contextPhoto}
           sizes="(max-width: 620px) 95vw, 39vw" />
       </header>
+      {race && !compactContext && <nav className={styles.raceGuideNav} aria-label="Información de la carrera">
+        {canRegister && <a data-actv-nav-item="tabs" href="#registration-options">Inscribirme</a>}
+        <a data-actv-nav-item="tabs" href="#informacion-carrera">Salida y entrega de kit</a>
+        <Link data-actv-nav-item="tabs" href="/mi-actv?pedidos=1#pedidos">Consultar mis pedidos</Link>
+      </nav>}
       {loading && <p role="status" className={styles.notice}>Cargando la carrera…</p>}
       {!race && error && (
         <>
@@ -597,7 +602,6 @@ export default function Checkout({ slug }: { slug: string }) {
               <ul className={styles.reviewItems}>
                 {race.options.map(option => <li key={option.id}><span>{option.name}</span><strong>{formattedPrice(option.amountMinor, option.currency)} {option.currency.toUpperCase()}</strong></li>)}
               </ul>
-              {race.pickup_details && <p><strong>Entrega de kit.</strong> {race.pickup_details}</p>}
               <p>Inscríbete sin cuenta. Puedes agregar acompañantes.</p>
               <button data-actv-command="primary" type="button" className={styles.action + ' ' + styles.beginEntry} onClick={beginEntry}>
                 Empezar inscripción <ArrowRight size={19} aria-hidden="true" />
@@ -720,6 +724,16 @@ export default function Checkout({ slug }: { slug: string }) {
           )}
         </>
       )}
+      {race && <section id="informacion-carrera" className={styles.raceGuide} aria-labelledby="race-guide-title">
+        <div>
+          <h2 id="race-guide-title">Salida y entrega de kit</h2>
+          {race.phase === 'cancelled' ? <p>La carrera está cancelada. Consulta el estado de tu pedido desde Mi ACTV.</p> : <dl>
+            <div><dt>Salida</dt><dd>{[race.venue, race.start_time && race.start_time.slice(0, 5) + ' h · Hora local'].filter(Boolean).join(' · ') || 'Por confirmar'}</dd></div>
+            <div><dt>Entrega de kit</dt><dd>{race.pickup_details || 'Por confirmar'}</dd></div>
+          </dl>}
+        </div>
+        <RacePhoto fallback={actvPhotography.expo} className={styles.raceGuidePhoto} sizes="(max-width: 620px) 90vw, 290px" />
+      </section>}
       </div>
     </PublicSite>
   );

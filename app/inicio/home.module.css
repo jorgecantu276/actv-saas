@@ -1,6 +1,6 @@
 .hero {
-  background: var(--actv-chrome);
-  color: var(--actv-paper);
+  background: #382640;
+  color: #fff9f2;
 }
 
 .heroCanvas {
@@ -20,8 +20,8 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(0deg, var(--actv-chrome), color-mix(in srgb, var(--actv-chrome) 75%, transparent) 18%, transparent 72%),
-    linear-gradient(90deg, color-mix(in srgb, var(--actv-ink) 40%, transparent), transparent 68%);
+  background: linear-gradient(0deg, #302236f5, #302236a8 29%, transparent 75%),
+    linear-gradient(90deg, #30223670, transparent 72%);
 }
 
 .heroCopy {
@@ -29,6 +29,8 @@
   margin-inline: auto;
   padding-block: 50px 28px;
 }
+.heroCopy > p { color: #f6e9fb; }
+.heroCopy > a { margin-top: 21px; }
 
 .hero h1,
 .sectionHead h2 {
@@ -40,8 +42,8 @@
 
 .hero h1 {
   margin-top: 10px;
-  max-width: 13ch;
-  font-size: clamp(4.2rem, 9.5vw, 9.2rem);
+  max-width: 17ch;
+  font-size: clamp(3.6rem, 7.6vw, 7.4rem);
   line-height: 0.86;
   letter-spacing: -.025em;
   text-wrap: balance;
@@ -60,17 +62,26 @@
   padding-block: 17px;
 }
 
-.raceFacts { display: flex; flex-wrap: wrap; gap: 5px 22px; align-items: baseline; font-size: .9rem; }
-.raceFacts time { font-weight: 800; }
-.raceFacts span, .heroDetailsInner > p { color: var(--actv-chrome-ink); }
-.raceFacts > span::before { content: '·'; margin-right: 22px; color: var(--actv-focus-on-chrome); }
+.raceFacts { display: grid; width: 100%; grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); gap: 12px 18px; }
+.raceFacts > div { padding-inline-start: 12px; border-inline-start: 2px solid #d9b2eb; }
+.raceFacts dt { color: #ebd6f2; font-size: .74rem; font-weight: 650; }
+.raceFacts dd { margin: 3px 0 0; font-size: clamp(.91rem, 1.7vw, 1.15rem); font-weight: 760; }
 
 .schedule,
 .archive,
+.runnerLinks,
 .footerInner {
   width: min(100% - clamp(36px, 8vw, 116px), 1300px);
   margin-inline: auto;
 }
+.runnerLinks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding-block: 18px; }
+.runnerLinks > a {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 9px;
+  min-height: 54px; padding: 10px 13px; border: 1px solid var(--actv-surface-border);
+  border-radius: 9px; background: var(--actv-surface); color: var(--actv-ink); font-size: .88rem; font-weight: 740;
+}
+.runnerLinks a:hover { border-color: var(--actv-focus); }
+.runnerLinks a svg:first-child { color: var(--actv-focus); }
 
 .archive { padding-block: clamp(39px, 6vw, 84px); }
 .schedule { padding-top: clamp(39px, 6vw, 73px); }
@@ -227,10 +238,9 @@
 @media (max-width: 760px) {
   .heroCanvas { min-height: clamp(330px, 84vw, 440px); }
   .heroCopy { padding-bottom: 46px; }
-  .hero h1 { font-size: clamp(3.45rem, 14vw, 6.4rem); }
+  .hero h1 { font-size: clamp(2.85rem, 10.4vw, 5.4rem); }
   .heroDetailsInner { align-items: flex-start; }
-  .raceFacts { gap: 4px 10px; }
-  .raceFacts > span::before { margin-right: 10px; }
+  .raceFacts { gap: 11px; }
   .schedule li { grid-template-columns: 56px minmax(0, 1fr) auto; gap: 4px 12px; }
   .schedulePhoto { grid-row: span 2; }
   .schedule li time { grid-column: 2 / -1; }
@@ -240,6 +250,9 @@
 }
 
 @media (max-width: 350px) {
-  .hero h1 { font-size: 3.2rem; }
+  .hero h1 { font-size: 2.7rem; }
   .footerInner { column-gap: 12px; }
+}
+@media (max-width: 620px) {
+  .runnerLinks { grid-template-columns: 1fr; }
 }

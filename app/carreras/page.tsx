@@ -7,7 +7,6 @@ import { loadPublicRaces, type PublicRace } from '../_pagos/public-races';
 import { raceArchive } from '../inicio/wordpress-content';
 import { RacePhoto } from '../_pagos/race-art';
 import { actvPhotography } from '../_pagos/race-photography';
-import journey from '../_pagos/race-journey.module.css';
 import styles from './calendar.module.css';
 
 export const dynamic = 'force-dynamic';
@@ -53,9 +52,9 @@ export default async function RacesPage({ searchParams }: { searchParams: Promis
   return (
     <PublicSite active="/carreras">
       <div className={styles.page}>
-        <header className={journey.photoContext}>
+        <header className={styles.calendarHero}>
           <h1 className={styles.title}>Calendario de carreras</h1>
-          <RacePhoto fallback={actvPhotography.startingLine} className={journey.contextPhoto} priority sizes="(max-width: 620px) 95vw, 39vw" />
+          <RacePhoto fallback={actvPhotography.roadRunners} className={styles.calendarHeroPhoto} decorative priority sizes="(max-width: 720px) 95vw, 70vw" />
         </header>
         <div className={styles.layout}>
           <section aria-labelledby="upcoming-races">

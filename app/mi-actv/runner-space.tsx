@@ -21,6 +21,7 @@ import ParticipantLinkRedeemer, { ParticipantInvitationInbox } from './participa
 import { PendingOrders } from './pending-orders';
 
 type RunnerDashboard = { registrations: Registration[] };
+type PublishedRace = { eventId: string; slug: string; imageUrl?: string | null };
 
 const raceDate = new Intl.DateTimeFormat('es-MX', {
   day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
@@ -32,7 +33,9 @@ function achievementPath(slug: string) {
   return /^[A-Za-z0-9_-]{1,200}$/.test(slug) ? '/logros/' + encodeURIComponent(slug) : null;
 }
 
-export default function RunnerSpace({ liveMode, recoverOrders }: { liveMode: boolean; recoverOrders: boolean }) {
+export default function RunnerSpace({ liveMode, recoverOrders, publishedRaces }: {
+  liveMode: boolean; recoverOrders: boolean; publishedRaces: PublishedRace[];
+}) {
   const [session, setSession] = useState<Session | null>();
   const [linkFailed, setLinkFailed] = useState(false);
   const [message, setMessage] = useState('');
@@ -78,13 +81,16 @@ export default function RunnerSpace({ liveMode, recoverOrders }: { liveMode: boo
       {message && <p role="alert" className={styles.error}>{message}</p>}
       {session === undefined
         ? <p role="status" className={styles.loading}>Cargando Mi ACTV…</p>
-        : <RunnerHistory key={session.user.id + ':' + (session.user.email ?? '')} email={session.user.email} liveMode={liveMode} recoverOrders={recoverOrders} />}
+        : <RunnerHistory key={session.user.id + ':' + (session.user.email ?? '')} email={session.user.email} liveMode={liveMode}
+            recoverOrders={recoverOrders} publishedRaces={publishedRaces} />}
     </main>
     <CustomerTabs active={recoverOrders ? '/mi-actv?pedidos=1' : '/mi-actv'} placement="dock" />
   </div>;
 }
 
-function RunnerHistory({ email, liveMode, recoverOrders }: { email?: string; liveMode: boolean; recoverOrders: boolean }) {
+function RunnerHistory({ email, liveMode, recoverOrders, publishedRaces }: {
+  email?: string; liveMode: boolean; recoverOrders: boolean; publishedRaces: PublishedRace[];
+}) {
   const [dashboard, setDashboard] = useState<RunnerDashboard>();
   const [error, setError] = useState(false);
   const [refresh, setRefresh] = useState(0);
@@ -118,6 +124,7 @@ function RunnerHistory({ email, liveMode, recoverOrders }: { email?: string; liv
   const changed = otherPast.filter(race => race.event_date >= today && (race.event_status === 'cancelled' || race.entry_allowed === false));
   const previous = otherPast.filter(race => !changed.includes(race));
   const nextRace = upcoming.find(race => race.personal) ?? upcoming[0];
+  const nextPublishedRace = publishedRaces.find(race => race.eventId === nextRace?.event_id);
 
   function rows(items: Registration[]) {
     return <ul className={`${styles.raceList} actv-reveal`}>
@@ -150,7 +157,8 @@ function RunnerHistory({ email, liveMode, recoverOrders }: { email?: string; liv
     </nav>
     <div className={styles.runnerDashboard}>
     {dashboard && <aside className={styles.raceOverview} aria-labelledby="next-runner-event">
-      <RacePhoto fallback={actvPhotography.contas} decorative className={styles.overviewPhoto} sizes="(max-width: 780px) 90vw, 320px" />
+      <RacePhoto src={nextPublishedRace?.imageUrl} fallback={actvPhotography.contas} decorative
+        className={styles.overviewPhoto} sizes="(max-width: 780px) 90vw, 320px" />
       <div className={styles.overviewBody}>
         <h2 id="next-runner-event"><CalendarDays aria-hidden="true" size={18} /> Próxima carrera</h2>
         {nextRace ? <>
@@ -160,6 +168,10 @@ function RunnerHistory({ email, liveMode, recoverOrders }: { email?: string; liv
           <a data-actv-command="primary" href="#inscripciones" className={styles.primary}>
             Ver mis folios <ArrowRight size={17} aria-hidden="true" />
           </a>
+          {nextPublishedRace && <Link data-actv-nav-item="tabs"
+            href={'/carreras/' + encodeURIComponent(nextPublishedRace.slug) + '#informacion-carrera'}>
+            Ver salida y entrega de kit <ArrowUpRight size={16} aria-hidden="true" />
+          </Link>}
         </> : <>
           <p>Aún no tienes una carrera próxima.</p>
           <Link data-actv-command="primary" href="/carreras" className={styles.primary}>

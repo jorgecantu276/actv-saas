@@ -45,9 +45,14 @@ export default async function AchievementPage({ params }: { params: Promise<{ sl
             <a data-actv-command="primary" href={`/logros/${slug}/opengraph-image`} download="actv-logro.png">Guardar imagen</a>
             <ShareAchievement eventName={achievement.event_name} />
           </div>
-          <Link href="/carreras" className="mt-6 inline-flex min-h-11 items-center gap-2 text-sm font-semibold underline underline-offset-4">
-            Ver próximas carreras <ArrowUpRight size={17} aria-hidden="true" />
-          </Link>
+          <nav aria-label="Seguir en ACTV" className="mt-6 flex flex-wrap gap-x-5">
+            <Link href="/mi-actv#pasaporte" data-actv-nav-item="tabs" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold underline underline-offset-4">
+              Ir a mi pasaporte <ArrowUpRight size={17} aria-hidden="true" />
+            </Link>
+            <Link href="/carreras" data-actv-nav-item="tabs" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold underline underline-offset-4">
+              Ver próximas carreras <ArrowUpRight size={17} aria-hidden="true" />
+            </Link>
+          </nav>
           </div>
         </div>
       </section>

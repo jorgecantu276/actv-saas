@@ -1,7 +1,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { ArrowDown, ArrowRight, ArrowUpRight } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUpRight, CalendarDays, Ticket, UsersRound } from 'lucide-react';
 import { PublicSite, raceDate } from '../_pagos/public-site';
 import { loadPublicRaces } from '../_pagos/public-races';
 import { RacePhoto } from '../_pagos/race-art';
@@ -21,34 +21,41 @@ const price = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN
 export default async function PublicHome() {
   const { races, unavailable } = await loadPublicRaces();
   const featured = races.find((race) => race.available > 0 && !race.sales_paused && race.phase !== 'cancelled');
+  const spotlight = featured ?? races.find(race => race.phase !== 'cancelled');
   const nextRaces = races.filter((race) => race.event_id !== featured?.event_id).slice(0, 3);
   return (
     <PublicSite active="/inicio">
       <section className={styles.hero} aria-labelledby="home-title">
         <div className={styles.heroCanvas}>
-          <RacePhoto src={featured?.image_url} fallback={featured ? actvPhotography.runners : actvPhotography.podium}
+          <RacePhoto src={spotlight?.image_url} fallback={actvPhotography.startingLine}
             priority retainFrame sizes="100vw" className={styles.heroPhoto} />
           <div className={styles.heroCopy}>
-            <p className={journey.kicker}>{featured ? 'Próxima carrera' : 'Matamoros, Tamaulipas'}</p>
-            <h1 id="home-title">{featured?.name ?? 'Carreras en Matamoros'}</h1>
+            <p className={journey.kicker}>ACTV · Matamoros, Tamaulipas</p>
+            <h1 id="home-title">{spotlight?.name ?? 'Carreras en Matamoros'}</h1>
+            <Link data-actv-command="primary" className={journey.action} href={spotlight ? '/carreras/' + encodeURIComponent(spotlight.slug) : '/carreras'}>
+              {featured ? 'Ver carrera e inscripción' : spotlight ? 'Ver detalles de la carrera' : 'Ver calendario'} <ArrowRight size={19} aria-hidden="true" />
+            </Link>
           </div>
         </div>
         <div className={styles.heroDetails}>
           <div className={styles.heroDetailsInner}>
-            {featured ? (
-              <div className={styles.raceFacts}>
-                <time dateTime={featured.date}>{raceDate(featured.date)}</time>
-                {featured.distance && featured.distance !== 'Por confirmar' && <span>{featured.distance}</span>}
-                {featured.venue && <span>{featured.venue}</span>}
-                <span>Desde {price.format(featured.price / 100)} MXN</span>
-              </div>
+            {spotlight ? (
+              <dl className={styles.raceFacts}>
+                <div><dt>Fecha</dt><dd><time dateTime={spotlight.date}>{raceDate(spotlight.date)}</time></dd></div>
+                {spotlight.distance && spotlight.distance !== 'Por confirmar' && <div><dt>Distancias</dt><dd>{spotlight.distance}</dd></div>}
+                {spotlight.venue && <div><dt>Salida</dt><dd>{spotlight.venue}</dd></div>}
+                <div><dt>Inscripción</dt><dd>{spotlight.sales_paused ? 'Pausada' : spotlight.available > 0 ? 'Desde ' + price.format(spotlight.price / 100) + ' MXN' : 'Sin lugares'}</dd></div>
+              </dl>
             ) : <p>Encuentra tu próxima salida y empieza tu historia en Mi ACTV.</p>}
-            <Link data-actv-command="primary" className={journey.action} href={featured ? '/carreras/' + encodeURIComponent(featured.slug) : '/carreras'}>
-              {featured ? 'Ver carrera e inscripción' : 'Ver calendario'} <ArrowRight size={19} aria-hidden="true" />
-            </Link>
           </div>
         </div>
       </section>
+
+      <nav className={styles.runnerLinks} aria-label="Accesos para corredores">
+        <Link href="/carreras"><CalendarDays size={22} aria-hidden="true" /><span>Calendario de carreras</span><ArrowUpRight size={16} aria-hidden="true" /></Link>
+        <Link href="/mi-actv?pedidos=1#pedidos"><Ticket size={22} aria-hidden="true" /><span>Consultar mis pedidos</span><ArrowUpRight size={16} aria-hidden="true" /></Link>
+        <a href="#race-archive-title"><UsersRound size={22} aria-hidden="true" /><span>Fotos y crónicas</span><ArrowUpRight size={16} aria-hidden="true" /></a>
+      </nav>
 
       <section className={styles.schedule} aria-labelledby="home-schedule">
         <div className={styles.sectionHead}>

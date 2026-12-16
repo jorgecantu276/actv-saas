@@ -181,7 +181,7 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
                 <p><strong>El día de la carrera</strong></p>
                 <p>{race?.pickup_details || 'Conserva tu folio. Consulta la página de la carrera para ver novedades sobre la entrega de kits.'}</p>
                 <div className={styles.inlineActions}>
-                  <Link data-actv-nav-item="tabs" href={racePath} className={styles.outline}>Ver carrera <ArrowUpRight size={16} aria-hidden="true" /></Link>
+                  <Link data-actv-nav-item="tabs" href={race?.slug ? racePath + '#informacion-carrera' : racePath} className={styles.outline}>{race?.slug ? 'Ver salida y entrega de kit' : 'Ver calendario'} <ArrowUpRight size={16} aria-hidden="true" /></Link>
                   <Link data-actv-nav-item="tabs" href="/mi-actv" className={styles.textButton}>Ver mis folios en Mi ACTV</Link>
                 </div>
                 <CopyText label="Copiar enlace privado del pedido" copied="Enlace privado copiado." value={statusLink} />
@@ -214,7 +214,7 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
             <div className={styles.inlineActions}>
               {race?.slug && <Link data-actv-nav-item="tabs" href={racePath} className={styles.textButton}>Ver carrera</Link>}
               <Link data-actv-command={hasToken ? undefined : 'primary'} data-actv-nav-item={hasToken ? 'tabs' : undefined}
-                href="/mi-actv?pedidos=1" className={styles.textButton}>
+                href="/mi-actv?pedidos=1#pedidos" className={styles.textButton}>
                 Consultar mis pedidos en Mi ACTV <ArrowUpRight size={16} aria-hidden="true" />
               </Link>
             </div>

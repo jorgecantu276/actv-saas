@@ -27,6 +27,22 @@
 
 .photo img { object-fit: cover; object-position: 55% 48%; }
 
+.raceGuideNav { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-block: 18px; }
+.raceGuideNav a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 10px; }
+.raceGuide {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .7fr); gap: 18px;
+  padding: clamp(14px, 3.2vw, 28px); margin-top: 26px; scroll-margin-top: 24px;
+  border: 1px solid var(--actv-surface-border); border-radius: 12px; background: var(--actv-surface);
+}
+.raceGuide h2 { font-size: clamp(1.28rem, 3vw, 1.9rem); line-height: 1.15; font-weight: 800; }
+.raceGuide :is(dl, p) { margin-top: 12px; }
+.raceGuide dl > div + div { margin-top: 11px; }
+.raceGuide dt { font-weight: 740; }
+.raceGuide dd { margin: 3px 0 0; color: var(--actv-neutral); overflow-wrap: anywhere; }
+.raceGuidePhoto { min-height: 160px; margin: 0; border-radius: 8px; }
+.raceGuidePhoto figcaption { background: var(--actv-surface); color: var(--actv-ink); }
+@media (max-width: 620px) { .raceGuide { grid-template-columns: minmax(0, 1fr); } }
+
 .photo figcaption {
   position: absolute;
   z-index: 1;
