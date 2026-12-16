@@ -17,26 +17,41 @@ export default function ParticipantLinkRedeemer({ onLinked }: { onLinked?: () =>
   const [busy, setBusy] = useState(false);
   const fragmentToken = useRef<string | null>(null);
   useEffect(() => {
-    const fragment = new URLSearchParams(window.location.hash.slice(1));
-    const value = fragment.get('vincular') ?? fragmentToken.current;
     let active = true;
-    if (value && /^[a-f0-9]{64}$/.test(value)) {
-      fragmentToken.current = value;
-      queueMicrotask(() => { if (active) setToken(value); });
+    function readInvitation() {
+      const fragment = new URLSearchParams(window.location.hash.slice(1));
+      const value = fragment.get('vincular') ?? fragmentToken.current;
+      if (value && /^[a-f0-9]{64}$/.test(value)) {
+        fragmentToken.current = value;
+        queueMicrotask(() => { if (active && fragmentToken.current === value) setToken(value); });
+      }
+      if (fragment.has('vincular')) {
+        fragment.delete('vincular');
+        history.replaceState(history.state, '', window.location.pathname + window.location.search + (fragment.size ? '#' + fragment.toString() : ''));
+      }
     }
-    if (fragment.has('vincular')) {
-      fragment.delete('vincular');
-      history.replaceState(null, '', window.location.pathname + window.location.search + (fragment.size ? '#' + fragment.toString() : ''));
-    }
-    return () => { active = false; };
+    readInvitation();
+    window.addEventListener('hashchange', readInvitation);
+    return () => {
+      active = false;
+      window.removeEventListener('hashchange', readInvitation);
+    };
   }, []);
   if (!token) return null;
   async function accept() {
     setBusy(true); setMessage('');
     const { error } = await supabase.rpc('actv_accept_participant_invitation', { p_token: token });
     setBusy(false);
-    if (error) setMessage('No pudimos vincular el folio. Usa el correo confirmado de la invitación; también puede haber vencido o sido revocada.');
-    else { fragmentToken.current = null; setToken(''); window.dispatchEvent(new Event('actv-participant-linked')); onLinked?.(); }
+    if (error) {
+      if (fragmentToken.current === token) setMessage('No pudimos vincular el folio. Usa el correo confirmado de la invitación; también puede haber vencido o sido revocada.');
+      return;
+    }
+    if (fragmentToken.current === token) {
+      fragmentToken.current = null;
+      setToken('');
+    }
+    window.dispatchEvent(new Event('actv-participant-linked'));
+    onLinked?.();
   }
   return <section className={styles.invitation + ' actv-reveal'} aria-label="Aceptar invitación privada">
     <h2>Invitación pendiente</h2>

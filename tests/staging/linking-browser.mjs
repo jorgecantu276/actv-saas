@@ -70,6 +70,8 @@ export async function verifyLinkingBrowser({ managerPage, browser, appOrigin, ap
     await page.getByRole('button', { name: 'Entrar', exact: true }).click();
     await page.getByRole('button', { name: 'Cerrar sesión', exact: true }).waitFor();
     mark('recipient invitation accept and lost-response recovery');
+    await page.goto(new URL('/mi-actv', appOrigin).href, { waitUntil: 'domcontentloaded', timeout: 90000 });
+    await page.getByRole('heading', { name: 'Mis próximos folios', exact: true }).waitFor();
     await page.goto(link, { waitUntil: 'domcontentloaded', timeout: 90000 });
     await page.route('**/rest/v1/rpc/actv_accept_participant_invitation', async route => {
       const response = await route.fetch(); assert(response.ok());
