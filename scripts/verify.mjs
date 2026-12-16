@@ -16,9 +16,9 @@ Object.assign(environment, {
   SUPABASE_SERVICE_ROLE_KEY: 'build-validation-placeholder',
   NEXT_TELEMETRY_DISABLED: '1', ACTV_STRIPE_MODE: 'test',
 });
-const sync = (bin, args) => execFileSync(bin, args, {
+const sync = (bin, args, timeout = 30000) => execFileSync(bin, args, {
   cwd: root, env: environment, encoding: 'utf8', windowsHide: true,
-  stdio: ['ignore', 'pipe', 'pipe'], timeout: 30000,
+  stdio: ['ignore', 'pipe', 'pipe'], timeout,
 }).trim();
 const node = process.execPath;
 const denoArgs = [join(root, 'node_modules/deno/bin.cjs')];
@@ -30,6 +30,7 @@ if (process.env.GITHUB_ACTIONS === 'true') {
   check.ciRunAttempt = Number(process.env.GITHUB_RUN_ATTEMPT);
 }
 let containerId;
+const postgresImage = 'public.ecr.aws/docker/library/postgres:17';
 const containerName = 'actv-verify-' + randomUUID();
 
 async function run(name, bin, args) {
@@ -65,9 +66,12 @@ try {
   await run('types', node, ['node_modules/typescript/bin/tsc', '--noEmit']);
   await run('build', node, ['node_modules/next/dist/bin/next', 'build', '--webpack']);
   await run('edge-unit', node, [...denoArgs, 'test', '--allow-env', '--config', 'supabase/functions/deno.json', 'supabase/functions']);
+  // Use the Docker Official Image from its public registry mirror for CI.
+  // Prefetch separately so image downloads do not consume the container startup deadline.
+  sync('docker', ['pull', postgresImage], 180000);
   containerId = sync('docker', ['run', '-d', '--name', containerName, '--label', `codex.actv.verify=${containerName}`,
     '-e', 'POSTGRES_HOST_AUTH_METHOD=trust', '-e', 'POSTGRES_DB=actv_payment_staging',
-    '-p', '127.0.0.1::5432', 'postgres:17', 'postgres', '-c', 'fsync=off', '-c', 'synchronous_commit=off', '-c', 'full_page_writes=off']);
+    '-p', '127.0.0.1::5432', postgresImage, 'postgres', '-c', 'fsync=off', '-c', 'synchronous_commit=off', '-c', 'full_page_writes=off']);
   check.postgresImage = sync('docker', ['inspect', '--format', '{{.Image}}', containerId]);
   let ready = false;
   for (let attempt = 0; attempt < 30; attempt++) {

@@ -89,11 +89,11 @@ export async function verifyLifecycleContracts(context) {
  equal(lateResult.state,'review');equal(lateResult.registrations.length,0);
  await denied(admin,'actv_authorize_provider_attempt',newAttempt,'23514');
  const guestReceipt={p_order_id:late.order_id,p_status_token:late.status_token,p_live_mode:false};
- await denied(publicClient,'actv_guest_payment_receipt',guestReceipt);
+ equal((await db.query("select has_function_privilege('anon','public.actv_guest_payment_receipt(uuid,uuid,boolean)','execute') allowed")).rows[0].allowed,false);
  equal(await rpc(admin,'actv_guest_payment_receipt',{...guestReceipt,p_status_token:randomUUID()}),null);
  const paidGuest=await rpc(admin,'actv_guest_payment_receipt',guestReceipt);
  equal([paidGuest.captured,paidGuest.refunded,paidGuest.admission,paidGuest.items[0].entryAllowed],[50000,0,'cancelled',false]);
- equal((await rpc(runner.client,'actv_my_online_orders',{p_live_mode:false})).orders[0].status,'review');
+ equal((await rpc(runner.client,'actv_my_online_orders',{p_live_mode:false})).orders.find(row=>row.status_path.startsWith('/registro/estado?orden='+late.order_id+'#'))?.status,'review');
  equal((await rpc(outsider.client,'actv_my_online_orders',{p_live_mode:false})).orders,[]);
  equal((await db.query('select count(*)::integer n from actv_payments.captures where order_id=$1',[late.order_id])).rows[0].n,1);
  await denied(manager.client,'actv_transition_event',{...cancelled,p_request_id:randomUUID(),p_expected_revision:5,p_action:'resume'},'23514');

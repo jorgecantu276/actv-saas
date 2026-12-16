@@ -77,7 +77,7 @@ export async function executeMercadoPagoRefund(row: MercadoPagoRefund, recoveryI
   const id = providerId(refund.id);
   if (!id || (expectedRefund && expectedRefund !== id) ||
     providerId(refund.payment_id) !== row.payment_id || toMinor(refund.amount) !== row.amount ||
-    (refund.status !== 'approved' && refund.status !== 'pending')) throw new HttpError(409, 'provider_refund_mismatch');
+    (refund.status !== 'approved' && refund.status !== 'pending' && refund.status !== 'in_process')) throw new HttpError(409, 'provider_refund_mismatch');
   if (recoveryId && !row.provider_refund_id) {
     const created = Date.parse(String(refund.date_created ?? ''));
     const requested = Date.parse(row.requested_at);

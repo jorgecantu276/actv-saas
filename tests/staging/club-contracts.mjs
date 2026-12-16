@@ -47,6 +47,14 @@ export async function verifyClubContracts(context) {
     const other = await rpc(staff.client, 'actv_save_club', { p_club_id: null, p_fields: { ...fields, nombre: prefix + '-Z' } });
     equal(club.logo_url, fields.logo_url); equal(club.facebook_url, fields.facebook_url);
     equal(club.instagram_url, fields.instagram_url); equal(club.web_url, fields.web_url);
+    const intake = { nombre: prefix + ' intake', apellido: 'Concurrent', telefono_emergencia: '8685550101',
+      talla_playera: 'M', fecha_nacimiento: '1996-03-01', usuario_id: staff.id };
+    const concurrent = await Promise.all(['+528685550100', '8685550100'].map(telefono =>
+      staff.client.from('atletas').insert({ ...intake, id: randomUUID(), telefono }).select('id').single()));
+    equal(concurrent.filter(result => result.error === null).length, 1);
+    equal(concurrent.find(result => result.error !== null)?.error?.code, '23505');
+    equal((await staff.client.from('atletas').insert({ ...intake, id: randomUUID(), telefono: '8685550100',
+      fecha_nacimiento: '1997-03-01' }).select('id').single()).error, null);
     const ids = [randomUUID(), randomUUID(), randomUUID()];
     for (let index = 0; index < ids.length; index++) {
       await db.query(`insert into public.atletas(id,nombre,apellido,telefono,telefono_emergencia,talla_playera,club,genero)
