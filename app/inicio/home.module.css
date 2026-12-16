@@ -77,12 +77,13 @@
 .schedule .sectionHead { margin-bottom: 0; }
 .schedule li {
   display: grid;
-  grid-template-columns: minmax(140px, .65fr) minmax(0, 2fr) auto;
+  grid-template-columns: 64px minmax(120px, .65fr) minmax(0, 2fr) auto;
   gap: 12px 24px;
-  align-items: baseline;
+  align-items: center;
   padding-block: 16px;
   border-bottom: 1px solid var(--actv-rule);
 }
+.schedulePhoto { width: 100%; aspect-ratio: 1; border-radius: 9px; }
 .schedule li > time, .schedule li > :last-child { color: var(--actv-neutral); font-size: .81rem; }
 .scheduleRace { display: grid; gap: 2px; }
 .scheduleRace span, .scheduleEmpty { color: var(--actv-neutral); font-size: .85rem; }
@@ -230,8 +231,9 @@
   .heroDetailsInner { align-items: flex-start; }
   .raceFacts { gap: 4px 10px; }
   .raceFacts > span::before { margin-right: 10px; }
-  .schedule li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
-  .schedule li time { grid-column: 1 / -1; }
+  .schedule li { grid-template-columns: 56px minmax(0, 1fr) auto; gap: 4px 12px; }
+  .schedulePhoto { grid-row: span 2; }
+  .schedule li time { grid-column: 2 / -1; }
   .sectionHead { margin-bottom: 16px; }
   .storyCopy { align-content: center; }
   .otherStories ul, .footerInner { grid-template-columns: 1fr 1fr; }

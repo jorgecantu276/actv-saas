@@ -90,7 +90,8 @@ export default async function RacesPage({ searchParams }: { searchParams: Promis
                       {entries.map((race) => (
                         <li key={race.event_id} className={styles.race}>
                           <div className={styles.raceLead}>
-                            {race.image_url && <RacePhoto src={race.image_url} alt="" className={styles.racePhoto} sizes="64px" />}
+                            <RacePhoto src={race.image_url} fallback={actvPhotography.roadRunners} decorative
+                              className={styles.racePhoto} sizes="64px" />
                             <time dateTime={race.date} className={styles.date}>
                               <span className="sr-only">{raceDate(race.date)}</span>
                               <span aria-hidden="true">{dayOfWeek.format(new Date(race.date + 'T12:00:00Z'))}</span>

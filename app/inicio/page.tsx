@@ -59,6 +59,8 @@ export default async function PublicHome() {
           <ul>
             {nextRaces.map((race) => (
               <li key={race.event_id}>
+                <RacePhoto src={race.image_url} fallback={actvPhotography.contas} decorative
+                  className={styles.schedulePhoto} sizes="64px" />
                 <time dateTime={race.date}>{raceDate(race.date)}</time>
                 <div className={styles.scheduleRace}>
                   <strong>{race.name}</strong>

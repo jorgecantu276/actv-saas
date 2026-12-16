@@ -14,13 +14,14 @@ function usableSource(src: string | null | undefined) {
   return url?.protocol === 'https:' && !url.username && !url.password;
 }
 
-export function RacePhoto({ src, alt = '', caption, fallback, priority = false, retainFrame = false, className, sizes }: {
+export function RacePhoto({ src, alt = '', caption, fallback, priority = false, retainFrame = false, decorative = false, className, sizes }: {
   src?: string | null;
   alt?: string;
   caption?: string;
   fallback?: EditorialPhoto;
   priority?: boolean;
   retainFrame?: boolean;
+  decorative?: boolean;
   className?: string;
   sizes: string;
 }) {
@@ -33,9 +34,9 @@ export function RacePhoto({ src, alt = '', caption, fallback, priority = false, 
 
   return (
     <figure className={frame}>
-      <Image src={photo.src} alt={photo.alt} fill sizes={sizes} preload={priority} unoptimized={!localPhoto.test(photo.src)}
+      <Image src={photo.src} alt={decorative ? '' : photo.alt} fill sizes={sizes} preload={priority} unoptimized={!localPhoto.test(photo.src)}
         referrerPolicy="no-referrer" onError={() => setFailedSources(previous => [...previous, photo.src])} />
-      {photo.caption && <figcaption>{photo.caption}</figcaption>}
+      {!decorative && photo.caption && <figcaption>{photo.caption}</figcaption>}
     </figure>
   );
 }
