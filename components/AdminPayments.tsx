@@ -1,5 +1,7 @@
 'use client';
 
+import { actvDisplay } from '@/app/_pagos/public-type';
+
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -199,7 +201,7 @@ export default function AdminPayments({ initialQuery }: { initialQuery?: LookupQ
   }, []);
 
   if (access === 'allowed') return <PaymentsWorkspace key={account} initialQuery={initialQuery} />;
-  return <main className={styles.accessPage}>
+  return <main className={actvDisplay.variable + ' ' + styles.accessPage} data-actv-december>
     <div className={styles.accessPanel}>
       <span className={styles.accessIcon}><Wallet size={22} /></span>
       <h1>Pagos</h1>
@@ -411,7 +413,7 @@ function PaymentsWorkspace({ initialQuery }: { initialQuery?: LookupQuery }) {
     isList && applied.state && states[applied.state]].filter(Boolean).join(' · ');
   const detailPanel = selection && <PaymentDetails key={selection.payment.id} selection={selection} loading={loading}
     close={closePayment} sendRefund={sendRefund} refresh={() => void run(() => refreshPayment(selection.payment))} />;
-  return <main className={styles.workspace}>
+  return <main className={actvDisplay.variable + ' ' + styles.workspace} data-actv-december>
     <aside className={styles.sidebar}>
       <div className={styles.brand}>
         <Image src="/icon-public.png" width={34} height={34} alt="ACTV" />

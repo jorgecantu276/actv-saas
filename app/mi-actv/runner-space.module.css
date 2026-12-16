@@ -141,3 +141,15 @@
   .historyNote { padding-inline: 13px; }
 }
 
+
+.site[data-actv-december] {
+  --ink: var(--actv-ink);
+  --muted: var(--actv-neutral);
+  --line: var(--actv-rule);
+  --paper: var(--actv-control-paper);
+  --accent: var(--actv-action);
+  background: var(--actv-paper);
+}
+.site[data-actv-december] .header .shell { border-bottom: 0; }
+.site[data-actv-december] .passportCount { background: var(--actv-night); }
+.site[data-actv-december] .bigCount { color: var(--actv-action); }

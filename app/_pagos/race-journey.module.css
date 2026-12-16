@@ -356,3 +356,12 @@
   .section[data-registration-intro='true'] .workflowPanel { margin-top: 17px; padding: 14px; }
   .section[data-registration-intro='true'] .reviewItems { margin-block: 8px 10px; }
 }
+
+:global([data-actv-december]) .statePanel {
+  border-top: 2px solid var(--actv-ink);
+  background: var(--actv-control-paper);
+  padding: clamp(16px, 4vw, 28px);
+}
+:global([data-actv-december]) .statePanel .action { background: var(--actv-action); color: var(--actv-ink); }
+:global([data-actv-december]) .statePanel .action:hover { background: var(--actv-action-hover); }
+:global([data-actv-december]) .statePanel .textButton { color: var(--actv-focus); }

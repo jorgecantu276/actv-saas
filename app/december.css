@@ -1,0 +1,50 @@
+/* December palette for the race, account and operations screens using this design. */
+[data-actv-december] {
+  --actv-ink: #17151b;
+  --actv-paper: #f8f7fa;
+  --actv-rule: #ccc6d4;
+  --actv-neutral: #51495d;
+  --actv-control-paper: #fff;
+  --actv-control-edge: #82788f;
+  --actv-action: #a779ff;
+  --actv-action-hover: #bb98ff;
+  --actv-focus: #6234a5;
+  --actv-radius: .125rem;
+  --actv-night: #111015;
+  --actv-wash: #eee6fa;
+  --actv-december-display: var(--actv-display, var(--font-geist-sans)), Arial, sans-serif;
+  color: var(--actv-ink);
+  background: var(--actv-paper);
+  color-scheme: light;
+}
+
+[data-actv-december] h1 {
+  font-family: var(--actv-december-display);
+  font-weight: 900;
+  letter-spacing: -.055em;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+
+[data-actv-december] [data-actv-masthead] {
+  background: var(--actv-night);
+  color: white;
+  border-bottom: 2px solid var(--actv-action);
+}
+
+[data-actv-december] [data-actv-masthead] :is(a, summary, button) { color: inherit; }
+[data-actv-december] [data-actv-masthead] img { filter: grayscale(1) brightness(0) invert(1); }
+[data-actv-december] :is(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--actv-focus);
+  outline-offset: 3px;
+}
+
+[data-actv-december] [data-actv-masthead] :focus-visible {
+  outline: 2px solid var(--actv-action);
+  outline-offset: 3px;
+}
+
+[data-actv-december] :where(input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"]), select, textarea) {
+  accent-color: var(--actv-focus);
+  scroll-margin-block: 1rem;
+}

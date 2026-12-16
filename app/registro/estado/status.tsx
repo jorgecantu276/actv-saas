@@ -117,7 +117,7 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
   const statusLink = () => new URL(orderStatusPath(orderId, statusToken(orderId) ?? ''), window.location.origin).href;
 
   return (
-    <PublicSite>
+    <PublicSite december>
       <div className={styles.section}>
         <Link className={styles.back} href="/carreras"><ArrowLeft size={16} aria-hidden="true" /> Calendario</Link>
         <header className={`${styles.heading} ${styles.statusHeading}`} aria-live="polite">

@@ -156,3 +156,7 @@
 @media (max-width: 25rem) {
   .race { grid-template-columns: 5rem minmax(0, 1fr) auto; }
 }
+
+:global([data-actv-december]) .header { border-bottom: 2px solid var(--actv-ink); padding-bottom: 18px; }
+:global([data-actv-december]) .primaryButton:hover:not(:disabled) { background: var(--actv-action-hover); color: var(--actv-ink); }
+:global([data-actv-december]) :is(.primaryButton, .outlineButton) { border-radius: var(--actv-radius); }

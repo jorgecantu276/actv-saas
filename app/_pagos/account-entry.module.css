@@ -167,3 +167,11 @@
   .formInner { max-width: 100%; }
   .switcher { margin-bottom: 19px; }
 }
+
+.surface[data-actv-december] .header { width: 100%; padding-inline: max(16px, calc((100% - 1250px) / 2)); }
+.surface[data-actv-december] .imagePanel img { filter: grayscale(1); }
+.surface[data-actv-december] .formPanel { background: var(--actv-control-paper); border-top: 2px solid var(--actv-ink); }
+.surface[data-actv-december] .switcher button[aria-pressed=true] { border-bottom-color: var(--actv-focus); }
+
+.surface[data-actv-december] .submit { background: var(--actv-action); color: var(--actv-ink); border-radius: var(--actv-radius); }
+.surface[data-actv-december] .submit:hover:not(:disabled) { background: var(--actv-action-hover); }

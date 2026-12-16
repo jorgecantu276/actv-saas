@@ -223,3 +223,20 @@
   .rowAction { min-width: 28px; font-size: 11px; }
   .rowAction svg { display: none; }
 }
+
+.workspace[data-actv-december], .accessPage[data-actv-december] { --focus: var(--actv-focus); }
+.workspace[data-actv-december] .sidebar {
+  background: var(--actv-night);
+  border-color: var(--actv-action);
+  color: #fff;
+}
+.workspace[data-actv-december] .sidebar img { filter: grayscale(1) brightness(0) invert(1); }
+.workspace[data-actv-december] .sidebar :is(button, a) { color: white; }
+.workspace[data-actv-december] .navigation button[aria-pressed=true] { background: var(--actv-action); color: var(--actv-ink); }
+.workspace[data-actv-december] .navigation button:not([aria-pressed=true]):hover:not(:disabled),
+.workspace[data-actv-december] .back:hover { background: #30263e; }
+.workspace[data-actv-december] .sidebar :focus-visible { outline-color: var(--actv-action); }
+.workspace[data-actv-december] .header { border-bottom: 2px solid var(--actv-ink); padding-bottom: 14px; }
+.workspace[data-actv-december] :is(.register, .detail, .primary, .filterButton) { border-radius: var(--actv-radius); }
+.workspace[data-actv-december] .primary:hover:not(:disabled) { background: var(--actv-action-hover); }
+.workspace[data-actv-december] .table th { background: var(--actv-wash); }

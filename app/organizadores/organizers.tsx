@@ -565,7 +565,7 @@ export default function Organizers({ initialEventId, shouldResume, linkFailed }:
   if (session === null) return <AccountEntry audience="organizer" returnPath={returnPath} linkFailed={linkFailed} />;
 
   return (
-    <PublicSite active="/organizadores">
+    <PublicSite active="/organizadores" december>
       <div className={styles.page}>
         {session === undefined && <p role="status">Cargando tu sesión…</p>}
         {session && (

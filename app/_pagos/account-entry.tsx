@@ -105,8 +105,8 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
   const mailbox = sentTo ? localMailbox() : '';
 
   return (
-    <main className={actvDisplay.variable + ' ' + styles.surface}>
-      <header className={styles.header}>
+    <main data-actv-december={audience === "runner" ? "" : undefined} className={actvDisplay.variable + ' ' + styles.surface}>
+      <header className={styles.header} data-actv-masthead>
         <Link className={styles.wordmark} href="/inicio" aria-label="Inicio de ACTV">
           <Image src="/icon-public.png" alt="" width={43} height={43} />
         </Link>

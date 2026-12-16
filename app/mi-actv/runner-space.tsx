@@ -61,8 +61,8 @@ export default function RunnerSpace({ liveMode, recoverOrders }: { liveMode: boo
 
   if (session === null) return <AccountEntry audience="runner" returnPath={recoverOrders ? '/mi-actv?pedidos=1' : '/mi-actv'} linkFailed={linkFailed} />;
 
-  return <div className={actvDisplay.variable + ' ' + styles.site}>
-    <header className={styles.header}>
+  return <div data-actv-december className={actvDisplay.variable + ' ' + styles.site}>
+    <header className={styles.header} data-actv-masthead>
       <div className={styles.shell}>
         <Link href="/inicio" className={styles.brand} aria-label="Inicio de ACTV">ACTV</Link>
         <nav aria-label="Mi ACTV">

@@ -105,7 +105,7 @@
 
 @media(max-width:600px){
   .surface .header{gap:4px}.surface .header nav{gap:2px}.surface .header .brand{gap:6px}.surface .header .rosterAction{padding-inline:6px}
-  .eventHeader > .actions{gap:6px}.eventHeader > .actions .rosterAction{padding-inline:5px}
+  .eventHeader > .actions{gap:6px}.actions .rosterAction{padding-inline:5px}
   .managementSuffix{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   .stationTabs{margin-top:3px;gap:10px}.stationTabs button{padding-inline:9px;font-size:.85rem}
   .stationFull{display:none}.stationShort{display:inline}
@@ -121,4 +121,41 @@
   .surface .header .brand,.surface .header .rosterAction,.portals summary{font-size:.8rem;white-space:nowrap}
   .portals summary{padding-inline:5px}
   .rosterTable .checkInAction{flex-basis:100%}
+}
+
+.surface[data-actv-december] .eventHeader {
+  background: var(--actv-night);
+  border-bottom: 2px solid var(--actv-action);
+  color: white;
+  padding: clamp(16px, 4vw, 32px);
+}
+.surface[data-actv-december] .eventHeader :is(h1, .eventMeta, .eventHeader > .actions .rosterAction) { color: white; }
+.surface[data-actv-december] .eventHeader .managementLinks { color: var(--actv-ink); }
+.surface[data-actv-december] .eventHeader .rosterAction:hover:not(:disabled) { background: #30263e; }
+.surface[data-actv-december] .header .portals > div { color: var(--actv-ink); }
+.surface[data-actv-december] :is(.roster, .panel, .recordSection) {
+  background: var(--actv-control-paper);
+  border-color: var(--actv-rule);
+  border-radius: var(--actv-radius);
+}
+.surface[data-actv-december] :is(.roster, .recordSection) { border-top-color: var(--actv-ink); }
+.surface[data-actv-december] .stationTabs button[aria-pressed=true] { border-bottom-color: var(--actv-focus); }
+.surface[data-actv-december] .checkInAction:hover:not(:disabled) { background: var(--actv-action-hover); }
+.surface[data-actv-december] :is(.recordMessage, .managementLinks button[aria-pressed=true]) { background: var(--actv-wash); }
+.surface[data-actv-december] .tableWrap { max-width: 100%; }
+.surface[data-actv-december] .recordValues dd { font-variant-numeric: tabular-nums; }
+
+.surface[data-actv-december] .eventHeader h1 { font-size: clamp(2.25rem, 6vw, 4.5rem); }
+.surface[data-actv-december] :is(.recordTitle, .rosterTop h2, .panel h2, [id="sale-title"]) {
+  font-family: var(--actv-december-display);
+  font-weight: 800;
+  letter-spacing: -.035em;
+}
+.surface[data-actv-december] :global(button.bg-slate-900[type="submit"]):not(:disabled) {
+  background: var(--actv-action);
+  border-radius: var(--actv-radius);
+  color: var(--actv-ink);
+}
+.surface[data-actv-december] :global(button.bg-slate-900[type="submit"]):hover:not(:disabled) {
+  background: var(--actv-action-hover);
 }

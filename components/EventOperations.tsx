@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import dynamic from 'next/dynamic';
 import { ChevronDown, Repeat2 } from 'lucide-react';
+import { actvDisplay } from '@/app/_pagos/public-type';
 import { supabase } from '@/lib/supabase';
 import { raceDate } from '@/app/_pagos/race-date';
 import type { Athlete, Club, RaceEvent } from '@/lib/legacy-types';
@@ -94,7 +95,7 @@ export default function EventOperations({initialEventId=''}:{initialEventId?:str
     details.open = false;
     details.querySelector('summary')?.focus();
   }
-  return <main className={styles.surface}><header className={styles.header}>
+  return <main className={actvDisplay.variable + ' ' + styles.surface} data-actv-december><header className={styles.header} data-actv-masthead>
     <Link className={styles.brand} href="/operaciones"><Image src="/icon-public.png" width={34} height={34} alt="ACTV" loading="eager"/>Operaciones</Link>
     <nav aria-label="Cuenta y portales">
       <details className={styles.portals}>

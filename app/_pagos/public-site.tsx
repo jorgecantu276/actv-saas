@@ -11,11 +11,11 @@ const navigation = [
   { href: '/organizadores', label: 'Organizadores' },
 ] as const;
 
-export function PublicSite({ children, active }: { children: ReactNode; active?: string }) {
+export function PublicSite({ children, active, december }: { children: ReactNode; active?: string; december?: boolean }) {
   return (
-    <div className={actvDisplay.variable + ' ' + styles.site}>
+    <div data-actv-december={december ? "" : undefined} className={actvDisplay.variable + ' ' + styles.site}>
       <a className={styles.skip} href="#contenido-actv">Ir al contenido</a>
-      <header className={styles.masthead}>
+      <header className={styles.masthead} data-actv-masthead>
         <div className={styles.mastheadInner}>
           <Link className={styles.brand} href="/inicio" aria-label="Inicio de ACTV">
             <Image src="/icon-public.png" alt="" width={43} height={43} loading="eager" />
