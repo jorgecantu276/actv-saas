@@ -14,6 +14,7 @@ import SaleReceipt from './SaleReceipt';
 import { loadSaleReceipt, type SaleReceipt as SaleReceiptData } from '../lib/sale-receipt';
 import { Search, Download, UserCheck, ArrowUpDown, X, FileSpreadsheet, Printer, ChevronLeft, ChevronRight, ChevronDown, History, Calendar } from 'lucide-react';
 import { describePago, puedeReimprimir } from '../lib/eligibilidadFolio';
+import { ageOnCivilDate } from '../lib/civil-age';
 
 // ✅ FUNCIÓN: Capitaliza la primera letra de cada palabra
 const capitalizarNombres = (texto: string | null | undefined) => {
@@ -26,18 +27,6 @@ const capitalizarNombres = (texto: string | null | undefined) => {
 };
 
 
-
-const calcularEdadNumero = (fechaNacimiento: string | undefined, fechaEvento: string | undefined) => {
-  if (!fechaNacimiento || !fechaEvento) return null;
-  const nac = new Date(fechaNacimiento);
-  const ev = new Date(fechaEvento);
-  let edad = ev.getFullYear() - nac.getFullYear();
-  const m = ev.getMonth() - nac.getMonth();
-  if (m < 0 || (m === 0 && ev.getDate() < nac.getDate())) {
-    edad--;
-  }
-  return isNaN(edad) ? null : edad;
-};
 
 const obtenerCategoria = (edad: number | null) => {
   if (edad === null) return 'Sin categoría';
@@ -136,7 +125,7 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
       const data = await exportRows();
       const headers = ['Folio', 'Fecha de Registro', 'Nombres', 'Apellidos', 'Fecha de Nacimiento', 'Edad al Evento', 'Categoría', 'Teléfono', 'Emergencia', 'Club/Equipo', 'Ciudad', 'Género', 'Talla', 'Paquete', 'Cajero', 'Importe registrado', 'Estado del pago', 'Carrera'];
       const rows = data.map(i => {
-        const age = calcularEdadNumero(i.atletas?.fecha_nacimiento, i.eventos?.fecha);
+        const age = ageOnCivilDate(i.atletas?.fecha_nacimiento, i.eventos?.fecha);
         return [i.folio_asignado, new Date(i.created_at).toLocaleDateString('es-MX'), capitalizarNombres(i.atletas?.nombre), capitalizarNombres(i.atletas?.apellido),
           i.atletas?.fecha_nacimiento ?? 'N/A', age ?? 'N/A', obtenerCategoria(age), i.atletas?.telefono ?? '', i.atletas?.telefono_emergencia ?? '',
           i.atletas?.club ?? '', i.atletas?.ciudad ?? '', i.atletas?.genero ?? '', i.atletas?.talla_playera ?? '', i.paquete_comprado ?? '',
@@ -272,7 +261,7 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
                 </thead>
                 <tbody role="rowgroup" className="divide-y divide-slate-50">
                   {inscritosPaginados.map((i) => {
-                    const edadNumerica = calcularEdadNumero(i.atletas?.fecha_nacimiento, i.eventos?.fecha);
+                    const edadNumerica = ageOnCivilDate(i.atletas?.fecha_nacimiento, i.eventos?.fecha);
                     const categoriaTxt = obtenerCategoria(edadNumerica);
                     const isMujer = i.atletas?.genero === 'Mujer';
                     const colorCategoria = isMujer ? '#e75488' : '#0767ff';

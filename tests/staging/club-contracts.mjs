@@ -87,12 +87,11 @@ export async function verifyClubContracts(context) {
     const renamed = await rpc(staff.client, 'actv_save_club', { p_club_id: club.id,
       p_fields: { ...fields, nombre: prefix + '-Renamed', responsable1: 'Updated primary' } });
     equal(renamed.responsable1, 'Updated primary');
-    equal((await rpc(staff.client, 'actv_operations_club_members', { p_club_id: club.id })).total, 0);
-    equal((await db.query('select club from public.atletas where id=$1', [ids[0]])).rows[0].club, fields.nombre);
-    await db.query('update public.atletas set club=$2 where id=$1', [ids[0], renamed.nombre]);
+    equal((await rpc(staff.client, 'actv_operations_club_members', { p_club_id: club.id })).total, 3);
+    equal((await db.query('select club from public.atletas where id=$1', [ids[0]])).rows[0].club, renamed.nombre);
     const after = await rpc(staff.client, 'actv_registration_record', { p_registration_id: registration });
     equal(after.original, before.original); equal(after.effective, before.effective);
-    equal((await rpc(staff.client, 'actv_operations_club_members', { p_club_id: club.id })).total, 1);
+    equal((await rpc(staff.client, 'actv_operations_club_members', { p_club_id: club.id })).total, 3);
     await denied(organizer.client, 'actv_delete_club', { p_club_id: club.id });
     equal(await rpc(staff.client, 'actv_delete_club', { p_club_id: other.id }), true);
     const audit = (await db.query('select action,actor,before_state,after_state from actv_payments.club_changes where club_id=$1 order by id', [club.id])).rows;

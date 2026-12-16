@@ -79,7 +79,7 @@ async function refreshCheckout(stripe: Stripe, order: Order, account: string, se
 
 type GuestParticipant = { folio: string; name: string | null; package_name: string | null };
 
-async function onlineStatus(order: Order, checkoutUrl?: string) {
+async function onlineStatus(order: Order, checkoutUrl?: string, includeReceipt = false) {
   const { registrations, ...summary } = orderResult(order);
   const result = {
     ...summary,
@@ -90,6 +90,11 @@ async function onlineStatus(order: Order, checkoutUrl?: string) {
 
   // The order has already been authorized by its private status token.
   const database = db();
+  const receiptRequest = includeReceipt && order.state !== 'pending' && order.state !== 'closed'
+    ? Promise.resolve(database.rpc('actv_guest_payment_receipt', {
+        p_order_id: order.order_id, p_status_token: order.status_token, p_live_mode: liveMode(),
+      }).abortSignal(AbortSignal.timeout(2500)))
+    : null;
   const metadata = await database.rpc('actv_guest_race_info', { p_event_id: order.event_id })
     .abortSignal(AbortSignal.timeout(2500));
   let race = metadata.data as PublicRaceInfo | { name: string; date: string; distance: string | null } | null;
@@ -114,7 +119,9 @@ async function onlineStatus(order: Order, checkoutUrl?: string) {
       };
     });
   }
-  return { ...result, race: race ?? undefined, participants, checkoutUrl };
+  const receipt = receiptRequest ? await receiptRequest : null;
+  return { ...result, race: race ?? undefined, admissionStatusKnown: Boolean(metadata.data), participants, checkoutUrl,
+    ...(receipt && { receipt: receipt.data ?? undefined, receiptUnavailable: Boolean(receipt.error) }) };
 }
 
 export const checkoutHandler = handler('actv-checkout', async (request) => {
@@ -174,7 +181,7 @@ export const checkoutHandler = handler('actv-checkout', async (request) => {
   if (input.action === 'status' || input.action === 'resume') {
     const statusToken = uuid(input.orderToken);
     let order = await getOrder(uuid(input.orderId), statusToken, null);
-    if (order.channel !== 'online') throw new HttpError(404, 'record_not_found');
+    if (order.channel !== 'online' || order.live_mode !== liveMode()) throw new HttpError(404, 'record_not_found');
     if (order.stripe_elements) {
       if (order.state === 'pending' && (order.provider_payment_id || Date.parse(order.expires_at) <= Date.now()) &&
         await rpc<boolean>('actv_claim_stripe_elements_check', { p_order_id: order.order_id })) {
@@ -182,14 +189,14 @@ export const checkoutHandler = handler('actv-checkout', async (request) => {
         const current = await syncElementsIntent(stripeClient(), account, order);
         const stripeRetryAllowed = current.order.state === 'pending' &&
           current.intent?.status === 'requires_payment_method' && !!current.intent.last_payment_error;
-        return { ...await onlineStatus(current.order), stripeRetryAllowed };
+        return { ...await onlineStatus(current.order, undefined, true), stripeRetryAllowed };
       }
-      return onlineStatus(order);
+      return onlineStatus(order, undefined, true);
     }
     if (order.provider === 'mercadopago') {
       if (order.state === 'pending') {
         const directOrder = await readMercadoPagoDirect(order.order_id, statusToken);
-        if (directOrder) return onlineStatus(directOrder);
+        if (directOrder) return onlineStatus(directOrder, undefined, true);
       }
       if (
         order.state === 'pending' && typeof input.paymentId === 'string' &&
@@ -200,16 +207,16 @@ export const checkoutHandler = handler('actv-checkout', async (request) => {
       if (input.action === 'resume' && order.state === 'pending') {
         return onlineStatus(order, (await startMercadoPagoCheckout(order))?.checkoutUrl);
       }
-      return onlineStatus(order);
+      return onlineStatus(order, undefined, true);
     }
     if (input.action === 'resume' && order.state === 'pending') {
       const account = providerContext(order, 'online');
       const stripe = stripeClient();
       const sessionId = order.provider_session_id ?? await createBoundCheckout(stripe, order, account);
       const current = await refreshCheckout(stripe, order, account, sessionId);
-      return onlineStatus(current.order, current.checkoutUrl);
+      return onlineStatus(current.order, current.checkoutUrl, true);
     }
-    return onlineStatus(order);
+    return onlineStatus(order, undefined, true);
   }
   if (input.action !== 'start') throw new HttpError(400, 'invalid_action');
 

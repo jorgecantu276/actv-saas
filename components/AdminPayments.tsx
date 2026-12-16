@@ -1,4 +1,5 @@
 'use client';
+import MercadoPagoRefundRecovery from './MercadoPagoRefundRecovery';
 
 import { actvDisplay } from '@/app/_pagos/public-type';
 import { ActvMasthead } from '@/app/_pagos/actv-masthead';
@@ -203,8 +204,8 @@ export default function AdminPayments({ initialQuery, returnToReports = false }:
 
   if (access === 'allowed') return <PaymentsWorkspace key={account} initialQuery={initialQuery} returnToReports={returnToReports} />;
   return <main className={actvDisplay.variable + ' ' + styles.accessPage} data-actv-december data-actv-motion>
-    <ActvMasthead suite="Pagos" href="/pagos" />
-    <div className={styles.accessContent} data-actv-entry>
+    <ActvMasthead suite="Pagos" href="/pagos" skipTo="contenido-pagos" />
+    <div id="contenido-pagos" tabIndex={-1} className={styles.accessContent} data-actv-entry>
     <section className={styles.accessPanel} data-window-heading aria-label="Acceso a Pagos">
       <span className={styles.accessIcon}><Wallet size={22} /></span>
       <h1>Revisar cobros</h1>
@@ -420,7 +421,7 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
   const detailPanel = selection && <PaymentDetails key={selection.payment.id} selection={selection} loading={loading}
     close={closePayment} sendRefund={sendRefund} refresh={() => void run(() => refreshPayment(selection.payment))} />;
   return <main className={actvDisplay.variable + ' ' + styles.workspace} data-actv-december data-actv-motion>
-    <ActvMasthead suite="Pagos" href="/pagos"
+    <ActvMasthead suite="Pagos" href="/pagos" skipTo="contenido-pagos"
       navigation={<nav className={styles.navigation} aria-label="Operaciones de pagos">
         <button type="button" data-actv-nav-item aria-pressed={isList} disabled={loading}
           onClick={() => { if (!isList) void changeView('list'); }}>
@@ -439,7 +440,7 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
         <ArrowLeft size={17} strokeWidth={1.7} aria-hidden="true" /> {returnToReports && scopedEventId ? 'Volver a Reportes' : 'Volver a Operaciones' }
       </Link>} />
 
-    <section className={styles.main} data-actv-entry aria-labelledby="admin-payment-title">
+    <section id="contenido-pagos" tabIndex={-1} className={styles.main} data-actv-entry aria-labelledby="admin-payment-title">
       <header className={styles.header} data-window-heading>
         <div>
           <h1 id="admin-payment-title" tabIndex={-1} ref={mainHeading}>{isHealth ? 'Incidencias' : isList ? 'Revisar cobros' : 'Movimientos'}</h1>
@@ -761,6 +762,8 @@ function DuplicateRefund({ orderId, attempt, refresh }: {
       } finally { setBusy(false); }
     }}>{busy ? 'Consultando…' : attempt.duplicate_refund_status ? 'Consultar estado' : 'Confirmar devolución'}</button>
     {message && <p role="status">{message}</p>}
+    {attempt.duplicate_refund_status && <MercadoPagoRefundRecovery orderId={orderId}
+      request={{ attemptId: attempt.id }} disabled={busy} onRecovered={refresh} />}
   </details>;
 }
 

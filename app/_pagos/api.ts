@@ -29,6 +29,18 @@ export type Race = RaceDetails & {
   registrationPolicy?: RegistrationPolicy;
 };
 
+export type GuestReceipt = {
+  orderId: string;
+  provider: OnlineProvider;
+  currency: string;
+  paidAt: string;
+  captured: number;
+  refunded: number;
+  pendingRefund: number;
+  admission: 'active' | 'postponed' | 'cancelled' | 'review' | 'voided';
+  items: { folio: string | null; name: string; amount: number; entryAllowed: boolean }[];
+};
+
 export type OrderStatus = {
   status: 'pending' | 'issued' | 'closed' | 'review' | 'voided';
   folios: string[];
@@ -37,6 +49,9 @@ export type OrderStatus = {
   provider?: OnlineProvider;
   paymentNeedsReview?: boolean;
   resumeInApp?: boolean;
+  admissionStatusKnown?: boolean;
+  receipt?: GuestReceipt;
+  receiptUnavailable?: boolean;
   race?: RaceDetails;
   participants?: { folio: string; name: string; packageName: string }[];
 };

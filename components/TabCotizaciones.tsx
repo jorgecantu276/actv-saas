@@ -3,11 +3,21 @@
 
 import { useClientReady } from '../lib/use-client-ready';
 import type { Client, Service, Quote, StaffScreenProps } from '../lib/legacy-types';
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import OperationsDialog from './OperationsDialog';
 import { supabase } from '../lib/supabase';
+import { createStaffRecord, type StaffCreation } from '../lib/staff-record-create';
 import { FileText, Users, Briefcase, PlusCircle, X, Calculator, Percent, Printer, Mail, Phone, Calendar, Edit, Trash2, Search, MessageCircle, ChevronLeft, ChevronRight, ChevronDown, ArrowUpDown } from 'lucide-react';
+
+function describeQuoteDiscount(quote: Quote) {
+  const amount = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', currencyDisplay: 'code' }).format(Number(quote.descuento));
+  if (quote.descuento_valor == null) return amount;
+  const rate = Number(quote.descuento_valor).toLocaleString('es-MX', { maximumFractionDigits: 2 });
+  if (quote.tipo_descuento === 'Porcentaje') return `${rate}% · ${amount}`;
+  if (quote.tipo_descuento === 'Por Atleta') return `${rate} MXN por atleta · ${amount}`;
+  return amount;
+}
 
 export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'userRole'>) {
   const isMounted = useClientReady();
@@ -15,6 +25,10 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
   const [clientes, setClientes] = useState<Client[]>([]);
   const [servicios, setServicios] = useState<Service[]>([]);
   const [cotizaciones, setCotizaciones] = useState<Quote[]>([]);
+  const [loadError, setLoadError] = useState(false);
+  const clientCreation = useRef<StaffCreation | null>(null);
+  const serviceCreation = useRef<StaffCreation | null>(null);
+  const quoteCreation = useRef<StaffCreation | null>(null);
 
   const [showModalCliente, setShowModalCliente] = useState(false);
   const [showModalServicio, setShowModalServicio] = useState(false);
@@ -53,6 +67,7 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
     supabase.from('cotizaciones').select('*, clientes(*)').order('created_at', { ascending: false }),
   ]), []);
   const aplicarDatosB2B = useCallback(([resClientes, resServicios, resCotizaciones]: Awaited<ReturnType<typeof consultarDatosB2B>>) => {
+    setLoadError(Boolean(resClientes.error || resServicios.error || resCotizaciones.error));
     if (resClientes.data) setClientes(resClientes.data);
     if (resServicios.data) setServicios(resServicios.data);
     if (resCotizaciones.data) setCotizaciones(resCotizaciones.data);
@@ -109,13 +124,7 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
     const telefonoOriginal = cot.clientes?.telefono || '';
     const telefonoLimpio = telefonoOriginal.replace(/\D/g, '');
 
-    const tipoDesc = cot.tipo_descuento || 'Fijo';
-    let txtDesc = '';
-    if (parseFloat(String(cot.descuento)) > 0) {
-      if (tipoDesc === 'Porcentaje') txtDesc = `\nDescuento: ${cot.descuento}%`;
-      else if (tipoDesc === 'Por Atleta') txtDesc = `\nDescuento: $${cot.descuento} x Atleta`;
-      else txtDesc = `\nDescuento: $${cot.descuento} MXN`;
-    }
+    const txtDesc = Number(cot.descuento) > 0 ? `\nDescuento: ${describeQuoteDiscount(cot)}` : '';
 
     const msj = `Hola ${cot.clientes?.nombre_completo || 'Cliente'}, le compartimos el resumen de su cotización de ACTV:\n\n*COT-${String(cot.folio).padStart(4, '0')}*\nEvento: ${cot.nombre_evento}\nAtletas Proyectados: ${cot.asistentes_esperados}\n${txtDesc}\n*Total Neto: $${parseFloat(String(cot.total)).toLocaleString('es-MX')} MXN*\n\nSi desea ver el documento completo en PDF, háganoslo saber. ¡Estamos a sus órdenes!\n\nactv.mx`;
     window.open(`https://wa.me/${telefonoLimpio}?text=${encodeURIComponent(msj)}`, '_blank');
@@ -125,8 +134,8 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
     e.preventDefault();
     setGuardando(true);
     setFormError('');
-    const { error } = await supabase.from('clientes').insert([formCliente]);
-    if (error) setFormError('No se pudo confirmar el cliente. Revisa los datos antes de intentar de nuevo.');
+    const { error } = await createStaffRecord('clientes', clientCreation, formCliente);
+    if (error) setFormError(error);
     else {
       setShowModalCliente(false);
       setFormCliente({ nombre_completo: '', empresa_o_club: '', telefono: '', email: '' });
@@ -140,8 +149,8 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
     e.preventDefault();
     setGuardando(true);
     setFormError('');
-    const { error } = await supabase.from('servicios').insert([formServicio]);
-    if (error) setFormError('No se pudo confirmar el servicio. Revisa los datos antes de intentar de nuevo.');
+    const { error } = await createStaffRecord('servicios', serviceCreation, formServicio);
+    if (error) setFormError(error);
     else {
       setShowModalServicio(false);
       setFormServicio({ nombre: '', precio_unitario: '', tipo_cobro: 'Fijo' });
@@ -182,6 +191,11 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
 
   const handleGuardarCotizacion = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!Number.isFinite(total) || montoDescuentoCalculado < 0 || montoDescuentoCalculado > subtotal ||
+      (formCotizacion.tipo_descuento === 'Porcentaje' && formCotizacion.descuento > 100)) {
+      setFormError('El descuento debe estar entre cero y el subtotal y usar un importe válido.');
+      return;
+    }
     const serviciosElegidos = serviciosSeleccionados
       .map(id => servicios.find(service => service.id === id))
       .filter((service): service is Service => service !== undefined);
@@ -209,7 +223,6 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
       fecha_evento: formCotizacion.fecha_evento || null,
       asistentes_esperados: formCotizacion.asistentes_esperados,
       descuento: montoDescuentoCalculado,
-      tipo_descuento: formCotizacion.tipo_descuento,
       desglose_servicios: carrito,
       subtotal,
       iva,
@@ -217,12 +230,10 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
     };
 
     setFormError('');
-    let { error } = await supabase.from('cotizaciones').insert([nuevaCotizacion]);
-    if (error?.code === 'PGRST204' && error.message.includes("'tipo_descuento'")) {
-      const { tipo_descuento: _unsupported, ...legacyQuote } = nuevaCotizacion;
-      void _unsupported;
-      ({ error } = await supabase.from('cotizaciones').insert([legacyQuote]));
-    }
+    const { error } = await createStaffRecord('cotizaciones', quoteCreation, {
+      ...nuevaCotizacion, tipo_descuento: formCotizacion.tipo_descuento,
+      descuento_valor: formCotizacion.descuento,
+    }, nuevaCotizacion);
     if (!error) {
       setShowModalCotizacion(false);
       setFormCotizacion({ cliente_id: '', nombre_evento: '', fecha_evento: '', asistentes_esperados: 0, descuento: 0, tipo_descuento: 'Fijo' });
@@ -231,7 +242,7 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
       await cargarDatosB2B();
       setNotice('Cotización guardada.');
     } else {
-      setFormError('No se pudo confirmar el guardado. Revisa el listado antes de volver a enviar la cotización.');
+      setFormError(error);
     }
     setGuardando(false);
   };
@@ -289,6 +300,10 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
 
       {/* SECCIÓN 1: COTIZACIONES */}
       <div className="space-y-6 no-print">
+        {loadError && <div role="alert" className="actv-feedback flex flex-wrap items-center gap-3 rounded-lg p-3 text-sm">
+          <span>No se pudo actualizar toda la información de cotizaciones.</span>
+          <button data-actv-command="secondary" onClick={() => void cargarDatosB2B()}>Volver a consultar</button>
+        </div>}
         {notice && <p role="status" className="actv-feedback rounded-lg bg-[var(--actv-wash)] p-3 text-sm">{notice}</p>}
 
         {/* CABECERA */}
@@ -342,13 +357,13 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
             <table data-actv-records role="table" aria-label="Cotizaciones realizadas" className="w-full text-left text-sm ">
               <thead role="rowgroup" className="bg-slate-50/50 border-b border-slate-100">
                 <tr role="row">
-                  <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Folio</th>
-                  <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Fecha de elaboración</th>
-                  <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Evento / Fecha Meta</th>
-                  <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Cliente Corporativo</th>
-                  <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest text-center">Asistentes</th>
-                  <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest text-right">Total Neto</th>
-                  <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest text-right">Acciones</th>
+                  <th role="columnheader" className="px-6 py-4 font-bold text-slate-700 uppercase text-[10px] tracking-widest">Folio</th>
+                  <th role="columnheader" className="px-6 py-4 font-bold text-slate-700 uppercase text-[10px] tracking-widest">Fecha de elaboración</th>
+                  <th role="columnheader" className="px-6 py-4 font-bold text-slate-700 uppercase text-[10px] tracking-widest">Evento / Fecha Meta</th>
+                  <th role="columnheader" className="px-6 py-4 font-bold text-slate-700 uppercase text-[10px] tracking-widest">Cliente Corporativo</th>
+                  <th role="columnheader" className="px-6 py-4 font-bold text-slate-700 uppercase text-[10px] tracking-widest text-center">Asistentes</th>
+                  <th role="columnheader" className="px-6 py-4 font-bold text-slate-700 uppercase text-[10px] tracking-widest text-right">Total Neto</th>
+                  <th role="columnheader" className="px-6 py-4 font-bold text-slate-700 uppercase text-[10px] tracking-widest text-right">Acciones</th>
                 </tr>
               </thead>
               <tbody role="rowgroup" className="divide-y divide-slate-50">
@@ -432,10 +447,10 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
           <table data-actv-records role="table" aria-label="Catálogo de servicios" className="w-full text-left text-sm ">
             <thead role="rowgroup">
               <tr role="row" className="bg-slate-50/50 border-b border-slate-100">
-                <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Nombre del Servicio</th>
-                <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Precio Base Unitario</th>
-                <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Tipo de Cobro</th>
-                <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest text-right">Acciones</th>
+                <th role="columnheader" className="px-6 py-4 font-bold text-slate-700 uppercase text-[10px] tracking-widest">Nombre del Servicio</th>
+                <th role="columnheader" className="px-6 py-4 font-bold text-slate-700 uppercase text-[10px] tracking-widest">Precio Base Unitario</th>
+                <th role="columnheader" className="px-6 py-4 font-bold text-slate-700 uppercase text-[10px] tracking-widest">Tipo de Cobro</th>
+                <th role="columnheader" className="px-6 py-4 font-bold text-slate-700 uppercase text-[10px] tracking-widest text-right">Acciones</th>
               </tr>
             </thead>
             <tbody role="rowgroup" className="divide-y divide-slate-50">
@@ -471,15 +486,15 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
             </div>
             <form onSubmit={handleActualizarServicio} className="space-y-4">
               <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Nombre</label>
+                <label className="text-[10px] font-bold text-slate-700 uppercase tracking-wider pl-1">Nombre</label>
                 <input data-actv-field aria-label="Nombre del servicio" required className="w-full bg-slate-50 border border-slate-200 p-3 rounded-xl text-sm text-slate-900 font-medium focus:border-slate-400" value={formEditServicio.nombre} onChange={e => setFormEditServicio({...formEditServicio, nombre: e.target.value})} />
               </div>
               <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Precio Unitario ($)</label>
+                <label className="text-[10px] font-bold text-slate-700 uppercase tracking-wider pl-1">Precio Unitario ($)</label>
                 <input data-actv-field aria-label="Precio unitario" required type="number" step="0.01" className="w-full bg-slate-50 border border-slate-200 p-3 rounded-xl text-sm text-slate-900 font-black focus:border-slate-400" value={formEditServicio.precio_unitario} onChange={e => setFormEditServicio({...formEditServicio, precio_unitario: e.target.value})} />
               </div>
               <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Tipo de Cobro</label>
+                <label className="text-[10px] font-bold text-slate-700 uppercase tracking-wider pl-1">Tipo de Cobro</label>
                 <div className="relative">
                   <select data-actv-field aria-label="Tipo de cobro" className="w-full bg-slate-50 border border-slate-200 p-3 rounded-xl text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400" value={formEditServicio.tipo_cobro} onChange={e => setFormEditServicio({...formEditServicio, tipo_cobro: e.target.value})}>
                     <option value="Fijo">Precio Fijo</option>
@@ -508,7 +523,7 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
               </div>
               <form id="formCot" onSubmit={handleGuardarCotizacion} className="space-y-4">
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Cliente Corporativo *</label>
+                  <label className="text-[10px] font-bold text-slate-700 uppercase tracking-wider pl-1">Cliente Corporativo *</label>
                   <div className="relative">
                     <select data-actv-field aria-label="Cliente" required value={formCotizacion.cliente_id} onChange={e => setFormCotizacion({...formCotizacion, cliente_id: e.target.value})} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400">
                       <option value="">Seleccionar cliente...</option>
@@ -519,15 +534,15 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="md:col-span-2 space-y-1.5">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Nombre del Evento *</label>
+                    <label className="text-[10px] font-bold text-slate-700 uppercase tracking-wider pl-1">Nombre del Evento *</label>
                     <input data-actv-field required placeholder="Ej. 5K Matamoros" aria-label="Nombre del evento" value={formCotizacion.nombre_evento} onChange={e => setFormCotizacion({...formCotizacion, nombre_evento: e.target.value})} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-slate-900 font-medium focus:border-slate-400" />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Atletas Proyectados *</label>
-                    <input data-actv-field required type="number" min="1" aria-label="Asistentes esperados" value={formCotizacion.asistentes_esperados || ''} onChange={e => setFormCotizacion({...formCotizacion, asistentes_esperados: parseInt(e.target.value)})} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl font-black text-slate-900 focus:border-slate-400" />
+                    <label htmlFor="cotizacion-atletas" className="text-xs font-bold text-slate-700 pl-1">Atletas proyectados <span aria-hidden="true">*</span></label>
+                    <input id="cotizacion-atletas" data-actv-field required type="number" min="1" value={formCotizacion.asistentes_esperados || ''} onChange={e => setFormCotizacion({...formCotizacion, asistentes_esperados: parseInt(e.target.value)})} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl font-black text-slate-900 focus:border-slate-400" />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Fecha del Evento</label>
+                    <label className="text-[10px] font-bold text-slate-700 uppercase tracking-wider pl-1">Fecha del Evento</label>
                     <input data-actv-field type="date" aria-label="Fecha del evento" value={formCotizacion.fecha_evento} onChange={e => setFormCotizacion({...formCotizacion, fecha_evento: e.target.value})} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-slate-900 font-medium focus:border-slate-400" />
                   </div>
                 </div>
@@ -720,8 +735,8 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
                   <div className="flex justify-between text-slate-500 font-bold text-sm"><span>Subtotal:</span><span className="text-slate-900">${parseFloat(String(cotizacionParaImprimir.subtotal || 0)).toLocaleString('es-MX')}</span></div>
                   {parseFloat(String(cotizacionParaImprimir.descuento || 0)) > 0 && (
                     <div className="flex justify-between text-red-500 font-bold text-sm">
-                      <span>Desc. {cotizacionParaImprimir.tipo_descuento === 'Porcentaje' ? '(%)' : cotizacionParaImprimir.tipo_descuento === 'Por Atleta' ? '(X Atleta)' : '($)'}:</span>
-                      <span>-${parseFloat(String(cotizacionParaImprimir.descuento)).toLocaleString('es-MX')}</span>
+                      <span>Descuento</span>
+                      <span>{describeQuoteDiscount(cotizacionParaImprimir)}</span>
                     </div>
                   )}
                   <div className="flex justify-between text-slate-500 font-bold text-sm border-b pb-3"><span>I.V.A. (16%):</span><span className="text-slate-900">${parseFloat(String(cotizacionParaImprimir.iva || 0)).toLocaleString('es-MX')}</span></div>

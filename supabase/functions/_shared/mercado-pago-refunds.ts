@@ -17,7 +17,7 @@ export type MercadoPagoRefund = {
   known_refunds?: Record<string, number>;
 };
 
-export async function executeMercadoPagoRefund(row: MercadoPagoRefund) {
+export async function executeMercadoPagoRefund(row: MercadoPagoRefund, recoveryId?: string) {
   if (!providerId(row.payment_id) || !Number.isSafeInteger(row.amount) ||
     !Number.isSafeInteger(row.captured) || row.amount < 1 || row.amount > row.captured ||
     (row.duplicate && row.amount !== row.captured)) throw new HttpError(409, 'refund_unavailable');
@@ -40,12 +40,16 @@ export async function executeMercadoPagoRefund(row: MercadoPagoRefund) {
       }
       return entry as Record<string, unknown>;
     }) : undefined;
+  const expectedRefund = row.provider_refund_id ?? recoveryId;
+  if (row.provider_refund_id && recoveryId && row.provider_refund_id !== recoveryId) {
+    throw new HttpError(409, 'provider_refund_mismatch');
+  }
   let refund;
-  if (row.provider_refund_id) {
-    if (!providerId(row.provider_refund_id)) throw new HttpError(409, 'provider_refund_mismatch');
-    const known = embedded?.filter((entry) => providerId(entry.id) === row.provider_refund_id) ?? [];
+  if (expectedRefund) {
+    if (!providerId(expectedRefund)) throw new HttpError(409, 'provider_refund_mismatch');
+    const known = embedded?.filter((entry) => providerId(entry.id) === expectedRefund) ?? [];
     if (known.length > 1) throw new HttpError(409, 'refund_needs_reconciliation');
-    refund = known[0] ?? await requestMercadoPago(seller.accessToken, path + '/' + row.provider_refund_id);
+    refund = known[0] ?? await requestMercadoPago(seller.accessToken, path + '/' + expectedRefund);
   } else {
     const age = Date.now() - Date.parse(row.requested_at);
     if (row.status !== 'requested' || !Number.isFinite(age) || age < 0 || age >= 15 * 60_000 ||
@@ -71,9 +75,15 @@ export async function executeMercadoPagoRefund(row: MercadoPagoRefund) {
     refund = await requestMercadoPago(seller.accessToken, path, row.duplicate ? {} : { amount: row.amount / 100 }, row.id);
   }
   const id = providerId(refund.id);
-  if (!id || (row.provider_refund_id && row.provider_refund_id !== id) ||
+  if (!id || (expectedRefund && expectedRefund !== id) ||
     providerId(refund.payment_id) !== row.payment_id || toMinor(refund.amount) !== row.amount ||
     (refund.status !== 'approved' && refund.status !== 'pending')) throw new HttpError(409, 'provider_refund_mismatch');
+  if (recoveryId && !row.provider_refund_id) {
+    const created = Date.parse(String(refund.date_created ?? ''));
+    const requested = Date.parse(row.requested_at);
+    if (!Number.isFinite(created) || !Number.isFinite(requested) || created < requested - 60_000 ||
+      Boolean(row.known_refunds?.[id])) throw new HttpError(409, 'provider_refund_mismatch');
+  }
   return rpc('actv_record_mp_scoped_refund', {
     p_request: row.id, p_attempt: row.attempt_id, p_refund: id,
     p_status: refund.status === 'approved' ? 'succeeded' : 'pending',

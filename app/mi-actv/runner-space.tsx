@@ -67,20 +67,20 @@ export default function RunnerSpace({ liveMode, recoverOrders }: { liveMode: boo
   if (session === null) return <AccountEntry audience="runner" returnPath={recoverOrders ? '/mi-actv?pedidos=1' : '/mi-actv'} linkFailed={linkFailed} />;
 
   return <div data-actv-motion data-actv-december data-actv-customer className={actvDisplay.variable + ' ' + styles.site}>
-    <ActvMasthead suite="Mi ACTV"
+    <ActvMasthead suite="Mi ACTV" skipTo="contenido-corredor"
         actions={<nav aria-label="Mi ACTV">
           <Link data-actv-nav-item="tabs" href="/carreras" className={styles.racesLink}>Ver carreras <ArrowUpRight size={15} aria-hidden="true" /></Link>
           {session && <button data-actv-command="text" type="button" className={styles.signOut} disabled={signingOut} onClick={() => void signOut()}>
             <LogOut size={17} aria-hidden="true" /><span>{signingOut ? 'Cerrando…' : 'Cerrar sesión'}</span>
           </button>}
         </nav>} />
-    <main className={styles.shell} data-actv-entry>
+    <main id="contenido-corredor" tabIndex={-1} className={styles.shell} data-actv-entry>
       {message && <p role="alert" className={styles.error}>{message}</p>}
       {session === undefined
         ? <p role="status" className={styles.loading}>Cargando Mi ACTV…</p>
         : <RunnerHistory key={session.user.id + ':' + (session.user.email ?? '')} email={session.user.email} liveMode={liveMode} recoverOrders={recoverOrders} />}
     </main>
-    <CustomerTabs active="/mi-actv" placement="dock" />
+    <CustomerTabs active={recoverOrders ? '/mi-actv?pedidos=1' : '/mi-actv'} placement="dock" />
   </div>;
 }
 

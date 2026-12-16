@@ -109,12 +109,12 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
 
   return (
     <main data-actv-motion data-actv-december data-actv-customer data-actv-role={audience} className={actvDisplay.variable + ' ' + styles.surface}>
-      <ActvMasthead suite={audience === 'runner' ? 'Mi ACTV' : 'Organizadores'}
+      <ActvMasthead suite={audience === 'runner' ? 'Mi ACTV' : 'Organizadores'} skipTo="contenido-acceso"
         actions={<nav className={styles.nav} aria-label="Accesos de ACTV">
           <Link href="/carreras" data-actv-nav-item="tabs">Ver carreras</Link>
           <Link href={labels.otherPath} data-actv-nav-item="tabs">{labels.otherLabel} <MoveUpRight size={13} aria-hidden /></Link>
         </nav>} />
-      <div className={styles.layout} data-actv-entry data-window-heading>
+      <div id="contenido-acceso" tabIndex={-1} className={styles.layout} data-actv-entry data-window-heading>
         <h1 className={styles.accessTitle}>{audience === 'runner' ? 'Entra a tu espacio.' : 'Organiza tu carrera.'}</h1>
         <RacePhoto fallback={audience === 'runner' ? actvPhotography.runners : actvPhotography.expo}
           className={styles.imagePanel} sizes="(max-width: 760px) 95vw, 39vw" />
@@ -167,7 +167,7 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
           </div>
         </section>
       </div>
-      <CustomerTabs active={audience === 'runner' ? '/mi-actv' : '/organizadores'} placement="dock" />
+      <CustomerTabs active={audience === 'runner' ? returnPath : '/organizadores'} placement="dock" />
     </main>
   );
 }

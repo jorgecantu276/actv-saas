@@ -6,6 +6,7 @@ import station from './SaleStation.module.css';
 import type { Athlete, RaceEvent } from '../lib/legacy-types';
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '../lib/supabase';
+import { createStaffRecord, type StaffCreation } from '../lib/staff-record-create';
 import SaleReceipt from './SaleReceipt';
 import { loadSaleReceipt, type SaleReceipt as SaleReceiptData } from '../lib/sale-receipt';
 import { PlusCircle, X, UserPlus, Printer } from 'lucide-react';
@@ -20,6 +21,7 @@ export default function TabCaja({ event, recargarDatos, userRole, userId }: {
   userId: string;
 }) {
 
+  const athleteCreation = useRef<StaffCreation | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [atletasSeleccionados, setAtletasSeleccionados] = useState<Athlete[]>([]);
 
@@ -128,17 +130,6 @@ export default function TabCaja({ event, recargarDatos, userRole, userId }: {
     setQuickRegistrationError('');
     const telLimpioInput = formQuickAtleta.telefono.replace(/\D/g, '');
     const telefonoCompletoInput = ladaTelefono + telLimpioInput;
-    const { data: duplicate, error: duplicateError } = await supabase.rpc('actv_operations_athlete_duplicate', {
-      p_name: formQuickAtleta.nombre.trim(), p_surname: formQuickAtleta.apellido.trim(),
-      p_phone_last4: telLimpioInput.slice(-4),
-    });
-    if (duplicateError || duplicate) {
-      setEnviando(false);
-      setQuickRegistrationError(duplicateError ? 'No se pudo verificar si el atleta existe. Consulta antes de crear otra ficha.'
-        : 'Ya existe una ficha con ese nombre y contacto. Búscala en el directorio antes de crear otra.');
-      return;
-    }
-
     const datos: Record<keyof typeof formQuickAtleta, string | null> & { usuario_id?: string | null } = { ...formQuickAtleta };
     if (!datos.email || datos.email.trim() === '') datos.email = null;
     if (!datos.fecha_nacimiento || datos.fecha_nacimiento.trim() === '') datos.fecha_nacimiento = null;
@@ -150,11 +141,11 @@ export default function TabCaja({ event, recargarDatos, userRole, userId }: {
     datos.telefono_emergencia = `${ladaEmergencia}${emerLimpio}`;
     datos.usuario_id = userId;
 
-    const { data, error } = await supabase.from('atletas').insert([datos]).select();
+    const { data, error } = await createStaffRecord<Athlete>('atletas', athleteCreation, datos);
     if (error) {
-      setQuickRegistrationError('No se pudo registrar al atleta. ' + error.message);
+      setQuickRegistrationError(error);
     } else if (data) {
-      agregarAtletaLista(data[0]);
+      agregarAtletaLista(data);
       quickDialog.current?.close();
       setAceptoTerminos(false);
       setFormQuickAtleta({ nombre: '', apellido: '', genero: 'Hombre', telefono: '', email: '', talla_playera: '', ciudad: 'Matamoros', telefono_emergencia: '', fecha_nacimiento: '', club: '' });

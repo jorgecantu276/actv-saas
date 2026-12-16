@@ -31,6 +31,8 @@ let stripeIntentPosts = 0;
 
 const rpcArguments: Record<string, string[]> = {
   actv_guest_order_participants: ['p_order_id','p_status_token'],
+  actv_guest_payment_receipt: ['p_order_id','p_status_token','p_live_mode'],
+  actv_record_worker_health: ['p_live_mode','p_worker','p_healthy'],
   actv_guest_race_info: ['p_event_id'],
   actv_public_race_info: ['p_slug','p_live_mode'],
   actv_catalog: ['p_event_id','p_slug'],
@@ -349,6 +351,11 @@ async function verifyMercadoPagoPayment() {
   const issued = await checkout({ action:'open_mp', ...credentials });
   assert.equal(issued.status, 'issued');
   assert.equal(issued.folios.length, 1);
+  const status = await checkout({ action:'status', ...credentials });
+  assert.equal(status.receipt.captured, 35000);
+  assert.equal(status.receipt.items[0].folio, issued.folios[0]);
+  assert.equal(status.receipt.items[0].entryAllowed, true);
+  assert.equal((await db.query("select last_run_healthy from actv_payments.worker_health where not live_mode and worker='mercadopago_reconciliation'")).rows[0].last_run_healthy, true);
   await notify(signature);
   await runWorker();
   assert.deepEqual((await checkout({ action:'open_mp', ...credentials })).folios, issued.folios);

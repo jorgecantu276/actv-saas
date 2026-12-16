@@ -7,6 +7,7 @@ import { goToCheckout, orderStatusPath, paymentFunction, PaymentsError, resumeOr
 import { PublicSite, raceDate } from '../../_pagos/public-site';
 import { RacePhoto } from '../../_pagos/race-art';
 import { actvPhotography } from '../../_pagos/race-photography';
+import { GuestPaymentReceipt } from './guest-receipt';
 import styles from '../../_pagos/race-journey.module.css';
 
 const labels: Record<OrderStatus['status'], string> = {
@@ -115,10 +116,11 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
   }
 
   const race = order?.race;
-  const eventCanceled = race?.phase === 'cancelled';
+  const eventCanceled = race?.phase === 'cancelled' || order?.receipt?.admission === 'cancelled';
+  const admissionUnknown = order?.admissionStatusKnown === false && !order.receipt;
   const canResume = !eventCanceled && order?.status === 'pending' && !order.paymentNeedsReview &&
     (order.resumeInApp ? Boolean(race?.slug) : canceled);
-  const confirmed = Boolean(order?.status === 'issued' && order.folios.length > 0 && !eventCanceled);
+  const confirmed = Boolean(order?.status === 'issued' && order.folios.length > 0 && !eventCanceled && !admissionUnknown);
   const title = eventCanceled ? 'Carrera cancelada'
     : order && (order.status !== 'issued' || confirmed) ? labels[order.status] : 'Estado de la inscripción';
   const racePath = race?.slug ? '/carreras/' + encodeURIComponent(race.slug) : '/carreras';
@@ -141,6 +143,9 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
           </section>
         )}
         {error && <p role="alert" className={styles.error}>{error}</p>}
+        {admissionUnknown && <p role="status" className={styles.notice}>El estado de admisión está por verificar. Actualiza el pedido antes de acudir a la carrera.</p>}
+        {order?.receipt && <GuestPaymentReceipt receipt={order.receipt} eventName={race?.name} />}
+        {order?.receiptUnavailable && <div className={styles.notice}><p role="status">El comprobante todavía no está disponible.</p><button data-actv-command="text" type="button" disabled={checking} onClick={() => { setChecking(true); setError(''); setPollRound(round => round + 1); }}>{checking ? 'Consultando…' : 'Volver a consultar'}</button></div>}
         {confirmed && order ? (
           <div className={styles.ticketLayout + ' actv-reveal'}>
             <section className={styles.ticket} aria-label="Folios de la inscripción">

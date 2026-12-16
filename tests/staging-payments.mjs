@@ -80,13 +80,17 @@ async function checkWorkerHealth() {
   await db.query(`insert into actv_payments.worker_health (live_mode,worker,enabled_at) values
     (false,'stripe_reconciliation',now()-interval '6 minutes'),
     (false,'kit_evidence_cleanup',now()-interval '27 hours'),
+    (false,'mercadopago_reconciliation',now()-interval '6 minutes'),
     (true,'stripe_reconciliation',now()-interval '6 minutes')`);
   await assert.rejects(rpc('actv_record_worker_health', [false, 'stripe_reconciliation', true], cashier),
     { code: '42501' });
   const previous = await sample();
-  assert.deepEqual(previous.signals, ['kit_evidence_cleanup_stale', 'stripe_reconciliation_stale']);
+  assert.deepEqual(previous.signals, ['kit_evidence_cleanup_stale', 'mercadopago_reconciliation_stale', 'stripe_reconciliation_stale']);
   assert.equal(previous.metrics.workers.kit_evidence_cleanup.last_succeeded_at, null);
   await rpc('actv_record_worker_health', [false, 'kit_evidence_cleanup', true]);
+  await rpc('actv_record_worker_health', [false, 'mercadopago_reconciliation', false]);
+  assert.ok((await sample()).signals.includes('mercadopago_reconciliation_failed'));
+  await rpc('actv_record_worker_health', [false, 'mercadopago_reconciliation', true]);
   await rpc('actv_record_worker_health', [false, 'stripe_reconciliation', false]);
   assert.deepEqual((await sample()).signals, ['stripe_reconciliation_stale', 'stripe_reconciliation_failed']);
   await rpc('actv_record_worker_health', [false, 'stripe_reconciliation', true]);
@@ -431,10 +435,17 @@ try {
   assert.equal(await rpc('actv_mp_direct_available',[directRace,mpCollector,false]),true);
   assert.equal(await rpc('actv_mp_direct_status',[direct.order_id,randomUUID()]),null);
   assert.deepEqual(await rpc('actv_recover_mp_direct',[directRequest,directRace,false]),direct);
+  // A reservation created before a pause may resume when the event reopens.
+  await db.query("insert into actv_payments.event_lifecycle(event_id,sales_paused) values($1,true)",[directRace]);
+  await assert.rejects(rpc('actv_begin_mp_direct',[direct.order_id]),{code:'23514'});
+  await db.query('update actv_payments.event_lifecycle set sales_paused=false where event_id=$1',[directRace]);
   const attempts = await Promise.all(Array.from({length:6},()=>rpc('actv_begin_mp_direct',[direct.order_id])));
   assert.equal(attempts.filter(attempt=>attempt.send).length,1);
   assert.equal(new Set(attempts.map(attempt=>attempt.id)).size,1);
   const directAttempt = attempts[0].id;
+  await db.query('update actv_payments.event_lifecycle set sales_paused=true where event_id=$1',[directRace]);
+  assert.equal((await rpc('actv_begin_mp_direct',[direct.order_id])).send,false);
+  await db.query('update actv_payments.event_lifecycle set sales_paused=false where event_id=$1',[directRace]);
   assert.equal((await rpc('actv_close_mp_direct',[direct.order_id])).state,'pending');
   await rpc('actv_record_mp_direct_notice',[directAttempt,'53338001',false,'https://bank.example.invalid/3ds','Y2hhbGxlbmdl']);
   const claimedDirect = await rpc('actv_claim_mp_direct',[direct.order_id,false]);
@@ -481,6 +492,7 @@ try {
   const duplicateRequests=await Promise.all([duplicate(secondAttempt.id),duplicate(secondAttempt.id)]);
   assert.equal(duplicateRequests[0].id,duplicateRequests[1].id);
   assert.equal(duplicateRequests[0].payment_id,'53338003');
+  assert.equal((await rpc('actv_read_mp_refund_recovery',[cashier,group.order_id,null,secondAttempt.id])).id,duplicateRequests[0].id);
   for(let i=0;i<2;i++) await rpc('actv_record_mp_scoped_refund',[duplicateRequests[0].id,secondAttempt.id,'73338003','succeeded']);
   assert.deepEqual(await rpc('actv_mp_direct_status',[group.order_id,group.status_token]),groupPaid);
   const request = randomUUID();
@@ -488,6 +500,8 @@ try {
   const partialRequest=await partial(request);
   assert.equal(partialRequest.payment_id,'53338002');
   assert.equal(partialRequest.amount,50000);
+  assert.equal((await rpc('actv_read_mp_refund_recovery',[cashier,group.order_id,request,null])).amount,50000);
+  await assert.rejects(rpc('actv_read_mp_refund_recovery',[randomUUID(),group.order_id,request,null]),{code:'42501'});
   assert.equal((await partial(request)).id,request);
   await assert.rejects(partial(randomUUID()),{code:'23514'});
   for(let i=0;i<2;i++) await rpc('actv_record_mp_scoped_refund',[request,firstAttempt.id,'73338002','succeeded']);

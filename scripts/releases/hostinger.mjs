@@ -36,6 +36,18 @@ export function validateAppEnvironment(values, target) {
   return values;
 }
 
+export async function verifyAppEnvironment(appEnvironment, target, fetcher = fetch) {
+  validateAppEnvironment(appEnvironment, target);
+  for (const [path, key] of [['/auth/v1/settings', appEnvironment.NEXT_PUBLIC_SUPABASE_ANON_KEY],
+    ['/auth/v1/admin/users?page=1&per_page=1', appEnvironment.SUPABASE_SERVICE_ROLE_KEY]]) {
+    const check = await fetcher(appEnvironment.NEXT_PUBLIC_SUPABASE_URL + path, {
+      headers: { apikey: key, Authorization: 'Bearer ' + key }, redirect: 'error', signal: AbortSignal.timeout(15000),
+    });
+    if (!check.ok) throw Error('Supabase configuration failed read-only target/credential verification');
+    await check.body?.cancel();
+  }
+}
+
 export async function deployHostinger({ packageDirectory, backendReceipt, output, appEnvironment,
   approval, stagingReceipt, stagingTarget, readiness, executable = 'hostinger', environment = process.env,
   runCommand = execFileSync, fetcher = fetch }) {
@@ -53,14 +65,7 @@ export async function deployHostinger({ packageDirectory, backendReceipt, output
     validateW6Coverage(approval, readiness);
   }
   if (existsSync(output)) throw Error('Existing deployment intent must be reconciled; do not resubmit');
-  for (const [path, key] of [['/auth/v1/settings', appEnvironment.NEXT_PUBLIC_SUPABASE_ANON_KEY],
-    ['/auth/v1/admin/users?page=1&per_page=1', appEnvironment.SUPABASE_SERVICE_ROLE_KEY]]) {
-    const check = await fetcher(appEnvironment.NEXT_PUBLIC_SUPABASE_URL + path, {
-      headers: { apikey: key, Authorization: 'Bearer ' + key }, redirect: 'error', signal: AbortSignal.timeout(15000),
-    });
-    if (!check.ok) throw Error('Supabase configuration failed read-only target/credential verification');
-    await check.body?.cancel();
-  }
+  await verifyAppEnvironment(appEnvironment, manifest.target, fetcher);
   const domain = new URL(manifest.target.origin).hostname;
   // Keep provider secrets out of CLI argv, raw logs and uploaded source. The
   // platform masks its read API, so never round-trip those masked values.

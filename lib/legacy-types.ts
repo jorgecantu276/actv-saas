@@ -136,6 +136,7 @@ export interface Quote {
   asistentes_esperados: number;
   descuento: string | number;
   tipo_descuento: string;
+  descuento_valor?: string | number | null;
   subtotal: string | number;
   iva: string | number;
   total: string | number;

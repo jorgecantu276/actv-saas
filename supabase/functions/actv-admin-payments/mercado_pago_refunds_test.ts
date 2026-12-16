@@ -22,7 +22,7 @@ Deno.test('a partial refund uses the sandbox payment history and reads the same 
     collector: '12345678', amount: 10000, captured: 20000, duplicate: false,
     requested_at: new Date().toISOString(), status: 'requested', provider_refund_id: null,
   };
-  const refund = { id: 99188811, payment_id: 11188811, amount: 100, status: 'approved' };
+  const refund = { id: 99188811, payment_id: 11188811, amount: 100, status: 'approved', date_created: new Date().toISOString() };
   let posts = 0;
   try {
     for (const [name, value] of Object.entries(env)) Deno.env.set(name, value);
@@ -51,6 +51,8 @@ Deno.test('a partial refund uses the sandbox payment history and reads the same 
     const first = await executeMercadoPagoRefund(row);
     await assert.rejects(executeMercadoPagoRefund(row), /refund_needs_reconciliation/);
     assert.deepEqual(await executeMercadoPagoRefund({ ...row, status: 'succeeded', provider_refund_id: String(refund.id) }), first);
+    await assert.rejects(executeMercadoPagoRefund({...row, amount: 1}, String(refund.id)), /provider_refund_mismatch/);
+    assert.deepEqual(await executeMercadoPagoRefund(row, String(refund.id)), first);
     assert.equal(posts, 1);
   } finally {
     globalThis.fetch = nativeFetch;

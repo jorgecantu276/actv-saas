@@ -266,6 +266,18 @@ export const adminPaymentsHandler = handler('actv-admin-payments', async (reques
     });
     return { ...result, liveMode: mode };
   }
+  if (input.action === 'reconcile-mp-refund') {
+    const refundId = field(input.providerRefundId, 19);
+    if (mode || !providerId(refundId) || (input.requestId == null) === (input.attemptId == null)) {
+      throw new HttpError(400, 'invalid_request');
+    }
+    const row = await rpc<MercadoPagoRefund>('actv_read_mp_refund_recovery', {
+      p_operator: actor, p_order: uuid(input.orderId),
+      p_request: input.requestId == null ? null : uuid(input.requestId),
+      p_duplicate: input.attemptId == null ? null : uuid(input.attemptId),
+    });
+    return executeMercadoPagoRefund(row, refundId);
+  }
   if (input.action === 'refund-mp-duplicate') {
     if (mode || input.confirmed !== true) throw new HttpError(400, 'invalid_request');
     const row = await rpc<MercadoPagoRefund>('actv_begin_mp_scoped_refund', {

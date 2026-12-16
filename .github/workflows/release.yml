@@ -163,6 +163,17 @@ jobs:
             echo "::error::Cannot list builds for staging-pdv.actv.mx with the enrolled Hostinger credential. Check its validity and access."
             exit 1
           fi
+      - name: Verify target-bound application credentials before backend writes
+        env:
+          ACTV_APP_ENV_JSON: ${{ secrets.ACTV_APP_ENV_JSON }}
+        run: >-
+          node --input-type=module -e
+          'import { readFileSync } from "node:fs"; import { verifyAppEnvironment } from "./scripts/releases/hostinger.mjs";
+          const read = path => JSON.parse(readFileSync(path, "utf8"));
+          let configuration;
+          try { configuration = JSON.parse(process.env.ACTV_APP_ENV_JSON ?? "null"); }
+          catch { throw Error("Invalid staging application configuration"); }
+          await verifyAppEnvironment(configuration, read("ops/staging-target.json"));'
       - name: Deploy forward schema and candidate functions only to synthetic staging
         env:
           SOURCE_SHA: ${{ needs.select.outputs.source_sha }}

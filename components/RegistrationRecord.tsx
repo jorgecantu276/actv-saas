@@ -18,6 +18,7 @@ function RegistrationRecordBody({ registrationId, onChanged }: {
   const [message, setMessage] = useState('');
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [stale, setStale] = useState(false);
   const editor = useRef<HTMLFormElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
   const returnToEditButton = useRef(false);
@@ -52,7 +53,7 @@ function RegistrationRecordBody({ registrationId, onChanged }: {
   }, [registrationId]);
 
   const save = async () => {
-    if (!record || busy) return;
+    if (!record || busy || stale) return;
     setBusy(true); setMessage('');
     try {
       if (!pending.current) {
@@ -68,12 +69,43 @@ function RegistrationRecordBody({ registrationId, onChanged }: {
         // A database rejection rolls back this request. Unknown transport outcomes
         // retain the same identity/payload until the operator can recover them.
         if (error.code && /^(22|23|42501|P000)/.test(error.code)) { pending.current = null; setPendingVisible(false); }
+        if (error.code === '23514' && error.message.includes('La inscripción cambió')) {
+          setStale(true);
+          setMessage('Otra persona cambió esta inscripción. Consulta la última revisión para conservar y verificar tus cambios.');
+          return;
+        }
         throw new Error(error.message);
       }
       pending.current = null; setPendingVisible(false); setEditing(false); setReason('');
       await load(); onChanged?.(); setMessage('Corrección registrada. Se conservan la inscripción, el pago y el folio originales.');
     } catch (error) { setMessage(error instanceof Error ? error.message : 'No se confirmó la corrección; reintenta la misma solicitud.'); }
     finally { setBusy(false); }
+  };
+
+  const rebaseDraft = async () => {
+    if (!record || busy) return;
+    const changed = participantFields.filter(([key]) => (form[key] ?? '') !== (record.effective.participant[key] ?? ''));
+    setBusy(true);
+    try {
+      const { data, error } = await supabase.rpc('actv_registration_record', { p_registration_id: registrationId });
+      if (error) throw error;
+      const fresh = data as RegistrationRecordData;
+      if (!fresh?.can_correct) {
+        setRecord(fresh);
+        setForm({});
+        setReason('');
+        setEditing(false);
+        setStale(false);
+        setMessage('Tu cuenta ya no puede corregir esta inscripción.');
+        return;
+      }
+      setRecord(fresh);
+      setForm({ ...fresh.effective.participant, ...Object.fromEntries(changed.map(([key]) => [key, form[key]])) });
+      setStale(false);
+      setMessage('Se cargó la revisión actual y se conservaron tus cambios. Revisa el formulario antes de guardar.');
+    } catch {
+      setMessage('No pudimos consultar la última revisión. Tu borrador sigue disponible.');
+    } finally { setBusy(false); }
   };
 
   return <section aria-label="Datos e historial de inscripción" className={styles.recordSection}>
@@ -93,7 +125,11 @@ function RegistrationRecordBody({ registrationId, onChanged }: {
         <p className="text-sm">Una corrección ajusta datos de esta inscripción. El historial conserva sus valores originales.</p>
         <fieldset disabled={busy || pendingVisible} className={styles.recordFields}>{participantFields.map(([key, label, type, max]) => <label key={key}>{label}<input className="actv-control" type={type} maxLength={max} value={form[key] ?? ''} onChange={event => setForm({ ...form, [key]: event.target.value })} /></label>)}</fieldset>
         <label>Motivo de la corrección<textarea className="actv-control" required minLength={5} maxLength={500} disabled={busy || pendingVisible} value={reason} onChange={event => setReason(event.target.value)} /></label>
-        <div className={styles.actions}><button data-actv-command="primary" type="submit" disabled={busy} className={styles.checkInAction}>{pendingVisible ? 'Consultar y reintentar la misma corrección' : 'Guardar corrección'}</button><button data-actv-command="text" type="button" disabled={busy || pendingVisible} className={styles.rosterAction} onClick={() => { setEditing(false); setForm(record.effective.participant); setReason(''); setMessage(''); }}>Cancelar</button></div>
+        <div className={styles.actions}>
+          {stale ? <button data-actv-command="secondary" type="button" disabled={busy} className={styles.checkInAction} onClick={() => void rebaseDraft()}>Actualizar y conservar borrador</button>
+            : <button data-actv-command="primary" type="submit" disabled={busy} className={styles.checkInAction}>{pendingVisible ? 'Consultar y reintentar la misma corrección' : 'Guardar corrección'}</button>}
+          <button data-actv-command="text" type="button" disabled={busy || pendingVisible} className={styles.rosterAction} onClick={() => { setEditing(false); setStale(false); setForm(record.effective.participant); setReason(''); setMessage(''); }}>Cancelar</button>
+        </div>
       </form>}
       <details><summary data-actv-disclosure className="cursor-pointer font-semibold">Valores aceptados originalmente</summary>{record.original ? <div className="mt-3 space-y-3">
         <dl className="grid gap-2 sm:grid-cols-2">{participantFields.map(([key, label]) => <div key={key}><dt className="text-xs text-slate-500">{label}</dt><dd className="text-sm">{record.original?.participant?.[key] || 'Desconocido'}</dd></div>)}</dl>

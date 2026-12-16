@@ -15,7 +15,8 @@ import styles from '../../_pagos/race-journey.module.css';
 import { consentFor } from '../../../lib/registration-contract';
 import { paymentRouteId } from '@/lib/actv-payment-paths';
 import {
-  createParticipant, editableFields, emailId, normalizedBirthDate, participantInputId,
+  clearCheckoutDraft, createParticipant, editableFields, emailId, normalizedBirthDate, participantInputId,
+  restoreCheckoutDraft, saveCheckoutDraft,
   participantName, validateBuyer, validateParticipant, type FieldIssue, type ParticipantForm,
 } from './checkout-fields';
 import { ParticipantEditor } from './participant-editor';
@@ -39,6 +40,8 @@ export default function Checkout({ slug }: { slug: string }) {
   const [reload, setReload] = useState(0);
   const [needsRefresh, setNeedsRefresh] = useState(false);
   const [entryStarted, setEntryStarted] = useState(false);
+  const [draftRestored, setDraftRestored] = useState(false);
+  const [priorReceipt, setPriorReceipt] = useState('');
   const [reviewing, setReviewing] = useState(false);
   const [activeParticipantId, setActiveParticipantId] = useState<string>();
   const [reviewEdit, setReviewEdit] = useState<'contact' | 'participant'>();
@@ -50,6 +53,7 @@ export default function Checkout({ slug }: { slug: string }) {
   const submittedPayload = useRef<string | null>(null);
   const paymentInProgress = useRef(false);
   const storageKey = `actv:race-payment:${slug}`;
+  const draftKey = `actv:race-draft:${slug}`;
   const requestIdentity = useRef<RequestIdentity | null>(null);
   const [recovering, setRecovering] = useState(true);
   const [recoveryFailed, setRecoveryFailed] = useState(false);
@@ -204,12 +208,18 @@ export default function Checkout({ slug }: { slug: string }) {
         if (request.signal.aborted) return;
         const previous = displayedRace.current;
         displayedRace.current = event;
+        const restored = previous ? null : restoreCheckoutDraft(draftKey, event);
         const oldPolicy = previous?.registrationPolicy;
         const policy = event.registrationPolicy;
         const noticeUnchanged = oldPolicy?.notice_version === policy?.notice_version && oldPolicy?.notice_text === policy?.notice_text;
         const waiverUnchanged = oldPolicy?.waiver_version === policy?.waiver_version && oldPolicy?.waiver_text === policy?.waiver_text;
         setRace(event);
-        setParticipants(rows => rows.length ? rows.map(row => {
+        if (restored) {
+          setBuyerEmail(restored.buyerEmail);
+          setEntryStarted(true);
+          setDraftRestored(true);
+        }
+        setParticipants(rows => restored?.participants ?? (rows.length ? rows.map(row => {
           const oldOption = previous?.options.find(option => option.id === row.package);
           const option = event.options.find(option => option.id === row.package);
           const unchanged = oldOption && option && oldOption.name === option.name &&
@@ -220,7 +230,7 @@ export default function Checkout({ slug }: { slug: string }) {
             noticeAccepted: noticeUnchanged && row.noticeAccepted,
             waiverAccepted: waiverUnchanged && row.waiverAccepted,
           };
-        }) : event.options.length ? [createParticipant(event.options)] : []);
+        }) : event.options.length ? [createParticipant(event.options)] : []));
         setError('');
         setNeedsRefresh(false);
         if (reload) {
@@ -236,7 +246,14 @@ export default function Checkout({ slug }: { slug: string }) {
       })
       .finally(() => { if (!request.signal.aborted) setLoading(false); });
     return () => request.abort();
-  }, [slug, reload]);
+  }, [slug, reload, draftKey]);
+
+  useEffect(() => {
+    if (order) { clearCheckoutDraft(draftKey); return; }
+    if (race && !recovering && !recoveryFailed && entryStarted && participants.length > 0) {
+      saveCheckoutDraft(draftKey, race, buyerEmail, participants);
+    }
+  }, [buyerEmail, draftKey, entryStarted, order, participants, race, recovering, recoveryFailed]);
 
   function updateParticipant(rowId: string, change: Partial<ParticipantForm>) {
     if (change.package !== undefined) setEntryStarted(true);
@@ -259,6 +276,7 @@ export default function Checkout({ slug }: { slug: string }) {
   const compactContext = entryStarted || reviewing || Boolean(reviewEdit);
   const canRegister = race && race.phase !== 'cancelled' && !race.sales_paused &&
     race.options.length > 0 && maxParticipants > 0 && providers.length > 0;
+  const orderPhase = order?.race?.phase ?? race?.phase;
 
   function focus(target: string) {
     setFocusRequest({ target });
@@ -296,6 +314,41 @@ export default function Checkout({ slug }: { slug: string }) {
     const next = participants.filter(row => row.rowId !== active.rowId);
     setParticipants(next);
     pickParticipant(next[Math.min(activePosition - 1, next.length - 1)].rowId);
+  }
+
+  function discardDraft() {
+    clearCheckoutDraft(draftKey);
+    setBuyerEmail('');
+    setParticipants(race?.options.length ? [createParticipant(race.options)] : []);
+    setEntryStarted(false);
+    setDraftRestored(false);
+    setActiveParticipantId(undefined);
+    setReviewing(false);
+    setReviewEdit(undefined);
+    setShowErrors(false);
+    setRemoveRequested(false);
+  }
+
+  function startAnotherRegistration() {
+    if (!order || (order.status !== 'issued' && order.status !== 'closed')) return;
+    if (order.status === 'issued') setPriorReceipt(orderStatusPath(order.orderId, order.orderToken));
+    clearCheckoutDraft(storageKey);
+    requestIdentity.current = null;
+    submittedPayload.current = null;
+    setProviderLocked(false);
+    const url = new URL(location.href);
+    url.searchParams.delete('pago');
+    url.searchParams.delete('orden');
+    url.hash = '';
+    window.history.replaceState(window.history.state, '', url);
+    discardDraft();
+    setPayment(undefined);
+    setMercadoPago(undefined);
+    setChecking(false);
+    setOrder(null);
+    setError('');
+    setLoading(true);
+    setReload(round => round + 1);
   }
 
   async function startCheckout(event: FormEvent<HTMLFormElement>) {
@@ -480,26 +533,22 @@ export default function Checkout({ slug }: { slug: string }) {
       {order && <section className={`${styles.participant} actv-reveal`} aria-live="polite">
         {!payment && error && <p role="alert" className={styles.error}>{error}</p>}
         {order.status === 'issued' && order.folios.length > 0 && <>
-          <h2 data-actv-swap>Inscripción confirmada</h2>
+          <h2 data-actv-swap>{orderPhase === 'cancelled' ? 'Carrera cancelada' : orderPhase === 'postponed' ? 'Carrera aplazada'
+            : order.admissionStatusKnown === false && !orderPhase ? 'Pago registrado' : 'Inscripción confirmada'}</h2>
+          {orderPhase === 'cancelled' && <p>El pago quedó registrado. Los folios de esta carrera no permiten el acceso.</p>}
+          {orderPhase === 'postponed' && <p>El pago quedó registrado. Consulta la fecha actualizada con el organizador.</p>}
+          {order.admissionStatusKnown === false && !orderPhase && <p>El estado de admisión está por verificar.</p>}
           <ul>{order.folios.map(folio => <li key={folio}>Folio {folio}</li>)}</ul>
           <Link data-actv-nav-item="tabs" className={styles.outline} href={orderStatusPath(order.orderId, order.orderToken)}>Consultar folios y recibo</Link>
+          {canRegister && orderPhase !== 'cancelled' && orderPhase !== 'postponed' && (
+            <button data-actv-command="secondary" type="button" className={styles.outline} onClick={startAnotherRegistration}>Hacer otra inscripción</button>
+          )}
         </>}
         {order.status === 'review' && <p>Recibimos el pago y estamos revisando la inscripción. Pedido {order.orderId}.</p>}
         {order.status === 'voided' && <p>La inscripción de este pedido quedó anulada.</p>}
         {order.status === 'closed' && <>
           <p>El pedido quedó cerrado.</p>
-          <button data-actv-command="secondary" type="button" className={styles.outline} onClick={() => {
-            sessionStorage.removeItem(storageKey);
-            requestIdentity.current = null;
-            submittedPayload.current = null;
-            setProviderLocked(false);
-            const url = new URL(location.href);
-            url.searchParams.delete('pago');
-            url.searchParams.delete('orden');
-            url.hash = '';
-            window.history.replaceState(window.history.state, '', url);
-            setOrder(null); setReviewing(false); setError(''); setLoading(true); setReload(round => round + 1);
-          }}>Volver a la inscripción</button>
+          <button data-actv-command="secondary" type="button" className={styles.outline} onClick={startAnotherRegistration}>Volver a la inscripción</button>
         </>}
         {order.status === 'pending' && (payment ? <StripePayment payment={payment}
           amount={formattedPrice(order.amount ?? optionsTotal, order.currency ?? 'mxn')}
@@ -525,6 +574,8 @@ export default function Checkout({ slug }: { slug: string }) {
       </section>}
       {race && !order && !recovering && !recoveryFailed && (
         <>
+          {priorReceipt && <Link className={styles.back} href={priorReceipt}>Consultar el pedido anterior</Link>}
+          {draftRestored && <p role="status" className={styles.notice}>Recuperamos el borrador de esta pestaña. Revisa los datos y acepta los avisos vigentes antes de pagar.</p>}
           {(race.phase === 'cancelled' || race.phase === 'postponed' || race.sales_paused || race.public_message) && (
             <section className={styles.workflowPanel} aria-labelledby="race-update">
               <h2 id="race-update">{race.phase === 'cancelled' ? 'Carrera cancelada' : race.phase === 'postponed' ? 'Carrera aplazada' : race.sales_paused ? 'Inscripciones pausadas' : 'Aviso de la carrera'}</h2>
@@ -604,13 +655,14 @@ export default function Checkout({ slug }: { slug: string }) {
                 </p>}
                 {reviewEdit !== 'participant' && <div className={styles.emailField}>
                   <label htmlFor={emailId}>Correo de contacto para el pedido</label>
-                  <p id={emailId + '-hint'} className={styles.inputHint}>Con este correo puedes consultar el pago y tus folios.</p>
+                  <p id={emailId + '-hint'} className={styles.inputHint}>Con este correo puedes consultar el pago y tus folios. El borrador se conserva en esta pestaña hasta 20 minutos.</p>
                   <input id={emailId} name="buyer-email" autoComplete="email" autoCapitalize="none" spellCheck={false}
                     type="email" value={buyerEmail} onChange={event => { setEntryStarted(true); setBuyerEmail(event.target.value); }} className="actv-control"
                     aria-invalid={issuesByField.has(emailId) || undefined}
                     aria-describedby={emailId + '-hint' + (issuesByField.has(emailId) ? ' ' + emailId + '-error' : '')}
                     required maxLength={250} />
                   {issuesByField.has(emailId) && <p className={styles.fieldError} id={emailId + '-error'}>{issuesByField.get(emailId)}</p>}
+                  {entryStarted && !providerLocked && !reviewEdit && <button data-actv-command="text" type="button" className={styles.textButton} onClick={discardDraft}>Borrar borrador</button>}
                 </div>}
                 {!reviewEdit && participants.length > 1 && <ul className={styles.participantPicker} aria-label="Participantes" role="list">
                   {participants.map((participant, index) => <li key={participant.rowId}>

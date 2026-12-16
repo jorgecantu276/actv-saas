@@ -8,7 +8,7 @@ import styles from './runner-space.module.css';
 type PendingOrder = {
   event_name: string;
   created_at: string;
-  status: 'pending' | 'review';
+  status: 'pending' | 'review' | 'issued' | 'voided';
   status_path: string;
 };
 
@@ -33,10 +33,11 @@ export function PendingOrders({ liveMode, requested, refresh }: {
     const request = new AbortController();
     void (async () => {
       try {
-        const { data, error: loadError } = await supabase.rpc('actv_my_unresolved_online_orders', {
-          p_live_mode: liveMode,
-          p_offset: offset,
-        }).abortSignal(request.signal);
+        const args = { p_live_mode: liveMode, p_offset: offset };
+        let { data, error: loadError } = await supabase.rpc('actv_my_online_orders', args).abortSignal(request.signal);
+        if (!request.signal.aborted && loadError?.code === 'PGRST202') {
+          ({ data, error: loadError } = await supabase.rpc('actv_my_unresolved_online_orders', args).abortSignal(request.signal));
+        }
         if (request.signal.aborted) return;
         if (loadError || !Array.isArray(data?.orders)) throw loadError ?? new Error('Pedidos no disponibles');
         setPage({
@@ -66,18 +67,18 @@ export function PendingOrders({ liveMode, requested, refresh }: {
       <button data-actv-command="text" type="button" className={styles.textButton} onClick={() => setRetry(value => value + 1)}>Volver a intentar</button>
     </div>;
     return <p role="status" className={styles.loading}>
-      {page ? 'No hay pedidos pendientes o en revisión con este correo. Si el pago ya se confirmó, busca tu folio arriba.' : 'Consultando tus pedidos…'}
+      {page ? 'No encontramos pedidos en línea con este correo.' : 'Consultando tus pedidos…'}
     </p>;
   }
 
   return <section className={styles.historyPanel} aria-labelledby="pending-orders-title">
-    <div className={styles.sectionHeader}><h2 id="pending-orders-title">Pedidos pendientes o en revisión</h2></div>
+    <div className={styles.sectionHeader}><h2 id="pending-orders-title">Mis pedidos en línea</h2></div>
     {page?.orders.length ? <ul className={styles.raceList} role="list">
       {page.orders.map(order => <li key={order.status_path.split('#', 1)[0]} className={styles.race}>
         <div className={styles.raceInformation}>
           <div className={styles.raceText}>
             <h3>{order.event_name}</h3>
-            <p>{order.status === 'review' ? 'Pedido en revisión' : 'Confirmación pendiente'} · <time dateTime={order.created_at}>{orderDate.format(new Date(order.created_at))}</time></p>
+            <p>{{ review: 'Pedido en revisión', pending: 'Confirmación pendiente', issued: 'Pedido confirmado', voided: 'Pedido anulado' }[order.status]} · <time dateTime={order.created_at}>{orderDate.format(new Date(order.created_at))}</time></p>
           </div>
           <Link data-actv-nav-item="tabs" href={order.status_path} prefetch={false} className={styles.secondary}>Consultar pedido</Link>
         </div>

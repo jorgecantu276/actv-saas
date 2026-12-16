@@ -1,4 +1,5 @@
 'use client';
+import MercadoPagoRefundRecovery from './MercadoPagoRefundRecovery';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { paymentFunction } from '@/app/_pagos/api';
@@ -81,7 +82,11 @@ function RefundBody({ orderId, registrationId, onChanged, readOnly }: RefundProp
    <ul>{data.items.filter(item => r.item_ids.includes(item.id)).map(item => <li key={item.id}>{participantLabel(item)} · {item.name} · {money(item.amount)}</li>)}</ul>
    <p>{r.participant_scoped ? 'Decisión registrada: conservar acceso de participantes no devueltos.' : 'Revisión de acceso del pedido completo.'}</p>
    {!readOnly && data.channel !== 'cash' && ['requested', 'pending', 'requires_action'].includes(r.status) && <button data-actv-command="text" type="button" className={styles.iconButton}
-    disabled={busy || (requestId !== null && requestId !== r.id)} onClick={() => void submit(r)}>Recuperar esta solicitud</button>}</div>)}
+    disabled={busy || (requestId !== null && requestId !== r.id)} onClick={() => void submit(r)}>Recuperar esta solicitud</button>}
+   {!readOnly && data.provider === 'mercadopago' && ['requested', 'pending', 'requires_action'].includes(r.status) &&
+    <MercadoPagoRefundRecovery orderId={data.id} request={{ requestId: r.id }} disabled={busy}
+     onRecovered={() => { setRequestId(null); setItems([]); setConfirmed(false); setRevision(value => value + 1); onChanged?.(); }} />}
+  </div>)}
   {readOnly ? <p>Actualiza el detalle del pago para volver a habilitar las acciones.</p> : <form onSubmit={(event) => { event.preventDefault(); if (canSubmit) void submit(); }}>
    {data.channel === 'cash' && !data.shift && <p>Para registrar una devolución en efectivo, primero abre una caja con fondos.</p>}
    <fieldset disabled={busy || Boolean(requestId)}>

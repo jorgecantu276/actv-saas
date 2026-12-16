@@ -1,12 +1,14 @@
 'use client';
 
 
-import type { Club, StaffScreenProps } from '../lib/legacy-types';
-import React, { useState, useEffect } from 'react';
+import type { Athlete, Club, StaffScreenProps } from '../lib/legacy-types';
+import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '../lib/supabase';
+import { createStaffRecord, type StaffCreation } from '../lib/staff-record-create';
 import { User, Calendar, MapPin, Phone, Mail, ShieldCheck, Timer, Award } from 'lucide-react';
 
 export default function TabAtletas({ recargarDatos, clubes = [], userId }: Pick<StaffScreenProps, 'recargarDatos' | 'clubes' | 'userId'>) {
+  const athleteCreation = useRef<StaffCreation | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [codigoPaisTel, setCodigoPaisTel] = useState('+52');
   const [codigoPaisEme, setCodigoPaisEme] = useState('+52');
@@ -59,25 +61,7 @@ export default function TabAtletas({ recargarDatos, clubes = [], userId }: Pick<
 
     setEnviando(true);
 
-    // =========================================================================
-    // ✅ ALGORITMO INTELIGENTE: PREVENCIÓN DE ATLETAS DUPLICADOS
-    // =========================================================================
     const telCompleto = `${codigoPaisTel}${form.telefono}`;
-    const { data: duplicate, error: duplicateError } = await supabase.rpc('actv_operations_athlete_duplicate', {
-      p_name: form.nombre, p_surname: form.apellido,
-      p_phone_last4: telCompleto.replace(/\D/g, '').slice(-4),
-    });
-    if (duplicateError) {
-      alert('No se pudo comprobar si el atleta ya existe. Consulta la búsqueda antes de volver a intentar.');
-      setEnviando(false);
-      return;
-    }
-    if (duplicate) {
-      alert('El atleta ya existe con ese nombre y teléfono. Búscalo en el padrón para inscribirlo.');
-      setEnviando(false);
-      return;
-    }
-    // =========================================================================
 
     const datosParaEnviar: Record<keyof typeof form, string | null> & { usuario_id: string | null } = {
       ...form,
@@ -93,10 +77,10 @@ export default function TabAtletas({ recargarDatos, clubes = [], userId }: Pick<
     if (!datosParaEnviar.pr_21k || datosParaEnviar.pr_21k.trim() === '') datosParaEnviar.pr_21k = null;
     if (!datosParaEnviar.pr_42k || datosParaEnviar.pr_42k.trim() === '') datosParaEnviar.pr_42k = null;
 
-    const { error } = await supabase.from('atletas').insert([datosParaEnviar]);
+    const { error } = await createStaffRecord<Athlete>('atletas', athleteCreation, datosParaEnviar);
 
     if (error) {
-      alert("Error al registrar: " + error.message);
+      alert(error);
     } else {
       alert("¡Atleta registrado con éxito!");
       setForm({

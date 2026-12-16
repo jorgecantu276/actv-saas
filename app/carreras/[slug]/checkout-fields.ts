@@ -24,6 +24,49 @@ export function createParticipant(options: Race['options']): ParticipantForm {
   };
 }
 
+const draftLifetime = 20 * 60 * 1000;
+
+export function restoreCheckoutDraft(key: string, race: Race) {
+  try {
+    const saved = sessionStorage.getItem(key);
+    if (!saved) return null;
+    const { savedAt, buyerEmail, rows, packages } = JSON.parse(saved);
+    if (!Number.isFinite(savedAt) || savedAt > Date.now() || Date.now() - savedAt >= draftLifetime ||
+      typeof buyerEmail !== 'string' || !Array.isArray(rows) || rows.length < 1 || rows.length > 20 || !Array.isArray(packages)) {
+      sessionStorage.removeItem(key);
+      return null;
+    }
+    const participants = rows.map(row => {
+      const updated = createParticipant(race.options);
+      if (!row || typeof row !== 'object') return updated;
+      for (const [field, , , length] of participantFields) {
+        if (typeof row[field] === 'string') updated[field] = row[field].slice(0, length);
+      }
+      if (race.options.length > 1) {
+        const saved = packages.find(pkg => pkg?.id === row.package);
+        const current = race.options.find(pkg => pkg.id === row.package);
+        if (saved && current && saved.amountMinor === current.amountMinor && saved.currency === current.currency &&
+          saved.name === current.name) updated.package = current.id;
+      }
+      return updated;
+    });
+    return { buyerEmail: buyerEmail.slice(0, 250), participants };
+  } catch { return null; }
+}
+
+export function saveCheckoutDraft(key: string, race: Race, buyerEmail: string, participants: ParticipantForm[]) {
+  const rows = participants.map(row => {
+    const fields = Object.fromEntries(participantFields.map(([key]) => [key, row[key]]));
+    return { ...fields, package: row.package };
+  });
+  try { sessionStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), buyerEmail, rows, packages: race.options })); }
+  catch { /* The in-memory form remains usable when browser storage is disabled. */ }
+}
+
+export function clearCheckoutDraft(key: string) {
+  try { sessionStorage.removeItem(key); } catch { /* The browser has no usable draft store. */ }
+}
+
 export function participantInputId(rowId: string, field: string) {
   return `participant-${rowId}-${field}`;
 }

@@ -11,6 +11,7 @@ declare
   monitored_live_mode constant boolean:=false;
   send_notifications constant boolean:=false;
   monitor_reconciliation constant boolean:=false;
+  monitor_mercadopago constant boolean:=false;
   monitor_evidence_cleanup constant boolean:=false;
   vault_prefix text:=case when monitored_live_mode then 'actv_health_live_' else 'actv_health_sandbox_' end;
 begin
@@ -36,6 +37,7 @@ begin
   insert into actv_payments.worker_health as h (live_mode,worker,enabled_at)
   values
     (monitored_live_mode,'stripe_reconciliation',case when monitor_reconciliation then now() end),
+    (monitored_live_mode,'mercadopago_reconciliation',case when monitor_mercadopago and not monitored_live_mode then now() end),
     (monitored_live_mode,'kit_evidence_cleanup',case when monitor_evidence_cleanup then now() end)
   on conflict(live_mode,worker) do update set enabled_at=
     case when excluded.enabled_at is null then null else coalesce(h.enabled_at,excluded.enabled_at) end;

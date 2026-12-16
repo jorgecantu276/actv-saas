@@ -88,6 +88,9 @@ export default function EventOperations({ initialEventId = '', initialReports = 
   const [query,setQuery]=useState(''),[offset,setOffset]=useState(0),[revision,setRevision]=useState(0),[requestedTab,setTab]=useState(initialReports ? 'reports' : 'roster'),[loading,setLoading]=useState(true),[creating,setCreating]=useState(false);
   const tab = requestedTab === 'reports' && !event?.can_sell ? 'roster' : requestedTab;
   const [kitTarget, setKitTarget] = useState<{ folio: string; delivered: boolean }>();
+  const [cashStationOpened, setCashStationOpened] = useState(false);
+  const [athleteIntakeOpened, setAthleteIntakeOpened] = useState(false);
+  const [quotesOpened, setQuotesOpened] = useState(false);
   const reload=useCallback(()=>setRevision(v=>v+1),[]);
   useEffect(()=>{
     let active=true,authEvents=0;
@@ -97,7 +100,7 @@ export default function EventOperations({ initialEventId = '', initialReports = 
       const nextIdentity=current?current.user.id+':'+(current.user.email??''):null;
       // Refreshing the same account must preserve an operator's open detail,
       // draft and recovery request. Every session update still reloads authority.
-      if(identity!==nextIdentity){setContext(null);setEvent(null);}
+      if(identity!==nextIdentity){setContext(null);setEvent(null);setCashStationOpened(false);setAthleteIntakeOpened(false);}
       identity=nextIdentity;setSession(current?{...current}:null);
     }
     const {data}=supabase.auth.onAuthStateChange((_event,current)=>{authEvents++;publish(current);});
@@ -111,7 +114,7 @@ export default function EventOperations({ initialEventId = '', initialReports = 
   useEffect(()=>{if(!session)return;const controller=new AbortController();void supabase.rpc('actv_operations_context').abortSignal(controller.signal).then(({data,error})=>{if(controller.signal.aborted)return;setContext(error?null:data as Context);setError(error?.message??'');});return()=>controller.abort();},[session,revision,tab]);
   useEffect(()=>{if(!session)return;const controller=new AbortController();const timer=setTimeout(()=>{setLoading(true);void supabase.rpc('actv_operations_events',{p_query:query,p_offset:offset,p_limit:20}).abortSignal(controller.signal).then(({data,error})=>{if(controller.signal.aborted)return;setEvents(error?{rows:[],total:0}:data as Page<OperationsEvent>);setError(error?.message??'');setLoading(false);});},180);return()=>{clearTimeout(timer);controller.abort();};},[session,query,offset,revision]);
   useEffect(()=>{if(!session||!eventId){return;}const controller=new AbortController();void supabase.rpc('actv_operations_event',{p_event_id:eventId}).abortSignal(controller.signal).then(({data,error})=>{if(controller.signal.aborted)return;setEvent(error?null:data as OperationsEvent);setError(error?.message??'');});return()=>controller.abort();},[session,eventId,revision]);
-  function selectEvent(id:string){setEvent(null);setEventId(id);setTab('roster');setKitTarget(undefined);setCreating(false);const url=new URL('/operaciones',window.location.origin);if(id)url.searchParams.set('evento',id);window.history.replaceState(null,'',url.pathname+url.search);}
+  function selectEvent(id:string){setEvent(null);setEventId(id);setTab('roster');setKitTarget(undefined);setCreating(false);setCashStationOpened(false);const url=new URL('/operaciones',window.location.origin);if(id)url.searchParams.set('evento',id);window.history.replaceState(null,'',url.pathname+url.search);}
   async function signOut(){const {error}=await supabase.auth.signOut({scope:'local'});if(error)setError('No fue posible cerrar la sesión.');else{setContext(null);setEvent(null);setSession(null);}}
   const role=context?.manager?'Administrador':context?.staff_label??null;
   const globalTabs=context?.staff?[['athletes','Atletas'],['intake','Alta de atleta'],['clubs','Clubes'],['quotes','Clientes, servicios y cotizaciones'],...(context.manager?[['users','Usuarios y asignaciones'],['finance','Conciliación financiera']]:[])]:[];
@@ -126,6 +129,9 @@ export default function EventOperations({ initialEventId = '', initialReports = 
       router.push(paymentPath(event ? { eventId: event.id } : undefined));
       return;
     }
+    if (key === 'sales') setCashStationOpened(true);
+    if (key === 'intake') setAthleteIntakeOpened(true);
+    if (key === 'quotes') setQuotesOpened(true);
     setTab(key);
     const url = new URL(window.location.href);
     if (key === 'reports' && event) url.searchParams.set('vista', 'reportes');
@@ -139,13 +145,13 @@ export default function EventOperations({ initialEventId = '', initialReports = 
     details.querySelector('summary')?.focus();
   }
   return <main className={actvDisplay.variable + ' ' + styles.surface} data-actv-december data-actv-motion>
-    <ActvMasthead suite="Operaciones" href="/operaciones" actions={<nav aria-label="Cuenta y portales">
+    <ActvMasthead suite="Operaciones" href="/operaciones" skipTo="contenido-operaciones" actions={<nav aria-label="Cuenta y portales">
       <details className={styles.portals}>
         <summary data-actv-nav-item="tabs">Portales <ChevronDown size={14} aria-hidden="true" data-actv-chevron /></summary>
         <div><Link data-actv-nav-item="rail" href="/inicio">Inicio</Link><Link data-actv-nav-item="rail" href="/mi-actv">Mi ACTV</Link><Link data-actv-nav-item="rail" href="/organizadores">Organizadores</Link></div>
       </details>
       {session&&<button data-actv-command="text" className={styles.rosterAction} onClick={()=>void signOut()}>Cerrar sesión</button>}
-    </nav>} /><div className={styles.body} data-actv-entry>
+    </nav>} /><div id="contenido-operaciones" tabIndex={-1} className={styles.body} data-actv-entry>
     {session===undefined&&<p role="status">Cargando sesión…</p>}{session===null&&<Login loginPath={loginPath}/>}
     {session && paymentReturn && <p role="status">Abriendo Pagos…</p>}
     {session&&!paymentReturn&&context&&<><div className={styles.eventHeader} data-window-heading>
@@ -218,15 +224,21 @@ export default function EventOperations({ initialEventId = '', initialReports = 
             setKitTarget({ folio, delivered });
             setTab('kits');
           } : undefined}/>}
-        {tab==='sales'&&event.can_sell&&<TabCaja key={event.id} event={event} recargarDatos={reload} userRole={role} userId={context.user_id}/>}
         {tab==='kits'&&event.can_sell&&<TabEntregaKits key={event.id} eventos={[event]} eventId={event.id} userRole={role} userId={context.user_id} initialSelection={kitTarget}/>}
         {tab==='reports'&&event.can_sell&&<TabReportes key={event.id} eventos={[event]} userRole={role} userId={context.user_id}/>}
         {tab==='settings'&&event.can_manage&&<EventOperationsSettings key={event.id} event={event} manager={context.manager} onSaved={()=>reload()}/>}
       </>}
+      {event?.can_sell && (cashStationOpened || tab === 'sales') && <div hidden={tab !== 'sales'}>
+        <TabCaja key={context.user_id + ':' + event.id} event={event} recargarDatos={reload} userRole={role} userId={context.user_id}/>
+      </div>}
       {tab==='athletes'&&context.staff&&<AthleteData>{(athletes,clubs,refresh)=><TabListaAtletas atletas={athletes} clubes={clubs} recargarDatos={refresh}/>}</AthleteData>}
-      {tab==='intake'&&context.staff&&<AthleteData directory={false}>{(_athletes,clubs,refresh)=><TabAtletas clubes={clubs} userId={context.user_id} recargarDatos={refresh}/>}</AthleteData>}
+      {context.staff && (athleteIntakeOpened || tab === 'intake') && <div hidden={tab !== 'intake'}>
+        <AthleteData key={context.user_id} directory={false}>{(_athletes,clubs,refresh)=><TabAtletas clubes={clubs} userId={context.user_id} recargarDatos={refresh}/>}</AthleteData>
+      </div>}
       {tab==='clubs'&&context.staff&&<EventOperationsClubs/>}
-      {tab==='quotes'&&context.staff&&<TabCotizaciones userRole={role}/>}
+      {(tab==='quotes'||quotesOpened)&&context.staff&&<div hidden={tab!=='quotes'}>
+        <TabCotizaciones key={context.user_id} userRole={role}/>
+      </div>}
       {tab==='users'&&context.manager&&<AllEventsForUsers/>}
       </div>
       </div>
