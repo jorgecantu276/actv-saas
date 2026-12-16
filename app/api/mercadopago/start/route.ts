@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   if (!upstream.ok) return new Response(null, { status: upstream.status });
   const result = await upstream.json().catch(() => null);
   const destination = typeof result?.authorizationUrl === 'string' ? URL.parse(result.authorizationUrl) : null;
-  if (destination?.origin !== 'https://auth.mercadopago.com.mx' || destination.pathname !== '/authorization' ||
+  if (destination?.origin !== 'https://auth.mercadopago.com' || destination.pathname !== '/authorization' ||
     typeof result?.browserSecret !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(result.browserSecret)) return new Response(null, { status: 502 });
   const response = NextResponse.json({ authorizationUrl: destination.href }, { headers: { 'cache-control': 'no-store' } });
   response.cookies.set('actv_mp_oauth', result.browserSecret, { httpOnly: true, secure: true, sameSite: 'lax',

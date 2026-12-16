@@ -74,7 +74,7 @@ Deno.test('OAuth links one test organizer and refreshes its rotating token once'
     }));
     const started = await (await call({ action: 'start', eventId: event })).json();
     const url = new URL(started.authorizationUrl);
-    assert.equal(url.origin, 'https://auth.mercadopago.com.mx');
+    assert.equal(url.origin, 'https://auth.mercadopago.com');
     assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
     const returned = { action: 'complete', state: url.searchParams.get('state'), code: 'fixture-code', browserSecret: started.browserSecret };
     assert.equal((await call({ ...returned, browserSecret: 'A'.repeat(43) })).status, 400);

@@ -456,7 +456,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
       if (!response.ok) throw new Error('connection_failed');
       const data = await response.json();
       const url = typeof data.authorizationUrl === 'string' ? URL.parse(data.authorizationUrl) : null;
-      if (url?.origin !== 'https://auth.mercadopago.com.mx' || url.pathname !== '/authorization') throw new Error('invalid_redirect');
+      if (url?.origin !== 'https://auth.mercadopago.com' || url.pathname !== '/authorization') throw new Error('invalid_redirect');
       window.location.assign(url.href);
     } catch { setError('No se pudo iniciar la conexión con Mercado Pago.'); setBusy(false); }
   }
