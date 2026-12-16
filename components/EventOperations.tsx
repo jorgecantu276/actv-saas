@@ -194,8 +194,9 @@ export default function EventOperations({ initialEventId = '', initialReports = 
           </button>;
         })}
       </nav>
-      <div key={tab} className={`${styles.workArea} actv-reveal`} data-tool={creating ? 'settings' : tab}>
+      <div className={styles.workArea} data-tool={creating ? 'settings' : tab}>
       {error&&<p className={styles.error} role="alert">{error}</p>}
+      <div key={tab} className="actv-reveal">
       {tab==='roster' && !eventId && !creating && <section className={styles.roster} aria-label="Carreras asignadas">
         <div className={styles.recordEditor}>
           <label>Buscar carrera<input className="actv-control" type="search" maxLength={120} value={query} onChange={e=>{setLoading(true);setQuery(e.target.value);setOffset(0);}}/></label>
@@ -228,18 +229,19 @@ export default function EventOperations({ initialEventId = '', initialReports = 
         {tab==='reports'&&event.can_sell&&<TabReportes key={event.id} eventos={[event]} userRole={role} userId={context.user_id}/>}
         {tab==='settings'&&event.can_manage&&<EventOperationsSettings key={event.id} event={event} manager={context.manager} onSaved={()=>reload()}/>}
       </>}
-      {event?.can_sell && (cashStationOpened || tab === 'sales') && <div hidden={tab !== 'sales'}>
+      {tab==='athletes'&&context.staff&&<AthleteData>{(athletes,clubs,refresh)=><TabListaAtletas atletas={athletes} clubes={clubs} recargarDatos={refresh}/>}</AthleteData>}
+      {tab==='clubs'&&context.staff&&<EventOperationsClubs/>}
+      {tab==='users'&&context.manager&&<AllEventsForUsers/>}
+      </div>
+      {event?.can_sell && (cashStationOpened || tab === 'sales') && <div className="actv-reveal" hidden={tab !== 'sales'}>
         <TabCaja key={context.user_id + ':' + event.id} event={event} recargarDatos={reload} userRole={role} userId={context.user_id}/>
       </div>}
-      {tab==='athletes'&&context.staff&&<AthleteData>{(athletes,clubs,refresh)=><TabListaAtletas atletas={athletes} clubes={clubs} recargarDatos={refresh}/>}</AthleteData>}
-      {context.staff && (athleteIntakeOpened || tab === 'intake') && <div hidden={tab !== 'intake'}>
+      {context.staff && (athleteIntakeOpened || tab === 'intake') && <div className="actv-reveal" hidden={tab !== 'intake'}>
         <AthleteData key={context.user_id} directory={false}>{(_athletes,clubs,refresh)=><TabAtletas clubes={clubs} userId={context.user_id} recargarDatos={refresh}/>}</AthleteData>
       </div>}
-      {tab==='clubs'&&context.staff&&<EventOperationsClubs/>}
-      {(tab==='quotes'||quotesOpened)&&context.staff&&<div hidden={tab!=='quotes'}>
+      {(tab==='quotes'||quotesOpened)&&context.staff&&<div className="actv-reveal" hidden={tab!=='quotes'}>
         <TabCotizaciones key={context.user_id} userRole={role}/>
       </div>}
-      {tab==='users'&&context.manager&&<AllEventsForUsers/>}
       </div>
       </div>
     </>}

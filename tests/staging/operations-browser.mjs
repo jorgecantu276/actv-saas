@@ -297,6 +297,23 @@ export async function verifyOperationsBrowser(context) {
     check((await recoveredReceipt.innerText()).includes(registration.folio_asignado));
     await recoveredReceipt.getByRole('button', { name: 'Cerrar', exact: true }).click();
     equal((await db.query('select count(*)::integer as n from actv_payments.captures where order_id=$1', [order.order_id])).rows[0].n, 1);
+    const cashierSearch = cashierStation.getByRole('searchbox', { name: 'Buscar y agregar participantes' });
+    await cashierSearch.fill('Browser Original');
+    await cashierStation.getByRole('list', { name: 'Resultados de participantes' })
+      .getByRole('button', { name: /Browser Original Participant/ }).click();
+    const removeDraft = cashierStation.getByRole('button', { name: 'Quitar a Browser Original Participant' });
+    await removeDraft.waitFor();
+    const admin = staffPage.locator('summary').filter({ hasText: 'Administración' });
+    await admin.click();
+    await staffPage.getByRole('button', { name: 'Alta de atleta', exact: true }).click();
+    const intake = staffPage.getByLabel(/Nombre\(s\)/);
+    await intake.fill('Synthetic draft');
+    await staffPage.getByRole('button', { name: 'Caja y recuperación', exact: true }).click();
+    await removeDraft.waitFor();
+    await removeDraft.click();
+    await admin.click();
+    await staffPage.getByRole('button', { name: 'Alta de atleta', exact: true }).click();
+    equal(await intake.inputValue(), 'Synthetic draft');
     await staffPage.getByRole('button', { name: 'Entrega de kits', exact: true }).click();
     await staffPage.getByRole('searchbox', { name: 'Folio o nombre para entrega de kit' }).fill(registration.folio_asignado);
     await staffPage.getByRole('button', { name: 'Entregar Kit', exact: true }).click();
