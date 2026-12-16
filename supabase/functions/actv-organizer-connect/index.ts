@@ -1,5 +1,5 @@
 import { appOrigin, body, handler, HttpError, liveMode, operator, rpc, uuid } from '../_shared/http.ts';
-import { accountStatus, stripeClient, stripeRedirect } from '../_shared/stripe.ts';
+import { accountStatus, stripeClient, stripeRedirect } from '../_shared/payments/stripe/stripe.ts';
 
 interface OrganizerContext {
   organizer_id: string;

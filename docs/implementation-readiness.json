@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_on": "2026-11-26",
+  "updated_on": "2026-12-11",
   "purpose": "Single current record for discovery decisions, known defects and required acceptance. Dated research is supporting evidence, not a competing task list.",
   "readiness": "NOT_QUALIFIED",
   "capability_inventory_complete": false,
@@ -28,7 +28,7 @@
       "authority": "Shared event write contract and existing SQL capacity/folio allocator",
       "owner_role": "engineering_primary",
       "targets": [
-        "components/TabEventos.tsx",
+        "features/event-operations/legacy/TabEventos.tsx",
         "app/organizadores/",
         "supabase/migrations/"
       ]
@@ -39,7 +39,7 @@
       "owner_role": "engineering_primary",
       "targets": [
         "supabase/migrations/20261114011600_actv_runner_organizer_portals.sql",
-        "supabase/functions/_shared/orders.ts",
+        "supabase/functions/_shared/registration/orders.ts",
         "app/mi-actv/"
       ]
     },
@@ -48,7 +48,7 @@
       "authority": "Existing SQL ledger and signed/recoverable payment Edge functions",
       "owner_role": "engineering_primary",
       "targets": [
-        "supabase/functions/_shared/stripe-events.ts",
+        "supabase/functions/_shared/payments/stripe/stripe-events.ts",
         "supabase/functions/actv-checkout/",
         "supabase/functions/actv-stripe-reconcile/"
       ]
@@ -58,9 +58,9 @@
       "authority": "Authorized server receipt DTO using registration snapshots and audited corrections, rendered by one sale component",
       "owner_role": "engineering_primary",
       "targets": [
-        "components/CajaCobros.tsx",
-        "components/TabReportes.tsx",
-        "components/TabListaAtletas.tsx"
+        "features/point-of-sale/CajaCobros.tsx",
+        "features/event-operations/TabReportes.tsx",
+        "features/event-operations/TabListaAtletas.tsx"
       ]
     },
     {
@@ -70,8 +70,8 @@
       "targets": [
         "supabase/functions/_shared/http.ts",
         "supabase/migrations/",
-        "app/actions/usuarios.ts",
-        "components/TabUsuarios.tsx"
+        "features/staff-access/staff-actions.ts",
+        "features/staff-access/TabUsuarios.tsx"
       ]
     }
   ],
@@ -133,20 +133,44 @@
     {
       "id": "E10",
       "scope": "complete_local_operational_baseline_and_staff_lifecycle",
-      "reference": "docs/staging-baseline.md; tests/staging/baseline-catalog.json; CI artifact .verification/full-staging.json",
+      "reference": "docs/verification/staging-baseline.md; tests/staging/baseline-catalog.json; CI artifact .verification/full-staging.json",
       "supports": "Fresh metadata-derived nine-table baseline, actual local Auth/Storage/PostgREST, clean/retained-record migration and staff provisioning/revocation contracts. Not hosted configuration, storage privacy/retention, device or cutover acceptance."
     },
     {
       "id": "E11",
       "scope": "source_candidate_evidence_receipts_sales_recovery",
-      "reference": "docs/evidence-receipts-recovery.md; CI artifact .verification/full-staging.json at the tested revision",
+      "reference": "docs/workflows/evidence-receipts-recovery.md; CI artifact .verification/full-staging.json at the tested revision",
       "supports": "Candidate private evidence access, handover/cleanup recovery, authoritative sale receipts and sales pause/original-order recovery contracts. Approved retention, hosted scheduler/rollout, physical printing and full W6/W7 acceptance remain separate."
     },
     {
       "id": "E12",
       "scope": "source_candidate_registration_snapshots_and_operations",
-      "reference": "docs/registration-operations.md; CI artifact .verification/full-staging.json at the tested revision",
+      "reference": "docs/workflows/registration-operations.md; CI artifact .verification/full-staging.json at the tested revision",
       "supports": "Immutable all-channel order-time participant/package/event/consent snapshots, revision/idempotency-protected corrections, snapshot receipts/kits/rosters and permission-based event operations. No approved legal policy, personal ownership, hosted/device or whole-release qualification is inferred."
+    },
+    {
+      "id": "E13",
+      "scope": "source_contracts_synthetic_only",
+      "reference": "docs/workflows/linking-refunds-history.md; exact-source CI artifacts",
+      "supports": "Recipient-bound invitations; original-item refund reservations and recovery; event cancellation preserving financial obligations and attendance; audited attendance corrections. Does not close hosted/device/legal/operator acceptance."
+    },
+    {
+      "id": "E14",
+      "scope": "2026-12-11_exact_source_and_provider_gap",
+      "reference": "https://github.com/jorgecantu276/actv-saas/actions/runs/48704251269; https://github.com/jorgecantu276/actv-saas/blob/5055f926f6b5edfea3c5eb5eea41f1ff5bf38421/supabase/functions/_shared/mercado-pago-oauth.ts",
+      "supports": "The payment candidate passed synthetic source CI. The completed f6e554a staging receipt records provider acceptance not run and scheduled jobs not enrolled. Mercado Pago organizer OAuth and direct checkout in the candidate are sandbox-only. Both providers still need hosted checkout, and Mercado Pago needs live-mode support before launch."
+    },
+    {
+      "id": "E15",
+      "scope": "2026-12-11_candidate_dependency_audit",
+      "reference": "npm audit --omit=dev on main lockfile; https://github.com/advisories/GHSA-2464-fhr4-w9xw",
+      "supports": "Main and 5055f92 lock Next.js 16.2.4. Resolve the critical advisory before qualifying an Internet-facing release. The audit does not identify the deployed legacy dependency version."
+    },
+    {
+      "id": "E16",
+      "scope": "2026-12-11_hosted_staging_readback",
+      "reference": "ACTV-staging-readback.json from read-only Supabase CLI and staging /api/version. Canceled run https://github.com/jorgecantu276/actv-saas/actions/runs/48705055220.",
+      "supports": "The live ledger has 38 migrations plus the legacy baseline, with all 39 hashes matching the local candidate. Staging reports sales paused and frontend f6e554a. Checkout, organizer-connect and Stripe Terminal are active at version 7. Mercado Pago Connect and four forward UI migrations are pending. This readback supplies no provider acceptance evidence."
     }
   ],
   "benchmark_method": {
@@ -203,7 +227,7 @@
         "E4"
       ],
       "source_targets": [
-        "components/TabEntregaKits.tsx",
+        "features/kit-handover/TabEntregaKits.tsx",
         "supabase/migrations/",
         "supabase/operations/"
       ],
@@ -257,11 +281,11 @@
         "E6"
       ],
       "source_targets": [
-        "components/TabCaja.tsx",
-        "components/TabReportes.tsx",
-        "components/TabListaAtletas.tsx",
-        "components/TabEntregaKits.tsx",
-        "components/TabCotizaciones.tsx"
+        "features/point-of-sale/TabCaja.tsx",
+        "features/event-operations/TabReportes.tsx",
+        "features/event-operations/TabListaAtletas.tsx",
+        "features/kit-handover/TabEntregaKits.tsx",
+        "features/quotations/TabCotizaciones.tsx"
       ],
       "decision": {
         "status": "OPEN",
@@ -299,9 +323,9 @@
         "E6"
       ],
       "source_targets": [
-        "supabase/functions/_shared/orders.ts",
-        "app/carreras/[slug]/checkout.tsx",
-        "components/TabListaAtletas.tsx",
+        "supabase/functions/_shared/registration/orders.ts",
+        "features/registration/checkout.tsx",
+        "features/event-operations/TabListaAtletas.tsx",
         "supabase/migrations/"
       ],
       "decision": {
@@ -399,8 +423,8 @@
         "E6"
       ],
       "source_targets": [
-        "components/TabEventos.tsx",
-        "components/TabListaAtletas.tsx",
+        "features/event-operations/legacy/TabEventos.tsx",
+        "features/event-operations/TabListaAtletas.tsx",
         "app/organizadores/",
         "supabase/migrations/",
         "app/mi-actv/"
@@ -450,8 +474,8 @@
         "E6"
       ],
       "source_targets": [
-        "components/TabEntregaKits.tsx",
-        "components/TabListaAtletas.tsx",
+        "features/kit-handover/TabEntregaKits.tsx",
+        "features/event-operations/TabListaAtletas.tsx",
         "public/manifest.json",
         "public/sw.js",
         "app/organizadores/"
@@ -502,8 +526,8 @@
         "E6"
       ],
       "source_targets": [
-        "tests/staging-payments.mjs",
-        "tests/staging-edge.ts",
+        "tests/payments/staging-payments.mjs",
+        "tests/payments/staging-edge.ts",
         "supabase/migrations/",
         "supabase/functions/actv-checkout/",
         "supabase/functions/actv-stripe-reconcile/"
@@ -557,7 +581,7 @@
         "E6"
       ],
       "source_targets": [
-        "docs/wordpress-preservation.md",
+        "docs/archive/wordpress-preservation.md",
         "app/carreras/[slug]/page.tsx",
         "app/inicio/",
         "supabase/config.toml"
@@ -596,14 +620,16 @@
       ],
       "existing_evidence": [
         "E5",
-        "E6"
+        "E6",
+        "E16",
+        "E15"
       ],
       "source_targets": [
         ".github/workflows/actv-pdv.yml",
-        "tests/staging-base.sql",
+        "tests/payments/staging-base.sql",
         "supabase/config.toml",
         "supabase/migrations/",
-        "app/actions/usuarios.ts"
+        "features/staff-access/staff-actions.ts"
       ],
       "acceptance": [
         {
@@ -630,12 +656,13 @@
       "existing_evidence": [
         "E1",
         "E2",
-        "E5"
+        "E5",
+        "E14"
       ],
       "source_targets": [
         "supabase/functions/",
-        "components/CajaCobros.tsx",
-        "components/ConciliacionCobros.tsx",
+        "features/point-of-sale/CajaCobros.tsx",
+        "features/payments/ConciliacionCobros.tsx",
         "app/registro/estado/"
       ],
       "acceptance": [
@@ -643,7 +670,7 @@
           "id": "F2-A",
           "status": "NOT_RUN",
           "kind": "hosted_provider_and_operational",
-          "pass_when": "Individual/group/relay online, cash and qualified actual reader use one ledger. MX/US/CA-in-MXN and 3DS success/abandonment/decline, refunds/disputes and missed notices pass; guest and counter restart recover originals. Actual test email/folio delivery, organizer settlement ownership and cash close/deposit matching are demonstrated."
+          "pass_when": "Individual/group/relay online, cash and qualified actual reader use one ledger. Stripe and Mercado Pago each pass hosted end-to-end tests with their own organizer accounts, verified webhooks, and one folio per funded registration. Verify both live-mode contracts before launch. MX/US/CA-in-MXN and 3DS success/abandonment/decline, refunds/disputes and missed notices pass; guest and counter restart recover originals. Actual test email/folio delivery, organizer settlement ownership and cash close/deposit matching are demonstrated. ACTV admins resolve discrepancies and authorize refunds."
         }
       ],
       "closure_evidence": []
@@ -665,10 +692,10 @@
         "E6"
       ],
       "source_targets": [
-        "components/TabCaja.tsx",
-        "components/TabReportes.tsx",
-        "components/TabListaAtletas.tsx",
-        "components/TabCotizaciones.tsx",
+        "features/point-of-sale/TabCaja.tsx",
+        "features/event-operations/TabReportes.tsx",
+        "features/event-operations/TabListaAtletas.tsx",
+        "features/quotations/TabCotizaciones.tsx",
         "public/manifest.json"
       ],
       "acceptance": [
@@ -699,12 +726,13 @@
       "existing_evidence": [
         "E2",
         "E3",
-        "E7"
+        "E7",
+        "E16"
       ],
       "source_targets": [
         "supabase/operations/",
         "supabase/functions/actv-stripe-reconcile/",
-        "docs/actv-go-live.md"
+        "docs/archive/stripe-launch-notes.md"
       ],
       "acceptance": [
         {
@@ -759,7 +787,7 @@
           "status": "NOT_RUN",
           "gate": "W7",
           "kind": "authorized_production_acceptance",
-          "pass_when": "Refresh real obligation/registration counts, execute the rehearsed switch, reconcile authorized controlled live checks and first shift, and confirm the old race/POS and obsolete issuers are off while the existing store remains intact. Creating this record does not authorize deployment or a live charge."
+          "pass_when": "Confirm zero open races and refresh real obligation/registration counts. Escalate any open race for a cutover decision. Execute the rehearsed switch, reconcile authorized controlled live checks and first shift, and confirm the old race/POS and obsolete issuers are off while the existing store remains intact. Creating this record does not authorize deployment or a live charge."
         }
       ],
       "closure_evidence": []
@@ -787,10 +815,10 @@
         "E8"
       ],
       "source_targets": [
-        "app/carreras/[slug]/checkout.tsx",
-        "app/_pagos/public-site.tsx",
+        "features/registration/checkout.tsx",
+        "shared/ui/public-site.tsx",
         "app/mi-actv/",
-        "components/TabEntregaKits.tsx",
+        "features/kit-handover/TabEntregaKits.tsx",
         "supabase/migrations/"
       ],
       "legal_references": [
@@ -853,10 +881,10 @@
         "E8"
       ],
       "source_targets": [
-        "app/carreras/[slug]/checkout.tsx",
+        "features/registration/checkout.tsx",
         "app/registro/estado/",
-        "components/CajaCobros.tsx",
-        "components/AdminPayments.tsx",
+        "features/point-of-sale/CajaCobros.tsx",
+        "features/payments/AdminPayments.tsx",
         "supabase/functions/"
       ],
       "legal_references": [
@@ -899,10 +927,10 @@
     }
   ],
   "source_consolidation": {
-    "version": "0.2.0-rc.4",
-    "ref": "codex/actv-snapshots-operations",
+    "version": "0.2.0-rc.5",
+    "ref": "codex/actv-pilot-integration",
     "manifest": "ops/source-candidate.json",
     "verification_command": "npm run verify",
-    "scope": "Source candidate with order-time registration/consent snapshots, audited corrections and a unified event operations workspace with bounded scoped reads. Hosted, policy, device, operator and cutover acceptance remain unqualified."
+    "scope": "Source candidate with verified participant linking, selected refund and recovery flows, event lifecycle, independent audited attendance history, and reconciliation and kit-evidence cleanup monitoring. Hosted, policy, device, operator and cutover acceptance remain unqualified."
   }
 }

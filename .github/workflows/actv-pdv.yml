@@ -14,20 +14,31 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-node@v6
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24'
           cache: npm
       - run: npm ci
       - run: node node_modules/playwright/cli.js install --with-deps --only-shell chromium
       - run: npm run verify
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: actv-source-evidence-${{ github.event.pull_request.head.sha || github.sha }}
+          name: actv-source-evidence-${{ github.event.pull_request.head.sha || github.sha }}${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
           path: .verification/
           include-hidden-files: true
+          if-no-files-found: error
           retention-days: 14
+      - name: Publish CI identity
+        if: always()
+        env:
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          VERIFICATION_RESULT: ${{ job.status }}
+        run: |
+          printf '### ACTV candidate verification\n\n' >> "$GITHUB_STEP_SUMMARY"
+          printf -- '- CI run ID: `%s`\n- CI attempt: `%s`\n- Source SHA: `%s`\n- Job result: `%s`\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$SOURCE_SHA" "$VERIFICATION_RESULT" >> "$GITHUB_STEP_SUMMARY"

@@ -1,8 +1,10 @@
 # ACTV staging and release delivery
 
 `ACTV candidate verification` establishes clean exact-source CI. A successful
-canonical main push automatically triggers `ACTV release delivery`, which
-packages and deploys that exact verified source to the enrolled synthetic stage.
+canonical main push triggers `ACTV release delivery`, which packages that
+exact source. Automatic deployment to synthetic staging requires the repository
+variable `ACTV_AUTO_STAGE=true`. Leave it unset during read-only audits and while
+reconciling interrupted releases.
 The controller runs reviewed default-branch code, checks the actual GitHub run
 through the API, rejects PR/fork/failed triggers and skips superseded main runs.
 Manual preparation/deployment uses the same normalized implementation path;
@@ -60,8 +62,10 @@ hash, race mode, WordPress origin and staff origin, so changing those values
 requires a new target binding and release identity. Server credentials are never
 hashed into that identity. Public credentials must be an anon-role JWT for the
 target or a publishable key; a service-role/secret key is refused in that slot.
-Read-only Auth checks verify both keys against the selected backend before any
-hosting mutation. Secret values, raw CLI logs and private files
+Staging validates the app configuration and verifies both keys against the
+selected backend with read-only Auth requests before applying migrations or
+deploying Edge functions. Hosting checks the configuration and keys again
+before publishing the app. Secret values, raw CLI logs and private files
 never enter the source/published evidence artifacts.
 
 The staging backend adapter checks the real project identity, refuses unknown
@@ -73,14 +77,57 @@ applied history. The candidate's explicit function list is deployed with its
 existing authorization contracts. Excluded provider functions are not added.
 
 This prepares the application contract with new sales paused. It does not enroll
-Stripe sandbox credentials/webhook, SMTP, reconciliation/cleanup schedules,
+Stripe or Mercado Pago sandbox credentials/webhooks, SMTP, reconciliation/cleanup schedules,
 external alerts or physical devices. The backend receipt states those remaining
 gates. No worker or new sales is silently activated by application delivery.
 
+### Hosted payment recovery and worker health
+
+#### Provider preflight
+
+Use the exact candidate SHA, successful GitHub CI run ID and attempt, and
+enrolled staging target. Preparation uses `deploy=false`. If the candidate's
+branch is absent from the staging environment policy, record that as pending
+until an authorized staging reviewer enrolls the exact branch. Confirm sales
+remain paused before hosted application or backend changes.
+
+| Provider | Required staging configuration | First acceptance |
+| --- | --- | --- |
+| Stripe | `ACTV_STRIPE_MODE=test`, same-sandbox `ACTV_STRIPE_SECRET_KEY` and `ACTV_STRIPE_PUBLISHABLE_KEY`, and the connected-account `ACTV_STRIPE_WEBHOOK_SECRET`. Use a charge-enabled Mexican connected test account. Enroll `ACTV_STRIPE_RECONCILE_SECRET` and the matching worker entries in sandbox Vault. | From a synthetic race, complete a 3DS challenge, verify the signed connected-account webhook, one folio per participant, receipt recovery, and the organizer charge and ACTV application fee. |
+| Mercado Pago | `ACTV_MP_OAUTH_CLIENT_ID`, `ACTV_MP_OAUTH_CLIENT_SECRET`, `ACTV_MP_OAUTH_ENCRYPTION_KEY`, and `ACTV_MP_OAUTH_REDIRECT_URL=https://staging-pdv.actv.mx/api/mercadopago/callback`. Enable PKCE on the test application. Set `ACTV_MP_TEST_WEBHOOK_SECRET` and `ACTV_MP_TEST_WEBHOOK_URL` for the enrolled Supabase project's `/functions/v1/actv-mercadopago-webhook`. Enroll `ACTV_MP_RECONCILE_SECRET` and the matching worker entries in sandbox Vault. | Link the Mexican organizer test seller, place a test-card order on its race page, and verify challenge or decline handling, seller and fee, signed payment notice, worker reconciliation, one folio per participant, and receipt recovery. Use the Payments API flow. |
+
+Create separate synthetic races and organizer identities for the two tests.
+After confirming the deployed frontend, ledger and active function versions,
+use the staging admin to open checkout only for the rehearsal window. Keep
+other event checkout disabled. Restore the staging sales pause after testing.
+Provision test email and each reconciliation schedule explicitly. Keep
+production credentials and real customer data out of the rehearsal.
+
+Independently of checkout, the payment-health sampler can run in sandbox mode
+with notifications off. After the corresponding jobs are scheduled, enable their
+monitoring in `supabase/operations/schedule-payment-health.sql`. The sampler
+reports overdue provider orders, the oldest unresolved refund, and completion
+times for reconciliation and kit-evidence cleanup. A reconciliation worker with
+no successful progress for five minutes, or daily cleanup with no successful
+progress for 26 hours, raises a stale-worker signal. A completed run with
+reported failures raises a separate signal. Use independent monitoring for the
+sampler itself.
+
+For the rehearsal, start a hosted sandbox checkout with a synthetic event,
+complete the payment with a sandbox card and delay its connected-account webhook.
+Leave the order-status page closed until scheduled reconciliation has had a
+chance to run. Confirm the existing order gets one eligible folio per paid
+registration, then redeliver the original Stripe event and confirm the order
+and folios are unchanged. Interrupt reconciliation under the sandbox monitor
+and restore it. Verify incident and recovery delivery at the nominated receiver
+as well as in the health records. Record the hosted release SHA and the observed
+outcomes without including personal data or credentials.
+
 ## Automatic staging and manual preparation
 
-After a reviewed main merge passes candidate verification, follow its automatic
-staging run. Do not dispatch another deployment for the same completed trigger.
+After a reviewed main merge passes candidate verification, follow the automatic
+release preparation. If automatic staging is enabled, follow that deployment.
+Check the running version before considering a second deployment.
 The controller verifies event type, canonical repository, workflow path, exact
 SHA/run and current main identity before staging can obtain environment secrets.
 Concurrency serializes the stage; a late successful old-main run is skipped.
@@ -89,12 +136,14 @@ For a deliberate manual preparation or rehearsal, dispatch
 `.github/workflows/release.yml` on the reviewed branch, with:
 
 1. `source_sha`: full 40-character commit with successful candidate verification.
-2. `ci_run_id`: that exact verification run, including its retained evidence.
+2. `ci_run_id`: the numeric ID from the candidate verification summary or
+   Actions URL. Record the exact commit and attempt with it. Reruns retain the
+   same run ID and get a new attempt-specific artifact.
 3. `target=staging`.
 4. `deploy=false` to prepare only, or `deploy=true` for the enrolled stage.
 
 The workflow reads the successful run through GitHub, downloads its exact
-source-evidence artifact, validates every required verification step and builds
+source-evidence artifact for the current attempt, validates every required verification step and builds
 a source payload from Git objects. Its release manifest pins the Git tree;
 the hosting adapter reconstructs that tree and verifies every uploaded source
 file plus the two declared identity overlays. Missing/extra/changed files,
@@ -146,7 +195,12 @@ or open sales. Deployment metadata does not establish transactional health.
 ## Recovery
 
 Keep the hosting intent, exact source package, observed release/build ID and
-backend state together. A failed build does not authorize a second allocator or
+backend state together. After cancellation, use the backend journal as a lead,
+then reconcile the actual migration ledger, active function versions and web
+identity. A journal entry marked started may have reached Supabase without a
+recorded acknowledgment. A forced stop can prevent the journal upload. Require
+an observed full backend receipt and matching web identity for staging
+acceptance. A failed build does not authorize a second allocator or
 an old database restore. Before new obligations, use the rehearsed compatible
 app recovery. After any new order/attempt, pause new creation, retain callbacks,
 lookup and reconciliation, and use compatible app rollback or forward repair.
@@ -159,9 +213,14 @@ and running `/api/version` afterward. Do not automatically trigger an app
 rollback without proving that compatibility. Recovery time, retained cash and
 provider records, backup restore and responder escalation still need W6 proof.
 
-Verification: `node --test tests/release-delivery.test.mjs`, `npm run test:unit`,
+Verification: `node --test tests/delivery/release-delivery.test.mjs`, `npm run test:unit`,
 lint, TypeScript, production build and mandatory exact-source CI. Official API
 references used: [Hostinger CLI](https://github.com/hostinger/api-cli/tree/v5.0.0),
 [Node versions](https://www.hostinger.com/support/how-to-select-the-node-js-version-for-your-application/),
 [Supabase Management API](https://supabase.com/docs/reference/api/introduction),
 [Supabase billing](https://supabase.com/docs/guides/platform/billing-on-supabase).
+
+See [integration rules](integration-rules.md) for branch composition,
+provider contracts and evidence handoff.
+
+The staging hosting preflight checks the reviewed site before backend mutations. Use the [staging rehearsal](staging-rehearsal.md) to record operator, device, alert and recovery evidence.

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Status from './status';
+import Status from '@/features/registration/status';
 
 export const metadata: Metadata = {
   title: 'Estado de la inscripción | ACTV', referrer: 'no-referrer', robots: { index: false, follow: false },

@@ -46,6 +46,9 @@ export function validateCi(run, evidence, sourceSha) {
   require(run.path === '.github/workflows/actv-pdv.yml' && ['push', 'pull_request', 'workflow_dispatch'].includes(run.event), 'Wrong verification workflow');
   require(evidence?.sourceSha === sourceSha && evidence.status === 'passed' && evidence.dirtySource === false &&
     evidence.scope === 'source_candidate_synthetic_only' && evidence.configurationMode === 'synthetic_test', 'CI artifact is not clean exact-source verification');
+  const legacyFirstAttempt = run.run_attempt === 1 && evidence.ciRunId === undefined && evidence.ciRunAttempt === undefined;
+  require(legacyFirstAttempt || (evidence.ciRunId === String(run.id) && evidence.ciRunAttempt === run.run_attempt),
+    'CI artifact run ID or attempt does not match GitHub');
   const required = ['lint', 'unit', 'record', 'types', 'build', 'edge-unit', 'financial-sql', 'edge-postgres', 'portal-contracts', 'full-staging'];
   require(required.every(name => evidence.steps?.filter(step => step.name === name && step.status === 'passed').length === 1), 'Incomplete verification artifact');
   require(isDigest(evidence.fullStagingEvidenceSha256) && isDigest(evidence.baselineCatalogSha256), 'Missing full-stack evidence binding');

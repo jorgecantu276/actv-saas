@@ -1,6 +1,6 @@
 # ACTV product and delivery report
 
-Updated November 26, 2026. Supported source candidate **0.2.0-rc.4** adds registration snapshots, audited corrections and unified event operations on codex/actv-snapshots-operations. [Details and limits](../evidence-receipts-recovery.md), [manifest](../../ops/source-candidate.json), [product board](https://github.com/users/jorgecantu276/projects/2).
+Updated November 26, 2026. Supported source candidate **0.2.0-rc.5** adds verified linking, refunds, cancellation and attendance history on codex/actv-linking-refunds-history. [Details and limits](../workflows/linking-refunds-history.md), [manifest](../../ops/source-candidate.json), [product board](https://github.com/users/jorgecantu276/projects/2).
 
 | Product | Outcome | Source progress | Next release gate |
 |---|---|---|---|
@@ -24,4 +24,4 @@ Published source, green candidate CI, actual deployment and accepted production 
 
 Scope and W0–W7 originate in the November 22 ACTV planning review. The November 26 organization baseline established one product, board and metrics; this candidate adds the source consolidation and reproducible checks. The original dirty checkout, excluded experiments and main/deployment history remain intact. Older targets/evidence retain their historical scope. Product progress is not represented as a completion percentage.
 
-The [full baseline and staff lifecycle](../staging-baseline.md) documents the new stage, retained identity/evidence checks and explicit remaining release boundaries.
+The [full baseline and staff lifecycle](../verification/staging-baseline.md) documents the new stage, retained identity/evidence checks and explicit remaining release boundaries.

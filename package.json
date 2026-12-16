@@ -1,16 +1,16 @@
 {
   "name": "actv-saas",
-  "version": "0.2.0-rc.4",
+  "version": "0.2.0-rc.5",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
-    "test:payments:staging": "node tests/staging-payments.mjs",
+    "test:payments:staging": "node tests/payments/staging-payments.mjs",
     "verify": "node scripts/verify.mjs",
     "typecheck": "tsc --noEmit",
-    "test:unit": "node --test ops/tests/status.test.mjs tests/runner-history.test.mjs tests/legacy-store.test.mjs tests/candidate-composition.test.mjs tests/staff-provisioning.test.mjs tests/staging-bindings.test.mjs tests/release-delivery.test.mjs",
+    "test:unit": "node --test \"tests/**/*.test.mjs\"",
     "test:staging:full": "node scripts/full-staging.mjs"
   },
   "dependencies": {
@@ -19,7 +19,7 @@
     "@supabase/supabase-js": "^2.103.3",
     "clsx": "^2.1.1",
     "lucide-react": "^1.8.0",
-    "next": "16.2.4",
+    "next": "16.5.1",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "react-qr-code": "^2.0.18",
@@ -32,7 +32,7 @@
     "@types/react-dom": "^19",
     "deno": "2.9.6",
     "eslint": "^9",
-    "eslint-config-next": "16.2.4",
+    "eslint-config-next": "16.5.1",
     "pg": "^8.23.1",
     "playwright": "1.65.1",
     "supabase": "3.1.0",

@@ -1,7 +1,14 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.103.3';
 
+type SandboxPaymentDiagnostic = {
+  providerStatus: number;
+  providerError?: string;
+  providerCauseCodes?: string[];
+  providerFields?: string[];
+};
+
 export class HttpError extends Error {
-  constructor(public status: number, public code: string) {
+  constructor(public status: number, public code: string, public diagnostic?: SandboxPaymentDiagnostic) {
     super(code);
   }
 }
@@ -10,6 +17,19 @@ export function env(name: string): string {
   const result = Deno.env.get(name);
   if (!result) throw new HttpError(503, 'payment_configuration_required');
   return result;
+}
+
+export async function matchesWorkerSecret(request: Request, header: string, variable: string): Promise<boolean> {
+  const supplied = request.headers.get(header);
+  const expected = env(variable);
+  if (expected.length < 32) throw new HttpError(503, 'payment_configuration_required');
+  if (!supplied || supplied.length > 512) return false;
+  const encoder = new TextEncoder();
+  const [first, second] = await Promise.all([supplied, expected].map(async value =>
+    new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value)))));
+  let result = 0;
+  for (let index = 0; index < first.length; index++) result |= first[index] ^ second[index];
+  return result === 0;
 }
 
 export function appOrigin(): URL {
@@ -38,9 +58,15 @@ export function db() {
   });
 }
 
-export async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
+export async function rpc<T>(
+  name: string,
+  args: Record<string, unknown>,
+  mapFailure?: (error: { code: string; message: string }) => HttpError | undefined,
+): Promise<T> {
   const { data, error } = await db().rpc(name, args);
   if (!error) return data as T;
+  const knownFailure = mapFailure?.(error);
+  if (knownFailure) throw knownFailure;
   if (error.code === '42501') throw new HttpError(403, 'access_denied');
   if (error.code === 'P0002') throw new HttpError(404, 'record_not_found');
   if (error.code === '22023') throw new HttpError(400, 'invalid_order');
@@ -140,7 +166,7 @@ export function handler(name: string, run: (request: Request) => Promise<unknown
       return Response.json(await run(request), { headers });
     } catch (error) {
       if (error instanceof HttpError) {
-        return Response.json({ error: error.code }, { status: error.status, headers });
+        return Response.json({ error: error.code, ...(error.diagnostic && { diagnostic: error.diagnostic }) }, { status: error.status, headers });
       }
       const kind = error instanceof Error ? error.name : typeof error;
       console.error(JSON.stringify({ component: name, kind }));

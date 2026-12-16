@@ -1,0 +1,153 @@
+import { strict as assert } from 'node:assert';
+import { encryptOAuthSecret, oauthKey, oauthRandom } from '../_shared/payments/mercado-pago/mercado-pago-oauth-crypto.ts';
+import { adminPaymentsHandler } from './index.ts';
+import { executeMercadoPagoRefund, type MercadoPagoRefund } from '../_shared/payments/mercado-pago/mercado-pago-refunds.ts';
+
+Deno.test('a partial refund uses the sandbox payment history and reads the same refund on replay', async () => {
+  const order = crypto.randomUUID(), actor = crypto.randomUUID(), attempt = crypto.randomUUID();
+  const key = oauthRandom();
+  const env = {
+    ACTV_APP_URL: 'https://fixture.invalid', ACTV_STRIPE_MODE: 'test',
+    ACTV_MP_OAUTH_CLIENT_ID: '12345678', ACTV_MP_OAUTH_CLIENT_SECRET: 'fixture',
+    ACTV_MP_OAUTH_REDIRECT_URL: 'https://fixture.invalid/api/mercadopago/callback',
+    ACTV_MP_OAUTH_ENCRYPTION_KEY: key,
+    SUPABASE_URL: 'https://fixture.invalid', SUPABASE_SERVICE_ROLE_KEY: 'fixture-service-key',
+  };
+  const saved = new Map(Object.keys(env).map(name => [name, Deno.env.get(name)]));
+  const nativeFetch = globalThis.fetch;
+  const credential = { organizer_id: actor, collector_id: '12345678', expires_at: new Date(Date.now() + 1_000_000).toISOString(),
+    access_ciphertext: await encryptOAuthSecret('TEST-seller-key', oauthKey(key), actor, false) };
+  const row: MercadoPagoRefund = {
+    id: crypto.randomUUID(), order_id: order, attempt_id: attempt, payment_id: '11188811',
+    collector: '12345678', amount: 10000, captured: 20000, duplicate: false,
+    requested_at: new Date().toISOString(), status: 'requested', provider_refund_id: null,
+  };
+  const refund = { id: 99188811, payment_id: 11188811, amount: 100, status: 'approved' };
+  let posts = 0;
+  try {
+    for (const [name, value] of Object.entries(env)) Deno.env.set(name, value);
+    globalThis.fetch = async (input, init) => {
+      const request = new Request(input, init);
+      const path = new URL(request.url).pathname;
+      if (path.endsWith('/actv_mp_oauth_credentials')) return Response.json(credential);
+      if (path.endsWith('/actv_record_mp_scoped_refund')) {
+        const args = await request.json();
+        assert.equal(args.p_refund, String(refund.id));
+        return Response.json({ refund: args.p_refund, status: args.p_status });
+      }
+      if (path === '/v1/payments/' + row.payment_id) return Response.json({
+        id: row.payment_id, collector_id: row.collector, external_reference: attempt, currency_id: 'MXN',
+        transaction_amount: 200, transaction_amount_refunded: posts ? 100 : 0, captured: true,
+        live_mode: false, payment_type_id: 'credit_card', status: 'approved', status_detail: 'accredited',
+        refunds: posts ? [refund] : [],
+      });
+      assert.equal(path, '/v1/payments/' + row.payment_id + '/refunds');
+      assert.equal(request.method, 'POST');
+      assert.equal(request.headers.get('x-idempotency-key'), row.id);
+      assert.deepEqual(await request.json(), { amount: 100 });
+      posts++;
+      return Response.json(refund);
+    };
+    const first = await executeMercadoPagoRefund(row);
+    await assert.rejects(executeMercadoPagoRefund(row), /refund_needs_reconciliation/);
+    assert.deepEqual(await executeMercadoPagoRefund({ ...row, status: 'succeeded', provider_refund_id: String(refund.id) }), first);
+    assert.equal(posts, 1);
+  } finally {
+    globalThis.fetch = nativeFetch;
+    for (const [name, value] of saved) {
+      if (value === undefined) Deno.env.delete(name);
+      else Deno.env.set(name, value);
+    }
+  }
+});
+
+Deno.test('Mercado Pago recovers a late full refund after losing the response', async () => {
+  const orderId = '00000000-0000-4000-8000-000000000010';
+  const actor = '00000000-0000-4000-8000-000000000011';
+  const requestId = '00000000-0000-4000-8000-000000000012';
+  const attempt = '00000000-0000-4000-8000-000000000013';
+  const account = '12345678';
+  const paymentId = '87654321';
+  const refundId = '11223344';
+  const key = oauthRandom();
+  const env = {
+    ACTV_APP_URL: 'https://fixture.invalid', ACTV_STRIPE_MODE: 'test',
+    ACTV_MP_OAUTH_CLIENT_ID: '12345678', ACTV_MP_OAUTH_CLIENT_SECRET: 'fixture',
+    ACTV_MP_OAUTH_REDIRECT_URL: 'https://fixture.invalid/api/mercadopago/callback',
+    ACTV_MP_OAUTH_ENCRYPTION_KEY: key,
+    SUPABASE_URL: 'https://fixture.invalid', SUPABASE_SERVICE_ROLE_KEY: 'fixture-service-key',
+  };
+  const saved = new Map(Object.keys(env).map(name => [name, Deno.env.get(name)]));
+  const oldFetch = globalThis.fetch;
+  const credential = { organizer_id: actor, collector_id: account, expires_at: new Date(Date.now() + 600_000).toISOString(),
+    access_ciphertext: await encryptOAuthSecret('TEST-seller-key', oauthKey(key), actor, false) };
+  const order = {
+    id: orderId, state: 'review', late_capture: true, provider: 'mercadopago', channel: 'online',
+    mp_attempt: attempt, mp_collector: account, currency: 'mxn', amount: 10000, payment_id: paymentId,
+  };
+  const refund = { id: refundId, payment_id: paymentId, status: 'approved', amount: 100 };
+  let request: { id: string; requested_at: string; provider_refund_id: string | null } | null = null;
+  let posts = 0;
+  let accepted = false;
+  let wrongAccount = true;
+  try {
+    for (const [name, value] of Object.entries(env)) Deno.env.set(name, value);
+    globalThis.fetch = async (input, init) => {
+      const req = new Request(input, init);
+      const url = new URL(req.url);
+      if (url.pathname === '/auth/v1/user') return Response.json({ id: actor });
+      switch (url.pathname.split('/').at(-1)) {
+        case 'actv_mp_oauth_credentials': return Response.json(credential);
+        case 'actv_admin_payment': return Response.json({ ...order, refund_request: request });
+        case 'actv_admin_begin_refund':
+          assert.equal((await req.json()).p_reason, 'late_payment');
+          request ??= { id: requestId, requested_at: new Date().toISOString(), provider_refund_id: null };
+          return Response.json({ ...order, refund_request: request });
+        case 'actv_admin_record_mp_refund':
+          assert.equal((await req.json()).p_refund, refundId);
+          assert.ok(request);
+          request.provider_refund_id = refundId;
+          return Response.json('succeeded');
+      }
+      assert.equal(url.origin, 'https://api.mercadopago.com');
+      assert.equal(req.headers.get('authorization'), 'Bearer TEST-seller-key');
+      if (url.pathname === '/v1/payments/' + paymentId) {
+        return Response.json({ id: paymentId, collector_id: wrongAccount ? '77777777' : account,
+          external_reference: attempt, live_mode: false, currency_id: 'MXN', transaction_amount: 100,
+          captured: true, payment_type_id: 'credit_card', status: accepted ? 'refunded' : 'approved',
+          status_detail: accepted ? 'refunded' : 'accredited', transaction_amount_refunded: accepted ? 100 : 0,
+          refunds: accepted ? [refund] : undefined });
+      }
+      if (req.method === 'GET') {
+        assert.equal(url.pathname, '/v1/payments/' + paymentId + '/refunds/');
+        return Response.json([]);
+      }
+      assert.equal(url.pathname, '/v1/payments/' + paymentId + '/refunds');
+      assert.equal(req.headers.get('x-idempotency-key'), requestId);
+      assert.deepEqual(await req.json(), {});
+      posts++;
+      accepted = true;
+      throw new TypeError('Refund created, response lost');
+    };
+    const run = () => adminPaymentsHandler(new Request('https://fixture.invalid', {
+      method: 'POST', headers: { authorization: 'Bearer synthetic-session' },
+      body: JSON.stringify({ action: 'refund', orderId, reason: 'late_payment', refundCommission: false, confirmed: true }),
+    }));
+    assert.equal((await run()).status, 409);
+    assert.equal(posts, 0);
+    wrongAccount = false;
+    assert.equal((await run()).status, 503);
+    for (let replay = 0; replay < 2; replay++) {
+      const response = await run();
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { id: refundId, status: 'succeeded', amount: 10000 });
+    }
+    assert.equal(posts, 1);
+  } finally {
+    globalThis.fetch = oldFetch;
+    for (const [name, value] of saved) {
+      if (value === undefined) Deno.env.delete(name);
+      else Deno.env.set(name, value);
+    }
+  }
+});

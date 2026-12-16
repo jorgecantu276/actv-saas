@@ -1,0 +1,439 @@
+// Local staging only. Real Edge handlers and Postgres, synthetic provider HTTP.
+import assert from 'node:assert/strict';
+import pg from 'npm:pg@8.23.1';
+import { checkoutHandler } from '../../supabase/functions/actv-checkout/index.ts';
+import { webhookHandler } from '../../supabase/functions/actv-stripe-webhook/index.ts';
+import { Stripe, stripeElementsAvailable } from '../../supabase/functions/_shared/payments/stripe/stripe.ts';
+import { webhookHandler as mercadoPagoWebhook } from '../../supabase/functions/actv-mercadopago-webhook/index.ts';
+import { reconciliationHandler as reconcileMercadoPago } from '../../supabase/functions/actv-mercadopago-reconcile/index.ts';
+import { encryptOAuthSecret } from '../../supabase/functions/_shared/payments/mercado-pago/mercado-pago-oauth-crypto.ts';
+
+const address = new URL(Deno.env.get('ACTV_STAGING_DB') ?? 'postgresql://postgres@127.0.0.1:55432/actv_payment_staging');
+assert(['127.0.0.1','localhost'].includes(address.hostname) && address.pathname === '/actv_payment_staging');
+const db = new pg.Pool({ connectionString: address.href, max: 32 });
+const testSecret = 'whsec_local_staging_edge_fixture';
+const testApiKey = 'sk_test_local_staging_edge_fixture';
+const account = 'acct_stagingfixture';
+const provider = new Stripe(testApiKey);
+const eventId = crypto.randomUUID();
+const fixtures = new Map<string, Record<string, unknown>>();
+const originalFetch = globalThis.fetch;
+const mpSellerToken = 'TEST-staging-seller-fixture';
+const mpCollector = '86206342';
+const mpPaymentId = '234567890';
+const mpCase = '233000061680860001';
+const mpSigningSecret = 'mercado-pago-signing-secret-fixture';
+const mpWorkerSecret = 'mercado-pago-reconciliation-worker-fixture';
+let mpAttempt: string | undefined;
+let mpPosts = 0;
+let mpCaptured = false;
+let stripeIntentPosts = 0;
+
+const rpcArguments: Record<string, string[]> = {
+  actv_guest_order_participants: ['p_order_id','p_status_token'],
+  actv_guest_race_info: ['p_event_id'],
+  actv_public_race_info: ['p_slug','p_live_mode'],
+  actv_catalog: ['p_event_id','p_slug'],
+  actv_mp_oauth_credentials: ['p_event_id','p_order_id','p_live_mode'],
+  actv_mp_direct_available: ['p_event_id','p_collector_id','p_live_mode'],
+  actv_reserve_mp_direct: ['p_event_id','p_request_id','p_items','p_buyer_email','p_collector_id','p_live_mode'],
+  actv_recover_mp_direct: ['p_request_id','p_event_id','p_live_mode'],
+  actv_mp_direct_status: ['p_order_id','p_status_token'],
+  actv_begin_mp_direct: ['p_order_id'],
+  actv_reject_mp_submission: ['p_attempt_id','p_live_mode'],
+  actv_record_mp_direct_notice: ['p_attempt_id','p_payment_id','p_live_mode','p_challenge_url','p_challenge_request'],
+  actv_queue_mp_chargeback: ['p_case','p_payment','p_collector'],
+  actv_claim_mp_chargeback: [],
+  actv_note_mp_chargeback: ['p_case','p_version','p_lease','p_error'],
+  actv_apply_mp_chargeback: ['p_case','p_version','p_lease','p_collector','p_payments','p_coverage'],
+  actv_claim_mp_direct: ['p_order_id','p_live_mode'],
+  actv_note_mp_direct_lookup: ['p_attempt_id','p_checked_at','p_notice_version','p_failure'],
+  actv_apply_mp_direct: ['p_attempt_id','p_payment_id','p_state','p_refunded','p_fee','p_notice_version'],
+  actv_mp_attempt_state: ['p_order_id'],
+  actv_authorize_provider_attempt: ['p_order_id','p_kind','p_attempt'],
+  actv_create_order: ['p_event_id','p_request_id','p_channel','p_items','p_operator','p_relay','p_buyer_email','p_live_mode'],
+  actv_reserve_stripe_elements: ['p_event_id','p_request_id','p_items','p_buyer_email','p_live_mode'],
+  actv_recover_stripe_elements: ['p_request_id','p_event_id','p_live_mode'],
+  actv_attach_stripe_elements: ['p_order_id','p_account_id','p_live_mode','p_payment_id'],
+  actv_claim_stripe_elements_check: ['p_order_id'],
+  actv_order_status: ['p_order_id','p_status_token','p_operator'],
+  actv_attach_provider: ['p_order_id','p_account_id','p_live_mode','p_session_id','p_payment_id'],
+  actv_record_stripe_event: ['p_account_id','p_live_mode','p_event_id','p_type','p_object_id','p_order_id'],
+  actv_read_order: ['p_order_id'],
+  actv_confirm_stripe: ['p_order_id','p_account_id','p_live_mode','p_payment_id','p_amount','p_currency','p_session_id','p_charge_id'],
+  actv_finish_stripe_event: ['p_account_id','p_live_mode','p_event_id'],
+  actv_checked_stripe_event: ['p_account_id','p_live_mode','p_event_id','p_failure_code'],
+};
+
+for (const [key, value] of Object.entries({
+  ACTV_STRIPE_MODE:'test', ACTV_STRIPE_SECRET_KEY:testApiKey, ACTV_STRIPE_WEBHOOK_SECRET:testSecret,
+  SUPABASE_URL:'https://staging-fixture.invalid', SUPABASE_SECRET_KEYS:'{"default":"fixture"}',
+  ACTV_APP_URL:'http://localhost:3000',
+})) Deno.env.set(key,value);
+
+async function rpcResponse(path: string, request: Request) {
+  const name = path.split('/').at(-1)!;
+  assert(name in rpcArguments, name);
+  const data = await request.json();
+  // The chargeback RPC takes a PostgreSQL text array. Other array inputs here are JSONB.
+  const values = rpcArguments[name].map(key =>
+    Array.isArray(data[key]) && key !== 'p_payments' ? JSON.stringify(data[key]) : data[key] ?? null
+  );
+  const sql = `select public.${name}(${values.map((_, index) => '$'+(index+1)).join(',')}) as result`;
+  const client = await db.connect();
+  try {
+    await client.query('begin');
+    await client.query('set local role service_role');
+    const result = (await client.query(sql, values)).rows[0].result;
+    await client.query('commit');
+    return Response.json(result ?? null);
+  } catch (error) {
+    await client.query('rollback');
+    const details = error as { code?: string; message?: string };
+    return Response.json({ code:details.code, message:details.message }, { status:400 });
+  } finally {
+    client.release();
+  }
+}
+
+globalThis.fetch = async (input, init) => {
+  const request = new Request(input, init);
+  const url = new URL(request.url);
+  if (url.hostname === 'staging-fixture.invalid') return await rpcResponse(url.pathname, request);
+  if (url.hostname === 'api.mercadopago.com') {
+    assert.equal(request.headers.get('authorization'), 'Bearer ' + mpSellerToken);
+    if (url.pathname === '/users/me') return Response.json({ id: mpCollector, country_id: 'MX', tags: ['test_user'] });
+    if (url.pathname === '/v1/payments' && request.method === 'POST') {
+      mpPosts++;
+      const payload = await request.json();
+      mpAttempt = payload.external_reference;
+      assert.equal(request.headers.get('x-idempotency-key'), mpAttempt);
+      assert.equal(payload.transaction_amount, 350);
+      assert.equal(payload.application_fee, 15);
+      assert.equal(new URL(payload.notification_url).searchParams.get('attempt_id'), mpAttempt);
+      if (payload.token === 'invalid-fixture-token') {
+        return Response.json({ error: 'bad_request', cause: [{ code: 2062 }] }, { status: 400 });
+      }
+      throw new TypeError('Provider received payment creation but the response was lost');
+    }
+    if (url.pathname === '/v1/payments/search') {
+      assert.equal(url.searchParams.get('external_reference'), mpAttempt);
+      return Response.json({ results: [{ id: mpPaymentId }] });
+    }
+    if (url.pathname === '/v1/chargebacks/' + mpCase) {
+      assert.equal(request.headers.get('x-caller-id'), String(mpCollector));
+      return Response.json({ id: mpCase, currency: 'MXN', live_mode: false, payments: [Number(mpPaymentId)], coverage_applied: null });
+    }
+    assert.equal(url.pathname, '/v1/payments/' + mpPaymentId);
+    return Response.json({
+      id: mpPaymentId, collector_id: mpCollector, external_reference: mpAttempt,
+      live_mode: false, currency_id: 'MXN', transaction_amount: 350, installments: 1,
+      payment_type_id: 'credit_card', captured: mpCaptured,
+      status: mpCaptured ? 'approved' : 'pending',
+      status_detail: mpCaptured ? 'accredited' : 'pending_challenge',
+      three_ds_info: mpCaptured ? undefined : {
+        external_resource_url: 'https://bank.fixture.invalid/challenge', creq: 'Y2hhbGxlbmdl',
+      },
+      fee_details: [{ type: 'application_fee', amount: 15 }],
+    });
+  }
+  assert.equal(url.hostname,'api.stripe.com');
+  assert.equal(request.headers.get('stripe-account'),account);
+  if (url.pathname === '/v1/payment_intents' && request.method === 'POST') {
+    stripeIntentPosts++;
+    const form = new URLSearchParams(await request.text());
+    const order = form.get('metadata[actv_order_id]')!;
+    assert.equal(request.headers.get('idempotency-key'), 'actv-elements-' + order);
+    assert.equal(form.get('metadata[actv_flow]'), 'elements');
+    assert.equal(form.get('amount'), '35000');
+    assert.equal(form.get('application_fee_amount'), '1500');
+    const id = 'pi_' + order.replaceAll('-', '');
+    const fixture = {
+      id, amount:35000, amount_received:0, currency:'mxn', application_fee_amount:1500,
+      client_secret:id + '_secret_fixture', livemode:false, status:'requires_payment_method',
+      metadata:{ actv_order_id:order, actv_channel:'online', actv_flow:'elements' },
+    };
+    fixtures.set(id, fixture);
+    return Response.json(fixture);
+  }
+  if (url.pathname.startsWith('/v1/payment_intents/')) {
+    const fixture = fixtures.get(url.pathname.split('/').at(-1)!);
+    assert(fixture, 'PaymentIntent fixture must exist');
+    return Response.json(fixture);
+  }
+  if (url.pathname === '/v1/checkout/sessions' && request.method === 'POST') {
+    const form = new URLSearchParams(await request.text());
+    const order = form.get('client_reference_id')!;
+    const amount = Number(form.get('line_items[0][price_data][unit_amount]'));
+    assert.equal(amount,35000);
+    assert.equal(form.get('payment_intent_data[application_fee_amount]'),'1500');
+    assert.equal(request.headers.get('idempotency-key'),`actv-checkout-${order}`);
+    const suffix = order.replaceAll('-','');
+    const metadata = { actv_order_id:order,actv_channel:'online' };
+    const session = {
+      id:`cs_test_${suffix}`,mode:'payment',livemode:false,client_reference_id:order,metadata,
+      amount_total:amount,currency:'mxn',url:`https://checkout.stripe.com/c/pay/cs_test_${suffix}`,
+    };
+    fixtures.set(session.id, {
+      ...session,status:'complete',payment_status:'paid',
+      payment_intent:{
+        id:`pi_${suffix}`,status:'succeeded',metadata,livemode:false,amount,amount_received:amount,currency:'mxn',
+        latest_charge:{
+          id:`ch_${suffix}`,captured:true,paid:true,livemode:false,currency:'mxn',amount_captured:amount,
+          payment_intent:`pi_${suffix}`,payment_method_details:{type:'card'},amount_refunded:0,disputed:false,
+        },
+      },
+    });
+    return Response.json({ ...session,status:'open',payment_status:'unpaid',payment_intent:null });
+  }
+  const sessionId = url.pathname.split('/').at(-1);
+  const fixture = fixtures.get(sessionId ?? '');
+  assert(fixture, `Unrecognized Stripe fixture: ${url.pathname}`);
+  if (![...url.searchParams.values()].includes('payment_intent.latest_charge')) {
+    return Response.json({ ...fixture,status:'open',payment_status:'unpaid',payment_intent:null });
+  }
+  return Response.json(fixture);
+};
+
+function post(path: string, data: object, headers?: HeadersInit) {
+  return new Request(`http://localhost/${path}`, { method:'POST',body:JSON.stringify(data),headers });
+}
+async function checkout(data: object) {
+  const response = await checkoutHandler(post('checkout',data));
+  const result = await response.json();
+  assert(response.ok, JSON.stringify(result));
+  return result;
+}
+async function sendEvent(event: object) {
+  const raw = JSON.stringify(event);
+  const signature = await provider.webhooks.generateTestHeaderStringAsync({ payload:raw,secret:testSecret });
+  const response = await webhookHandler(post('webhook',event,{ 'stripe-signature':signature }));
+  const result = await response.json();
+  assert(response.ok, JSON.stringify(result));
+  return result;
+}
+async function delivery(orderId: string) {
+  const { id, metadata } = fixtures.get(`cs_test_${orderId.replaceAll('-','')}`)!;
+  const event = { id:`evt_${orderId.replaceAll('-','')}`, account, type:'checkout.session.completed',
+    livemode:false, data:{ object:{ id,metadata } } };
+  return sendEvent(event);
+}
+
+async function verifyIntegratedPayment() {
+  const race = crypto.randomUUID();
+  await db.query(`insert into eventos(id,nombre_carrera,fecha,organizador,distancia,nombre_precio_1,precio_1,
+    folio_inicial,cupo_maximo) values($1,'Carrera Elements',current_date+7,'ACTV','5k','Individual',350,1,1)`,[race]);
+  await db.query(`insert into actv_payments.events(event_id,organizer_id,online_enabled,sandbox_fee_per_folio)
+    values($1,'00000000-0000-4000-8000-000000000ac7',true,1500)`,[race]);
+  const request = { eventId:race, idempotencyKey:crypto.randomUUID() };
+  const reservation = { action:'reserve_elements',...request,buyerEmail:'elements@example.invalid',
+    participants:[{ nombre:'Participante',apellido:'Sintético',telefono:'8685550100',
+      telefono_emergencia:'8685550101',talla_playera:'M',package:1 }] };
+  Deno.env.set('ACTV_STRIPE_SECRET_KEY', 'sk_live_mismatched_mode_fixture');
+  try {
+    assert.equal(stripeElementsAvailable(), false);
+    assert.equal((await checkoutHandler(post('checkout', reservation))).status, 503);
+    assert.equal((await db.query('select count(*)::int as n from actv_payments.orders where event_id=$1', [race])).rows[0].n, 0);
+  } finally {
+    Deno.env.set('ACTV_STRIPE_SECRET_KEY', testApiKey);
+  }
+  const reserved = await checkout(reservation);
+  assert.equal(reserved.status,'pending');
+  assert.deepEqual(reserved.folios,[]);
+  const recovered = await checkout({ action:'recover_elements',...request });
+  assert.equal(recovered.orderId,reserved.orderId);
+  assert.equal(recovered.orderToken,reserved.orderToken);
+  const credentials = { orderId:reserved.orderId,orderToken:reserved.orderToken };
+  const opened = await checkout({ action:'open_elements',...credentials });
+  const intent = 'pi_' + reserved.orderId.replaceAll('-','');
+  assert.equal(opened.payment.clientSecret,intent + '_secret_fixture');
+  const bound = (await db.query('select provider_payment_id from actv_payments.orders where id=$1',[reserved.orderId])).rows[0];
+  assert.equal(bound.provider_payment_id,intent);
+  const fixture = fixtures.get(intent)!;
+  const initialPosts = stripeIntentPosts;
+  fixture.status = 'processing';
+  const uncertain = await checkout({ action:'open_elements',...credentials });
+  assert.equal(uncertain.status,'pending');
+  assert.equal(uncertain.payment,undefined);
+  assert.deepEqual(uncertain.folios,[]);
+  fixture.status = 'requires_payment_method';
+  assert.equal((await checkout({ action:'open_elements',...credentials })).payment.clientSecret, opened.payment.clientSecret);
+  Object.assign(fixture,{ status:'succeeded',amount_received:35000,latest_charge:{
+    id:'ch_' + intent.slice(3),captured:true,paid:true,livemode:false,currency:'mxn',amount_captured:35000,
+    payment_intent:intent,payment_method_details:{ type:'card' },amount_refunded:0,disputed:false,
+  } });
+  const event = { id:'evt_' + intent.slice(3),account,type:'payment_intent.succeeded',
+    livemode:false,data:{ object:{ id:intent,metadata:fixture.metadata } } };
+  const issued = await checkout({ action:'open_elements',...credentials });
+  assert.equal(issued.status,'issued');
+  assert.equal(issued.folios.length,1);
+  await sendEvent(event);
+  assert.equal((await sendEvent(event)).duplicate,true);
+  assert.deepEqual((await checkout({ action:'status',...credentials })).folios,issued.folios);
+  assert.equal(stripeIntentPosts,initialPosts);
+  assert.equal((await db.query('select count(*)::int as n from actv_payments.captures where order_id=$1', [reserved.orderId])).rows[0].n,1);
+  console.log('[edge-postgres] Stripe resumed one PaymentIntent after uncertainty and recovered one folio before webhook replay');
+}
+
+async function verifyMercadoPagoPayment() {
+  const organizer = crypto.randomUUID();
+  const race = crypto.randomUUID();
+  const slug = 'mercado-pago-edge-' + race;
+  const key = new Uint8Array(32);
+  const environment = {
+    ACTV_APP_URL: 'https://staging-site.fixture.invalid',
+    ACTV_MP_OAUTH_CLIENT_ID: '12345678',
+    ACTV_MP_OAUTH_CLIENT_SECRET: 'fixture-only',
+    ACTV_MP_OAUTH_REDIRECT_URL: 'https://staging-site.fixture.invalid/api/mercadopago/callback',
+    ACTV_MP_OAUTH_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+    ACTV_MP_TEST_WEBHOOK_SECRET: mpSigningSecret,
+    ACTV_MP_TEST_WEBHOOK_URL: 'https://staging-fixture.invalid/functions/v1/actv-mercadopago-webhook',
+    ACTV_MP_RECONCILE_SECRET: mpWorkerSecret,
+  };
+  for (const [name, value] of Object.entries(environment)) Deno.env.set(name, value);
+  await db.query("insert into actv_payments.organizers(id,name,payment_provider_preference) values($1,'Edge fixture','mercadopago')", [organizer]);
+  await db.query(`insert into eventos(id,nombre_carrera,fecha,organizador,distancia,nombre_precio_1,precio_1,
+    folio_inicial,cupo_maximo) values($1,'Carrera Mercado Pago',current_date+7,'ACTV','5k','Individual',350,1,1)`, [race]);
+  await db.query(`insert into actv_payments.events(event_id,organizer_id,slug,mercadopago_enabled,sandbox_fee_per_folio)
+    values($1,$2,$3,true,1500)`, [race, organizer, slug]);
+  await db.query(`insert into actv_payments.mercadopago_accounts(organizer_id,live_mode,collector_id,ready)
+    values($1,false,$2,true)`, [organizer, mpCollector]);
+  const access = await encryptOAuthSecret(mpSellerToken, key, organizer, false);
+  const refresh = await encryptOAuthSecret('fixture-refresh-token', key, organizer, false);
+  await db.query(`insert into actv_payments.mercadopago_credentials
+    (organizer_id,live_mode,collector_id,public_key,access_ciphertext,refresh_ciphertext,expires_at)
+    values($1,false,$2,'TEST-fixture-public-key',$3,$4,now()+interval '1 hour')`, [organizer, mpCollector, access, refresh]);
+  const request = { eventId: race, idempotencyKey: crypto.randomUUID() };
+  const reserved = await checkout({ action:'reserve_mp', ...request, buyerEmail:'mercado-pago@example.invalid',
+    participants:[{ nombre:'Participante', apellido:'Sintético', telefono:'8685550100',
+      telefono_emergencia:'8685550101', talla_playera:'M', package:1 }] });
+  assert.equal(reserved.provider, 'mercadopago');
+  assert.deepEqual(reserved.folios, []);
+  assert.equal((await checkout({ action:'recover_mp', ...request })).orderId, reserved.orderId);
+  const credentials = { orderId:reserved.orderId, orderToken:reserved.orderToken };
+  const invalid = await checkout({ action:'submit_mp', ...credentials, cardToken:'invalid-fixture-token', method:'visa' });
+  assert.equal(invalid.mercadoPago.cardInputRejected,true);
+  assert.equal(invalid.mercadoPago.retryAllowed,true);
+  assert.deepEqual(invalid.folios,[]);
+  const rejectedAttempt = mpAttempt;
+  const paymentInput = { action:'submit_mp', ...credentials, cardToken:'fixture-card-token', method:'visa' };
+  assert.equal((await checkoutHandler(post('checkout', paymentInput))).status,503);
+  assert.notEqual(mpAttempt,rejectedAttempt);
+  await db.query('update actv_payments.mercadopago_attempts set checked_at=null where id=$1', [mpAttempt]);
+  const submitted = await checkout(paymentInput);
+  assert.deepEqual(submitted.folios, []);
+  assert.equal(submitted.mercadoPago.challenge.url, 'https://bank.fixture.invalid/challenge');
+  assert.equal(mpPosts, 2);
+  assert(mpAttempt);
+  mpCaptured = true;
+  const requestId = 'mp-staging-fixture-request';
+  const ts = String(Math.floor(Date.now() / 1000));
+  const encoder = new TextEncoder();
+  const hmacKey = await crypto.subtle.importKey('raw', encoder.encode(mpSigningSecret), { name:'HMAC', hash:'SHA-256' }, false, ['sign']);
+  const signature = Array.from(new Uint8Array(await crypto.subtle.sign('HMAC', hmacKey,
+    encoder.encode(`id:${mpPaymentId};request-id:${requestId};ts:${ts};`)))).map(byte => byte.toString(16).padStart(2, '0')).join('');
+  const notify = (hash: string) => mercadoPagoWebhook(post(`webhook?attempt_id=${mpAttempt}&data.id=${mpPaymentId}&type=payment`,
+    { data:{ id:mpPaymentId }, type:'payment' }, { 'x-request-id':requestId, 'x-signature':`ts=${ts},v1=${hash}` }));
+  assert.notEqual((await notify('0'.repeat(64))).status, 200);
+  assert.deepEqual(await (await notify(signature)).json(), { received:true, queued:true });
+  const runWorker = async () => {
+    // The preceding financial SQL suite leaves unrelated synthetic attempts in
+    // this same disposable database. Keep them out of this worker run.
+    await db.query('update actv_payments.mercadopago_attempts set checked_at=now() where order_id<>$1', [reserved.orderId]);
+    const result = await reconcileMercadoPago(post('reconcile', {}, { 'x-actv-mp-reconcile-secret':mpWorkerSecret }));
+    const value = await result.json();
+    assert(result.ok, JSON.stringify(value));
+    assert.equal(value.attempted, 1);
+  };
+  await runWorker();
+  const issued = await checkout({ action:'open_mp', ...credentials });
+  assert.equal(issued.status, 'issued');
+  assert.equal(issued.folios.length, 1);
+  await notify(signature);
+  await runWorker();
+  assert.deepEqual((await checkout({ action:'open_mp', ...credentials })).folios, issued.folios);
+  const { count, fee, provider_payments } = (await db.query(`select count(distinct c.order_id)::int as count,
+    count(a.payment_id)::int as provider_payments,max(a.fee_observed)::int as fee
+    from actv_payments.mercadopago_attempts a join actv_payments.captures c on c.order_id=a.order_id
+    where a.order_id=$1`, [reserved.orderId])).rows[0];
+  assert.equal(count, 1);
+  assert.equal(provider_payments, 1);
+  assert.equal(fee, 1500);
+  assert.equal(mpPosts, 2);
+  console.log('[edge-postgres] Mercado Pago recovered from a definite rejection and a lost response without resubmitting the uncertain payment');
+  const chargebackHash = Array.from(new Uint8Array(await crypto.subtle.sign('HMAC', hmacKey,
+    encoder.encode(`id:${mpCase};request-id:${requestId};ts:${ts};`)))).map(byte => byte.toString(16).padStart(2, '0')).join('');
+  const chargeback = () => mercadoPagoWebhook(post(`webhook?data.id=${mpCase}`,
+    { data:{ id:Number(mpCase), payment_id:Number(mpPaymentId) }, user_id:mpCollector, type:'topic_chargebacks_wh' },
+    { 'x-request-id':requestId, 'x-signature':`ts=${ts},v1=${chargebackHash}` }));
+  for (let repeat = 0; repeat < 2; repeat++) {
+    assert.deepEqual(await (await chargeback()).json(), { received:true, queued:true });
+    const worked = await reconcileMercadoPago(post('reconcile', {}, { 'x-actv-mp-reconcile-secret':mpWorkerSecret }));
+    assert.equal((await worked.json()).chargebackAttempted, true);
+  }
+  const afterChargeback = (await db.query(`select o.state,r.folio_asignado,r.actv_eligible
+    from actv_payments.orders o join actv_payments.items i on i.order_id=o.id
+    join public.inscripciones r on r.actv_order_item_id=i.id where o.id=$1`, [reserved.orderId])).rows;
+  assert.deepEqual(afterChargeback, [{ state:'review', folio_asignado:issued.folios[0], actv_eligible:false }]);
+  assert.equal((await db.query('select count(*)::int n from actv_payments.mercadopago_chargebacks')).rows[0].n, 1);
+  for (const name of Object.keys(environment)) Deno.env.delete(name);
+  Deno.env.set('ACTV_APP_URL', 'http://localhost:3000');
+}
+
+try {
+  Deno.env.set('ACTV_STRIPE_PUBLISHABLE_KEY', 'pk_test_local_staging_fixture');
+  try {
+    await verifyIntegratedPayment();
+  } finally {
+    Deno.env.delete('ACTV_STRIPE_PUBLISHABLE_KEY');
+  }
+  await verifyMercadoPagoPayment();
+  await db.query(`insert into eventos(id,nombre_carrera,fecha,organizador,distancia,nombre_precio_1,precio_1,
+    folio_inicial,cupo_maximo) values($1,'Carrera de prueba Edge',current_date+7,'ACTV','5k','Individual',350,1,1500)`,[eventId]);
+  await db.query(`insert into actv_payments.events(event_id,organizer_id,online_enabled,sandbox_fee_per_folio)
+    values($1,'00000000-0000-4000-8000-000000000ac7',true,1500)`,[eventId]);
+  let next = 0;
+  const checkoutMs: number[] = [];
+  const webhookMs: number[] = [];
+  const started = performance.now();
+  await Promise.all(Array.from({length:28},async () => {
+    while (next < 1500) {
+      const n = ++next;
+      const checkoutStarted = performance.now();
+      const order = await checkout({ action:'start',eventId,idempotencyKey:crypto.randomUUID(),
+        buyerEmail:`fixture${n}@example.invalid`,participants:[{
+          nombre:'Participante',apellido:'Sintético',telefono:'8685550100',
+          telefono_emergencia:'8685550101',talla_playera:'M',package:1,
+        }] });
+      checkoutMs.push(performance.now()-checkoutStarted);
+      assert.equal(order.status,'pending');
+      assert.deepEqual(order.folios,[]);
+      const status = { action:'status',orderId:order.orderId,orderToken:order.orderToken };
+      assert.deepEqual((await checkout(status)).folios,[]);
+      const webhookStarted = performance.now();
+      await delivery(order.orderId);
+      webhookMs.push(performance.now()-webhookStarted);
+      const after = await checkout(status);
+      assert.equal(after.status,'issued');
+      assert.equal(after.folios.length,1);
+      if (n%5===0) {
+        assert.equal((await delivery(order.orderId)).duplicate,true);
+        assert.deepEqual((await checkout(status)).folios,after.folios);
+      }
+    }
+  }));
+  const summary = (await db.query(`select count(*) as registrations,count(distinct r.folio_asignado) as unique_folios,
+    count(*) filter (where c.order_id is null or c.amount<>o.amount) as unfunded
+    from inscripciones r left join actv_payments.items i on i.id=r.actv_order_item_id
+    left join actv_payments.orders o on o.id=i.order_id left join actv_payments.captures c on c.order_id=i.order_id
+    where r.evento_id=$1`,[eventId])).rows[0];
+  assert.deepEqual(summary,{ registrations:'1500',unique_folios:'1500',unfunded:'0' });
+  const p95 = (values: number[]) => Number(values.sort((a,b)=>a-b)[1424].toFixed(2));
+  console.log(JSON.stringify({ profile:'Local Edge handlers + PostgreSQL with Stripe HTTP fixture',
+    buyers:1500,parallelBuyers:28,duplicateSignedDeliveries:300,...summary,
+    p95CheckoutHandlerMs:p95(checkoutMs),p95WebhookHandlerMs:p95(webhookMs),
+    loadSeconds:Number(((performance.now()-started)/1000).toFixed(2)) },null,2));
+} finally {
+  globalThis.fetch = originalFetch;
+  await db.end();
+}
