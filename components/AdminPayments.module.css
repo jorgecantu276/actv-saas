@@ -238,6 +238,28 @@
 }
 .deskSearch { min-width: 0; background: var(--actv-panel); border-inline-end: 1px solid var(--line); border-radius: 0 0 0 14px; }
 .deskResult { min-width: 0; }
+.reconciliation { margin-bottom: 12px; }
+.reconciliation summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 12px;
+  list-style: none;
+  font-size: .875rem;
+  font-weight: 650;
+}
+.reconciliation summary::-webkit-details-marker { display: none; }
+.reconciliation[open] summary svg { rotate: 180deg; }
+.reconciliationBody { display: grid; gap: 12px; min-width: 0; padding: 12px; border-top: 1px solid var(--line); }
+.reconciliationBody > h2 { padding: 0; }
+.reconciliationBody .tableWrap { max-width: 100%; }
+.reconciliationBody td { white-space: nowrap; }
+.reconciliationToolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.reconciliationToolbar p { color: var(--muted); font-size: .8rem; }
+.reconciliationForm { display: grid; gap: 10px; max-width: 420px; padding: 12px; background: var(--actv-panel); border-radius: 9px; }
+.reconciliationForm p { overflow-wrap: anywhere; font-size: .875rem; font-weight: 650; }
+.reconciliationForm label { display: grid; gap: 4px; font-size: .875rem; }
 .deskSearch,.deskResult { padding: clamp(10px, 2vw, 20px); }
 .deskSearch .exactLookup,.deskSearch .filter { grid-template-columns: minmax(0, 1fr); }
 .workspace[data-actv-december] :is(.register,.detail,.healthLedger .metric) { border-radius: 9px; }

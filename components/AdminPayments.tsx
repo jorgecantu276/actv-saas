@@ -15,6 +15,7 @@ import { operationsPath, paymentLoginPath } from '@/lib/actv-payment-paths';
 import { supabase } from '@/lib/supabase';
 import styles from './AdminPayments.module.css';
 import ParticipantRefunds from './ParticipantRefunds';
+import ConciliacionCobros from './ConciliacionCobros';
 
 type Payment = {
   id: string;
@@ -501,6 +502,13 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
       </details>
       </aside>
       <div className={`${styles.deskResult} actv-reveal`} key={view}>
+      {!isList && outflows && <details className={`${styles.register} ${styles.reconciliation}`}>
+        <summary data-actv-disclosure>
+          <ChevronDown size={16} data-actv-chevron aria-hidden="true" />Conciliar depósitos
+        </summary>
+        <ConciliacionCobros key={`${applied.from}/${applied.to}/${outflows.liveMode}`}
+          from={applied.from} to={applied.to} live={outflows.liveMode} />
+      </details>}
       {isList && !lookup && result && <dl className={styles.ledger} aria-label="Totales del periodo para el entorno completo">
         {([
           ['Total cobrado', result.totals.captured, ArrowUpRight],
