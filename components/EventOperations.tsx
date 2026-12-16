@@ -4,7 +4,7 @@ import type { Session } from '@supabase/supabase-js';
 import Link from 'next/link';
 import Image from 'next/image';
 import dynamic from 'next/dynamic';
-import { ChevronDown, Repeat2 } from 'lucide-react';
+import { CalendarDays, ChevronDown, PackageCheck, Repeat2, UsersRound, WalletCards } from 'lucide-react';
 import { actvDisplay } from '@/app/_pagos/public-type';
 import { supabase } from '@/lib/supabase';
 import { raceDate } from '@/app/_pagos/race-date';
@@ -134,9 +134,10 @@ export default function EventOperations({initialEventId=''}:{initialEventId?:str
     </div>
       <nav className={styles.stationTabs} aria-label={event?'Secciones de esta carrera':'Operaciones'}>
         {(event?coreTabs:[['roster','Carreras']]).map(([key,label]) => {
+          const Icon = !event ? CalendarDays : key === 'roster' ? UsersRound : key === 'sales' ? WalletCards : PackageCheck;
           const shortLabel = !event ? label : key === 'roster' ? 'Asistencia' : key === 'sales' ? 'Caja' : 'Kits';
           return <button key={key} type="button" aria-label={label} aria-pressed={tab===key} onClick={()=>chooseTab(key)}>
-            <span className={styles.stationFull}>{label}</span><span className={styles.stationShort} aria-hidden="true">{shortLabel}</span>
+            <Icon size={17} aria-hidden="true" /><span className={styles.stationFull}>{label}</span><span className={styles.stationShort} aria-hidden="true">{shortLabel}</span>
           </button>;
         })}
       </nav>

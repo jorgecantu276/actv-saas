@@ -1,5 +1,8 @@
 'use client';
 
+import station from './SaleStation.module.css';
+import { Banknote, CreditCard, Wallet } from 'lucide-react';
+
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { supabase } from '../lib/supabase';
 import RegistrationConsentFields from './RegistrationConsentFields';
@@ -441,12 +444,13 @@ function CajaBody({ eventId, userId, cart, estimate, onLock, onReceipt, children
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--actv-rule)] bg-[var(--actv-paper)] px-4 py-3">
-        <p className="text-sm text-slate-700">
+      <div className={station.shiftBar}>
+        <span className={station.shiftIcon}><Wallet size={18} aria-hidden="true" /></span>
+        <p className={station.shiftStatus}>
           <strong className="block text-[var(--actv-ink)]">{shift ? 'Turno abierto' : shiftKnown ? 'Sin turno de efectivo' : 'Turno sin confirmar'}</strong>
           {shift && <span className="tabular-nums">Efectivo esperado {formatMoney(shift.expected)} MXN</span>}
         </p>
-        <div className="flex flex-wrap gap-2">
+        <div className={station.shiftActions}>
           <button type="button" className={secondary} aria-expanded={shiftOpen} aria-controls="caja-turno"
             onClick={() => setTool(shiftOpen ? null : 'shift')}>{shift ? 'Gestionar turno' : 'Turno de efectivo'}</button>
           <button type="button" className={secondary} aria-expanded={recoveryOpen} aria-controls="caja-recovery"
@@ -510,20 +514,20 @@ function CajaBody({ eventId, userId, cart, estimate, onLock, onReceipt, children
       {draft && draft.cart.eventId !== eventId && <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
         La orden abierta corresponde a otra carrera. Los cobros y folios se conservan en esa orden original.
       </p>}
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+      <div className={station.saleGrid}>
       {children}
-      <section ref={orderPanel} tabIndex={-1} className="min-w-0 space-y-4 rounded-xl border border-[var(--actv-rule)] bg-white p-4" aria-label="Cobro y emisión de folios">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-black text-slate-900">{order ? 'Total de la orden' : 'Total estimado'}</h3>
-            <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">{subtotal} MXN</p>
+      <section ref={orderPanel} tabIndex={-1} className={`space-y-4 ${station.order}`} aria-label="Cobro y emisión de folios">
+        <div className={station.paymentTop}>
+          <div className={station.totals}>
+            <h3>{order ? 'Total de la orden' : 'Total estimado'}</h3>
+            <p>{subtotal} <span>MXN</span></p>
           </div>
           {!draft && (
-            <fieldset className="text-sm font-semibold text-slate-700" disabled={loading}>
-              <legend className="mb-2">Método de pago</legend>
-              <div className="flex flex-wrap gap-2">
-                <label className="actv-choice"><input type="radio" name="caja-method" value="cash" checked={channel === 'cash'} onChange={() => setChannel('cash')}/><span>Efectivo</span></label>
-                <label className="actv-choice"><input type="radio" name="caja-method" value="terminal" checked={channel === 'terminal'} onChange={() => setChannel('terminal')}/><span>Tarjeta · terminal</span></label>
+            <fieldset className={station.method} disabled={loading}>
+              <legend>Método de pago</legend>
+              <div className={station.methodOptions}>
+                <label className="actv-choice"><input type="radio" name="caja-method" value="cash" checked={channel === 'cash'} onChange={() => setChannel('cash')}/><span><Banknote size={17} aria-hidden="true" /> Efectivo</span></label>
+                <label className="actv-choice"><input type="radio" name="caja-method" value="terminal" checked={channel === 'terminal'} onChange={() => setChannel('terminal')}/><span><CreditCard size={17} aria-hidden="true" /> Tarjeta · terminal</span></label>
               </div>
             </fieldset>
           )}
@@ -545,7 +549,7 @@ function CajaBody({ eventId, userId, cart, estimate, onLock, onReceipt, children
             }}>Abre un turno</button> antes de preparar este cobro en efectivo.
           </p>}
           <button type="button" disabled={!ready || loading || (!draft && (!cart || !sales || sales.paused || !policyReady || (channel === 'cash' && !shift)))}
-            className={submit} onClick={prepare}>{draft ? 'Recuperar orden' : 'Preparar orden'}</button>
+            className={`${submit} ${station.prepare}`} onClick={prepare}>{draft ? 'Recuperar orden' : 'Preparar orden'}</button>
         </>}
         {order && (
           <>

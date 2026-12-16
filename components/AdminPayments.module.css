@@ -226,17 +226,36 @@
 
 .workspace[data-actv-december], .accessPage[data-actv-december] { --focus: var(--actv-focus); }
 .workspace[data-actv-december] .sidebar {
-  background: var(--actv-night);
-  border-color: var(--actv-action);
-  color: #fff;
+  background: var(--actv-control-paper);
+  border-color: var(--actv-surface-border);
+  color: var(--actv-ink);
 }
-.workspace[data-actv-december] .sidebar img { filter: grayscale(1) brightness(0) invert(1); }
-.workspace[data-actv-december] .sidebar :is(button, a) { color: white; }
-.workspace[data-actv-december] .navigation button[aria-pressed=true] { background: var(--actv-action); color: var(--actv-ink); }
+.workspace[data-actv-december] .brand { padding: 0 10px; margin-bottom: 6px; }
+.workspace[data-actv-december] .brand strong { font-size: 1rem; font-weight: 700; }
+.workspace[data-actv-december] .navigation { margin-top: 28px; }
+.workspace[data-actv-december] .navigation button { border-radius: 9px; }
+.workspace[data-actv-december] .navigation button[aria-pressed=true] { background: var(--actv-wash); color: var(--actv-focus); }
 .workspace[data-actv-december] .navigation button:not([aria-pressed=true]):hover:not(:disabled),
-.workspace[data-actv-december] .back:hover { background: #30263e; }
-.workspace[data-actv-december] .sidebar :focus-visible { outline-color: var(--actv-action); }
-.workspace[data-actv-december] .header { border-bottom: 2px solid var(--actv-ink); padding-bottom: 14px; }
-.workspace[data-actv-december] :is(.register, .detail, .primary, .filterButton) { border-radius: var(--actv-radius); }
+.workspace[data-actv-december] .back:hover { background: var(--actv-paper); }
+.workspace[data-actv-december] .sidebar :focus-visible { outline-color: var(--actv-focus); }
+.workspace[data-actv-december] .header { margin-bottom: 19px; }
+.workspace[data-actv-december] .header h1 { font-size: clamp(1.8rem, 4vw, 2.5rem); }
+.workspace[data-actv-december] :is(.register, .detail) { border-radius: 14px; box-shadow: var(--actv-card-shadow); }
+.workspace[data-actv-december] :is(.primary, .filterButton) { border-radius: var(--actv-radius); }
 .workspace[data-actv-december] .primary:hover:not(:disabled) { background: var(--actv-action-hover); }
 .workspace[data-actv-december] .table th { background: var(--actv-wash); }
+
+.workspace[data-actv-december] .healthLedger { gap: 8px; border: 0; }
+.workspace[data-actv-december] .healthLedger .metric {
+  padding: 12px;
+  background: var(--actv-control-paper);
+  border: 1px solid var(--actv-surface-border);
+  border-radius: 12px;
+}
+.workspace[data-actv-december] .healthLedger .metric dd { color: var(--actv-focus); }
+.accessPage[data-actv-december] .accessPanel { border-radius: 16px; box-shadow: var(--actv-card-shadow); }
+@media (max-width: 780px) {
+  .workspace[data-actv-december] .brand { margin-bottom: 0; padding: 0; }
+  .workspace[data-actv-december] .navigation { margin-top: 0; }
+  .workspace[data-actv-december] .navigation button { min-height: 44px; }
+}

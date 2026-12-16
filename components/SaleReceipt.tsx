@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import QRCode from 'react-qr-code';
+import { MessageCircle, Printer, X } from 'lucide-react';
+import station from './SaleStation.module.css';
 import { loadSaleReceipt, receiptAmount, type SaleReceipt as Receipt } from '../lib/sale-receipt';
 
 /** The same server-issued identity is reused by every screen and every copy. */
@@ -19,7 +21,6 @@ export default function SaleReceipt({ receipt, reprint = true, onClose }: {
   const adjusted = receipt.payment_status === 'adjusted';
   const title = historical ? 'COPIA HISTÓRICA · PAGO SIN VALIDAR' : adjusted ? 'COMPROBANTE ORIGINAL · CON AJUSTES' : reprint ? 'REIMPRESIÓN' : 'PAGO CONFIRMADO';
   const adjustments = adjusted ? `Devuelto: $${((receipt.refunded_minor ?? 0) / 100).toFixed(2)} MXN · Pendiente: $${((receipt.pending_minor ?? 0) / 100).toFixed(2)} MXN · Neto: $${((receipt.net_minor ?? 0) / 100).toFixed(2)} MXN` : '';
-  const folios = receipt.participants.map(row => row.folio).join(', ');
   const requestPrint = async () => {
     setBusy(true);
     try {
@@ -52,22 +53,38 @@ export default function SaleReceipt({ receipt, reprint = true, onClose }: {
       }
     `}</style>
     <dialog data-actv-december ref={dialog} aria-label="Recibo de inscripción" onClose={onClose}
-      className="actv-reveal no-print m-auto max-h-[90vh] w-[calc(100%_-_2rem)] max-w-lg overflow-auto border border-[var(--actv-rule)] bg-white p-6 shadow-xl backdrop:bg-slate-900/60">
-        <h2 className="text-xl font-bold">{title}</h2>
-        <p>{receipt.event_name} · {receipt.event_date ?? 'Fecha desconocida'}</p>
-        <p className="my-4 break-words border-y border-[var(--actv-rule)] py-3 font-mono text-2xl font-black">{folios}</p>
-        {receipt.participants.map(row => <p key={row.registration_id}>{[row.name, row.surname].filter(Boolean).join(' ') || 'Nombre no registrado'} · {row.package}{row.revision > 0 && ` · Corrección rev. ${row.revision}`}</p>)}
-        <p className="my-3 font-bold">{receiptAmount(receipt)}</p>
-        {adjusted && <p>{adjustments}<br />Evento: {receipt.event_status}. El cobro original no acredita vigencia de acceso.</p>}
-        {receipt.participants.filter(row => row.entry_allowed === false).map(row => <p key={row.registration_id}>Folio {row.folio}: acceso no vigente.</p>)}
-        <p className="break-all text-xs">Recibo: {receipt.receipt_id}</p>
-        {historical && <p className="my-2">La inscripción histórica conserva su folio. ACTV no tiene una captura que confirme este pago.</p>}
-        <div className="mt-4 flex flex-wrap gap-2">
-          <button type="button" disabled={busy} onClick={() => void requestPrint()} className="bg-[var(--actv-action)] px-4 py-3 font-bold text-[var(--actv-ink)] disabled:opacity-50">Solicitar impresión</button>
-          <button type="button" onClick={share} className="rounded border px-4 py-3">WhatsApp</button>
-          <button type="button" onClick={() => dialog.current?.close()} className="rounded border px-4 py-3">Cerrar</button>
+      className={`actv-reveal no-print ${station.receiptDialog}`}>
+      <header className={station.receiptHeader}>
+        <div>
+          <h2>Recibo de inscripción</h2>
+          <p>{receipt.event_name} · {receipt.event_date ?? 'Fecha desconocida'}</p>
         </div>
-        <p role="status" className="mt-3 text-sm">{message || 'Dos copias de 58 mm: participante y organizador. La impresión no crea otra inscripción.'}</p>
+        <button type="button" aria-label="Cerrar" onClick={() => dialog.current?.close()} className={station.closeReceipt}>
+          <X size={18} aria-hidden="true" />
+        </button>
+      </header>
+      <div className={station.receiptTotal}>
+        <strong>{title}</strong>
+        <span>{receiptAmount(receipt)}</span>
+      </div>
+      <ul className={station.receiptRows}>
+        {receipt.participants.map(row => <li key={row.registration_id}>
+          <div>
+            <strong>{[row.name, row.surname].filter(Boolean).join(' ') || 'Nombre no registrado'}</strong>
+            <span>{row.package ?? 'Paquete no registrado'}{row.revision > 0 && ` · Corrección rev. ${row.revision}`}</span>
+            {row.entry_allowed === false && <span className="font-semibold text-red-800">Acceso no vigente</span>}
+          </div>
+          <code>{row.folio}</code>
+        </li>)}
+      </ul>
+      {adjusted && <p className={station.receiptNotice}>{adjustments}<br />Evento: {receipt.event_status}. El cobro original no acredita vigencia de acceso.</p>}
+      {historical && <p className={station.receiptNotice}>La inscripción histórica conserva su folio. ACTV no tiene una captura que confirme este pago.</p>}
+      <p className={station.receiptReference}>Recibo: {receipt.receipt_id}</p>
+      <div className={station.receiptActions}>
+        <button type="button" disabled={busy} onClick={() => void requestPrint()}><Printer size={17} aria-hidden="true" /> Solicitar impresión</button>
+        <button type="button" onClick={share}><MessageCircle size={17} aria-hidden="true" /> WhatsApp</button>
+      </div>
+      <p role="status" className={station.receiptFeedback}>{message || 'Dos copias de 58 mm: participante y organizador. La impresión no crea otra inscripción.'}</p>
     </dialog>
     <div id="actv-sale-paper">
       {['PARTICIPANTE', 'ORGANIZADOR'].map(copy => <article key={copy}>

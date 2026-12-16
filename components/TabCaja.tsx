@@ -1,5 +1,7 @@
 'use client';
 
+import station from './SaleStation.module.css';
+
 
 import type { Athlete, RaceEvent } from '../lib/legacy-types';
 import React, { useState, useEffect, useRef } from 'react';
@@ -190,15 +192,15 @@ export default function TabCaja({ event, recargarDatos, userRole, userId }: {
   };
 
   return (
-    <section className="actv-reveal rounded-xl border border-[var(--actv-rule)] bg-white p-4 sm:p-6" aria-labelledby="sale-title">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+    <section className={`actv-reveal ${station.workspace}`} aria-labelledby="sale-title">
+      <div className={station.header}>
         <div>
-          <h2 id="sale-title" className="text-xl font-bold text-slate-900">Punto de venta</h2>
-          <p className="mt-1 text-sm text-slate-600">{event.nombre_carrera}{userRole ? ' · ' + userRole : ''}{remainingCapacity !== null && ' · ' + remainingCapacity + ' lugares disponibles'}</p>
+          <h2 id="sale-title" className={station.title}>Punto de venta</h2>
+          <p className={station.context}>{[userRole, remainingCapacity === null ? null : remainingCapacity === 1 ? '1 lugar disponible' : `${remainingCapacity} lugares disponibles`].filter(Boolean).join(' · ')}</p>
           {soldOut && <p className="mt-2 text-sm font-semibold text-amber-900">Cupo agotado. Consulta órdenes existentes y recibos sin iniciar otra venta.</p>}
         </div>
-        <details className="rounded-lg border border-slate-200 px-3 py-2">
-          <summary className="cursor-pointer text-sm font-semibold text-slate-800">Buscar recibo por folio</summary>
+        <details className={station.receiptLookup}>
+          <summary><Printer size={16} aria-hidden="true" /> Buscar recibo por folio</summary>
           <form onSubmit={handleReimprimir} className="mt-3 flex flex-wrap items-end gap-2">
             <label className="grid gap-1 text-sm font-semibold text-slate-800">Folio original
               <input type="search" required className="actv-control"
@@ -213,7 +215,7 @@ export default function TabCaja({ event, recargarDatos, userRole, userId }: {
       </div>
       <CajaCobros eventId={event.id} userId={userId} cart={soldOut ? null : carrito} estimate={totalEstimado} onLock={setCobroEnCurso} onReceipt={mostrarRecibo}
         saleBlock={soldOut ? 'No hay lugares disponibles para una nueva orden.' : undefined}>
-        <fieldset disabled={cobroEnCurso} inert={cobroEnCurso} className="min-w-0 space-y-4 rounded-xl border border-[var(--actv-rule)] p-4 disabled:opacity-60">
+        <fieldset disabled={cobroEnCurso} inert={cobroEnCurso} className={`min-w-0 space-y-4 disabled:opacity-60 ${station.participants}`}>
           <div>
             <div className="flex flex-wrap items-end gap-2">
               <label className="grid min-w-0 flex-[1_1_13rem] gap-1 text-sm font-semibold text-slate-900">Buscar y agregar participantes

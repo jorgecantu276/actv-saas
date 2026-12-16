@@ -1,18 +1,20 @@
 /* December palette for the race, account and operations screens using this design. */
 [data-actv-december] {
   --actv-ink: #17151b;
-  --actv-paper: #f8f7fa;
-  --actv-rule: #ccc6d4;
-  --actv-neutral: #51495d;
+  --actv-paper: #f6f5f9;
+  --actv-rule: #e3deeb;
+  --actv-neutral: #554c62;
   --actv-control-paper: #fff;
-  --actv-control-edge: #82788f;
+  --actv-control-edge: #80748f;
   --actv-action: #a779ff;
   --actv-action-hover: #bb98ff;
   --actv-focus: #6234a5;
-  --actv-radius: .125rem;
-  --actv-night: #111015;
-  --actv-wash: #eee6fa;
-  --actv-december-display: var(--actv-display, var(--font-geist-sans)), Arial, sans-serif;
+  --actv-radius: .6rem;
+  --actv-night: #201630;
+  --actv-wash: #f0e9fa;
+  --actv-surface-border: #e0d9e9;
+  --actv-card-shadow: 0 8px 24px #2113310b;
+  --actv-december-display: var(--font-geist-sans), system-ui, sans-serif;
   color: var(--actv-ink);
   background: var(--actv-paper);
   color-scheme: light;
@@ -20,20 +22,20 @@
 
 [data-actv-december] h1 {
   font-family: var(--actv-december-display);
-  font-weight: 900;
-  letter-spacing: -.055em;
-  line-height: 1.05;
+  font-weight: 720;
+  letter-spacing: -.045em;
+  line-height: 1.12;
   overflow-wrap: anywhere;
 }
 
 [data-actv-december] [data-actv-masthead] {
   background: var(--actv-night);
   color: white;
-  border-bottom: 2px solid var(--actv-action);
+  border-bottom: 1px solid #3b2a50;
 }
 
 [data-actv-december] [data-actv-masthead] :is(a, summary, button) { color: inherit; }
-[data-actv-december] [data-actv-masthead] img { filter: grayscale(1) brightness(0) invert(1); }
+[data-actv-december] [data-actv-masthead] img { filter: invert(1) grayscale(1); }
 [data-actv-december] :is(a, button, input, select, textarea, summary):focus-visible {
   outline: 2px solid var(--actv-focus);
   outline-offset: 3px;

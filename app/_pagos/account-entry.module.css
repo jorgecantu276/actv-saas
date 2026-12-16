@@ -175,3 +175,27 @@
 
 .surface[data-actv-december] .submit { background: var(--actv-action); color: var(--actv-ink); border-radius: var(--actv-radius); }
 .surface[data-actv-december] .submit:hover:not(:disabled) { background: var(--actv-action-hover); }
+
+.surface[data-actv-december] .layout { align-items: stretch; max-width: 1050px; gap: 16px; padding-block: clamp(18px, 5vw, 56px); }
+.surface[data-actv-december] .imagePanel { border-radius: 18px; }
+.surface[data-actv-december] .imagePanel img { filter: saturate(.76); }
+.surface[data-actv-december] .formPanel {
+  padding: clamp(16px, 4vw, 44px);
+  border: 1px solid var(--actv-surface-border);
+  border-radius: 18px;
+  box-shadow: var(--actv-card-shadow);
+}
+.surface[data-actv-december] .formInner h1 {
+  font-family: var(--actv-december-display);
+  font-size: clamp(1.65rem, 4vw, 2.65rem);
+  font-style: normal;
+  line-height: 1.12;
+  text-transform: none;
+}
+.surface[data-actv-december] .formInner input { min-width: 0; border-radius: var(--actv-radius); }
+.surface[data-actv-december] .switcher { gap: 4px; border: 0; padding: 3px; background: var(--actv-paper); border-radius: 10px; }
+.surface[data-actv-december] .switcher button { flex: 1 1 auto; min-height: 44px; border: 0; border-radius: 8px; }
+.surface[data-actv-december] .switcher button[aria-pressed=true] { color: var(--actv-focus); background: var(--actv-control-paper); box-shadow: 0 1px 4px #21133116; }
+@media (max-width: 760px) {
+  .surface[data-actv-december] .layout { gap: 12px; }
+}

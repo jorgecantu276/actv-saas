@@ -365,3 +365,9 @@
 :global([data-actv-december]) .statePanel .action { background: var(--actv-action); color: var(--actv-ink); }
 :global([data-actv-december]) .statePanel .action:hover { background: var(--actv-action-hover); }
 :global([data-actv-december]) .statePanel .textButton { color: var(--actv-focus); }
+
+:global([data-actv-december]) .statePanel {
+  border: 1px solid var(--actv-surface-border);
+  border-radius: 14px;
+  box-shadow: var(--actv-card-shadow);
+}

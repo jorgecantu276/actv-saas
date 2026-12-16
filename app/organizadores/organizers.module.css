@@ -160,3 +160,6 @@
 :global([data-actv-december]) .header { border-bottom: 2px solid var(--actv-ink); padding-bottom: 18px; }
 :global([data-actv-december]) .primaryButton:hover:not(:disabled) { background: var(--actv-action-hover); color: var(--actv-ink); }
 :global([data-actv-december]) :is(.primaryButton, .outlineButton) { border-radius: var(--actv-radius); }
+
+:global([data-actv-december]) .header { border-bottom: 1px solid var(--actv-surface-border); }
+:global([data-actv-december]) .settings { border-color: var(--actv-surface-border); border-radius: 14px; box-shadow: var(--actv-card-shadow); }
