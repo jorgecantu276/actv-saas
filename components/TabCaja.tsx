@@ -200,13 +200,13 @@ export default function TabCaja({ event, recargarDatos, userRole, userId }: {
           {soldOut && <p className="mt-2 text-sm font-semibold text-amber-900">Cupo agotado. Consulta órdenes existentes y recibos sin iniciar otra venta.</p>}
         </div>
         <details className={station.receiptLookup}>
-          <summary><Printer size={16} aria-hidden="true" /> Buscar recibo por folio</summary>
+          <summary data-actv-disclosure><Printer size={16} aria-hidden="true" /> Buscar recibo por folio</summary>
           <form onSubmit={handleReimprimir} className="mt-3 flex flex-wrap items-end gap-2">
             <label className="grid gap-1 text-sm font-semibold text-slate-800">Folio original
               <input type="search" required className="actv-control"
                 placeholder="Ej. ACTV-042" value={idReimpresion} onChange={e => setIdReimpresion(e.target.value)}/>
             </label>
-            <button type="submit" disabled={receiptLoading} className="flex min-h-10 items-center gap-2 rounded-lg border border-slate-300 px-3 font-semibold disabled:opacity-50">
+            <button data-actv-command="secondary" type="submit" disabled={receiptLoading}>
               <Printer size={16} aria-hidden="true"/>{receiptLoading ? 'Consultando…' : 'Ver recibo'}
             </button>
           </form>
@@ -222,8 +222,8 @@ export default function TabCaja({ event, recargarDatos, userRole, userId }: {
                 <input ref={participantSearch} type="search" maxLength={120} placeholder="Nombre, teléfono o club" value={busquedaAtleta}
                   onChange={e => setBusquedaAtleta(e.target.value)} className="actv-control"/>
               </label>
-              <button type="button" onClick={() => { setLadaTelefono('+52'); setLadaEmergencia('+52'); setQuickRegistrationError(''); setShowQuickRegister(true); }}
-                className="flex min-h-12 items-center gap-2 rounded-lg border border-[var(--actv-rule)] px-3 text-sm font-semibold text-slate-800">
+              <button data-actv-command="secondary" type="button" onClick={() => { setLadaTelefono('+52'); setLadaEmergencia('+52'); setQuickRegistrationError(''); setShowQuickRegister(true); }}
+               >
                 <UserPlus size={17} aria-hidden="true"/> Nuevo atleta
               </button>
             </div>
@@ -237,8 +237,8 @@ export default function TabCaja({ event, recargarDatos, userRole, userId }: {
             ) : (
               <ul aria-label="Resultados de participantes" className="mt-2 max-h-60 divide-y divide-slate-100 overflow-auto rounded-lg border border-slate-200">
                 {searchResult.rows.map(athlete => <li key={athlete.id}>
-                  <button type="button" onClick={() => agregarAtletaLista(athlete)}
-                    className="flex min-h-12 w-full items-center justify-between gap-3 px-3 py-2.5 text-left hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-[-2px]">
+                  <button data-actv-command="row" type="button" onClick={() => agregarAtletaLista(athlete)}
+                    className="w-full">
                     <span><strong>{athlete.nombre} {athlete.apellido}</strong><small className="block text-slate-600">{athlete.telefono}</small></span>
                     <PlusCircle size={19} aria-hidden="true"/>
                   </button>
@@ -275,10 +275,10 @@ export default function TabCaja({ event, recargarDatos, userRole, userId }: {
                         <div><p className="font-semibold text-slate-900">{a.nombre} {a.apellido}</p>
                           {esRelevo && <p className="mt-1 text-xs text-slate-600">{labelRelevo}</p>}
                         </div>
-                        <button type="button" aria-label={`Quitar a ${a.nombre} ${a.apellido}`} onClick={() => {
+                        <button data-actv-command="danger" data-actv-icon type="button" aria-label={`Quitar a ${a.nombre} ${a.apellido}`} onClick={() => {
                           setAtletasSeleccionados(rows => rows.filter(row => row.id !== a.id));
                           participantSearch.current?.focus();
-                        }} className="grid size-11 place-items-center rounded-lg border border-[var(--actv-rule)] hover:bg-slate-50"><X size={18} aria-hidden="true"/></button>
+                        }}><X size={18} aria-hidden="true"/></button>
                       </div>
                       {event.precio_2 ? <fieldset className="mt-2 flex flex-wrap gap-2">
                         <legend className="sr-only">Paquete de {a.nombre} {a.apellido}</legend>
@@ -298,12 +298,12 @@ export default function TabCaja({ event, recargarDatos, userRole, userId }: {
       </CajaCobros>
 
       {showQuickRegister && (
-        <dialog ref={quickDialog} aria-labelledby="quick-registration-title" onClose={() => setShowQuickRegister(false)}
+        <dialog data-actv-window ref={quickDialog} aria-labelledby="quick-registration-title" onClose={() => setShowQuickRegister(false)}
           onCancel={cancel => { if (enviando) cancel.preventDefault(); }}
           className="actv-reveal m-auto max-h-[90vh] w-[calc(100%_-_2rem)] max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white backdrop:bg-slate-900/60">
           <div className="relative p-6 sm:p-8">
-            <button type="button" disabled={enviando} aria-label="Cerrar registro rápido" onClick={() => quickDialog.current?.close()}
-              className="absolute top-4 right-4 rounded-lg bg-slate-100 p-2 text-slate-700 hover:bg-slate-200"><X size={18}/></button>
+            <button data-actv-command="icon" type="button" disabled={enviando} aria-label="Cerrar registro rápido" onClick={() => quickDialog.current?.close()}
+              className="absolute top-4 right-4"><X size={18}/></button>
 
             <header className="mb-5 pr-10">
               <h3 id="quick-registration-title" className="text-xl font-bold text-slate-900">Registro rápido de atleta</h3>
@@ -371,7 +371,7 @@ export default function TabCaja({ event, recargarDatos, userRole, userId }: {
                   </div>
                 </div>
                 <details className="rounded-lg border border-[var(--actv-rule)] p-3">
-                  <summary className="cursor-pointer text-sm font-semibold">Club o equipo (opcional)</summary>
+                  <summary data-actv-disclosure className="cursor-pointer text-sm font-semibold">Club o equipo (opcional)</summary>
                   <label className="mt-2 grid gap-1 text-sm font-semibold">Club o equipo
                     <select className="actv-control" value={formQuickAtleta.club} onChange={e => setFormQuickAtleta({ ...formQuickAtleta, club: e.target.value })}>
                       <option value="">Sin club</option>
@@ -389,8 +389,8 @@ export default function TabCaja({ event, recargarDatos, userRole, userId }: {
                 <p className="mt-2 text-sm text-slate-600">El corredor declara que asume los riesgos y se encuentra en condiciones óptimas.</p>
               </div>
               {quickRegistrationError && <p role="alert" className="actv-feedback rounded-lg bg-red-50 p-3 text-sm text-red-900">{quickRegistrationError}</p>}
-              <button type="submit" disabled={enviando || !aceptoTerminos}
-                className="min-h-12 w-full rounded-lg bg-[var(--actv-ink)] px-4 py-2 font-semibold text-white disabled:opacity-50">
+              <button data-actv-command="primary" type="submit" disabled={enviando || !aceptoTerminos}
+                className="w-full">
                 {enviando ? 'Guardando atleta…' : 'Guardar y agregar a la orden'}
               </button>
             </form>

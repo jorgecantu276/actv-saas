@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Award, ArrowUpRight } from 'lucide-react';
-import { PublicSite, publicButton, raceDate } from '../../_pagos/public-site';
+import { PublicSite, raceDate } from '../../_pagos/public-site';
 import { RacePhoto } from '../../_pagos/race-art';
 import { actvPhotography } from '../../_pagos/race-photography';
 import journey from '../../_pagos/race-journey.module.css';
@@ -42,7 +42,7 @@ export default async function AchievementPage({ params }: { params: Promise<{ sl
           <h1 className="mt-3 text-4xl font-black tracking-tight sm:text-6xl">Estuve en {achievement.event_name}</h1>
           <p className="mt-5 text-lg text-[var(--actv-neutral)]">{raceDate(achievement.event_date)}</p>
           <div className="mt-9 flex flex-wrap items-start gap-4">
-            <a href={`/logros/${slug}/opengraph-image`} download="actv-logro.png" className={publicButton}>Guardar imagen</a>
+            <a data-actv-command="primary" href={`/logros/${slug}/opengraph-image`} download="actv-logro.png">Guardar imagen</a>
             <ShareAchievement eventName={achievement.event_name} />
           </div>
           <Link href="/carreras" className="mt-6 inline-flex min-h-11 items-center gap-2 text-sm font-semibold underline underline-offset-4">

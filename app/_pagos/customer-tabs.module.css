@@ -1,0 +1,32 @@
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(5px, 2vw, 22px);
+}
+.toolbar a, .dock a { font-size: .8rem; font-weight: 650; white-space: nowrap; }
+.toolbar a { padding: 6px 10px; }
+.toolbar svg { width: 17px; height: 17px; }
+.dock { display: none; }
+@media (max-width: 720px) {
+  .toolbar { display: none; }
+  .dock {
+    position: fixed;
+    z-index: 5;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    inset: auto 0 0;
+    padding: 5px 8px max(7px, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--actv-rule);
+    background: var(--actv-chrome);
+    box-shadow: 0 -3px 18px #29262f12;
+  }
+  .dock a {
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    padding: 5px 2px 7px;
+    font-size: .72rem;
+  }
+  .dock a[aria-current='page'] { --actv-nav-mark-size: 18px 2px; }
+}

@@ -131,7 +131,7 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
           if (section) section.open = true;
         }}>
         <details className={group} open={!event || undefined}>
-          <summary className={sectionTitle}>Datos de la carrera</summary>
+          <summary data-actv-disclosure className={sectionTitle}>Datos de la carrera</summary>
           <div className={grid}>
             <label className={controlLabel}>Nombre<input className="actv-control" name="name" defaultValue={event?.nombre_carrera ?? ''} required minLength={3} maxLength={100}/></label>
             <label className={controlLabel}>Fecha<input className="actv-control" name="date" type="date" defaultValue={event?.fecha ?? ''} required/></label>
@@ -141,7 +141,7 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
           </div>
         </details>
         <details className={group} open={!event || undefined}>
-          <summary className={sectionTitle}>Paquetes y precios</summary>
+          <summary data-actv-disclosure className={sectionTitle}>Paquetes y precios</summary>
           <div className={grid}>
             <label className={controlLabel}>Paquete 1<input className="actv-control" name="package_name" defaultValue={event?.nombre_precio_1 ?? 'Individual'} required maxLength={100}/></label>
             <label className={controlLabel}>Precio 1 (MXN)<input className="actv-control" name="price" type="number" min="0.01" step="0.01" defaultValue={event?.precio_1 ?? ''} required/></label>
@@ -150,7 +150,7 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
           </div>
         </details>
         <details className={group} open={!event || undefined}>
-          <summary className={sectionTitle}>Entorno de cobro y publicación</summary>
+          <summary data-actv-disclosure className={sectionTitle}>Entorno de cobro y publicación</summary>
           <div className={grid}>
             <fieldset className="sm:col-span-2">
               <legend className="mb-2 text-sm font-semibold">Entorno de cobro</legend>
@@ -170,7 +170,7 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
           </div>
         </details>
         <details className={group}>
-          <summary className={sectionTitle}>Contenido de la página pública</summary>
+          <summary data-actv-disclosure className={sectionTitle}>Contenido de la página pública</summary>
           <div className="mt-3 grid gap-3">
             <label className={controlLabel}>Descripción<textarea className="actv-control" name="description" defaultValue={event?.descripcion ?? ''} maxLength={10000} rows={3}/></label>
             <label className={controlLabel}>Imagen pública de la carrera
@@ -181,13 +181,13 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
         </details>
         {eventError && <p className={styles.error} role="alert">{eventError}</p>}
         <p role="status" className={eventNotice ? styles.success + ' actv-feedback' : 'sr-only'}>{eventNotice}</p>
-        <button className={styles.button + ' ' + styles.primary} disabled={Boolean(busy)}>{busy === 'event' ? 'Guardando…' : 'Guardar carrera'}</button>
+        <button data-actv-command="primary" className={styles.button} disabled={Boolean(busy)}>{busy === 'event' ? 'Guardando…' : 'Guardar carrera'}</button>
       </form>
       {eventId && manager && <details className={group + ' mt-4'}>
-        <summary className={sectionTitle}>Campos y documentos de inscripción</summary>
+        <summary data-actv-disclosure className={sectionTitle}>Campos y documentos de inscripción</summary>
         <p className="mt-2 text-sm text-slate-600">Registra la política aprobada por ACTV. El aviso de privacidad y la exención deportiva se registran por separado.</p>
         {policyError && <p className={styles.error} role="alert">{policyError}</p>}
-        {!policy && (policyError ? <button className={styles.button} type="button" onClick={() => {
+        {!policy && (policyError ? <button data-actv-command="text" className={styles.button} type="button" onClick={() => {
           setPolicyError('');
           setPolicyRevision(value => value + 1);
         }}>Volver a consultar</button> : <p role="status" className="mt-2 text-sm text-slate-600">Consultando política…</p>)}
@@ -205,7 +205,7 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
           <label className={controlLabel}>Texto del aviso<textarea className="actv-control" name="notice_text" defaultValue={policy.notice_text ?? ''} rows={6}/></label>
           <label className={controlLabel}>Texto de exención<textarea className="actv-control" name="waiver_text" defaultValue={policy.waiver_text ?? ''} rows={6}/></label>
           <div className="sm:col-span-2">
-            <button className={styles.button} disabled={Boolean(busy)}>{busy === 'policy' ? 'Registrando…' : 'Registrar política aprobada'}</button>
+            <button data-actv-command="primary" className={styles.button} disabled={Boolean(busy)}>{busy === 'policy' ? 'Registrando…' : 'Registrar política aprobada'}</button>
             <p role="status" className={policyNotice ? styles.success + ' actv-feedback' : 'sr-only'}>{policyNotice}</p>
           </div>
         </form>}

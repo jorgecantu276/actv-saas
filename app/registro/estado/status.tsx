@@ -125,9 +125,9 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
   const statusLink = () => new URL(orderStatusPath(orderId, statusToken(orderId) ?? ''), window.location.origin).href;
 
   return (
-    <PublicSite>
+    <PublicSite active="/registro/estado">
       <div className={styles.section}>
-        <Link className={styles.back} href="/carreras"><ArrowLeft size={16} aria-hidden="true" /> Calendario</Link>
+        <Link data-actv-nav-item="tabs" className={styles.back} href="/carreras"><ArrowLeft size={16} aria-hidden="true" /> Calendario</Link>
         <header className={`${styles.heading} ${styles.statusHeading} ${styles.photoContext}`} data-compact="true">
           <div aria-live="polite"><h1 key={title} data-actv-swap>{title}</h1></div>
           <RacePhoto src={race?.image_url} fallback={actvPhotography.contas}
@@ -176,8 +176,8 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
                 <p><strong>El día de la carrera</strong></p>
                 <p>{race?.pickup_details || 'Conserva tu folio. Consulta la página de la carrera para ver novedades sobre la entrega de kits.'}</p>
                 <div className={styles.inlineActions}>
-                  <Link href={racePath} className={styles.outline}>Ver carrera <ArrowUpRight size={16} aria-hidden="true" /></Link>
-                  <Link href="/mi-actv" className={styles.textButton}>Ver mis folios en Mi ACTV</Link>
+                  <Link data-actv-nav-item="tabs" href={racePath} className={styles.outline}>Ver carrera <ArrowUpRight size={16} aria-hidden="true" /></Link>
+                  <Link data-actv-nav-item="tabs" href="/mi-actv" className={styles.textButton}>Ver mis folios en Mi ACTV</Link>
                 </div>
                 <CopyText label="Copiar enlace privado del pedido" copied="Enlace privado copiado." value={statusLink} />
                 {order.folios.length > 1 && <small>Comparte solo el folio de cada persona. El enlace privado muestra todo el pedido.</small>}
@@ -201,14 +201,17 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
             </p>}
             {hasToken && (
               <div className={styles.stateActions}>
-                {canResume && <button type="button" className={styles.action} disabled={resuming} onClick={resumeCheckout}>{resuming ? 'Abriendo pago…' : 'Volver al pago'}</button>}
-                <button type="button" className={styles.outline} disabled={checking || resuming} onClick={() => { setChecking(true); setError(''); setPollRound((round) => round + 1); }}>{checking ? 'Consultando…' : 'Actualizar estado'}</button>
+                {canResume && <button data-actv-command="primary" type="button" className={styles.action} disabled={resuming} onClick={resumeCheckout}>{resuming ? 'Abriendo pago…' : 'Volver al pago'}</button>}
+                <button data-actv-command="text" type="button" className={styles.outline} disabled={checking || resuming} onClick={() => { setChecking(true); setError(''); setPollRound((round) => round + 1); }}>{checking ? 'Consultando…' : 'Actualizar estado'}</button>
                 {order && <CopyText label="Copiar enlace privado del pedido" copied="Enlace privado copiado." value={statusLink} />}
               </div>
             )}
             <div className={styles.inlineActions}>
-              {race?.slug && <Link href={racePath} className={styles.textButton}>Ver carrera</Link>}
-              <Link href="/mi-actv?pedidos=1" className={styles.textButton}>Consultar mis pedidos en Mi ACTV</Link>
+              {race?.slug && <Link data-actv-nav-item="tabs" href={racePath} className={styles.textButton}>Ver carrera</Link>}
+              <Link data-actv-command={hasToken ? undefined : 'primary'} data-actv-nav-item={hasToken ? 'tabs' : undefined}
+                href="/mi-actv?pedidos=1" className={styles.textButton}>
+                Consultar mis pedidos en Mi ACTV <ArrowUpRight size={16} aria-hidden="true" />
+              </Link>
             </div>
           </div>
         )}
@@ -246,7 +249,7 @@ function CopyText({ label, accessibleLabel = label, copied, value }: {
   }
 
   return <div>
-    <button type="button" className={styles.outline} aria-label={accessibleLabel} onClick={() => void copy()}>
+    <button data-actv-command="secondary" type="button" className={styles.outline} aria-label={accessibleLabel} onClick={() => void copy()}>
       <Clipboard size={16} aria-hidden="true" /> {label}
     </button>
     {manual && <label className={styles.copyFallback}>{accessibleLabel}

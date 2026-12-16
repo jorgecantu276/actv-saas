@@ -220,11 +220,8 @@
   gap: 4px 12px;
   padding: 8px 12px;
   text-align: left;
-  border: 1px solid var(--actv-rule);
 }
-.participantSwitch[aria-pressed='true'] { border-color: var(--actv-ink); background: var(--actv-control-paper); }
 .participantSwitch span { font-size: .8rem; }
-.participantSwitch:focus-visible { outline: 2px solid #a6351e; outline-offset: 2px; }
 .fixedPackage { margin-top: 17px; }
 .consent:not(:empty), .removeConfirm { margin-top: 17px; }
 .removeConfirm > p { margin-bottom: 8px; }
@@ -352,7 +349,9 @@
 }
 .ticketFoot p, .statePanel p { max-width: 50ch; color: var(--actv-neutral); font-size: .88rem; line-height: 1.45; }
 .ticketFoot .outline { min-height: 39px; }
-.statePanel { margin-top: 28px; max-width: 38rem; border-top: 1px solid var(--actv-ink); padding-top: 18px; }
+.statePanel { margin-top: 28px; max-width: 38rem; padding: clamp(14px, 3vw, 24px); }
+.statePanel > .inlineActions:last-child { margin-bottom: 0; }
+.statePanel > .inlineActions:only-child { margin-top: 0; }
 .stateActions { display: flex; flex-wrap: wrap; gap: 11px; margin-top: 16px; }
 
 @media (max-width: 760px) {
@@ -380,6 +379,5 @@
 .statusHeading h1 { font-size: clamp(2.1rem, 5vw, 3.9rem); line-height: .98; }
 .heading.photoContext:not(.statusHeading) h1 { font-size: clamp(2.65rem, 6vw, 5rem); }
 .back { color: var(--actv-neutral); }
-.participantSwitch[aria-pressed='true'] { border-color: var(--actv-violet); background: var(--actv-wash); color: var(--actv-focus); }
 .providers input { accent-color: var(--actv-violet); }
 :is(.participantSwitch, .providers label):focus-within { outline-color: var(--actv-focus); }

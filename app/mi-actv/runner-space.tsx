@@ -11,6 +11,7 @@ import { AccountEntry } from '@/app/_pagos/account-entry';
 import { supabase } from '@/lib/supabase';
 import { attendanceMilestones, runnerHistory, type Registration } from './runner-history';
 import { actvDisplay } from '@/app/_pagos/public-type';
+import { CustomerTabs } from '@/app/_pagos/customer-tabs';
 import { ActvMasthead } from '@/app/_pagos/actv-masthead';
 import { RacePhoto } from '@/app/_pagos/race-art';
 import { actvPhotography } from '@/app/_pagos/race-photography';
@@ -65,11 +66,11 @@ export default function RunnerSpace({ liveMode, recoverOrders }: { liveMode: boo
 
   if (session === null) return <AccountEntry audience="runner" returnPath={recoverOrders ? '/mi-actv?pedidos=1' : '/mi-actv'} linkFailed={linkFailed} />;
 
-  return <div data-actv-motion data-actv-december className={actvDisplay.variable + ' ' + styles.site}>
+  return <div data-actv-motion data-actv-december data-actv-customer className={actvDisplay.variable + ' ' + styles.site}>
     <ActvMasthead suite="Mi ACTV"
         actions={<nav aria-label="Mi ACTV">
-          <Link href="/carreras" className={styles.racesLink}>Ver carreras <ArrowUpRight size={15} aria-hidden="true" /></Link>
-          {session && <button type="button" className={styles.signOut} disabled={signingOut} onClick={() => void signOut()}>
+          <Link data-actv-nav-item="tabs" href="/carreras" className={styles.racesLink}>Ver carreras <ArrowUpRight size={15} aria-hidden="true" /></Link>
+          {session && <button data-actv-command="text" type="button" className={styles.signOut} disabled={signingOut} onClick={() => void signOut()}>
             <LogOut size={17} aria-hidden="true" /><span>{signingOut ? 'Cerrando…' : 'Cerrar sesión'}</span>
           </button>}
         </nav>} />
@@ -79,6 +80,7 @@ export default function RunnerSpace({ liveMode, recoverOrders }: { liveMode: boo
         ? <p role="status" className={styles.loading}>Cargando Mi ACTV…</p>
         : <RunnerHistory key={session.user.id + ':' + (session.user.email ?? '')} email={session.user.email} liveMode={liveMode} recoverOrders={recoverOrders} />}
     </main>
+    <CustomerTabs active="/mi-actv" placement="dock" />
   </div>;
 }
 
@@ -155,25 +157,25 @@ function RunnerHistory({ email, liveMode, recoverOrders }: { email?: string; liv
       {!dashboard && (error
         ? <div className={styles.empty}>
           <p role="alert">No pudimos cargar tus folios.</p>
-          <button type="button" className={styles.textButton} onClick={retry}>Volver a intentar <RefreshCw size={16} aria-hidden="true" /></button>
+          <button data-actv-command="text" type="button" className={styles.textButton} onClick={retry}>Volver a intentar <RefreshCw size={16} aria-hidden="true" /></button>
         </div>
         : <p role="status" className={styles.loading}>Cargando tus folios…</p>)}
       {dashboard && error && <div className={styles.stale}>
         <p role="alert">No pudimos actualizar tus folios.</p>
-        <button type="button" className={styles.textButton} onClick={retry}>Volver a intentar <RefreshCw size={16} aria-hidden="true" /></button>
+        <button data-actv-command="text" type="button" className={styles.textButton} onClick={retry}>Volver a intentar <RefreshCw size={16} aria-hidden="true" /></button>
       </div>}
       {dashboard && upcoming.length > 0 && <p className={styles.ticketLabel}>Pase de corredor</p>}
       {dashboard && (upcoming.length > 0
         ? rows(upcoming)
         : <div className={styles.empty}>
           <p>No tienes inscripciones próximas con este correo.</p>
-          <Link href="/carreras" className={styles.textButton}>Encontrar una carrera <ArrowRight size={17} aria-hidden="true" /></Link>
+          <Link data-actv-nav-item="tabs" href="/carreras" className={styles.textButton}>Encontrar una carrera <ArrowRight size={17} aria-hidden="true" /></Link>
         </div>)}
       {dashboard && <details className={styles.help}>
-        <summary>¿Falta un folio que compraste?</summary>
+        <summary data-actv-disclosure>¿Falta un folio que compraste?</summary>
         <p>Consulta tus pedidos pendientes. Si compraste con otro correo, inicia sesión con el correo del pedido.</p>
-        <p>Si alguien compró tu inscripción, revisa si te envió una <a href="#invitaciones" className={styles.textButton}>invitación</a>.</p>
-        <button type="button" className={styles.textButton} onClick={retry}>Actualizar mis folios</button>
+        <p>Si alguien compró tu inscripción, revisa si te envió una <a data-actv-nav-item="tabs" href="#invitaciones" className={styles.textButton}>invitación</a>.</p>
+        <button data-actv-command="text" type="button" className={styles.textButton} onClick={retry}>Actualizar mis folios</button>
       </details>}
     </section>
     <PendingOrders liveMode={liveMode} requested={recoverOrders} refresh={refresh} />
@@ -215,7 +217,7 @@ function RunnerHistory({ email, liveMode, recoverOrders }: { email?: string; liv
             <Flag size={32} aria-hidden="true" />
             <h3>Aquí empieza tu colección.</h3>
             <p>Cuando marques tu folio y el organizador confirme tu asistencia, esa carrera tendrá un lugar en tu pasaporte.</p>
-            <Link href="/carreras" className={styles.primary}>Elegir mi próxima carrera <ArrowRight size={17} aria-hidden="true" /></Link>
+            <Link data-actv-command="primary" href="/carreras" className={styles.primary}>Elegir mi próxima carrera <ArrowRight size={17} aria-hidden="true" /></Link>
           </div>}
         </div>
       </>}
@@ -302,11 +304,11 @@ function RaceRow({ race, today, onShareChange }: {
         {race.event_notice && <p>{race.event_notice}</p>}
         {copyMessage && <p role="status">{copyMessage}</p>}
       </div>
-      {upcoming && race.entry_allowed !== false && race.event_status !== 'cancelled' && <button type="button" className={styles.secondary} onClick={() => void copyFolio()}>
+      {upcoming && race.entry_allowed !== false && race.event_status !== 'cancelled' && <button data-actv-command="secondary" type="button" className={styles.secondary} onClick={() => void copyFolio()}>
         <Clipboard size={16} aria-hidden="true" /> Copiar folio
       </button>}
 
-      {race.personal && race.attended && !path && !action && <button type="button" className={styles.secondary} onClick={() => choose('publish')}>
+      {race.personal && race.attended && !path && !action && <button data-actv-command="secondary" type="button" className={styles.secondary} onClick={() => choose('publish')}>
         <Share2 size={16} aria-hidden="true" /> Compartir asistencia
       </button>}
     </div>
@@ -316,10 +318,10 @@ function RaceRow({ race, today, onShareChange }: {
         revoke: 'El enlace dejará de mostrar tu asistencia aunque alguien ya lo haya guardado.',
       }[action]}</p>
       <div className={styles.shareActions}>
-        <button type="button" disabled={working} className={styles.primary} onClick={() => void applyAction()}>
+        <button data-actv-command="primary" type="button" disabled={working} className={styles.primary} onClick={() => void applyAction()}>
           {working ? 'Guardando…' : { publish: 'Crear enlace público', revoke: 'Desactivar enlace' }[action]}
         </button>
-        <button type="button" disabled={working} className={styles.textButton} onClick={() => choose(null)}>Cancelar</button>
+        <button data-actv-command="text" type="button" disabled={working} className={styles.textButton} onClick={() => choose(null)}>Cancelar</button>
       </div>
       {error && <p role="alert" className={styles.error}>{error}</p>}
     </div>}
@@ -372,16 +374,16 @@ function ShareLinks({ path, eventName, onRevoke }: { path: string; eventName: st
   return <div className={styles.sharePanel}>
     <p>Tu asistencia tiene un enlace público.</p>
     <div className={styles.shareActions}>
-      <button type="button" className={styles.secondary} onClick={() => void share()}>
+      <button data-actv-command="secondary" type="button" className={styles.secondary} onClick={() => void share()}>
         <Share2 size={16} aria-hidden="true" /> Compartir
       </button>
-      <button type="button" className={styles.textButton} onClick={() => void copy()}>
+      <button data-actv-command="text" type="button" className={styles.textButton} onClick={() => void copy()}>
         <Clipboard size={16} aria-hidden="true" /> Copiar enlace
       </button>
-      <Link href={path} target="_blank" rel="noopener noreferrer" className={styles.textButton}>
+      <Link data-actv-nav-item="tabs" href={path} target="_blank" rel="noopener noreferrer" className={styles.textButton}>
         Ver página pública <ArrowUpRight size={15} aria-hidden="true" />
       </Link>
-      <button type="button" className={styles.textButton} onClick={onRevoke}>Desactivar enlace</button>
+      <button data-actv-command="danger" type="button" className={styles.textButton} onClick={onRevoke}>Desactivar enlace</button>
     </div>
     {message && <p role="status" className={styles.shareNotice}><Check size={15} aria-hidden="true" />{message}</p>}
     {manualUrl && <input readOnly value={manualUrl} ref={field} aria-label="Enlace público del logro" />}

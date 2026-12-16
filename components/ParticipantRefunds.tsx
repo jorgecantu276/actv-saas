@@ -80,7 +80,7 @@ function RefundBody({ orderId, registrationId, onChanged, readOnly }: RefundProp
   {data.requests.map((r) => <div className={styles.refundHistory} key={r.id}><strong>{money(r.amount)} · {refundStatus[r.status] ?? r.status}</strong><p>{r.reason}</p><code>{r.id}</code>
    <ul>{data.items.filter(item => r.item_ids.includes(item.id)).map(item => <li key={item.id}>{participantLabel(item)} · {item.name} · {money(item.amount)}</li>)}</ul>
    <p>{r.participant_scoped ? 'Decisión registrada: conservar acceso de participantes no devueltos.' : 'Revisión de acceso del pedido completo.'}</p>
-   {!readOnly && data.channel !== 'cash' && ['requested', 'pending', 'requires_action'].includes(r.status) && <button type="button" className={styles.iconButton}
+   {!readOnly && data.channel !== 'cash' && ['requested', 'pending', 'requires_action'].includes(r.status) && <button data-actv-command="text" type="button" className={styles.iconButton}
     disabled={busy || (requestId !== null && requestId !== r.id)} onClick={() => void submit(r)}>Recuperar esta solicitud</button>}</div>)}
   {readOnly ? <p>Actualiza el detalle del pago para volver a habilitar las acciones.</p> : <form onSubmit={(event) => { event.preventDefault(); if (canSubmit) void submit(); }}>
    {data.channel === 'cash' && !data.shift && <p>Para registrar una devolución en efectivo, primero abre una caja con fondos.</p>}
@@ -103,9 +103,9 @@ function RefundBody({ orderId, registrationId, onChanged, readOnly }: RefundProp
    <p>{data.channel === 'cash' ? 'El gerente entrega el importe desde su caja abierta y registra la salida real para el corte.' :
     'El proveedor devuelve el importe al medio de pago original. La devolución queda acreditada cuando el proveedor la confirma.'}</p>
    <label className={styles.check}><input type="checkbox" checked={confirmed} disabled={busy} onChange={(e) => setConfirmed(e.target.checked)} />{data.channel === 'cash' ? `Confirmo que entregué ${money(selectedAmount)} en efectivo.` : `Confirmo la devolución de ${money(selectedAmount)} a la tarjeta original para los participantes seleccionados.`}</label>
-   {endedRequest ? <button className={styles.iconButton} type="button" onClick={() => {
+   {endedRequest ? <button data-actv-command="text" className={styles.iconButton} type="button" onClick={() => {
     setRequestId(null); setItems([]); setConfirmed(false); setMessage('Consulta el estado de la solicitud anterior en el historial.');
-   }}>Cerrar esta solicitud</button> : <button className={styles.danger} type="submit" disabled={busy || !canSubmit || Boolean(recordedRequest)}>{busy ? 'Consultando…' : requestId ? 'Recuperar la misma solicitud' : data.channel === 'cash' ? 'Registrar entrega de efectivo' : 'Confirmar reembolso de participantes'}</button>}
+   }}>Cerrar esta solicitud</button> : <button data-actv-command={requestId ? 'secondary' : 'confirm-danger'} className={styles.danger} type="submit" disabled={busy || !canSubmit || Boolean(recordedRequest)}>{busy ? 'Consultando…' : requestId ? 'Recuperar la misma solicitud' : data.channel === 'cash' ? 'Registrar entrega de efectivo' : 'Confirmar reembolso de participantes'}</button>}
   </form>}
   {message && <p role="status">{message}</p>}
  </section>;

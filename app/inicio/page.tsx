@@ -43,7 +43,7 @@ export default async function PublicHome() {
                 <span>Desde {price.format(featured.price / 100)} MXN</span>
               </div>
             ) : <p>Encuentra tu próxima salida y empieza tu historia en Mi ACTV.</p>}
-            <Link className={journey.action} href={featured ? '/carreras/' + encodeURIComponent(featured.slug) : '/carreras'}>
+            <Link data-actv-command="primary" className={journey.action} href={featured ? '/carreras/' + encodeURIComponent(featured.slug) : '/carreras'}>
               {featured ? 'Ver carrera e inscripción' : 'Ver calendario'} <ArrowRight size={19} aria-hidden="true" />
             </Link>
           </div>
@@ -53,7 +53,7 @@ export default async function PublicHome() {
       <section className={styles.schedule} aria-labelledby="home-schedule">
         <div className={styles.sectionHead}>
           <h2 id="home-schedule">Próximas carreras</h2>
-          <Link href="/carreras" className={styles.textLink}>Ver calendario completo <ArrowRight size={17} aria-hidden="true" /></Link>
+          <Link data-actv-nav-item="tabs" href="/carreras" className={styles.textLink}>Ver calendario completo <ArrowRight size={17} aria-hidden="true" /></Link>
         </div>
         {nextRaces.length > 0 ? (
           <ul>
@@ -80,7 +80,7 @@ export default async function PublicHome() {
       <section className={styles.archive} aria-labelledby="race-archive-title">
         <div className={styles.sectionHead}>
           <h2 id="race-archive-title">Nuestra comunidad en la ruta</h2>
-          <a className={styles.textLink} href={wordpressSite + wordpressPaths.archive}>Archivo de eventos <ArrowUpRight size={17} aria-hidden /></a>
+          <a data-actv-nav-item="tabs" className={styles.textLink} href={wordpressSite + wordpressPaths.archive}>Archivo de eventos <ArrowUpRight size={17} aria-hidden /></a>
         </div>
         <ul className={styles.stories}>
           {raceArchive.map(race => (
@@ -99,7 +99,7 @@ export default async function PublicHome() {
           ))}
         </ul>
         <details className={styles.otherStories}>
-          <summary>Más crónicas de 2026 <ArrowDown size={17} data-actv-chevron aria-hidden /></summary>
+          <summary data-actv-disclosure>Más crónicas de 2026 <ArrowDown size={17} data-actv-chevron aria-hidden /></summary>
           <ul>
             {additionalRaceArticles.map((race) => (
               <li key={race.path}>
@@ -131,7 +131,7 @@ export default async function PublicHome() {
             <a href={wordpressSite + '/tienda/'}>Tienda ACTV</a>
           </nav>
           <details className={styles.legacy}>
-            <summary>Cuenta del sitio anterior</summary>
+            <summary data-actv-disclosure>Cuenta del sitio anterior</summary>
             <ul>
               {wordpressAccountLinks.map((link) => (
                 <li key={link.path}><a href={wordpressSite + link.path}>{link.title}</a></li>

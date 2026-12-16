@@ -2,34 +2,25 @@ import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { actvDisplay } from './public-type';
+import { CustomerTabs } from './customer-tabs';
 import { ActvMasthead } from './actv-masthead';
 import styles from './public-site.module.css';
 
-const navigation = [
-  { href: '/carreras', label: 'Carreras' },
-  { href: '/inicio#race-archive-title', label: 'Comunidad' },
-  { href: '/organizadores', label: 'Organizadores' },
-] as const;
-
 export function PublicSite({ children, active }: { children: ReactNode; active?: string }) {
   return (
-    <div data-actv-motion data-actv-december className={actvDisplay.variable + ' ' + styles.site}>
+    <div data-actv-motion data-actv-december data-actv-customer className={actvDisplay.variable + ' ' + styles.site}>
       <a className={styles.skip} href="#contenido-actv">Ir al contenido</a>
-      <ActvMasthead
-        navigation={<nav className={styles.navigation} aria-label="Navegación principal">
-            {navigation.map(({ href, label }) => (
-              <Link key={href} href={href} aria-current={active && (active === href || href.startsWith(active + '#')) ? 'page' : undefined}>{label}</Link>
-            ))}
-          </nav>}
-        actions={<Link className={styles.account} href="/mi-actv" aria-current={active === '/mi-actv' ? 'page' : undefined}>
-            Mi ACTV <ArrowUpRight size={15} aria-hidden />
+      <ActvMasthead mobileDock
+        navigation={<CustomerTabs active={active} placement="toolbar" />}
+        actions={<Link data-actv-nav-item="tabs" className={styles.account} href="/organizadores"
+            aria-current={active === '/organizadores' ? 'page' : undefined}>
+            Organizadores <ArrowUpRight size={15} aria-hidden />
           </Link>}
       />
       <main id="contenido-actv" data-actv-entry tabIndex={-1}>{children}</main>
+      <CustomerTabs active={active} placement="dock" />
     </div>
   );
 }
 
 export { raceDate } from './race-date';
-
-export const publicButton = 'inline-flex w-fit items-center gap-3 rounded-[var(--actv-radius)] bg-[var(--actv-violet)] px-5 py-3 text-sm font-bold text-[var(--actv-on-action)] hover:bg-[var(--actv-violet-hover)] focus-visible:outline-2 focus-visible:outline-offset-4';

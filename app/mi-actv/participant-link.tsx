@@ -41,7 +41,7 @@ export default function ParticipantLinkRedeemer({ onLinked }: { onLinked?: () =>
   return <section className={styles.invitation + ' actv-reveal'} aria-label="Aceptar invitación privada">
     <h2>Invitación pendiente</h2>
     <p>Usa el correo de la invitación para agregar el folio a tu historial.</p>
-    <button type="button" className={styles.primary} disabled={busy} onClick={() => void accept()}>
+    <button data-actv-command="primary" type="button" className={styles.primary} disabled={busy} onClick={() => void accept()}>
       {busy ? 'Vinculando…' : 'Aceptar invitación'}
     </button>
     {message && <p role="alert" className={styles.error}>{message}</p>}
@@ -93,7 +93,7 @@ export function ParticipantInvitationInbox({ onLinked }: { onLinked?: () => void
     <div className={styles.sectionHeader}><h2 id="invitaciones-title" ref={inboxTitle} tabIndex={-1}>Invitaciones y folios de acompañantes</h2></div>
     {loadFailed && <div className={styles.empty}>
       <p role="alert">No pudimos consultar la bandeja. Confirma tu correo o vuelve a intentar.</p>
-      <button type="button" className={styles.textButton} onClick={() => setRevision(value => value + 1)}>Volver a intentar</button>
+      <button data-actv-command="text" type="button" className={styles.textButton} onClick={() => setRevision(value => value + 1)}>Volver a intentar</button>
     </div>}
     {!inventory && !loadFailed && <p role="status" className={styles.loading}>Cargando invitaciones…</p>}
     {incoming.length > 0 && <div className={styles.inbox}>
@@ -101,7 +101,7 @@ export function ParticipantInvitationInbox({ onLinked }: { onLinked?: () => void
       {incoming.map(invitation => <article key={invitation.id} className={styles.inboxRow}>
         <div><strong>{invitation.event_name} · Folio {invitation.folio}</strong>
           <p>Vence el {new Date(invitation.expires_at).toLocaleDateString('es-MX')}</p></div>
-        <button type="button" className={styles.primary} disabled={busy} onClick={() => void accept(invitation.id)}>Vincular a mi historial</button>
+        <button data-actv-command="primary" type="button" className={styles.primary} disabled={busy} onClick={() => void accept(invitation.id)}>Vincular a mi historial</button>
       </article>)}
     </div>}
     {inventory?.registrations.length ? <div className={styles.inbox}>
@@ -110,15 +110,15 @@ export function ParticipantInvitationInbox({ onLinked }: { onLinked?: () => void
         <div><strong>{registration.event_name} · Folio {registration.folio}</strong>
           <p>{registration.personal ? 'Vinculado a tu historial personal' : 'Folio de acompañante'}</p></div>
         {registration.can_invite && <details className={styles.inboxDetails}>
-          <summary>Invitar al participante</summary>
+          <summary data-actv-disclosure>Invitar al participante</summary>
           <ParticipantLinking registrationId={registration.registration_id} />
         </details>}
       </article>)}
     </div> : null}
     {inventory && !inventory.incoming_total && !inventory.total && <p className={styles.loading}>Todavía no tienes invitaciones ni folios para compartir.</p>}
     {inventory && (offset > 0 || Math.max(inventory.total, inventory.incoming_total) > 10) && <div className={styles.inbox}>
-      <button type="button" className={styles.secondary} disabled={!offset || busy} onClick={() => setOffset(value => Math.max(0, value - 10))}>Anterior</button>
-      {' '}<button type="button" className={styles.secondary} disabled={busy || offset + 10 >= Math.max(inventory.total, inventory.incoming_total)} onClick={() => setOffset(value => value + 10)}>Siguiente</button>
+      <button data-actv-command="text" type="button" className={styles.secondary} disabled={!offset || busy} onClick={() => setOffset(value => Math.max(0, value - 10))}>Anterior</button>
+      {' '}<button data-actv-command="text" type="button" className={styles.secondary} disabled={busy || offset + 10 >= Math.max(inventory.total, inventory.incoming_total)} onClick={() => setOffset(value => value + 10)}>Siguiente</button>
     </div>}
     {message && <p role="status" className={styles.loading + ' actv-feedback'}>{message}</p>}
   </section>;

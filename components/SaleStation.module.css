@@ -106,9 +106,8 @@
 .method legend { margin-bottom: 7px; }
 .methodOptions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .methodOptions label { width: 100%; }
-.methodOptions label > span { gap: 6px; width: 100%; padding-inline: 5px; background: var(--actv-control-paper); font-size: .83rem; }
+.methodOptions label > span { gap: 6px; width: 100%; padding-inline: 5px; font-size: .83rem; }
 .methodOptions label > span svg { flex: none; }
-.methodOptions label > input:checked + span { background: var(--actv-wash); border-color: var(--actv-focus); color: var(--actv-focus); }
 .prepare { width: 100%; }
 
 @media (max-width: 740px) {
@@ -134,7 +133,6 @@
 .receiptHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
 .receiptHeader h2 { margin: 0; font-size: clamp(1.2rem, 4vw, 1.55rem); font-weight: 700; letter-spacing: -.025em; }
 .receiptHeader p { margin: 4px 0 0; color: var(--actv-neutral); font-size: .85rem; }
-.closeReceipt { display: grid; flex: none; width: 44px; height: 44px; place-items: center; border-radius: 9px; background: var(--actv-paper); cursor: pointer; }
 .receiptTotal { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 11px 13px; border-radius: 10px; background: var(--actv-wash); color: var(--actv-focus); }
 .receiptTotal strong { font-size: .77rem; }
 .receiptTotal span { color: var(--actv-ink); font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -146,15 +144,12 @@
 .receiptNotice { margin: 12px 0 0; padding: 9px 11px; border-radius: 8px; background: #fff3e5; color: #792f08; font-size: .85rem; }
 .receiptReference, .receiptFeedback { margin: 9px 0 0; color: var(--actv-neutral); font-size: .78rem; overflow-wrap: anywhere; }
 .receiptActions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 14px; }
-.receiptActions button { display: inline-flex; flex: 1 1 auto; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 6px 10px; border: 1px solid var(--actv-surface-border); border-radius: var(--actv-radius); font-size: .85rem; font-weight: 680; cursor: pointer; }
-.receiptActions button:first-child { background: var(--actv-action); color: var(--actv-ink); }
-.receiptActions button:disabled { opacity: .6; cursor: wait; }
+.receiptActions button {
+  flex: 1 1 auto; }
 
 
 .workspace { background: var(--actv-surface); }
 .shiftBar { background: var(--actv-panel); }
 .participants { background: var(--actv-surface); }
 .order { background: var(--actv-panel); }
-.prepare:not(:disabled), .receiptActions button:first-child { background: var(--actv-violet); color: var(--actv-on-action); }
-.prepare:hover:not(:disabled), .receiptActions button:first-child:hover:not(:disabled) { background: var(--actv-violet-hover); }
 .receiptDialog { background: var(--actv-surface); }

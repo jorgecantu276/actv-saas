@@ -149,7 +149,7 @@ function LifecycleBody({ eventId, onChanged, canOpenPayments }: Props) {
     <section className={styles.panel} aria-labelledby="event-lifecycle-title">
       <div className={styles.row}>
         <h3 id="event-lifecycle-title" className={styles.subheading}>Estado y cancelación de la carrera</h3>
-        <button className={styles.button} disabled={busy || !!review} onClick={() => {
+        <button data-actv-command="text" className={styles.button} disabled={busy || !!review} onClick={() => {
           setError('');
           void reload().catch(() => setError('No fue posible actualizar el estado.'));
         }}>Actualizar estado</button>
@@ -186,7 +186,7 @@ function LifecycleBody({ eventId, onChanged, canOpenPayments }: Props) {
           <label className={styles.field}>Motivo interno<textarea className="actv-control" name="reason" rows={2} required minLength={10} maxLength={500}/></label>
           <label className={styles.field}>Aviso para participantes<textarea className="actv-control" name="message" rows={2} maxLength={1000} defaultValue={state.public_message} aria-describedby="actv-public-message-hint"/></label>
           <p id="actv-public-message-hint" className={styles.muted}>Se muestra en ACTV. Deja el campo vacío para retirar el aviso actual.</p>
-          <button className={styles.button}>{actions[action].review}</button>
+          <button data-actv-command="secondary" className={styles.button}>{actions[action].review}</button>
         </>}
       </form>}
       {review && <form className={styles.lifecycleReview + ' actv-reveal'} onSubmit={commit} aria-busy={busy}>
@@ -201,10 +201,10 @@ function LifecycleBody({ eventId, onChanged, canOpenPayments }: Props) {
             : 'Confirmo el cambio en las ventas de esta carrera.'}
         </label>
         <div className={styles.actions}>
-          <button type="submit" disabled={busy} className={styles.button + ' ' + (review.p_action === 'cancel' ? styles.danger : styles.primary)}>
+          <button data-actv-command={review.p_action === 'cancel' ? 'confirm-danger' : 'primary'} type="submit" disabled={busy} className={styles.button}>
             {busy ? 'Confirmando…' : uncertain ? 'Reintentar la misma solicitud' : actions[review.p_action].confirm}
           </button>
-          {!uncertain && <button type="button" disabled={busy} className={styles.button} onClick={() => {
+          {!uncertain && <button data-actv-command="text" type="button" disabled={busy} className={styles.button} onClick={() => {
             setReview(undefined);
             requestAnimationFrame(() => actionField.current?.querySelector<HTMLInputElement>('input:checked')?.focus());
           }}>Volver y editar</button>}

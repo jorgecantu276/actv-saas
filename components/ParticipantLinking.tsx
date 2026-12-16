@@ -81,15 +81,15 @@ function ParticipantLinkingForm({ registrationId }: { registrationId: string }) 
         {status.staff_verification && <><option value="in_person">Personal: identidad verificada en persona</option><option value="purchase_contact">Personal: contacto de compra verificado</option></>}
       </select></label>
       <label>Motivo y referencia de verificación (sin documentos de identidad) <textarea className="actv-control" required minLength={10} maxLength={500} value={reason} onChange={event => setReason(event.target.value)} disabled={busy} /></label>
-      <div><button className={styles.checkInAction} type="submit" disabled={busy}>{busy ? 'Procesando…' : 'Crear invitación privada'}</button></div>
+      <div><button data-actv-command="primary" className={styles.checkInAction} type="submit" disabled={busy}>{busy ? 'Procesando…' : 'Crear invitación privada'}</button></div>
     </form>}
     {status?.invitation?.state === 'pending' && <div className={styles.recordEditor}>
       <label>Motivo para revocar <input className="actv-control" minLength={10} maxLength={500} value={revokeReason} onChange={event => setRevokeReason(event.target.value)} disabled={busy} /></label>
-      <div><button className={styles.rosterAction} type="button" disabled={busy || revokeReason.trim().length < 10} onClick={() => void revoke()}>Revocar invitación</button></div>
+      <div><button data-actv-command="danger" className={styles.rosterAction} type="button" disabled={busy || revokeReason.trim().length < 10} onClick={() => void revoke()}>Revocar invitación</button></div>
     </div>}
     {link && <div className={styles.recordEditor}>
       <input className="actv-control" aria-label="Enlace privado de invitación" readOnly value={link} onFocus={event => event.target.select()} />
-      <div><button className={styles.rosterAction} type="button" onClick={() => void navigator.clipboard.writeText(link).then(() => setMessage('Enlace privado copiado.'), () => setMessage('No se pudo copiar. Selecciona el enlace privado.'))}>Copiar enlace privado</button></div>
+      <div><button data-actv-command="text" className={styles.rosterAction} type="button" onClick={() => void navigator.clipboard.writeText(link).then(() => setMessage('Enlace privado copiado.'), () => setMessage('No se pudo copiar. Selecciona el enlace privado.'))}>Copiar enlace privado</button></div>
     </div>}
     {message && <p className="actv-feedback" role="status">{message}</p>}
   </section>;

@@ -2,9 +2,10 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, Mail, MoveUpRight } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Mail, MoveUpRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { actvDisplay } from './public-type';
+import { CustomerTabs } from './customer-tabs';
 import { ActvMasthead } from './actv-masthead';
 import { RacePhoto } from './race-art';
 import { actvPhotography } from './race-photography';
@@ -107,11 +108,11 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
   const mailbox = sentTo ? localMailbox() : '';
 
   return (
-    <main data-actv-motion data-actv-december data-actv-role={audience} className={actvDisplay.variable + ' ' + styles.surface}>
+    <main data-actv-motion data-actv-december data-actv-customer data-actv-role={audience} className={actvDisplay.variable + ' ' + styles.surface}>
       <ActvMasthead suite={audience === 'runner' ? 'Mi ACTV' : 'Organizadores'}
         actions={<nav className={styles.nav} aria-label="Accesos de ACTV">
-          <Link href="/carreras">Ver carreras</Link>
-          <Link href={labels.otherPath}>{labels.otherLabel} <MoveUpRight size={13} aria-hidden /></Link>
+          <Link href="/carreras" data-actv-nav-item="tabs">Ver carreras</Link>
+          <Link href={labels.otherPath} data-actv-nav-item="tabs">{labels.otherLabel} <MoveUpRight size={13} aria-hidden /></Link>
         </nav>} />
       <div className={styles.layout} data-actv-entry data-window-heading>
         <h1 className={styles.accessTitle}>{audience === 'runner' ? 'Entra a tu espacio.' : 'Organiza tu carrera.'}</h1>
@@ -119,9 +120,9 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
           className={styles.imagePanel} sizes="(max-width: 760px) 95vw, 39vw" />
         <section className={styles.formPanel} aria-labelledby="account-entry-title">
           <div className={styles.formInner}>
-            <div className={styles.switcher} role="group" aria-label="Acceso a tu cuenta">
-              <button type="button" aria-pressed={mode === 'signup'} onClick={() => select('signup')} disabled={pending}>Crear cuenta</button>
-              <button type="button" aria-pressed={mode !== 'signup'} onClick={() => select('login')} disabled={pending}>Iniciar sesión</button>
+            <div className={styles.switcher} data-actv-selection role="group" aria-label="Acceso a tu cuenta">
+              <button data-actv-select="segment" type="button" aria-pressed={mode === 'signup'} onClick={() => select('signup')} disabled={pending}><Check aria-hidden="true" data-actv-check /> Crear cuenta</button>
+              <button data-actv-select="segment" type="button" aria-pressed={mode !== 'signup'} onClick={() => select('login')} disabled={pending}><Check aria-hidden="true" data-actv-check /> Iniciar sesión</button>
             </div>
             {sentTo ? (
               <div className={styles.sent}>
@@ -132,8 +133,8 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
                     ? <p>Enviamos un enlace a <strong>{sentTo}</strong>. Ábrelo para confirmar tu correo y entrar.</p>
                     : <p>Si hay una cuenta con el correo <strong>{sentTo}</strong>, recibirás un enlace para entrar.</p>}
                 </div>
-                {mailbox && <a className={styles.submit} href={mailbox} target="_blank" rel="noreferrer">Abrir buzón de prueba <MoveUpRight size={16} aria-hidden /></a>}
-                <button className={styles.textButton} type="button" onClick={() => select(mode)}><ArrowLeft size={15} aria-hidden /> Cambiar correo o pedir otro enlace</button>
+                {mailbox && <a data-actv-command="primary" className={styles.submit} href={mailbox} target="_blank" rel="noreferrer">Abrir buzón de prueba <MoveUpRight size={16} aria-hidden /></a>}
+                <button data-actv-command="text" className={styles.textButton} type="button" onClick={() => select(mode)}><ArrowLeft size={15} aria-hidden /> Cambiar correo o pedir otro enlace</button>
               </div>
             ) : (
               <>
@@ -144,20 +145,20 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
                   : 'Para recuperar un folio, usa el correo de tu pedido.'}</p>}
                 <form onSubmit={submit}>
                   <label htmlFor="account-email">Correo electrónico</label>
-                  <input id="account-email" type="email" autoComplete="email" placeholder="tucorreo@ejemplo.com" required maxLength={254} value={email} onChange={event => setEmail(event.target.value)} />
+                  <input data-actv-field id="account-email" type="email" autoComplete="email" placeholder="tucorreo@ejemplo.com" required maxLength={254} value={email} onChange={event => setEmail(event.target.value)} />
                   {mode === 'password' && (
                     <>
                       <label htmlFor="account-password">Contraseña</label>
-                      <input id="account-password" type="password" autoComplete="current-password" required value={password} onChange={event => setPassword(event.target.value)} />
+                      <input data-actv-field id="account-password" type="password" autoComplete="current-password" required value={password} onChange={event => setPassword(event.target.value)} />
                     </>
                   )}
                   {error && <p className={styles.error} role="alert">{error}</p>}
-                  <button className={styles.submit} type="submit" disabled={pending}>
+                  <button data-actv-command="primary" className={styles.submit} type="submit" disabled={pending}>
                     {pending ? 'Un momento…' : mode === 'password' ? 'Entrar' : 'Enviar enlace'} <ArrowRight size={18} aria-hidden />
                   </button>
                 </form>
                 {audience === 'organizer' && mode !== 'signup' && (
-                  <button className={styles.textButton} type="button" onClick={() => select(mode === 'password' ? 'login' : 'password')} disabled={pending}>
+                  <button data-actv-command="text" className={styles.textButton} type="button" onClick={() => select(mode === 'password' ? 'login' : 'password')} disabled={pending}>
                     {mode === 'password' ? 'Entrar con enlace por correo' : 'Entrar con contraseña'}
                   </button>
                 )}
@@ -166,6 +167,7 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
           </div>
         </section>
       </div>
+      <CustomerTabs active={audience === 'runner' ? '/mi-actv' : '/organizadores'} placement="dock" />
     </main>
   );
 }

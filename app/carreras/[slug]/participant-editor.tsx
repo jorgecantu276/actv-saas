@@ -29,7 +29,7 @@ export function ParticipantEditor({ participant, position, race, issues, onChang
   return <section id="checkout-participant" className={styles.participant} aria-labelledby={title}>
     <div className={styles.participantHeader}>
       <h3 id={title} tabIndex={-1}>Participante {position}</h3>
-      {onRemove && <button type="button" className={styles.textButton}
+      {onRemove && <button data-actv-command="danger" type="button" className={styles.textButton}
         aria-label={`Quitar participante ${position}`} onClick={onRemove}>Quitar</button>}
     </div>
     <div className={styles.fieldGrid}>

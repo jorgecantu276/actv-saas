@@ -36,13 +36,13 @@ function Login({ loginPath }: { loginPath: string }){const [email,setEmail]=useS
     <form className={styles.recordEditor} onSubmit={login}>
       <label>Correo<input className="actv-control" type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
       <label>Contraseña<input className="actv-control" type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>
-      <button className={styles.checkInAction} disabled={busy}>{busy ? 'Consultando…' : 'Entrar'}</button>
+      <button data-actv-command="primary" className={styles.checkInAction} disabled={busy}>{busy ? 'Consultando…' : 'Entrar'}</button>
     </form>
     {error && <p className={styles.error} role="alert">{error}</p>}
     {notice && <p className={styles.recordMessage} role="status">{notice}</p>}
     <div className={styles.loginLinks}>
-      <button className={styles.rosterAction} disabled={busy || !email.includes('@')} onClick={()=>void link()}>Recuperar acceso por correo</button>
-      <Link className={styles.rosterAction} href="/organizadores">Crear perfil de organizador</Link>
+      <button data-actv-command="text" className={styles.rosterAction} disabled={busy || !email.includes('@')} onClick={()=>void link()}>Recuperar acceso por correo</button>
+      <Link data-actv-nav-item="tabs" className={styles.rosterAction} href="/organizadores">Crear perfil de organizador</Link>
     </div>
   </section>;
 }
@@ -64,9 +64,9 @@ function AthleteData({directory=true,children}:{directory?:boolean;children:(dat
         <input type="search" maxLength={120} value={query} onChange={e=>{setQuery(e.target.value);setOffset(0);}} placeholder="Nombre, teléfono o club"/>
       </label>
       {result&&<div className={styles.pager}>
-        <button className={styles.button} disabled={loading||offset===0} onClick={()=>setOffset(Math.max(0,offset-50))}>Anterior</button>
+        <button data-actv-command="text" className={styles.button} disabled={loading||offset===0} onClick={()=>setOffset(Math.max(0,offset-50))}>Anterior</button>
         <span>Atletas {result.total===0?0:offset+1}–{Math.min(offset+50,result.total)} de {result.total}</span>
-        <button className={styles.button} disabled={loading||offset+50>=result.total} onClick={()=>setOffset(offset+50)}>Siguiente</button>
+        <button data-actv-command="text" className={styles.button} disabled={loading||offset+50>=result.total} onClick={()=>setOffset(offset+50)}>Siguiente</button>
       </div>}
     </div>}
     {error&&<p className={styles.error} role="alert">{error}</p>}
@@ -134,10 +134,10 @@ export default function EventOperations({ initialEventId = '', paymentReturn = n
   return <main className={actvDisplay.variable + ' ' + styles.surface} data-actv-december data-actv-motion>
     <ActvMasthead suite="Operaciones" href="/operaciones" actions={<nav aria-label="Cuenta y portales">
       <details className={styles.portals}>
-        <summary>Portales <ChevronDown size={14} aria-hidden="true" data-actv-chevron /></summary>
-        <div><Link href="/inicio">Inicio</Link><Link href="/mi-actv">Mi ACTV</Link><Link href="/organizadores">Organizadores</Link></div>
+        <summary data-actv-nav-item="tabs">Portales <ChevronDown size={14} aria-hidden="true" data-actv-chevron /></summary>
+        <div><Link data-actv-nav-item="rail" href="/inicio">Inicio</Link><Link data-actv-nav-item="rail" href="/mi-actv">Mi ACTV</Link><Link data-actv-nav-item="rail" href="/organizadores">Organizadores</Link></div>
       </details>
-      {session&&<button className={styles.rosterAction} onClick={()=>void signOut()}>Cerrar sesión</button>}
+      {session&&<button data-actv-command="text" className={styles.rosterAction} onClick={()=>void signOut()}>Cerrar sesión</button>}
     </nav>} /><div className={styles.body} data-actv-entry>
     {session===undefined&&<p role="status">Cargando sesión…</p>}{session===null&&<Login loginPath={loginPath}/>}
     {session && paymentReturn && <p role="status">Abriendo Pagos…</p>}
@@ -152,14 +152,14 @@ export default function EventOperations({ initialEventId = '', paymentReturn = n
         </>:session.user.email}</p>
       </div>
       <div className={styles.actions}>
-        {eventId&&<button className={styles.rosterAction} onClick={()=>selectEvent('')}><Repeat2 size={16} aria-hidden="true"/> Cambiar carrera</button>}
-        {context.can_create_event&&!eventId&&<button className={`${styles.button} ${styles.primary}`} onClick={()=>{setCreating(!creating);setTab('roster');}}>Nueva carrera</button>}
+        {eventId&&<button data-actv-nav-item="tabs" className={styles.rosterAction} onClick={()=>selectEvent('')}><Repeat2 size={16} aria-hidden="true"/> Cambiar carrera</button>}
+        {context.can_create_event&&!eventId&&<button data-actv-command="primary" className={styles.button} onClick={()=>{setCreating(!creating);setTab('roster');}}>Nueva carrera</button>}
         {managementTabs.length > 0 && <details className={styles.management} onKeyDown={event => {
           if (event.key === 'Escape' && event.currentTarget.open) closeManagement(event.currentTarget);
         }}>
-          <summary className={styles.rosterAction} data-active={isManagement}>Administración<span className={styles.managementSuffix}> y reportes</span><ChevronDown size={15} aria-hidden="true" data-actv-chevron/></summary>
+          <summary data-actv-nav-item="tabs" className={styles.rosterAction} data-active={isManagement}>Administración<span className={styles.managementSuffix}> y reportes</span><ChevronDown size={15} aria-hidden="true" data-actv-chevron/></summary>
           <nav className={styles.managementLinks} aria-label="Administración y reportes">
-            {managementTabs.map(([key,label]) => <button key={key} type="button" data-actv-nav-item aria-pressed={tab === key} onClick={event => {
+            {managementTabs.map(([key,label]) => <button key={key} type="button" data-actv-nav-item="rail" aria-pressed={tab === key} onClick={event => {
               chooseTab(key);
               const details = event.currentTarget.closest('details');
               if (details) closeManagement(details);
@@ -173,7 +173,7 @@ export default function EventOperations({ initialEventId = '', paymentReturn = n
         {(event?coreTabs:[['roster','Carreras']]).map(([key,label]) => {
           const Icon = !event ? CalendarDays : key === 'roster' ? UsersRound : key === 'sales' ? WalletCards : PackageCheck;
           const shortLabel = !event ? label : key === 'roster' ? 'Asistencia' : key === 'sales' ? 'Caja' : 'Kits';
-          return <button key={key} type="button" data-actv-nav-item aria-label={label} aria-pressed={tab===key} onClick={()=>chooseTab(key)}>
+          return <button key={key} type="button" data-actv-nav-item="station" aria-label={label} aria-pressed={tab===key} onClick={()=>chooseTab(key)}>
             <Icon size={17} aria-hidden="true" /><span className={styles.stationFull}>{label}</span><span className={styles.stationShort} aria-hidden="true">{shortLabel}</span>
           </button>;
         })}
@@ -191,17 +191,17 @@ export default function EventOperations({ initialEventId = '', paymentReturn = n
             {item.distancia && <span>{item.distancia}</span>}
             <span className={styles.eventBadge} data-test={!item.live_mode}>{item.live_mode ? 'Real' : 'Pruebas'}</span>
           </p></div>
-          <button className={styles.checkInAction} disabled={loading} onClick={()=>selectEvent(item.id)}>Operar carrera</button>
+          <button data-actv-command="primary" className={styles.checkInAction} disabled={loading} onClick={()=>selectEvent(item.id)}>Operar carrera</button>
         </li>)}</ul>
         {!loading && events.total === 0 && <p className={styles.muted}>{query ? 'No hay coincidencias. Prueba con otro nombre.' : 'No hay carreras asignadas. Pide acceso a un administrador o crea un perfil de organizador.'}</p>}
         {events.total > 20 && <div className={styles.pager}>
-          <button className={styles.rosterAction} disabled={loading || offset === 0} onClick={()=>setOffset(Math.max(0,offset-20))}>Anterior</button>
+          <button data-actv-command="text" className={styles.rosterAction} disabled={loading || offset === 0} onClick={()=>setOffset(Math.max(0,offset-20))}>Anterior</button>
           <span>{offset+1}–{Math.min(offset+20,events.total)} de {events.total}</span>
-          <button className={styles.rosterAction} disabled={loading || offset+20 >= events.total} onClick={()=>setOffset(offset+20)}>Siguiente</button>
+          <button data-actv-command="text" className={styles.rosterAction} disabled={loading || offset+20 >= events.total} onClick={()=>setOffset(offset+20)}>Siguiente</button>
         </div>}
       </section>}
       {creating&&context.can_create_event&&<EventOperationsSettings event={null} manager={context.manager} onSaved={id=>{selectEvent(id);reload();}}/>}
-      {!!eventId&&!event&&tab==='roster'&&<p className={styles.notice}>Consulta o actualiza los permisos de la carrera. <button className={styles.button} onClick={reload}>Volver a consultar</button></p>}
+      {!!eventId&&!event&&tab==='roster'&&<p className={styles.notice}>Consulta o actualiza los permisos de la carrera. <button data-actv-command="text" className={styles.button} onClick={reload}>Volver a consultar</button></p>}
       {event&&eventTabs.some(([key])=>key===tab)&&<>
         {tab==='roster'&&<EventOperationsRoster key={event.id} eventId={event.id} eventDate={event.fecha ?? undefined}
           onReviewKit={event.can_sell ? (folio, delivered) => {

@@ -1,7 +1,7 @@
 'use client';
 
 import type { Session } from '@supabase/supabase-js';
-import { ArrowLeft, ArrowRight, ArrowUpRight, ChevronRight, Globe2, LogOut, MapPin, Plus, WalletCards } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronRight, Globe2, LogOut, MapPin, Plus, RefreshCw, WalletCards } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -15,7 +15,6 @@ import journey from '../_pagos/race-journey.module.css';
 import { PaymentAlert } from '../_pagos/ui';
 import styles from './organizers.module.css';
 
-const { primaryButton, outlineButton } = styles;
 const paymentInput = `actv-control ${styles.paymentInput}`;
 
 type ConnectionState = {
@@ -213,7 +212,7 @@ function OrganizerHome() {
       {error && (
         <>
           <PaymentAlert>{error}</PaymentAlert>
-          {!profile && <button type="button" className={outlineButton} onClick={reload}>Reintentar</button>}
+          {!profile && <button data-actv-command="text" type="button" onClick={reload}>Reintentar</button>}
         </>
       )}
       {notice && <p role="status" className={styles.notice}>{notice}</p>}
@@ -228,7 +227,7 @@ function OrganizerHome() {
               <input className={paymentInput} autoComplete="organization" value={organizerName} minLength={3} maxLength={100}
                 onChange={(event) => setOrganizerName(event.target.value)} required disabled={busy || loading} />
             </label>
-            <button type="submit" className={primaryButton} disabled={busy || loading}>
+            <button data-actv-command="primary" type="submit" disabled={busy || loading}>
               {busy ? 'Guardando…' : 'Crear perfil y continuar'} <ArrowRight size={16} aria-hidden="true" />
             </button>
           </form>
@@ -242,7 +241,7 @@ function OrganizerHome() {
                 <h2 id="organizer-events-title" className={styles.heading}>Mis carreras</h2>
                 {profile.organizer_name && <p className={styles.muted}>{profile.organizer_name}</p>}
               </div>
-              <a href="#nueva-carrera" className={outlineButton}><Plus size={15} aria-hidden /> Nueva carrera</a>
+              <a href="#nueva-carrera" data-actv-command="secondary"><Plus size={15} aria-hidden /> Nueva carrera</a>
             </div>
             {profile.events.length === 0 ? (
               <p className={styles.empty}>Todavía no has creado carreras.</p>
@@ -293,7 +292,7 @@ function OrganizerHome() {
               </div>
             </fieldset>
             <details className={styles.address}>
-              <summary>Editar dirección de inscripción</summary>
+              <summary data-actv-disclosure>Editar dirección de inscripción</summary>
               <label>Enlace público de la carrera
                 <input className={paymentInput} value={eventSlug ?? raceSlug(eventName)}
                   onChange={(event) => setEventSlug(event.target.value)} placeholder="mi-carrera"
@@ -302,7 +301,7 @@ function OrganizerHome() {
                 <span id="race-link-hint" className={styles.muted}>/carreras/{eventSlug || raceSlug(eventName) || 'mi-carrera'}</span>
               </label>
             </details>
-            <button type="submit" className={primaryButton} disabled={busy || loading}>
+            <button data-actv-command="primary" type="submit" disabled={busy || loading}>
               <Plus size={17} aria-hidden="true" />{busy ? 'Guardando…' : 'Crear borrador'}
             </button>
           </form>
@@ -605,9 +604,9 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
             <header className={styles.header} data-window-heading>
               <div className={styles.topline}>
                 {viewingEvent
-                  ? <Link href="/organizadores"><ArrowLeft size={15} aria-hidden /> Mis carreras</Link>
+                  ? <Link href="/organizadores" data-actv-nav-item="tabs"><ArrowLeft size={15} aria-hidden /> Mis carreras</Link>
                   : <span>{session.user.email}</span>}
-                <button type="button" className={styles.signOut} onClick={() => void signOut()} disabled={busy || signingOut}>
+                <button data-actv-command="text" type="button" className={styles.signOut} onClick={() => void signOut()} disabled={busy || signingOut}>
                   <LogOut size={15} aria-hidden /> {signingOut ? 'Cerrando…' : 'Cerrar sesión'}
                 </button>
               </div>
@@ -641,7 +640,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
             {viewingEvent && !detail && (detailError
               ? <div className={styles.notice}>
                 <p role="alert">{detailError}</p>
-                <button type="button" className={outlineButton} onClick={() => { setDetailError(''); setDetailRefresh((current) => current + 1); }}>Reintentar</button>
+                <button data-actv-command="text" type="button" onClick={() => { setDetailError(''); setDetailRefresh((current) => current + 1); }}>Reintentar</button>
               </div>
               : <p className={styles.notice} role="status">Cargando la carrera…</p>)}
             {viewingEvent && detail && (
@@ -659,17 +658,17 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                   paneButtons.current[panes[index].id]?.focus();
                 }}>
                   {panes.map(({ id, title, status, tone, icon: Icon }) => (
-                    <button key={id} ref={node => { paneButtons.current[id] = node; }} type="button" data-actv-nav-item
+                    <button key={id} ref={node => { paneButtons.current[id] = node; }} type="button" data-actv-nav-item="rail"
                       aria-current={activePane === id ? 'true' : undefined} aria-controls="publication-panel" onClick={() => openPane(id)}>
                       <span className={styles.paneIcon}><Icon size={19} strokeWidth={1.65} aria-hidden="true" /></span>
                       <span className={styles.paneLabel}><strong>{title}</strong><small data-tone={tone}>{status}</small></span>
                       <ChevronRight className={styles.paneChevron} size={17} aria-hidden="true" />
                     </button>
                   ))}
-                  <Link className={styles.operationsLink} href={`/operaciones?evento=${eventId}`}>Abrir Operaciones <ArrowUpRight size={15} aria-hidden /></Link>
+                  <Link data-actv-nav-item="rail" className={styles.operationsLink} href={`/operaciones?evento=${eventId}`}>Abrir Operaciones <ArrowUpRight size={15} aria-hidden /></Link>
                 </nav>
                 <div id="publication-panel" className={styles.publicationPanel}>
-                  <button type="button" ref={paneBack} onClick={closePane} className={styles.paneBack}>
+                  <button data-actv-nav-item="back" type="button" ref={paneBack} onClick={closePane} className={styles.paneBack}>
                     <ArrowLeft size={17} aria-hidden="true" /> Publicación
                   </button>
                   <div className={styles.paneSlot} data-actv-pane hidden={activePane !== 'stripe'}>
@@ -679,16 +678,16 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                   {mpStatus && <section className={styles.fields} aria-label="Proveedor de pago">
                     <h3>Proveedor de pago del organizador</h3>
                     <p className={styles.muted}>La selección aplica a todas tus carreras. Los pedidos existentes conservan su proveedor.</p>
-                    <div className={styles.actions}>
-                      <button type="button" className={outlineButton} aria-pressed={mpStatus.provider === 'stripe'} disabled={busy} onClick={() => chooseProvider('stripe')}>Stripe</button>
-                      <button type="button" className={outlineButton} aria-pressed={mpStatus.provider === 'mercadopago'} disabled={busy || mpStatus.live_mode} onClick={() => chooseProvider('mercadopago')}>Mercado Pago de prueba</button>
+                    <div data-actv-selection role="group" aria-label="Elegir proveedor de pago">
+                      <button data-actv-select="segment" type="button" aria-pressed={mpStatus.provider === 'stripe'} disabled={busy} onClick={() => chooseProvider('stripe')}><Check aria-hidden="true" data-actv-check /> Stripe</button>
+                      <button data-actv-select="segment" type="button" aria-pressed={mpStatus.provider === 'mercadopago'} disabled={busy || mpStatus.live_mode} onClick={() => chooseProvider('mercadopago')}><Check aria-hidden="true" data-actv-check /> Mercado Pago de prueba</button>
                     </div>
                   </section>}
                   {showFeedback('provider')}
                   {usesMercadoPago ? <section className={styles.fields} aria-labelledby="mercado-pago-title">
                      <h2 id="mercado-pago-title">Cobros con Mercado Pago de prueba</h2>
                      <p className={styles.muted}>{mpStatus?.ready ? 'Cuenta vinculada.' : 'Conecta la cuenta del organizador para cobrar.'}</p>
-                     <button type="button" className={primaryButton} disabled={busy || signingOut} onClick={connectMercadoPago}>
+                     <button data-actv-command="primary" type="button" disabled={busy || signingOut} onClick={connectMercadoPago}>
                        {mpStatus?.ready ? 'Volver a vincular' : 'Conectar Mercado Pago'} <ArrowUpRight size={16} aria-hidden="true" />
                      </button>
                    </section> : <section className={styles.fields} aria-labelledby="stripe-title">
@@ -700,10 +699,10 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                       </p>
                     )}
                     <div className={styles.actions}>
-                      {!ready && <button type="button" className={primaryButton} disabled={busy || signingOut} onClick={() => stripeAction('onboard')}>
+                      {!ready && <button data-actv-command="primary" type="button" disabled={busy || signingOut} onClick={() => stripeAction('onboard')}>
                         {connection?.accountId ? 'Continuar en Stripe' : 'Conectar Stripe'} <ArrowUpRight size={16} aria-hidden="true" />
                       </button>}
-                      <button type="button" className={outlineButton} disabled={busy || signingOut} onClick={() => stripeAction('status')}>Consultar conexión</button>
+                      <button data-actv-command="text" type="button" disabled={busy || signingOut} onClick={() => stripeAction('status')}><RefreshCw size={15} aria-hidden="true" /> Consultar conexión</button>
                     </div>
                     {showFeedback('stripe')}
                   </section>}
@@ -722,8 +721,8 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                       <textarea className={paymentInput} name="pickup_details" rows={3} maxLength={500} defaultValue={publicDetails?.pickup_details ?? ''} disabled={busy || signingOut} />
                     </label>
                     <div className={styles.actions}>
-                      <button type="submit" className={primaryButton} disabled={busy || signingOut}>{busy ? 'Guardando…' : 'Guardar datos de la carrera'}</button>
-                      <button type="button" className={styles.textLink} disabled={busy || signingOut} onClick={() => { setFeedback(null); setEditingLogistics(false); requestAnimationFrame(() => logisticsButton.current?.focus()); }}>Cancelar</button>
+                      <button data-actv-command="primary" type="submit" disabled={busy || signingOut}>{busy ? 'Guardando…' : 'Guardar datos de la carrera'}</button>
+                      <button data-actv-command="text" type="button" className={styles.textLink} disabled={busy || signingOut} onClick={() => { setFeedback(null); setEditingLogistics(false); requestAnimationFrame(() => logisticsButton.current?.focus()); }}>Cancelar</button>
                     </div>
                     </form> : <>
                       <dl className={styles.savedValues}>
@@ -731,7 +730,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                         <div><dt>Hora de salida en Matamoros</dt><dd>{publicDetails?.start_time?.slice(0, 5) || 'Pendiente'}</dd></div>
                         <div><dt>Entrega de kits</dt><dd>{publicDetails?.pickup_details || 'Pendiente'}</dd></div>
                       </dl>
-                      <button ref={logisticsButton} type="button" className={outlineButton} disabled={busy || signingOut} onClick={() => { setFeedback(null); setEditingLogistics(true); }}>
+                      <button data-actv-command="secondary" ref={logisticsButton} type="button" disabled={busy || signingOut} onClick={() => { setFeedback(null); setEditingLogistics(true); }}>
                         {publicDetails?.venue || publicDetails?.start_time || publicDetails?.pickup_details ? 'Editar datos' : 'Agregar datos'} <ArrowRight size={16} aria-hidden="true" />
                       </button>
                     </>}
@@ -752,25 +751,25 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                       {listed && <p className={styles.muted}>Al cambiar la dirección, los enlaces que ya compartiste dejarán de abrir la inscripción.</p>}
                       <p className={styles.muted}>La dirección queda fija cuando la carrera recibe pedidos o inscripciones.</p>
                       <div className={styles.actions}>
-                        <button type="submit" className={primaryButton} disabled={busy || signingOut || slug.trim() === savedAddress}>Guardar dirección</button>
-                        <button type="button" className={styles.textLink} disabled={busy || signingOut} onClick={() => {
+                        <button data-actv-command="primary" type="submit" disabled={busy || signingOut || slug.trim() === savedAddress}>Guardar dirección</button>
+                        <button data-actv-command="text" type="button" className={styles.textLink} disabled={busy || signingOut} onClick={() => {
                           setFeedback(null); setEditingAddress(false); requestAnimationFrame(() => addressButton.current?.focus());
                         }}>Cancelar</button>
                       </div>
                     </form> : <>
                       <dl className={styles.savedValues}><div><dt>Dirección guardada</dt><dd className={styles.savedAddress}>/carreras/{savedAddress}</dd></div></dl>
                       <div className={styles.actions}>
-                        <button ref={addressButton} type="button" className={styles.textLink} disabled={busy || signingOut || Boolean(registrationChange)} onClick={() => {
+                        <button data-actv-command="text" ref={addressButton} type="button" className={styles.textLink} disabled={busy || signingOut || Boolean(registrationChange)} onClick={() => {
                           setFeedback(null); setSlug(savedAddress === eventId ? '' : savedAddress); setEditingAddress(true);
                         }}>Editar dirección</button>
-                        {listed && !openingBlocker && <Link className={styles.textLink} href={`/carreras/${encodeURIComponent(savedAddress)}`}>
+                        {listed && !openingBlocker && <Link data-actv-nav-item="tabs" className={styles.textLink} href={`/carreras/${encodeURIComponent(savedAddress)}`}>
                           Ver inscripción <ArrowUpRight size={15} aria-hidden="true" />
                         </Link>}
                       </div>
                     </>}
                     <div className={styles.registrationControls}>
                       {openingBlocker && <p className={styles.muted}>{openingBlocker}</p>}
-                      {!registrationChange ? <button ref={registrationButton} type="button" className={listed || nextStep === 'publish' ? outlineButton : primaryButton}
+                      {!registrationChange ? <button data-actv-command={listed ? 'danger' : nextStep === 'publish' ? 'secondary' : 'primary'} ref={registrationButton} type="button"
                         disabled={busy || signingOut || editingAddress || (!listed && Boolean(openingBlocker))} onClick={() => {
                           setFeedback(null); setRegistrationChange(listed ? 'close' : 'open');
                         }}>{registrationLabel}</button> : <form onSubmit={(event) => {
@@ -781,10 +780,10 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                           <p>{registrationChange === 'open' ? (detail.live_mode ? 'La carrera aceptará nuevas inscripciones y cobros reales.'
                             : 'La carrera aceptará nuevas inscripciones de prueba.') : 'Se detendrán las nuevas inscripciones en línea. Los pedidos existentes se conservarán.'}</p>
                           <div className={styles.actions}>
-                            <button type="submit" className={registrationChange === 'close' ? styles.closeButton : primaryButton}
+                            <button data-actv-command={registrationChange === 'close' ? 'confirm-danger' : 'primary'} type="submit"
                               disabled={busy || signingOut || (registrationChange === 'open' && Boolean(openingBlocker))}>{busy ? 'Confirmando…'
                                 : registrationChange === 'open' ? registrationLabel : 'Confirmar cierre'}</button>
-                            <button type="button" className={styles.textLink} disabled={busy || signingOut} onClick={() => {
+                            <button data-actv-command="text" type="button" className={styles.textLink} disabled={busy || signingOut} onClick={() => {
                               setFeedback(null); setRegistrationChange(null); requestAnimationFrame(() => registrationButton.current?.focus());
                             }}>Volver</button>
                           </div>
@@ -795,7 +794,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                   </div>
                 </div>
                 <div className={styles.publicationActions} data-pane-action={activePane === nextStep}>
-                  {nextStep && !registrationChange && !editingAddress && !editingLogistics && <button type="button" className={primaryButton}
+                  {nextStep && !registrationChange && !editingAddress && !editingLogistics && <button data-actv-command="primary" type="button"
                     disabled={busy || signingOut} onClick={nextLaunchAction}>{nextAction} <ArrowRight size={16} aria-hidden="true" /></button>}
                 </div>
               </div>

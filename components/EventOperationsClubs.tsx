@@ -168,17 +168,17 @@ export default function EventOperationsClubs() {
           value={form[key]} disabled={busy} onChange={event => setForm(previous => ({ ...previous, [key]: event.target.value }))} />
       </label>)}</div>
       {editing !== null && <p className="text-xs text-slate-600">Cambiar el nombre del directorio conserva los textos de club en perfiles y en inscripciones anteriores.</p>}
-      <div className="flex gap-2"><button type="submit" className={button} disabled={busy}>{busy ? 'Guardando…' : 'Guardar club'}</button>
-        {editing !== null && <button type="button" className={button} disabled={busy} onClick={() => { setEditing(null); setForm(empty); }}>Cancelar edición</button>}</div>
+      <div className="flex gap-2"><button data-actv-command="primary" type="submit" className={button} disabled={busy}>{busy ? 'Guardando…' : 'Guardar club'}</button>
+        {editing !== null && <button data-actv-command="text" type="button" className={button} disabled={busy} onClick={() => { setEditing(null); setForm(empty); }}>Cancelar edición</button>}</div>
     </form>
     <div className="flex flex-wrap items-end gap-3">
       <label className="min-w-48 flex-1 text-sm">Buscar club o responsable<input type="search" maxLength={120} className={field} value={query} onChange={event => { setQuery(event.target.value); setOffset(0); }} /></label>
       <label className="text-sm">Orden<select className={field} value={sort} onChange={event => { setSort(event.target.value); setOffset(0); }}>
         <option value="az">A–Z</option><option value="za">Z–A</option><option value="mayor">Más integrantes</option><option value="menor">Menos integrantes</option>
       </select></label>
-      <button type="button" className={button} disabled={loading} onClick={() => setRefresh(value => value + 1)}>Actualizar</button>
-      <button type="button" className={button} disabled={exporting || loading || !result} onClick={() => void exportDirectory('csv')}>Exportar búsqueda CSV</button>
-      <button type="button" className={button} disabled={exporting || loading || !result} onClick={() => void exportDirectory('xls')}>Exportar búsqueda Excel</button>
+      <button data-actv-command="text" type="button" className={button} disabled={loading} onClick={() => setRefresh(value => value + 1)}>Actualizar</button>
+      <button data-actv-command="secondary" type="button" className={button} disabled={exporting || loading || !result} onClick={() => void exportDirectory('csv')}>Exportar búsqueda CSV</button>
+      <button data-actv-command="secondary" type="button" className={button} disabled={exporting || loading || !result} onClick={() => void exportDirectory('xls')}>Exportar búsqueda Excel</button>
     </div>
     {loading && <p role="status">Consultando clubes…</p>}
     {result && <>
@@ -193,16 +193,16 @@ export default function EventOperationsClubs() {
             <div className="mt-2 flex flex-wrap gap-3 text-sm">{(['facebook_url', 'instagram_url', 'web_url'] as const).map(key => safeUrl(club[key]) && <a key={key} href={safeUrl(club[key])} target="_blank" rel="noopener noreferrer" className="underline">{labels[key]}</a>)}</div>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2"><button type="button" className={button} disabled={loading || busy} onClick={() => { setSelected(club); setMembers(null); setMembersLoading(true); setMemberError(''); setMemberQuery(''); setMemberOffset(0); }}>{club.total_atletas} integrantes</button>
-          <button type="button" className={button} disabled={loading || busy} onClick={() => edit(club)}>Editar</button>
-          <button type="button" className={button} disabled={loading || busy} onClick={() => void remove(club)}>Eliminar del directorio</button>
+        <div className="flex flex-wrap gap-2"><button data-actv-command="text" type="button" className={button} disabled={loading || busy} onClick={() => { setSelected(club); setMembers(null); setMembersLoading(true); setMemberError(''); setMemberQuery(''); setMemberOffset(0); }}>{club.total_atletas} integrantes</button>
+          <button data-actv-command="text" type="button" className={button} disabled={loading || busy} onClick={() => edit(club)}>Editar</button>
+          <button data-actv-command="danger" type="button" className={button} disabled={loading || busy} onClick={() => void remove(club)}>Eliminar del directorio</button>
         </div>
       </li>)}</ul>
-      <div className="flex gap-2"><button type="button" className={button} disabled={loading || offset === 0} onClick={() => setOffset(value => Math.max(0, value - pageSize))}>Anterior</button>
-        <button type="button" className={button} disabled={loading || offset + pageSize >= result.total} onClick={() => setOffset(value => value + pageSize)}>Siguiente</button></div>
+      <div className="flex gap-2"><button data-actv-command="text" type="button" className={button} disabled={loading || offset === 0} onClick={() => setOffset(value => Math.max(0, value - pageSize))}>Anterior</button>
+        <button data-actv-command="text" type="button" className={button} disabled={loading || offset + pageSize >= result.total} onClick={() => setOffset(value => value + pageSize)}>Siguiente</button></div>
     </>}
     {selected && <section className="space-y-3 rounded-xl border border-slate-300 p-4" aria-label={`Integrantes de ${selected.nombre}`}>
-      <div className="flex items-center justify-between gap-3"><h3 className="font-bold">Integrantes de {selected.nombre}</h3><button type="button" className={button} onClick={() => setSelected(null)}>Cerrar integrantes</button></div>
+      <div className="flex items-center justify-between gap-3"><h3 className="font-bold">Integrantes de {selected.nombre}</h3><button data-actv-command="text" type="button" className={button} onClick={() => setSelected(null)}>Cerrar integrantes</button></div>
       <label className="block text-sm">Buscar nombre o teléfono<input type="search" maxLength={120} className={field} value={memberQuery} onChange={event => { setMemberQuery(event.target.value); setMemberOffset(0); }} /></label>
       {membersLoading && <p role="status">Consultando integrantes…</p>}{memberError && <p role="alert" className="text-red-800">{memberError}</p>}
       {members && <><p className="text-sm">{members.total} integrantes encontrados · página {Math.floor(memberOffset / pageSize) + 1}</p>
@@ -211,8 +211,8 @@ export default function EventOperationsClubs() {
           {member.telefono && <div className="mt-1 flex gap-3 text-sm"><a href={`tel:${member.telefono.replace(/[^+\d]/g, '')}`} className="underline">Llamar: {member.telefono}</a>
             <a href={`https://wa.me/?text=${encodeURIComponent(`Hola ${member.nombre}, te contactamos de ACTV.`)}`} target="_blank" rel="noopener noreferrer" className="underline">WhatsApp</a></div>}
         </li>)}</ul>
-        <div className="flex gap-2"><button type="button" className={button} disabled={membersLoading || memberOffset === 0} onClick={() => setMemberOffset(value => Math.max(0, value - pageSize))}>Anterior</button>
-          <button type="button" className={button} disabled={membersLoading || memberOffset + pageSize >= members.total} onClick={() => setMemberOffset(value => value + pageSize)}>Siguiente</button></div>
+        <div className="flex gap-2"><button data-actv-command="text" type="button" className={button} disabled={membersLoading || memberOffset === 0} onClick={() => setMemberOffset(value => Math.max(0, value - pageSize))}>Anterior</button>
+          <button data-actv-command="text" type="button" className={button} disabled={membersLoading || memberOffset + pageSize >= members.total} onClick={() => setMemberOffset(value => value + pageSize)}>Siguiente</button></div>
       </>}
     </section>}
   </section>;

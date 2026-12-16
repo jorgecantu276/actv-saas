@@ -64,15 +64,15 @@ export default async function RacesPage({ searchParams }: { searchParams: Promis
               <label htmlFor="race-search">Buscar por carrera, distancia o sede</label>
               <div>
                 <input className="actv-control" id="race-search" name="q" type="search" maxLength={80} defaultValue={search} />
-                <button type="submit" className={styles.buy}>Buscar</button>
-                {search && <Link href="/carreras" className={styles.textLink}>Limpiar búsqueda</Link>}
+                <button data-actv-command="secondary" type="submit">Buscar</button>
+                {search && <Link data-actv-nav-item="tabs" href="/carreras" className={styles.textLink}>Limpiar búsqueda</Link>}
               </div>
             </form>}
             {unavailable ? (
               <div className={styles.notice}>
                 <p role="alert">No pudimos cargar las carreras.</p>
                 <form action="/carreras" method="get">
-                  <button type="submit" className={styles.textLink}>Volver a cargar</button>
+                  <button data-actv-command="text" type="submit" className={styles.textLink}>Volver a cargar</button>
                 </form>
               </div>
             ) : races.length === 0 ? (
@@ -89,11 +89,14 @@ export default async function RacesPage({ searchParams }: { searchParams: Promis
                     <ul className={styles.races} role="list">
                       {entries.map((race) => (
                         <li key={race.event_id} className={styles.race}>
-                          <time dateTime={race.date} className={styles.date}>
-                            <span className="sr-only">{raceDate(race.date)}</span>
-                            <span aria-hidden="true">{dayOfWeek.format(new Date(race.date + 'T12:00:00Z'))}</span>
-                            <strong aria-hidden="true">{race.date.slice(8, 10)}</strong>
-                          </time>
+                          <div className={styles.raceLead}>
+                            {race.image_url && <RacePhoto src={race.image_url} alt="" className={styles.racePhoto} sizes="64px" />}
+                            <time dateTime={race.date} className={styles.date}>
+                              <span className="sr-only">{raceDate(race.date)}</span>
+                              <span aria-hidden="true">{dayOfWeek.format(new Date(race.date + 'T12:00:00Z'))}</span>
+                              <strong aria-hidden="true">{race.date.slice(8, 10)}</strong>
+                            </time>
+                          </div>
                           <div className={styles.raceDetails}>
                             <h4>{race.name}</h4>
                             {race.distance && race.distance !== 'Por confirmar' && <p>{race.distance}</p>}
@@ -101,7 +104,7 @@ export default async function RacesPage({ searchParams }: { searchParams: Promis
                           </div>
                           <div className={styles.entry}>
                             <span>{raceAvailability(race)}</span>
-                            <Link href={'/carreras/' + encodeURIComponent(race.slug)} className={race.available > 0 && !race.sales_paused && race.phase !== 'cancelled' ? styles.buy : styles.textLink}>
+                            <Link data-actv-command="secondary" href={'/carreras/' + encodeURIComponent(race.slug)}>
                               Ver carrera<span className="sr-only"> {race.name}</span> <ArrowUpRight size={16} aria-hidden="true" />
                             </Link>
                           </div>
@@ -128,7 +131,7 @@ export default async function RacesPage({ searchParams }: { searchParams: Promis
               </div>
               <figcaption>{archivePhoto.title}</figcaption>
             </figure>
-            <Link href="/inicio#race-archive-title" className={styles.textLink}>
+            <Link data-actv-nav-item="tabs" href="/inicio#race-archive-title" className={styles.textLink}>
               Ver archivo de carreras <ArrowUpRight size={16} aria-hidden="true" />
             </Link>
           </aside>

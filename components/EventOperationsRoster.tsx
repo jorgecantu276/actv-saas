@@ -141,7 +141,7 @@ export default function EventOperationsRoster({ eventId, eventDate, onReviewKit 
       <div className={styles.deskIndex}>
       <div className={styles.rosterTop}>
         <h2 className={styles.heading}><label htmlFor="actv-roster-search">Folio o participante</label></h2>
-        <button className={styles.rosterAction} onClick={reload} disabled={loading || busy}>
+        <button data-actv-command="text" className={styles.rosterAction} onClick={reload} disabled={loading || busy}>
           <RefreshCw size={16} aria-hidden="true" /> {error && !data ? 'Reintentar' : 'Actualizar'}
         </button>
       </div>
@@ -149,7 +149,7 @@ export default function EventOperationsRoster({ eventId, eventDate, onReviewKit 
         <Search className={styles.searchIcon} size={22} aria-hidden="true" />
         <input ref={search} id="actv-roster-search" className="actv-control" type="search" value={query} maxLength={120} placeholder="Ej. ACTV-042 o Ana Torres"
           onChange={event => updateQuery(event.target.value)} />
-        {query && <button type="button" className={styles.clearRosterSearch} aria-label="Limpiar búsqueda"
+        {query && <button data-actv-command="icon" type="button" className={styles.clearRosterSearch} aria-label="Limpiar búsqueda"
           onClick={() => { updateQuery(''); search.current?.focus(); }}><X size={19} aria-hidden="true" /></button>}
       </div>
       {data && !data.can_record && <p className={styles.rosterSchedule}><Clock3 size={16} aria-hidden="true" />
@@ -175,8 +175,8 @@ export default function EventOperationsRoster({ eventId, eventDate, onReviewKit 
         {data.rows.length > 0 && <div className={styles.deskResults} aria-busy={loading}>
           <table role="table" aria-label="Inscripciones encontradas">
             <tbody>{data.rows.map(row => <tr key={row.id}>
-              <td><button type="button" data-actv-nav-item aria-pressed={selectedId === row.id} onClick={() => selectRow(row)} disabled={loading || busy}>
-                <strong>{nameOf(row)}</strong>
+              <td><button data-actv-select="row" type="button" aria-pressed={selectedId === row.id} onClick={() => selectRow(row)} disabled={loading || busy}>
+                <strong>{nameOf(row)}</strong><Check aria-hidden="true" data-actv-check />
                 <span>{row.folio_asignado} · {row.attended ? 'Presente' : row.entry_allowed ? 'Acceso vigente' : 'Acceso no vigente'}</span>
               </button></td>
             </tr>)}</tbody>
@@ -184,15 +184,15 @@ export default function EventOperationsRoster({ eventId, eventDate, onReviewKit 
         </div>}
         {!loading && data.rows.length === 0 && <div className={styles.rosterEmpty}>
           <p className={styles.muted}>{query.trim() || filter !== 'all' ? 'Sin resultados. Prueba con otro folio, nombre o filtro.' : 'Todavía no hay inscripciones para esta carrera.'}</p>
-          {filter !== 'all' && <button type="button" className={styles.rosterAction} onClick={() => { changeFilter('all'); search.current?.focus(); }}>Quitar filtro</button>}
+          {filter !== 'all' && <button data-actv-command="text" type="button" className={styles.rosterAction} onClick={() => { changeFilter('all'); search.current?.focus(); }}>Quitar filtro</button>}
         </div>}
         {data.total > 30 && <div className={styles.pager}>
-          <button className={styles.button} disabled={offset === 0 || loading} onClick={() => { setSelectedId(null); setOffset(Math.max(0, offset - 30)); }}>Anterior</button>
+          <button data-actv-command="text" className={styles.button} disabled={offset === 0 || loading} onClick={() => { setSelectedId(null); setOffset(Math.max(0, offset - 30)); }}>Anterior</button>
           <span>{offset + 1}–{Math.min(offset + 30, data.total)} de {data.total}</span>
-          <button className={styles.button} disabled={offset + 30 >= data.total || loading} onClick={() => { setSelectedId(null); setOffset(offset + 30); }}>Siguiente</button>
+          <button data-actv-command="text" className={styles.button} disabled={offset + 30 >= data.total || loading} onClick={() => { setSelectedId(null); setOffset(offset + 30); }}>Siguiente</button>
         </div>}
         <details className={styles.disclosure}>
-          <summary>Totales de la carrera</summary>
+          <summary data-actv-disclosure>Totales de la carrera</summary>
           <dl className={styles.stats}>{Object.entries({
             Inscripciones: data.stats.registrations, 'Accesos vigentes': data.stats.eligible,
             'Pago histórico sin validar': data.stats.legacy_unknown, 'No vigentes': data.stats.ineligible,
@@ -213,10 +213,10 @@ export default function EventOperationsRoster({ eventId, eventDate, onReviewKit 
             {selected.actv_eligible === null && <div><dt>Pago</dt><dd>Histórico sin validar</dd></div>}
           </dl>
           <div className={styles.deskActions}>
-            {canCheckIn && <button className={styles.checkInAction} onClick={() => void attendance(selected)} disabled={busy || loading}><Check size={17} aria-hidden="true" /> Registrar asistencia</button>}
-            <button className={styles.rosterAction} onClick={() => setRegistration(selected)} disabled={loading}>Detalle <ArrowUpRight size={15} aria-hidden="true" /></button>
-            {data?.can_sell && <button className={styles.rosterAction} onClick={() => void openReceipt(selected.id)} disabled={busy || loading}><ReceiptText size={15} aria-hidden="true" /> Recibo</button>}
-            {data?.can_sell && selected.folio_asignado && onReviewKit && <button type="button" className={styles.rosterAction}
+            {canCheckIn && <button data-actv-command="primary" className={styles.checkInAction} onClick={() => void attendance(selected)} disabled={busy || loading}><Check size={17} aria-hidden="true" /> Registrar asistencia</button>}
+            <button data-actv-command="secondary" className={styles.rosterAction} onClick={() => setRegistration(selected)} disabled={loading}>Detalle <ArrowUpRight size={15} aria-hidden="true" /></button>
+            {data?.can_sell && <button data-actv-command="text" className={styles.rosterAction} onClick={() => void openReceipt(selected.id)} disabled={busy || loading}><ReceiptText size={15} aria-hidden="true" /> Recibo</button>}
+            {data?.can_sell && selected.folio_asignado && onReviewKit && <button data-actv-command="text" type="button" className={styles.rosterAction}
               disabled={busy || loading} onClick={() => onReviewKit(selected.folio_asignado, selected.kit_entregado === true)}>
               <PackageCheck size={17} aria-hidden="true" /> Revisar kit
             </button>}
@@ -226,7 +226,7 @@ export default function EventOperationsRoster({ eventId, eventDate, onReviewKit 
       {registration && <dialog ref={dialog} className={styles.recordDialog} aria-labelledby="registration-detail-title" onClose={() => setRegistration(null)}>
         <div className={styles.recordHeader}>
           <h2 id="registration-detail-title">Folio {registration.folio_asignado}</h2>
-          <button className={styles.rosterAction} onClick={() => dialog.current?.close()}>Cerrar detalle <X size={18} aria-hidden="true" /></button>
+          <button data-actv-command="text" className={styles.rosterAction} onClick={() => dialog.current?.close()}>Cerrar detalle <X size={18} aria-hidden="true" /></button>
         </div>
         <RegistrationRecord registrationId={registration.id} onChanged={reload}/>
         <AttendanceRecord registrationId={registration.id} onChanged={reload}/>

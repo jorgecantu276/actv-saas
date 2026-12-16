@@ -177,8 +177,8 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
 
 
 
-      {userRole === 'Administrador' && event && <Link href={`/pagos?evento=${encodeURIComponent(event.id)}`} className="no-print inline-flex w-fit items-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white">
-        Ver pagos de esta carrera
+      {userRole === 'Administrador' && event && <Link href={`/pagos?evento=${encodeURIComponent(event.id)}`} data-actv-nav-item="tabs" className="no-print w-fit px-2 text-sm font-semibold text-[var(--actv-focus)]">
+        Ver pagos de esta carrera <span aria-hidden="true">↗</span>
       </Link>}
 
       {loadError && <p role="alert" className="rounded-xl bg-red-50 p-4 text-red-800">{loadError}</p>}
@@ -197,10 +197,10 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
           <div className="flex flex-wrap gap-3 w-full xl:w-auto">
             {(userRole === 'Administrador' || userRole === 'Moderador') && (
               <>
-                <button disabled={exporting || cargando || !serverTotal || Boolean(loadError)} onClick={() => void exportarCSV()} className="flex-1 md:flex-none text-xs font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 px-4 py-2.5 rounded-xl transition-all flex items-center justify-center shadow-sm disabled:opacity-50">
+                <button data-actv-command="secondary" disabled={exporting || cargando || !serverTotal || Boolean(loadError)} onClick={() => void exportarCSV()} className="flex-1 md:flex-none">
                   <Download className="w-4 h-4 mr-2 text-green-600" /> Exportar CSV
                 </button>
-                <button disabled={exporting || cargando || !serverTotal || Boolean(loadError)} onClick={() => void exportarXLSX()} className="flex-1 md:flex-none text-xs font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 px-4 py-2.5 rounded-xl transition-all flex items-center justify-center shadow-sm disabled:opacity-50">
+                <button data-actv-command="secondary" disabled={exporting || cargando || !serverTotal || Boolean(loadError)} onClick={() => void exportarXLSX()} className="flex-1 md:flex-none">
                   <FileSpreadsheet className="w-4 h-4 mr-2 text-indigo-600" /> Exportar Excel
                 </button>
               </>
@@ -212,19 +212,19 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-8">
           <div className="relative group">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 group-focus-within:text-slate-900 transition-colors" />
-            <input
+            <input data-actv-field
               type="text"
               aria-label="Buscar en esta carrera por nombre o folio"
               placeholder="Buscar nombre o folio..."
-              className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-xl outline-none text-sm focus:border-slate-400 focus:ring-4 focus:ring-slate-900/5 transition-all text-slate-900 placeholder:text-slate-400 font-medium"
+              className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-xl text-sm focus:border-slate-400 text-slate-900 placeholder:text-slate-400 font-medium"
               value={busqueda}
               onChange={(e) => cambiarBusqueda(e.target.value)}
             />
           </div>
 
           <div className="relative">
-            <select
-              className="w-full bg-slate-50 border border-slate-200 p-3 px-4 rounded-xl outline-none text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400 transition-all"
+            <select data-actv-field
+              className="w-full bg-slate-50 border border-slate-200 p-3 px-4 rounded-xl text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400"
               aria-label="Carrera del reporte"
               value={eventId}
               disabled={eventos.length < 2}
@@ -238,8 +238,8 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
 
           <div className="relative">
             <ArrowUpDown className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
-            <select
-              className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-xl outline-none text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400 transition-all"
+            <select data-actv-field
+              className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-xl text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400"
               value={orden}
               aria-label="Ordenar inscripciones"
               onChange={(e) => cambiarOrden(e.target.value)}
@@ -288,9 +288,8 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
                       <td className="px-6 py-4 text-slate-500 font-medium">{new Date(i.created_at).toLocaleDateString('es-MX')}</td>
                       <td className="px-6 py-4 font-black text-red-600 text-base">{i.folio_asignado}</td>
                       <td className="px-6 py-4">
-                        <button
+                        <button data-actv-command="text"
                           onClick={() => verHistorial(i.atleta_id)}
-                          className="font-bold text-blue-600 hover:text-blue-800 hover:underline tracking-tight text-left focus-visible:outline-2 focus-visible:outline-offset-2"
                         >
                           {capitalizarNombres(i.atletas?.nombre)} {capitalizarNombres(i.atletas?.apellido)}
                         </button>
@@ -324,7 +323,7 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
 
                       <td className="px-6 py-4 text-right">
                         <div className="flex justify-end gap-2 opacity-100 lg:opacity-0 group-hover:opacity-100 transition-opacity">
-                          <button disabled={!puedeReimprimir(i)} onClick={() => reimprimirTicket(i)} className="p-2 bg-white border border-slate-200 text-slate-600 rounded-xl hover:bg-slate-50 hover:text-slate-900 hover:border-slate-300 transition-all shadow-sm disabled:opacity-40" title="Consultar recibo" aria-label={`Consultar recibo del folio ${i.folio_asignado}`}>
+                          <button data-actv-command="icon" disabled={!puedeReimprimir(i)} onClick={() => reimprimirTicket(i)} title="Consultar recibo" aria-label={`Consultar recibo del folio ${i.folio_asignado}`}>
                             <Printer className="w-4 h-4" />
                           </button>
                         </div>
@@ -349,10 +348,9 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
                 Mostrando <span className="text-slate-900">{indexPrimeraInscripcion + 1}</span> a <span className="text-slate-900">{Math.min(indexUltimaInscripcion, serverTotal)}</span> de <span className="text-blue-600">{serverTotal}</span> inscripciones
               </p>
               <div className="flex items-center gap-2">
-                <button
+                <button data-actv-command="icon" aria-label="Página anterior"
                   onClick={() => setPaginaActual(prev => Math.max(prev - 1, 1))}
                   disabled={paginaActual === 1}
-                  className="p-2.5 bg-white border border-slate-200 rounded-xl text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
                 >
                   <ChevronLeft className="w-5 h-5" />
                 </button>
@@ -360,10 +358,10 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
                 <div className="flex items-center bg-slate-50 border border-slate-200 rounded-xl px-3 py-1 text-[11px] font-black text-slate-700 tracking-widest uppercase">
                   <span className="mr-2">Página</span>
                   <div className="relative">
-                    <select
+                    <select data-actv-field
                       value={paginaActual}
                       onChange={(e) => setPaginaActual(Number(e.target.value))}
-                      className="bg-white border border-slate-200 rounded-lg py-1.5 pl-3 pr-7 outline-none text-xs font-bold text-slate-900 appearance-none cursor-pointer focus:border-slate-400 shadow-sm"
+                      className="bg-white border border-slate-200 rounded-lg py-1.5 pl-3 pr-7 text-xs font-bold text-slate-900 appearance-none cursor-pointer focus:border-slate-400 shadow-sm"
                     >
                       {Array.from({ length: totalPaginas }, (_, i) => (
                         <option key={i + 1} value={i + 1}>{i + 1}</option>
@@ -374,10 +372,9 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
                   <span className="ml-2">/ {totalPaginas}</span>
                 </div>
 
-                <button
+                <button data-actv-command="icon" aria-label="Página siguiente"
                   onClick={() => setPaginaActual(prev => Math.min(prev + 1, totalPaginas))}
                   disabled={paginaActual === totalPaginas}
-                  className="p-2.5 bg-white border border-slate-200 rounded-xl text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
                 >
                   <ChevronRight className="w-5 h-5" />
                 </button>
@@ -390,9 +387,9 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
       {/* ✅ MODAL: HISTORIAL DEL ATLETA */}
       {isMounted && atletaHistorial && createPortal(
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[99999] p-4 sm:p-6 no-print overflow-y-auto">
-          <div className="bg-white rounded-[32px] p-6 sm:p-8 max-w-md w-full shadow-2xl relative animate-in zoom-in-95 duration-200 my-auto max-h-[90vh] overflow-y-auto custom-scrollbar flex flex-col">
+          <div data-actv-december data-actv-window className="rounded-xl p-6 sm:p-8 max-w-md w-full shadow-2xl relative animate-in zoom-in-95 duration-200 my-auto max-h-[90vh] overflow-y-auto custom-scrollbar flex flex-col">
 
-            <button type="button" onClick={() => setAtletaHistorial(null)} className="absolute top-5 right-5 sm:top-6 sm:right-6 text-slate-400 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-full p-2 transition-all z-20"><X size={20}/></button>
+            <button data-actv-command="icon" aria-label="Cerrar historial" type="button" onClick={() => setAtletaHistorial(null)} className="absolute top-5 right-5 sm:top-6 sm:right-6 z-20"><X size={20}/></button>
 
             <div className="mb-6 pr-8 flex-shrink-0">
               <div className="bg-indigo-50 w-12 h-12 rounded-2xl flex items-center justify-center mb-4 border border-indigo-100">
@@ -405,8 +402,8 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
             <div className="mb-4 flex-shrink-0">
               <div className="relative">
                 <ArrowUpDown className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
-                <select
-                  className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-xl outline-none text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400 transition-all"
+                <select data-actv-field
+                  className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-xl text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400"
                   value={ordenHistorial}
                   onChange={(e) => setOrdenHistorial(e.target.value)}
                 >
@@ -436,10 +433,9 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
                       <span className="text-slate-600 font-medium block">{insc.paquete_comprado}</span>
                       <span className="font-bold text-slate-600 mt-0.5 block">{describePago(insc)}</span>
                     </div>
-                    <button
+                    <button data-actv-command="text"
                       disabled={!puedeReimprimir(insc)}
                       onClick={() => reimprimirTicket(insc)}
-                      className="flex items-center bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 px-3 py-1.5 rounded-lg transition-colors font-bold shadow-sm active:scale-95"
                     >
                       <Printer className="w-3.5 h-3.5 mr-1.5" /> Ticket
                     </button>

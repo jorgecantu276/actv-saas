@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, Plus } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Plus } from 'lucide-react';
 import {
   formattedPrice, orderStatusPath, paymentFunction, PaymentsError, providerLabels,
   type MercadoPagoPayment as MercadoPagoState, type OnlineProvider, type OrderStatus,
@@ -421,7 +421,7 @@ export default function Checkout({ slug }: { slug: string }) {
   return (
     <PublicSite active="/carreras">
       <div className={styles.section} data-registration-intro={!compactContext}>
-      <Link className={styles.back} href="/carreras"><ArrowLeft size={16} aria-hidden="true" /> Calendario</Link>
+      <Link data-actv-nav-item="tabs" className={styles.back} href="/carreras"><ArrowLeft size={16} aria-hidden="true" /> Calendario</Link>
       <header className={`${compactContext ? styles.entryContext : styles.heading} ${styles.photoContext}`} data-compact={compactContext}>
         <div>
         {!compactContext && <p className={styles.kicker}>Detalles de la carrera</p>}
@@ -441,13 +441,13 @@ export default function Checkout({ slug }: { slug: string }) {
       {!race && error && (
         <>
           <p role="alert" className={styles.error}>{error}</p>
-          <button type="button" className={styles.outline} onClick={refreshRace}>Volver a cargar</button>
+          <button data-actv-command="text" type="button" className={styles.outline} onClick={refreshRace}>Volver a cargar</button>
         </>
       )}
       {recovering && <p role="status" className={styles.notice}>Buscando un pedido en curso…</p>}
       {recoveryFailed && <div className={styles.notice}>
         <p>No pudimos recuperar el pedido en curso.</p>
-        <button type="button" className={styles.outline} onClick={() => {
+        <button data-actv-command="secondary" type="button" className={styles.outline} onClick={() => {
           setRecovering(true); setRecoveryFailed(false); setRecoveryRound(round => round + 1);
         }}>Volver a consultar</button>
       </div>}
@@ -456,13 +456,13 @@ export default function Checkout({ slug }: { slug: string }) {
         {order.status === 'issued' && order.folios.length > 0 && <>
           <h2 data-actv-swap>Inscripción confirmada</h2>
           <ul>{order.folios.map(folio => <li key={folio}>Folio {folio}</li>)}</ul>
-          <Link className={styles.outline} href={orderStatusPath(order.orderId, order.orderToken)}>Consultar folios y recibo</Link>
+          <Link data-actv-nav-item="tabs" className={styles.outline} href={orderStatusPath(order.orderId, order.orderToken)}>Consultar folios y recibo</Link>
         </>}
         {order.status === 'review' && <p>Recibimos el pago y estamos revisando la inscripción. Pedido {order.orderId}.</p>}
         {order.status === 'voided' && <p>La inscripción de este pedido quedó anulada.</p>}
         {order.status === 'closed' && <>
           <p>El pedido quedó cerrado.</p>
-          <button type="button" className={styles.outline} onClick={() => {
+          <button data-actv-command="secondary" type="button" className={styles.outline} onClick={() => {
             sessionStorage.removeItem(storageKey);
             requestIdentity.current = null;
             submittedPayload.current = null;
@@ -482,17 +482,17 @@ export default function Checkout({ slug }: { slug: string }) {
           : !order.paymentNeedsReview && mercadoPago?.retryAllowed && order.amount ? <>
             <MercadoPagoPayment publicKey={mercadoPago.publicKey} amount={order.amount}
               total={formattedPrice(order.amount, order.currency ?? 'mxn')} onPay={payMercadoPago} />
-            <button type="button" className={styles.outline} disabled={submitting} onClick={() => void cancelOrder()}>
+            <button data-actv-command="danger" type="button" className={styles.outline} disabled={submitting} onClick={() => void cancelOrder()}>
               Cancelar el pedido
             </button>
           </> : <>
           <p role="status" data-actv-swap>{order.paymentNeedsReview
             ? 'Venció la reserva y el pago sigue sin confirmarse. Conserva este pedido y comunícate con ACTV antes de volver a pagar.'
             : checking ? 'Estamos verificando tu pago.' : 'El pago sigue pendiente.'}</p>
-          <button type="button" className={styles.outline} disabled={submitting} onClick={() => {
+          <button data-actv-command="secondary" type="button" className={styles.outline} disabled={submitting} onClick={() => {
             setChecking(false); setError(''); setOpenRound(round => round + 1);
           }}>{order.paymentNeedsReview ? 'Consultar estado del pago' : 'Revisar o continuar pago'}</button>
-          {!usesMercadoPago && <button type="button" className={styles.outline} disabled={submitting} onClick={() => void cancelOrder()}>
+          {!usesMercadoPago && <button data-actv-command="danger" type="button" className={styles.outline} disabled={submitting} onClick={() => void cancelOrder()}>
             Cancelar el pedido
           </button>}
         </>)}
@@ -503,14 +503,14 @@ export default function Checkout({ slug }: { slug: string }) {
             <section className={styles.workflowPanel} aria-labelledby="race-update">
               <h2 id="race-update">{race.phase === 'cancelled' ? 'Carrera cancelada' : race.phase === 'postponed' ? 'Carrera aplazada' : race.sales_paused ? 'Inscripciones pausadas' : 'Aviso de la carrera'}</h2>
               {race.public_message && <p>{race.public_message}</p>}
-              {race.sales_paused && <Link className={styles.outline} href="/mi-actv">Consultar mis folios en Mi ACTV</Link>}
+              {race.sales_paused && <Link data-actv-nav-item="tabs" className={styles.outline} href="/mi-actv">Consultar mis folios en Mi ACTV</Link>}
             </section>
           )}
           {!canRegister ? (
             <>
               {!race.sales_paused && race.phase !== 'cancelled' && <p className={styles.notice}>No hay lugares disponibles para inscripción en línea.</p>}
               {error && <p role="alert" className={styles.error}>{error}</p>}
-              {race.phase !== 'cancelled' && <button type="button" id="checkout-refresh-availability" className={styles.outline} onClick={refreshRace} disabled={loading}>Actualizar disponibilidad</button>}
+              {race.phase !== 'cancelled' && <button data-actv-command="text" type="button" id="checkout-refresh-availability" className={styles.outline} onClick={refreshRace} disabled={loading}>Actualizar disponibilidad</button>}
             </>
           ) : (
             <>
@@ -522,7 +522,7 @@ export default function Checkout({ slug }: { slug: string }) {
               </ul>
               {race.pickup_details && <p><strong>Entrega de kit.</strong> {race.pickup_details}</p>}
               <p>Inscríbete sin cuenta. Puedes agregar acompañantes.</p>
-              <button type="button" className={styles.action + ' ' + styles.beginEntry} onClick={beginEntry}>
+              <button data-actv-command="primary" type="button" className={styles.action + ' ' + styles.beginEntry} onClick={beginEntry}>
                 Empezar inscripción <ArrowRight size={19} aria-hidden="true" />
               </button>
             </section>
@@ -532,7 +532,7 @@ export default function Checkout({ slug }: { slug: string }) {
                 <h2 id={reviewHeadingId} className={styles.workflowTitle} tabIndex={-1}>2. Revisa tu inscripción</h2>
                 <div className={styles.reviewContact}>
                   <p>Correo de contacto <strong>{buyerEmail.trim()}</strong></p>
-                  {!providerLocked && <button type="button" className={styles.textButton} onClick={() => editDetails()}>Editar correo de contacto</button>}
+                  {!providerLocked && <button data-actv-command="text" type="button" className={styles.textButton} onClick={() => editDetails()}>Editar correo de contacto</button>}
                 </div>
                 <ul className={styles.reviewItems} role="list">
                   {participants.map((participant, index) => {
@@ -545,13 +545,13 @@ export default function Checkout({ slug }: { slug: string }) {
                       </div>
                       <div className={styles.reviewActions}>
                         {option && <strong>{formattedPrice(option.amountMinor, option.currency)}</strong>}
-                        {!providerLocked && <button type="button" aria-label={'Editar participante ' + (index + 1)}
+                        {!providerLocked && <button data-actv-command="text" type="button" aria-label={'Editar participante ' + (index + 1)}
                           className={styles.textButton} onClick={() => editDetails(participant.rowId)}>Editar datos</button>}
                       </div>
                     </li>;
                   })}
                 </ul>
-                {!providerLocked && participants.length < maxParticipants && <button type="button" className={styles.outline} onClick={addParticipant}>
+                {!providerLocked && participants.length < maxParticipants && <button data-actv-command="secondary" type="button" className={styles.outline} onClick={addParticipant}>
                   Agregar participante <Plus size={15} aria-hidden="true" />
                 </button>}
               </section> : <section key="entry" className={`${styles.fields} actv-reveal`} aria-labelledby={formHeadingId}>
@@ -588,9 +588,10 @@ export default function Checkout({ slug }: { slug: string }) {
                 </div>}
                 {!reviewEdit && participants.length > 1 && <ul className={styles.participantPicker} aria-label="Participantes" role="list">
                   {participants.map((participant, index) => <li key={participant.rowId}>
-                    <button type="button" aria-pressed={active?.rowId === participant.rowId} aria-controls="checkout-participant"
+                    <button data-actv-select="row" type="button" aria-pressed={active?.rowId === participant.rowId} aria-controls="checkout-participant"
                       className={styles.participantSwitch} onClick={() => pickParticipant(participant.rowId)}>
                       <strong>{(index + 1) + '. ' + (participantName(participant) || 'Participante')}</strong>
+                      <Check aria-hidden="true" data-actv-check />
                       <span>{participantIssues.get(participant.rowId)?.length ? 'Faltan datos' : 'Datos completos'}</span>
                     </button>
                   </li>)}
@@ -603,10 +604,10 @@ export default function Checkout({ slug }: { slug: string }) {
                   } : undefined} />}
                 {removeRequested && active && <div className={`${styles.removeConfirm} actv-reveal`}>
                   <p>¿Quitar a {participantName(active) || 'este participante'} de tu inscripción?</p>
-                  <button id="checkout-confirm-remove" type="button" className={styles.outline} onClick={removeParticipant}>Sí, quitar</button>
-                  <button type="button" className={styles.textButton} onClick={() => pickParticipant(active.rowId)}>Conservar</button>
+                  <button data-actv-command="confirm-danger" id="checkout-confirm-remove" type="button" className={styles.outline} onClick={removeParticipant}>Sí, quitar</button>
+                  <button data-actv-command="text" type="button" className={styles.textButton} onClick={() => pickParticipant(active.rowId)}>Conservar</button>
                 </div>}
-                {!reviewEdit && participants.length < maxParticipants && <button type="button" className={styles.outline + ' ' + styles.add}
+                {!reviewEdit && participants.length < maxParticipants && <button data-actv-command="secondary" type="button" className={styles.outline + ' ' + styles.add}
                   onClick={addParticipant} disabled={needsRefresh || loading}>Agregar participante <Plus size={15} aria-hidden="true" /></button>}
               </section>}
               <aside className={styles.summary} aria-labelledby={reviewEdit ? undefined : 'order-summary'}>
@@ -630,8 +631,8 @@ export default function Checkout({ slug }: { slug: string }) {
                     </label>)}
                   </fieldset>}
                   {error && <p id={paymentErrorId} role="alert" tabIndex={-1} className={styles.error}>{error}</p>}
-                  {needsRefresh && <button type="button" className={styles.outline} onClick={refreshRace} disabled={loading}>Actualizar disponibilidad</button>}
-                  {!needsRefresh && <button type="submit" className={styles.action} disabled={submitting || loading || participants.length > maxParticipants}>
+                  {needsRefresh && <button data-actv-command="text" type="button" className={styles.outline} onClick={refreshRace} disabled={loading}>Actualizar disponibilidad</button>}
+                  {!needsRefresh && <button data-actv-command="primary" type="submit" className={styles.action} disabled={submitting || loading || participants.length > maxParticipants}>
                     {submitting ? 'Abriendo pago…' : reviewing && providerLocked ? 'Reintentar el mismo pago' : reviewing ? `Continuar a ${providerLabels[selectedProvider ?? provider]}` : reviewEdit ? 'Guardar y volver a la revisión' : 'Revisar inscripción'} <ArrowRight size={19} aria-hidden="true" />
                   </button>}
                 </div>

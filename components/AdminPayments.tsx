@@ -214,7 +214,7 @@ export default function AdminPayments({ initialQuery }: { initialQuery?: LookupQ
         denied: 'Tu cuenta no tiene permisos de gestión de pagos.',
         unavailable: 'No pudimos comprobar tu acceso. Vuelve al punto de venta e inténtalo de nuevo.',
       }[access]}</p>
-      {access !== 'loading' && <Link className={styles.primary}
+      {access !== 'loading' && <Link data-actv-command="primary" className={styles.primary}
         href={access === 'signed-out' ? paymentLoginPath(initialQuery && !('reference' in initialQuery) ? initialQuery : undefined) : '/operaciones'}>
         {access === 'signed-out' ? 'Iniciar sesión en Operaciones' : 'Volver a Operaciones'}<ArrowRight size={16} aria-hidden="true" />
       </Link>}
@@ -435,7 +435,7 @@ function PaymentsWorkspace({ initialQuery }: { initialQuery?: LookupQuery }) {
           <ShieldAlert size={18} strokeWidth={1.7} />Incidencias
         </button>
       </nav>}
-      actions={<Link className={styles.back} href={scopedEventId ? '/operaciones?evento=' + encodeURIComponent(scopedEventId) : '/operaciones'}>
+      actions={<Link data-actv-nav-item="tabs" className={styles.back} href={scopedEventId ? '/operaciones?evento=' + encodeURIComponent(scopedEventId) : '/operaciones'}>
         <ArrowLeft size={17} strokeWidth={1.7} aria-hidden="true" /> Volver a Operaciones
       </Link>} />
 
@@ -464,11 +464,11 @@ function PaymentsWorkspace({ initialQuery }: { initialQuery?: LookupQuery }) {
               onChange={(event) => setReference(event.target.value)} />
           </span>
         </label>
-        <button type="submit" className={styles.primary} disabled={loading || !reference.trim()}>Buscar en todas las fechas</button>
+        <button data-actv-command="primary" type="submit" className={styles.primary} disabled={loading || !reference.trim()}>Buscar en todas las fechas</button>
       </form>}
 
       <details className={styles.filterDisclosure} key={view} open={view === 'outflows' || undefined}>
-        <summary>
+        <summary data-actv-disclosure>
           <ChevronDown size={16} data-actv-chevron aria-hidden="true" />{isList && scopedEventId ? 'Filtros de la carrera' : 'Filtros por periodo'}
           {(!isList || !lookup) && <span>{periodSummary}</span>}
         </summary>
@@ -479,8 +479,8 @@ function PaymentsWorkspace({ initialQuery }: { initialQuery?: LookupQuery }) {
           <select id="event-payment-state" className="actv-control" value={eventState} onChange={(event) => setEventState(event.target.value)}>
             <option value="">Todos los estados</option>{Object.entries(states).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select></div>
-          <button className={styles.filterButton} type="submit" disabled={loading}>Filtrar carrera</button>
-          <Link className={styles.iconButton} href="/pagos">Salir de esta carrera</Link>
+          <button data-actv-command="secondary" className={styles.filterButton} type="submit" disabled={loading}>Filtrar carrera</button>
+          <Link data-actv-nav-item="tabs" className={styles.iconButton} href="/pagos">Salir de esta carrera</Link>
         </form> : <form className={styles.filter} data-view={view} onSubmit={submit} aria-label="Filtrar movimientos por periodo">
           <label>Desde<input className="actv-control" type="date" lang="es-MX" required value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} /></label>
           <label>Hasta<input className="actv-control" type="date" lang="es-MX" required value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} /></label>
@@ -494,7 +494,7 @@ function PaymentsWorkspace({ initialQuery }: { initialQuery?: LookupQuery }) {
               <option value="">Todos</option>{Object.entries(states).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select></div>
           </>}
-          <button className={styles.filterButton} type="submit" disabled={loading}>Aplicar filtros</button>
+          <button data-actv-command="secondary" className={styles.filterButton} type="submit" disabled={loading}>Aplicar filtros</button>
           {isList && <p className={styles.filterHint}>Para buscar por nombre de carrera, escríbelo arriba y aplica estos filtros.</p>}
         </form>}
       </details>
@@ -517,7 +517,7 @@ function PaymentsWorkspace({ initialQuery }: { initialQuery?: LookupQuery }) {
         {eventResults && appliedEventState && ` · ${states[appliedEventState]}`}
         {lookup.result.rows.length === 0 ? ' · No se encontraron pagos en este entorno.' : eventResults ? '' : ` · ${lookup.result.rows.length} ${lookup.result.rows.length === 1 ? 'pago' : 'pagos'}.`}
         {!eventResults && lookup.result.hasMore && ' Usa el número de pedido para identificar un pago específico.'}
-      </p>{!eventResults && <button className={styles.filterButton} type="button" disabled={loading} onClick={() => {
+      </p>{!eventResults && <button data-actv-command="text" className={styles.filterButton} type="button" disabled={loading} onClick={() => {
         if (scopedEventId) {
           setReference('');
           setEventState(appliedEventState);
@@ -533,9 +533,9 @@ function PaymentsWorkspace({ initialQuery }: { initialQuery?: LookupQuery }) {
           {activePage && !(isList && lookup && !eventResults) && <footer className={styles.tableFooter}>
             <span>{activePage.rows.length ? `${offset + 1}–${offset + activePage.rows.length}` : '0 resultados'}</span>
             {(offset > 0 || activePage.hasMore) && <nav aria-label="Páginas de movimientos">
-              <button type="button" className={styles.iconButton} disabled={loading || offset === 0}
+              <button data-actv-command="icon" type="button" className={styles.iconButton} disabled={loading || offset === 0}
                 onClick={() => void showPage(offset - 25)} aria-label="Página anterior"><ChevronLeft size={18} /></button>
-              <button type="button" className={styles.iconButton} disabled={loading || !activePage.hasMore}
+              <button data-actv-command="icon" type="button" className={styles.iconButton} disabled={loading || !activePage.hasMore}
                 onClick={() => void showPage(offset + 25)} aria-label="Página siguiente"><ChevronRight size={18} /></button>
             </nav>}
           </footer>}
@@ -620,7 +620,7 @@ function HealthPanel({ liveMode, disabled, onInspect }: {
   return <div className={`${styles.healthPanel} actv-reveal`}>
     <div className={styles.healthToolbar}>
       {health && <span>Actualizado {formatDate(health.observed_at)}</span>}
-      <button type="button" className={styles.iconButton} onClick={() => setRefresh((value) => value + 1)}>Actualizar</button>
+      <button data-actv-command="text" type="button" className={styles.iconButton} onClick={() => setRefresh((value) => value + 1)}>Actualizar</button>
     </div>
     {error && <p className={styles.error} role="alert">No pudimos actualizar las incidencias.{health ? ' Mostramos la última consulta disponible.' : ''}</p>}
     {!health && !error && <p className={styles.empty} role="status">Consultando incidencias…</p>}
@@ -636,13 +636,13 @@ function HealthPanel({ liveMode, disabled, onInspect }: {
           <p className={styles.guidance}>{group.guidance}</p>
           <ul>{group.rows.map((row) => <li key={row.id}>
             <div><strong>{row.label}</strong>
-              <details><summary>Ver referencia</summary><code>{row.id}</code>
+              <details><summary data-actv-disclosure>Ver referencia</summary><code>{row.id}</code>
                 {'detail' in row && typeof row.detail === 'string' && <p>{row.detail}</p>}
               </details>
             </div>
             <div className={styles.incidentAction}>
               <time dateTime={row.date}>{formatDate(row.date, time)}</time>
-              {'orderId' in row && typeof row.orderId === 'string' && <button type="button" className={styles.iconButton} disabled={disabled}
+              {'orderId' in row && typeof row.orderId === 'string' && <button data-actv-command="text" type="button" className={styles.iconButton} disabled={disabled}
                 onClick={(event) => { if (typeof row.orderId === 'string') onInspect(row.orderId, event.currentTarget); }}>Abrir pago</button>}
             </div>
           </li>)}</ul>
@@ -690,7 +690,7 @@ function PaymentTable({ rows, selected, disabled, onSelect }: {
             <strong>{formatMoney(payment.captured ?? payment.amount)}</strong>
             {payment.refunded > 0 && <span className={styles.reference}>−{formatMoney(payment.refunded)}</span>}
           </td>
-          <td><button type="button" className={styles.rowAction} aria-label={`Ver pago ${payment.folios[0] && !repeated ? `del folio ${payment.folios[0]}` : `del pedido ${shortOrder}`}`}
+          <td><button data-actv-command="text" type="button" className={styles.rowAction} aria-label={`Ver pago ${payment.folios[0] && !repeated ? `del folio ${payment.folios[0]}` : `del pedido ${shortOrder}`}`}
             aria-describedby={rowContext} aria-expanded={selected === payment.id} disabled={disabled} onClick={(event) => onSelect(payment, event.currentTarget)}>Ver pago <ChevronRight size={16} aria-hidden="true" /></button></td>
         </tr>;
         })}</tbody>
@@ -715,9 +715,9 @@ function MovementTable({ rows, disabled, onInspect }: {
         <tbody>{rows.map((row) => <tr key={`${row.kind}:${row.id}`}>
           <td><strong className={styles.event}>{kinds[row.kind]}</strong>
             <span className={styles.reference}>{row.label}</span>
-            {row.order_id && <button type="button" className={styles.iconButton} disabled={disabled}
+            {row.order_id && <button data-actv-command="text" type="button" className={styles.iconButton} disabled={disabled}
               onClick={(event) => { if (row.order_id) onInspect(row.order_id, event.currentTarget); }}>Abrir pago</button>}
-            <details className={styles.reference}><summary>Ver referencia</summary><code>{row.id}</code></details>
+            <details className={styles.reference}><summary data-actv-disclosure>Ver referencia</summary><code>{row.id}</code></details>
           </td>
           <td className={styles.dateColumn}>{formatDate(row.recorded_at, time)}
             {row.date_is_estimated && <small className={styles.reference}>
@@ -745,9 +745,9 @@ function DuplicateRefund({ orderId, attempt, refresh }: {
   }
   if (!attempt.duplicate_refundable || !attempt.payment_id) return null;
   return <details>
-    <summary>{attempt.duplicate_refund_status ? 'Consultar devolución del cargo adicional' : 'Devolver solo el cargo adicional'}</summary>
+    <summary data-actv-disclosure>{attempt.duplicate_refund_status ? 'Consultar devolución del cargo adicional' : 'Devolver solo el cargo adicional'}</summary>
     <p>{money(attempt.duplicate_amount ?? null, 'MXN')} · Pago <code>{attempt.payment_id}</code>. Se conservan el cargo original y sus folios.</p>
-    <button type="button" className={styles.danger} disabled={busy} onClick={async () => {
+    <button data-actv-command={attempt.duplicate_refund_status ? 'secondary' : 'confirm-danger'} type="button" className={styles.danger} disabled={busy} onClick={async () => {
       setMessage('');
       setBusy(true);
       try {
@@ -794,7 +794,7 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh }: {
   return <section ref={panel} tabIndex={-1} aria-label="Detalle del pago" className={`${styles.detail} actv-reveal`}>
     <header className={styles.detailHeader}>
       <h2>Detalle del pago</h2>
-      <button className={styles.iconButton} type="button" disabled={loading} onClick={close} aria-label="Cerrar detalle"><X size={18} /></button>
+      <button data-actv-command="icon" className={styles.iconButton} type="button" disabled={loading} onClick={close} aria-label="Cerrar detalle"><X size={18} /></button>
     </header>
     <div className={styles.detailHero}>
       <Status value={payment.state} label={states[payment.state] ?? payment.state} />
@@ -815,9 +815,9 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh }: {
     </p>}
     {details.providerUnavailable && <p className={styles.audit} role="status">
       Mostramos lo registrado en ACTV. No se pudieron verificar los datos del proveedor. Actualiza el detalle antes de actuar sobre este cobro.
-      <button type="button" className={styles.iconButton} onClick={refresh} disabled={loading}>Volver a verificar</button>
+      <button data-actv-command="text" type="button" className={styles.iconButton} onClick={refresh} disabled={loading}>Volver a verificar</button>
     </p>}
-    <details className={styles.detailId}><summary>Ver referencia del pago</summary>
+    <details className={styles.detailId}><summary data-actv-disclosure>Ver referencia del pago</summary>
       <code>{payment.provider_payment_id ?? payment.id}</code>
     </details>
     {!!details.mercadoPagoReconciliation?.length && <section aria-label="Conciliación de Mercado Pago">
@@ -849,10 +849,10 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh }: {
       {!mercadoPago && (refundRequest.refund_application_fee ? ' Incluye la devolución de la comisión de ACTV.' : ' Conserva la comisión de ACTV.')}
     </p>}
     {!late && <details className={styles.refundOptions}>
-      <summary>Reembolsar uno o varios participantes</summary>
+      <summary data-actv-disclosure>Reembolsar uno o varios participantes</summary>
       <ParticipantRefunds orderId={payment.id} onChanged={refresh} readOnly={details.providerUnavailable} />
     </details>}
-    {canRequest && !confirming && <button type="button" className={styles.refundAction} disabled={loading} onClick={() => setConfirming(true)}>
+    {canRequest && !confirming && <button data-actv-command="danger" type="button" className={styles.refundAction} disabled={loading} onClick={() => setConfirming(true)}>
       <ArrowDownLeft size={17} aria-hidden="true" />{refundRequest ? 'Recuperar reembolso del pedido completo' : 'Reembolsar el pedido completo'}
     </button>}
     {canRequest && confirming && <form className={styles.refundForm} onSubmit={(event) => {
@@ -864,14 +864,14 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh }: {
       <p>Se devuelve a la tarjeta original. Al confirmarse, {payment.folios.length === 1 ? `se anulará el folio ${payment.folios[0]}.` :
         payment.folios.length > 1 ? `se anularán los folios ${payment.folios.join(', ')}.` :
           'el pedido quedará reembolsado sin folios.'}</p>
-      {late ? <p>Motivo del reembolso · Cobro con reserva vencida</p> : <label>Motivo<select value={reason} disabled={loading || Boolean(refundRequest)} onChange={(e) => setReason(e.target.value as Reason)}>
+      {late ? <p>Motivo del reembolso · Cobro con reserva vencida</p> : <label>Motivo<select className="actv-control" value={reason} disabled={loading || Boolean(refundRequest)} onChange={(e) => setReason(e.target.value as Reason)}>
         <option value="requested_by_customer">Solicitado por el participante</option><option value="duplicate">Cobro duplicado</option>
       </select></label>}
       {canRefundCommission && <label className={styles.check}><input type="checkbox" checked={commission} disabled={loading || Boolean(refundRequest)} onChange={(e) => setCommission(e.target.checked)} />Devolver al organizador la comisión de ACTV{provider?.commission ? ` (${formatMoney(provider.commission)})` : ''}</label>}
       <label className={styles.check}><input type="checkbox" checked={understood} disabled={loading} onChange={(e) => setUnderstood(e.target.checked)} />{payment.folios.length ? 'Confirmo el importe total y la anulación de todos los folios de este pedido.' : 'Confirmo el reembolso por el importe total.'}</label>
       <div className={styles.confirmActions}>
-        <button className={styles.danger} type="submit" disabled={loading || !understood}>{loading ? 'Procesando…' : refundRequest ? 'Recuperar reembolso completo' : 'Confirmar reembolso completo'}</button>
-        <button className={styles.iconButton} type="button" disabled={loading} onClick={() => { setUnderstood(false); setConfirming(false); }}>Volver</button>
+        <button data-actv-command={refundRequest ? 'secondary' : 'confirm-danger'} className={styles.danger} type="submit" disabled={loading || !understood}>{loading ? 'Procesando…' : refundRequest ? 'Recuperar reembolso completo' : 'Confirmar reembolso completo'}</button>
+        <button data-actv-command="text" className={styles.iconButton} type="button" disabled={loading} onClick={() => { setUnderstood(false); setConfirming(false); }}>Volver</button>
       </div>
     </form>}
   </section>;

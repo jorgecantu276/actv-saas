@@ -116,9 +116,9 @@ export default function MercadoPagoPayment({ publicKey, amount, total, onPay }: 
       <input id={`${id}-doc-number`} aria-label="Documento" /></div>
     <p>Pago de contado</p>
     {message && <p role="alert" className={styles.error}>{message}</p>}
-    {!ready && message && <button type="button" className={styles.outline} onClick={() => {
+    {!ready && message && <button data-actv-command="secondary" type="button" className={styles.outline} onClick={() => {
       setMessage(''); setReload(round => round + 1);
     }}>Volver a cargar</button>}
-    <button type="submit" className={styles.action} disabled={!ready || busy}>{busy ? 'Procesando…' : `Pagar ${total}`}</button>
+    <button data-actv-command="primary" type="submit" className={styles.action} disabled={!ready || busy}>{busy ? 'Procesando…' : `Pagar ${total}`}</button>
   </form>;
 }

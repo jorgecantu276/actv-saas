@@ -222,10 +222,10 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
           </div>
 
           <div className="flex flex-wrap gap-3 w-full xl:w-auto">
-            <button onClick={exportarCSV} className="flex-1 md:flex-none text-xs font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 px-4 py-2.5 rounded-xl transition-all flex items-center justify-center shadow-sm">
+            <button data-actv-command="secondary" onClick={exportarCSV} className="flex-1 md:flex-none">
               <Download className="w-4 h-4 mr-2 text-green-600" /> Exportar CSV
             </button>
-            <button onClick={exportarXLSX} className="flex-1 md:flex-none text-xs font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 px-4 py-2.5 rounded-xl transition-all flex items-center justify-center shadow-sm">
+            <button data-actv-command="secondary" onClick={exportarXLSX} className="flex-1 md:flex-none">
               <FileSpreadsheet className="w-4 h-4 mr-2 text-indigo-600" /> Exportar Excel
             </button>
           </div>
@@ -235,11 +235,11 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-8">
           <div className="relative group">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 group-focus-within:text-slate-900 transition-colors" />
-            <input
+            <input data-actv-field
               type="text"
               aria-label="Filtrar los atletas de esta página"
               placeholder="Filtrar esta página"
-              className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-xl outline-none text-sm focus:border-slate-400 focus:ring-4 focus:ring-slate-900/5 transition-all text-slate-900 placeholder:text-slate-400 font-medium"
+              className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-xl text-sm focus:border-slate-400 text-slate-900 placeholder:text-slate-400 font-medium"
               value={busqueda}
               onChange={(e) => cambiarBusqueda(e.target.value)}
             />
@@ -247,8 +247,8 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
 
           <div className="relative">
             <Award className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
-            <select
-              className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-xl outline-none text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400 transition-all"
+            <select data-actv-field
+              className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-xl text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400"
               value={filtroClub}
               onChange={(e) => cambiarFiltroClub(e.target.value)}
             >
@@ -261,8 +261,8 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
 
           <div className="relative">
             <ArrowUpDown className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
-            <select
-              className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-xl outline-none text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400 transition-all"
+            <select data-actv-field
+              className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-xl text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400"
               value={orden}
               onChange={(e) => cambiarOrden(e.target.value)}
             >
@@ -295,9 +295,8 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
                 <tr key={a.id} className="hover:bg-slate-50/80 transition-colors group">
                   <td className="px-6 py-4">
                     {/* ✅ NOMBRE COMO BOTÓN PARA ABRIR HISTORIAL */}
-                    <button
+                    <button data-actv-command="text"
                       onClick={() => verHistorial(a)}
-                      className="font-bold text-blue-600 hover:text-blue-800 hover:underline uppercase tracking-tight text-left transition-all focus:outline-none"
                     >
                       {capitalizarNombres(a.nombre)} {capitalizarNombres(a.apellido)}
                     </button>
@@ -334,10 +333,10 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
                   </td>
                   <td className="px-6 py-4 text-right">
                     <div className="flex justify-end gap-2 opacity-100 lg:opacity-0 group-hover:opacity-100 transition-opacity">
-                      <button onClick={() => abrirEdicion(a)} className="p-2 bg-white border border-slate-200 text-slate-600 rounded-xl hover:bg-slate-900 hover:text-white hover:border-slate-900 transition-all shadow-sm">
+                      <button data-actv-command="icon" aria-label="Editar atleta" onClick={() => abrirEdicion(a)}>
                         <Edit className="w-4 h-4" />
                       </button>
-                      <button onClick={() => eliminarAtleta(a.id, a.nombre)} className="p-2 bg-white border border-slate-200 text-red-500 rounded-xl hover:bg-red-50 hover:border-red-200 transition-all shadow-sm">
+                      <button data-actv-command="danger" data-actv-icon aria-label="Eliminar atleta" onClick={() => eliminarAtleta(a.id, a.nombre)}>
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
@@ -363,10 +362,9 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
             Mostrando <span className="text-slate-900">{(paginaActual - 1) * atletasPorPagina + 1}</span> a <span className="text-slate-900">{Math.min(paginaActual * atletasPorPagina, filtrados.length)}</span> de <span className="text-slate-900">{filtrados.length}</span> atletas registrados
           </p>
           <div className="flex items-center gap-2">
-            <button
+            <button data-actv-command="icon" aria-label="Página anterior"
               onClick={() => setPaginaActual(prev => Math.max(prev - 1, 1))}
               disabled={paginaActual === 1}
-              className="p-2.5 bg-white border border-slate-200 rounded-xl text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
@@ -374,10 +372,10 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
             <div className="flex items-center bg-slate-50 border border-slate-200 rounded-xl px-3 py-1 text-[11px] font-black text-slate-700 tracking-widest uppercase">
               <span className="mr-2">Página</span>
               <div className="relative">
-                <select
+                <select data-actv-field
                   value={paginaActual}
                   onChange={(e) => setPaginaActual(Number(e.target.value))}
-                  className="bg-white border border-slate-200 rounded-lg py-1.5 pl-3 pr-7 outline-none text-xs font-bold text-slate-900 appearance-none cursor-pointer focus:border-slate-400 shadow-sm"
+                  className="bg-white border border-slate-200 rounded-lg py-1.5 pl-3 pr-7 text-xs font-bold text-slate-900 appearance-none cursor-pointer focus:border-slate-400 shadow-sm"
                 >
                   {Array.from({ length: totalPaginas }, (_, i) => (
                     <option key={i + 1} value={i + 1}>{i + 1}</option>
@@ -388,10 +386,9 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
               <span className="ml-2">/ {totalPaginas}</span>
             </div>
 
-            <button
+            <button data-actv-command="icon" aria-label="Página siguiente"
               onClick={() => setPaginaActual(prev => Math.min(prev + 1, totalPaginas))}
               disabled={paginaActual === totalPaginas}
-              className="p-2.5 bg-white border border-slate-200 rounded-xl text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
             >
               <ChevronRight className="w-5 h-5" />
             </button>
@@ -402,9 +399,9 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
       {/* ✅ MODAL: HISTORIAL DEL ATLETA */}
       {isMounted && atletaHistorial && createPortal(
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[99999] p-4 sm:p-6 no-print overflow-y-auto">
-          <div className="bg-white rounded-[32px] p-6 sm:p-8 max-w-md w-full shadow-2xl relative animate-in zoom-in-95 duration-200 my-auto max-h-[90vh] overflow-y-auto custom-scrollbar flex flex-col">
+          <div data-actv-december data-actv-window className="rounded-xl p-6 sm:p-8 max-w-md w-full shadow-2xl relative animate-in zoom-in-95 duration-200 my-auto max-h-[90vh] overflow-y-auto custom-scrollbar flex flex-col">
 
-            <button type="button" onClick={() => setAtletaHistorial(null)} className="absolute top-5 right-5 sm:top-6 sm:right-6 text-slate-400 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-full p-2 transition-all z-20"><X size={20}/></button>
+            <button data-actv-command="icon" aria-label="Cerrar historial" type="button" onClick={() => setAtletaHistorial(null)} className="absolute top-5 right-5 sm:top-6 sm:right-6 z-20"><X size={20}/></button>
 
             <div className="mb-6 pr-8 flex-shrink-0">
               <div className="bg-indigo-50 w-12 h-12 rounded-2xl flex items-center justify-center mb-4 border border-indigo-100">
@@ -417,8 +414,8 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
             <div className="mb-4 flex-shrink-0">
               <div className="relative">
                 <ArrowUpDown className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
-                <select
-                  className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-xl outline-none text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400 transition-all"
+                <select data-actv-field
+                  className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-xl text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400"
                   value={ordenHistorial}
                   onChange={(e) => setOrdenHistorial(e.target.value)}
                 >
@@ -452,10 +449,9 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
                         <span className="text-slate-600 font-medium block">{insc.paquete_comprado}</span>
                         <span className="font-bold text-slate-600 mt-0.5 block">{describePago(insc)}</span>
                       </div>
-                      <button
+                      <button data-actv-command="text"
                         disabled={!puedeReimprimir(insc)}
                         onClick={() => reimprimirTicket(insc)}
-                        className="flex items-center bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 px-3 py-1.5 rounded-lg transition-colors font-bold shadow-sm active:scale-95 disabled:opacity-40"
                       >
                         <Printer className="w-3.5 h-3.5 mr-1.5" /> Ticket
                       </button>
@@ -476,8 +472,8 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
       {/* MODAL DE EDICIÓN (ATLETA) */}
       {isMounted && editando && createPortal(
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-[9999] p-4 no-print overflow-y-auto">
-          <div className="bg-white rounded-[32px] p-8 md:p-10 max-w-2xl w-full shadow-2xl relative my-auto border border-slate-100 animate-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto custom-scrollbar">
-            <button type="button" onClick={() => setEditando(null)} className="absolute top-6 right-6 text-slate-400 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 p-2 rounded-full transition-all"><X size={20}/></button>
+          <div data-actv-december data-actv-window className="rounded-xl p-8 md:p-10 max-w-2xl w-full shadow-2xl relative my-auto border border-slate-100 animate-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto custom-scrollbar">
+            <button data-actv-command="icon" aria-label="Cerrar edición" type="button" onClick={() => setEditando(null)} className="absolute top-6 right-6"><X size={20}/></button>
 
             <div className="mb-8">
               <div className="bg-slate-100 w-12 h-12 rounded-2xl flex items-center justify-center mb-4">
@@ -491,20 +487,20 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Nombre(s) *</label>
-                  <input type="text" name="nombre" required value={formEdicion.nombre || ''} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl outline-none text-slate-900 focus:border-slate-400 focus:ring-4 focus:ring-slate-900/5 transition-all text-sm font-bold" />
+                  <input data-actv-field type="text" name="nombre" required value={formEdicion.nombre || ''} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl text-slate-900 focus:border-slate-400 text-sm font-bold" />
                 </div>
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Apellido(s) *</label>
-                  <input type="text" name="apellido" required value={formEdicion.apellido || ''} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl outline-none text-slate-900 focus:border-slate-400 focus:ring-4 focus:ring-slate-900/5 transition-all text-sm font-bold" />
+                  <input data-actv-field type="text" name="apellido" required value={formEdicion.apellido || ''} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl text-slate-900 focus:border-slate-400 text-sm font-bold" />
                 </div>
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1 flex items-center"><Calendar className="w-3.5 h-3.5 mr-1.5"/> Fecha Nacimiento</label>
-                  <input type="date" name="fecha_nacimiento" required value={formEdicion.fecha_nacimiento || ''} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl outline-none text-slate-900 focus:border-slate-400 transition-all text-sm font-medium" />
+                  <input data-actv-field type="date" name="fecha_nacimiento" required value={formEdicion.fecha_nacimiento || ''} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl text-slate-900 focus:border-slate-400 text-sm font-medium" />
                 </div>
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Género</label>
                   <div className="relative">
-                    <select name="genero" required value={formEdicion.genero || 'Hombre'} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl outline-none text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400">
+                    <select data-actv-field name="genero" required value={formEdicion.genero || 'Hombre'} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400">
                       <option value="Hombre">Hombre</option>
                       <option value="Mujer">Mujer</option>
                     </select>
@@ -515,7 +511,7 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1 flex items-center"><Award className="w-3.5 h-3.5 mr-1.5"/> Club / Equipo</label>
                   <div className="relative">
-                    <select name="club" required value={formEdicion.club || 'Libre'} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl outline-none text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400">
+                    <select data-actv-field name="club" required value={formEdicion.club || 'Libre'} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400">
                       <option value="Libre">Libre</option>
                       {clubesOrdenados.map((c) => (
                         <option key={c.id} value={c.nombre}>{c.nombre}</option>
@@ -527,7 +523,7 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Talla Playera</label>
                   <div className="relative">
-                    <select name="talla_playera" required value={formEdicion.talla_playera || ''} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl outline-none text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400">
+                    <select data-actv-field name="talla_playera" required value={formEdicion.talla_playera || ''} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400">
                       <option value="" disabled>Talla...</option>
                       <option value="XS">XS</option><option value="S">S</option><option value="M">M</option><option value="L">L</option><option value="XL">XL</option><option value="XXL">XXL</option>
                     </select>
@@ -537,35 +533,35 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
 
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1 flex items-center"><Phone className="w-3.5 h-3.5 mr-1.5"/> Tel. Celular</label>
-                  <input type="text" name="telefono" required value={formEdicion.telefono || ''} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl outline-none text-slate-900 focus:border-slate-400 transition-all text-sm font-medium" />
+                  <input data-actv-field type="text" name="telefono" required value={formEdicion.telefono || ''} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl text-slate-900 focus:border-slate-400 text-sm font-medium" />
                 </div>
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-bold text-red-400 uppercase tracking-wider pl-1 flex items-center"><Phone className="w-3.5 h-3.5 mr-1.5"/> Tel. Emergencia</label>
-                  <input type="text" name="telefono_emergencia" required value={formEdicion.telefono_emergencia || ''} onChange={handleChangeEdicion} className="w-full bg-red-50/30 border border-red-100 p-3.5 rounded-2xl outline-none text-slate-900 focus:border-red-400 transition-all text-sm font-medium" />
+                  <input data-actv-field type="text" name="telefono_emergencia" required value={formEdicion.telefono_emergencia || ''} onChange={handleChangeEdicion} className="w-full bg-red-50/30 border border-red-100 p-3.5 rounded-2xl text-slate-900 focus:border-red-400 text-sm font-medium" />
                 </div>
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1 flex items-center"><MapPin className="w-3.5 h-3.5 mr-1.5"/> Ciudad</label>
-                  <input type="text" name="ciudad" required value={formEdicion.ciudad || ''} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl outline-none text-slate-900 focus:border-slate-400 transition-all text-sm font-medium" />
+                  <input data-actv-field type="text" name="ciudad" required value={formEdicion.ciudad || ''} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl text-slate-900 focus:border-slate-400 text-sm font-medium" />
                 </div>
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1 flex items-center"><Mail className="w-3.5 h-3.5 mr-1.5"/> Email</label>
-                  <input type="email" name="email" value={formEdicion.email || ''} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl outline-none text-slate-900 focus:border-slate-400 transition-all text-sm font-medium" />
+                  <input data-actv-field type="email" name="email" value={formEdicion.email || ''} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl text-slate-900 focus:border-slate-400 text-sm font-medium" />
                 </div>
               </div>
 
               <div className="bg-slate-50 rounded-[24px] p-6 border border-slate-200/60 mt-4">
                 <h4 className="text-[10px] font-bold text-slate-500 mb-4 uppercase tracking-widest flex items-center"><Timer className="w-3.5 h-3.5 mr-2"/> Récords Personales (Opcional)</h4>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                  <input type="text" name="pr_5k" placeholder="5K" value={formEdicion.pr_5k || ''} onChange={handleChangeEdicion} className="w-full bg-white border border-slate-200 p-2.5 rounded-xl text-xs outline-none focus:border-slate-400 text-slate-900 font-mono shadow-sm" />
-                  <input type="text" name="pr_10k" placeholder="10K" value={formEdicion.pr_10k || ''} onChange={handleChangeEdicion} className="w-full bg-white border border-slate-200 p-2.5 rounded-xl text-xs outline-none focus:border-slate-400 text-slate-900 font-mono shadow-sm" />
-                  <input type="text" name="pr_21k" placeholder="21K" value={formEdicion.pr_21k || ''} onChange={handleChangeEdicion} className="w-full bg-white border border-slate-200 p-2.5 rounded-xl text-xs outline-none focus:border-slate-400 text-slate-900 font-mono shadow-sm" />
-                  <input type="text" name="pr_42k" placeholder="42K" value={formEdicion.pr_42k || ''} onChange={handleChangeEdicion} className="w-full bg-white border border-slate-200 p-2.5 rounded-xl text-xs outline-none focus:border-slate-400 text-slate-900 font-mono shadow-sm" />
+                  <input data-actv-field type="text" name="pr_5k" placeholder="5K" value={formEdicion.pr_5k || ''} onChange={handleChangeEdicion} className="w-full bg-white border border-slate-200 p-2.5 rounded-xl text-xs focus:border-slate-400 text-slate-900 font-mono shadow-sm" />
+                  <input data-actv-field type="text" name="pr_10k" placeholder="10K" value={formEdicion.pr_10k || ''} onChange={handleChangeEdicion} className="w-full bg-white border border-slate-200 p-2.5 rounded-xl text-xs focus:border-slate-400 text-slate-900 font-mono shadow-sm" />
+                  <input data-actv-field type="text" name="pr_21k" placeholder="21K" value={formEdicion.pr_21k || ''} onChange={handleChangeEdicion} className="w-full bg-white border border-slate-200 p-2.5 rounded-xl text-xs focus:border-slate-400 text-slate-900 font-mono shadow-sm" />
+                  <input data-actv-field type="text" name="pr_42k" placeholder="42K" value={formEdicion.pr_42k || ''} onChange={handleChangeEdicion} className="w-full bg-white border border-slate-200 p-2.5 rounded-xl text-xs focus:border-slate-400 text-slate-900 font-mono shadow-sm" />
                 </div>
               </div>
 
               <div className="flex flex-col sm:flex-row gap-3 pt-6">
-                <button type="button" onClick={() => setEditando(null)} className="flex-1 py-4 rounded-2xl font-bold text-slate-500 bg-slate-100 hover:bg-slate-200 transition-all active:scale-[0.98]">Cancelar</button>
-                <button type="submit" disabled={guardando} className="flex-[2] py-4 rounded-2xl font-black uppercase text-white bg-slate-900 hover:bg-black shadow-lg shadow-slate-900/10 transition-all active:scale-[0.98] disabled:opacity-50">
+                <button data-actv-command="text" type="button" onClick={() => setEditando(null)} className="flex-1">Cancelar</button>
+                <button data-actv-command="primary" type="submit" disabled={guardando} className="flex-[2]">
                   {guardando ? 'Guardando cambios...' : 'Guardar Cambios'}
                 </button>
               </div>

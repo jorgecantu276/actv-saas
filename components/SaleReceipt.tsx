@@ -59,7 +59,7 @@ export default function SaleReceipt({ receipt, reprint = true, onClose }: {
           <h2>Recibo de inscripción</h2>
           <p>{receipt.event_name} · {receipt.event_date ?? 'Fecha desconocida'}</p>
         </div>
-        <button type="button" aria-label="Cerrar" onClick={() => dialog.current?.close()} className={station.closeReceipt}>
+        <button data-actv-command="icon" type="button" aria-label="Cerrar" onClick={() => dialog.current?.close()}>
           <X size={18} aria-hidden="true" />
         </button>
       </header>
@@ -81,8 +81,8 @@ export default function SaleReceipt({ receipt, reprint = true, onClose }: {
       {historical && <p className={station.receiptNotice}>La inscripción histórica conserva su folio. ACTV no tiene una captura que confirme este pago.</p>}
       <p className={station.receiptReference}>Recibo: {receipt.receipt_id}</p>
       <div className={station.receiptActions}>
-        <button type="button" disabled={busy} onClick={() => void requestPrint()}><Printer size={17} aria-hidden="true" /> Solicitar impresión</button>
-        <button type="button" onClick={share}><MessageCircle size={17} aria-hidden="true" /> WhatsApp</button>
+        <button data-actv-command="primary" type="button" disabled={busy} onClick={() => void requestPrint()}><Printer size={17} aria-hidden="true" /> Solicitar impresión</button>
+        <button data-actv-command="secondary" type="button" onClick={share}><MessageCircle size={17} aria-hidden="true" /> WhatsApp</button>
       </div>
       <p role="status" className={station.receiptFeedback}>{message || 'Dos copias de 58 mm: participante y organizador. La impresión no crea otra inscripción.'}</p>
     </dialog>

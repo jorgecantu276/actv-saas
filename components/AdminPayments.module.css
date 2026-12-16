@@ -20,8 +20,6 @@
   padding: 7px clamp(5px, 1.3vw, 11px); text-align: left; color: var(--actv-chrome-ink); font-size: 13px; line-height: 1.3;
 }
 .navigation svg, .back svg { flex: none; }
-.navigation button[aria-pressed='true'] { background: var(--actv-wash); color: var(--actv-focus); font-weight: 700; opacity: 1; }
-.navigation button:not([aria-pressed='true']):hover:not(:disabled), .back:hover { background: var(--actv-chrome-hover); }
 .main { min-width: 0; width: 100%; max-width: 1600px; padding: 40px clamp(22px, 3vw, 56px) 44px; }
 .header { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 29px; }
 .header h1 { margin: 0; font-size: clamp(30px, 4vw, 47px); line-height: 1.1; font-weight: 650; letter-spacing: -.058em; }
@@ -62,11 +60,8 @@
 .controlWithIcon input { padding-left: 43px; }
 .primary, .filterButton {
   display: inline-flex; min-height: 44px; align-items: center; justify-content: center; gap: 9px;
-  padding: 8px 13px; border-radius: 6px; background: var(--actv-action, #ff633e); color: var(--ink); font-size: 13px; font-weight: 650; white-space: nowrap;
+  padding: 8px 13px; font-size: 13px; font-weight: 650;
 }
-.primary:hover:not(:disabled) { background: #ff805e; }
-.filterButton { background: var(--surface); border: 1px solid var(--line); }
-.filterButton:hover:not(:disabled) { background: var(--paper); }
 .workspace :is(button, a, input, select, textarea):focus-visible, .accessPage a:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 .navigation button:focus-visible, .back:focus-visible { outline-color: var(--actv-focus-on-chrome); }
 .workspace button:disabled { opacity: .52; cursor: not-allowed; }
@@ -101,10 +96,9 @@
 .method svg { flex: none; color: #5c7565; }
 .iconButton, .rowAction {
   display: inline-flex; min-height: 34px; min-width: 34px; justify-content: center; align-items: center;
-  padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--green); font-size: 13px;
+  padding: 5px 8px; font-size: 13px;
 }
 .rowAction { gap: 3px; padding: 4px 6px; white-space: nowrap; }
-.iconButton:hover:not(:disabled), .rowAction:hover:not(:disabled), .rowAction[aria-expanded='true'] { background: #e5efe1; border-color: #d1e1cf; }
 .tableFooter { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--line); padding: 7px 15px; color: var(--muted); font-size: 11px; }
 .tableFooter nav { display: flex; gap: 4px; }
 .empty { padding: 29px 15px; color: var(--muted); font-size: 13px; }
@@ -129,7 +123,7 @@
 .adjustments { display: grid; gap: 8px; list-style: none; margin: 0; padding: 0 15px; font-size: 12px; }
 .adjustments li { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; border-top: 1px solid var(--line); padding-top: 8px; }
 .audit { margin: 10px 15px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
-.refundAction { display: flex; gap: 7px; align-items: center; min-height: 40px; margin: 3px 15px 15px; padding: 8px 10px; border: 1px solid #dfbcb3; border-radius: 6px; color: #8d392f; font-size: 13px; font-weight: 600; }
+.refundAction { display: flex; gap: 7px; align-items: center; min-height: 40px; margin: 3px 15px 15px; padding: 8px 10px; font-size: 13px; font-weight: 600; }
 .refundAction:hover:not(:disabled) { background: #faeae6; }
 .refundOptions { margin: 12px 15px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; }
 .refundOptions summary { padding: 9px 12px; min-height: 40px; font-weight: 650; }
@@ -147,11 +141,10 @@
 .refundForm :is(button, input, textarea):focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
 .check input { margin-top: 2px; flex: none; accent-color: var(--green, #204e3b); }
 .confirmActions { display: flex; flex-wrap: wrap; gap: 6px; }
-.danger { min-height: 36px; padding: 7px 9px; background: #8d392f; border-radius: 6px; color: #fff; font-weight: 660; }
-.danger:hover:not(:disabled) { background: #702f28; }
+.danger { min-height: 36px; padding: 7px 9px; font-weight: 660; }
 .accessPage { min-height: 100dvh; display: flex; flex-direction: column; }
-.accessContent { flex: 1; display: grid; place-items: center; padding: 24px; }
-.accessPanel { width: min(100%, 412px); border: 1px solid var(--line); border-radius: 10px; padding: 28px; background: var(--surface); }
+.accessContent { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: clamp(12px, 4vw, 24px); }
+.accessPanel { width: min(100%, 412px); border: 1px solid var(--line); border-radius: 10px; padding: clamp(14px, 5vw, 28px); background: var(--surface); }
 .accessIcon { display: grid; place-items: center; width: 45px; height: 45px; border-radius: 8px; background: #e7f1e1; color: var(--green); }
 .accessPanel h1 { margin-top: 12px; font-size: 32px; font-weight: 660; letter-spacing: -.047em; }
 .accessPanel p { color: var(--muted); margin: 5px 0 15px; font-size: 14px; }
@@ -225,7 +218,6 @@
   --focus: var(--actv-focus);
   --green: var(--actv-neutral);
 }
-.workspace[data-actv-december] .navigation button[aria-pressed=true] { opacity: 1; }
 .workspace[data-actv-december] .main { max-width: 1300px; margin-inline: auto; }
 .workspace[data-actv-december] .header {
   background: var(--actv-panel);
@@ -255,7 +247,6 @@
 .workspace[data-actv-december] .table tbody tr:hover { background: var(--actv-paper); }
 .workspace[data-actv-december] .table tbody tr[data-selected='true'],
 .workspace[data-actv-december] .rowAction[aria-expanded='true'] { background: var(--actv-wash); color: var(--actv-focus); }
-.workspace[data-actv-december] :is(.iconButton, .rowAction):hover:not(:disabled) { background: var(--actv-panel); border-color: var(--actv-control-edge); }
 .workspace[data-actv-december] .healthLedger .metric dd { color: var(--actv-focus); }
 .workspace[data-actv-december] .header + .activity { margin-top: 10px; }
 .accessPage[data-actv-december] .accessPanel {
@@ -265,8 +256,6 @@
   border-radius: 14px;
 }
 .accessPage[data-actv-december] .accessPanel h1 { font-size: clamp(1.65rem, 4vw, 2.65rem); }
-:is(.workspace,.accessPage)[data-actv-december] .primary { color: var(--actv-on-action); background: var(--actv-violet); }
-:is(.workspace,.accessPage)[data-actv-december] .primary:hover:not(:disabled) { background: var(--actv-violet-hover); }
 @media (max-width: 780px) {
   .workspace[data-actv-december] .desk { grid-template-columns: minmax(0, 1fr); }
   .deskSearch { border-inline-end: 0; border-bottom: 1px solid var(--line); border-radius: 0; }

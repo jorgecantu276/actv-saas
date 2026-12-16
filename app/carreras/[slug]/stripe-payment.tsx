@@ -57,10 +57,10 @@ function CardForm({ payment, amount, verify, cancel }: {
         : <PaymentElement options={{ wallets: { applePay: 'never', googlePay: 'never' } }}
             onLoadError={() => setError('No pudimos cargar el formulario. Puedes consultar el pedido o cancelarlo.')} />}
       {error && <p role="alert" className={styles.error}>{error}</p>}
-      <button type="submit" className={styles.action} disabled={!stripe || !elements || busy}>
+      <button data-actv-command="primary" type="submit" className={styles.action} disabled={!stripe || !elements || busy}>
         {busy ? 'Procesando…' : payment.actionRequired ? 'Continuar verificación' : `Pagar ${amount}`}
       </button>
-      <button type="button" className={styles.outline} disabled={busy} onClick={() => void cancelOrder()}>
+      <button data-actv-command="danger" type="button" className={styles.outline} disabled={busy} onClick={() => void cancelOrder()}>
         Cancelar el pedido
       </button>
     </form>
@@ -79,7 +79,7 @@ export default function StripePayment(props: Parameters<typeof CardForm>[0]) {
   }, [stripe]);
   if (unavailable) return <div className={styles.fields}>
     <p role="alert" className={styles.error}>No pudimos cargar Stripe. Tu pedido sigue disponible.</p>
-    <button type="button" className={styles.outline} onClick={() => props.verify()}>Consultar el pedido</button>
+    <button data-actv-command="text" type="button" className={styles.outline} onClick={() => props.verify()}>Consultar el pedido</button>
   </div>;
   return <Elements stripe={stripe} options={{ clientSecret, locale: 'es-419' }}><CardForm {...props} /></Elements>;
 }

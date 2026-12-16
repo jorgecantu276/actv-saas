@@ -79,7 +79,7 @@ function RegistrationRecordBody({ registrationId, onChanged }: {
   return <section aria-label="Datos e historial de inscripción" className={styles.recordSection}>
     <div className={styles.recordSectionHead}>
       <h3>Datos de esta inscripción</h3>
-      {!editing && <button type="button" disabled={busy || pendingVisible} className={styles.rosterAction} onClick={() => void load().catch(error => setMessage(error.message))}>Actualizar</button>}
+      {!editing && <button data-actv-command="text" type="button" disabled={busy || pendingVisible} className={styles.rosterAction} onClick={() => void load().catch(error => setMessage(error.message))}>Actualizar</button>}
     </div>
     {message && <p role="status" className={styles.recordMessage}>{message}</p>}
     {!record && !message && <p role="status">Consultando inscripción…</p>}
@@ -88,20 +88,20 @@ function RegistrationRecordBody({ registrationId, onChanged }: {
       {!editing && <dl className={styles.recordValues}>{participantFields.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{record.effective.participant[key] || 'No registrado'}</dd></div>)}</dl>}
       <p className="text-sm">Paquete: {record.effective.package?.name ?? 'No registrado'} · Evento: {record.effective.event?.name ?? record.event_id}</p>
       <p className="text-sm">Consentimiento: {record.original?.consent?.status === 'accepted' ? 'Aceptación registrada con la versión presentada' : 'Sin evidencia de aceptación registrada'}</p>
-      {record.can_correct && !editing && <button ref={editButton} type="button" className={styles.checkInAction} onClick={() => { returnToEditButton.current = true; setEditing(true); }}>Corregir datos con motivo</button>}
+      {record.can_correct && !editing && <button data-actv-command="secondary" ref={editButton} type="button" className={styles.checkInAction} onClick={() => { returnToEditButton.current = true; setEditing(true); }}>Corregir datos con motivo</button>}
       {record.can_correct && editing && <form ref={editor} onSubmit={event => { event.preventDefault(); void save(); }} className={styles.recordEditor}>
         <p className="text-sm">Una corrección ajusta datos de esta inscripción. El historial conserva sus valores originales.</p>
         <fieldset disabled={busy || pendingVisible} className={styles.recordFields}>{participantFields.map(([key, label, type, max]) => <label key={key}>{label}<input className="actv-control" type={type} maxLength={max} value={form[key] ?? ''} onChange={event => setForm({ ...form, [key]: event.target.value })} /></label>)}</fieldset>
         <label>Motivo de la corrección<textarea className="actv-control" required minLength={5} maxLength={500} disabled={busy || pendingVisible} value={reason} onChange={event => setReason(event.target.value)} /></label>
-        <div className={styles.actions}><button type="submit" disabled={busy} className={styles.checkInAction}>{pendingVisible ? 'Consultar y reintentar la misma corrección' : 'Guardar corrección'}</button><button type="button" disabled={busy || pendingVisible} className={styles.rosterAction} onClick={() => { setEditing(false); setForm(record.effective.participant); setReason(''); setMessage(''); }}>Cancelar</button></div>
+        <div className={styles.actions}><button data-actv-command="primary" type="submit" disabled={busy} className={styles.checkInAction}>{pendingVisible ? 'Consultar y reintentar la misma corrección' : 'Guardar corrección'}</button><button data-actv-command="text" type="button" disabled={busy || pendingVisible} className={styles.rosterAction} onClick={() => { setEditing(false); setForm(record.effective.participant); setReason(''); setMessage(''); }}>Cancelar</button></div>
       </form>}
-      <details><summary className="cursor-pointer font-semibold">Valores aceptados originalmente</summary>{record.original ? <div className="mt-3 space-y-3">
+      <details><summary data-actv-disclosure className="cursor-pointer font-semibold">Valores aceptados originalmente</summary>{record.original ? <div className="mt-3 space-y-3">
         <dl className="grid gap-2 sm:grid-cols-2">{participantFields.map(([key, label]) => <div key={key}><dt className="text-xs text-slate-500">{label}</dt><dd className="text-sm">{record.original?.participant?.[key] || 'Desconocido'}</dd></div>)}</dl>
         <p className="text-sm">Paquete: {record.original.package?.name ?? 'Desconocido'} · Fecha del evento: {record.original.event?.date ?? 'Desconocida'}</p>
         <p className="text-sm">Aceptación registrada: {record.original.accepted_at ? new Date(record.original.accepted_at).toLocaleString('es-MX') : 'Sin fecha conocida'}</p>
         <p className="text-sm">Aviso: {record.original.consent?.notice_version ?? 'Sin versión aceptada conocida'} · Condiciones: {record.original.consent?.waiver_version ?? 'Sin versión aceptada conocida'}</p>
       </div> : <p className="text-sm">Desconocidos. Los datos observados al incorporar el registro no prueban una aceptación anterior.</p>}</details>
-      <details><summary className="cursor-pointer font-semibold">Historial de correcciones ({record.corrections.length})</summary>{record.corrections.map(change => <article key={change.request_id} className="mt-3 border-t py-3 text-sm"><p>Revisión {change.revision} · {change.reason}</p><p className="break-all text-xs">{new Date(change.happened_at).toLocaleString('es-MX')} · Responsable: {change.actor}</p>
+      <details><summary data-actv-disclosure className="cursor-pointer font-semibold">Historial de correcciones ({record.corrections.length})</summary>{record.corrections.map(change => <article key={change.request_id} className="mt-3 border-t py-3 text-sm"><p>Revisión {change.revision} · {change.reason}</p><p className="break-all text-xs">{new Date(change.happened_at).toLocaleString('es-MX')} · Responsable: {change.actor}</p>
         <dl className="mt-2 space-y-2">{participantFields.filter(([key]) => change.before.participant[key] !== change.after.participant[key]).map(([key, label]) => <div key={key}><dt className="font-semibold">{label}</dt><dd>{change.before.participant[key] || 'No registrado'} → {change.after.participant[key] || 'No registrado'}</dd></div>)}</dl>
       </article>)}</details>
     </>}

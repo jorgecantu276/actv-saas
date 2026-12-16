@@ -35,7 +35,7 @@ export function ShareAchievement({ eventName }: { eventName: string }) {
   }
 
   return <div className="min-w-0">
-    <button type="button" onClick={() => void share()} className="inline-flex min-h-12 items-center gap-2 rounded-[var(--actv-radius)] border border-[var(--actv-control-edge)] px-3 font-semibold hover:bg-[var(--actv-panel)] focus-visible:outline-2 focus-visible:outline-offset-4">
+    <button data-actv-command="secondary" type="button" onClick={() => void share()} className="inline-flex min-h-12 items-center gap-2 rounded-[var(--actv-radius)] border border-[var(--actv-control-edge)] px-3 font-semibold hover:bg-[var(--actv-panel)] focus-visible:outline-2 focus-visible:outline-offset-4">
       <Share2 size={17} aria-hidden="true" /> Compartir logro
     </button>
     {manual && <label className="mt-3 grid gap-2">Copia el enlace

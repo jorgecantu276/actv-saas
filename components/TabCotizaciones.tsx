@@ -277,9 +277,9 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
               <p className="text-xs font-medium text-slate-500 mt-1">Historial y control de presupuestos B2B emitidos.</p>
             </div>
             <div className="flex flex-wrap gap-2.5 w-full xl:w-auto justify-end">
-              <button onClick={() => setShowModalCliente(true)} className="flex-1 md:flex-none justify-center text-xs font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 px-4 py-2.5 rounded-xl flex items-center transition-all shadow-sm active:scale-95"><Users className="w-4 h-4 mr-2 text-slate-400" /> Nuevo Cliente</button>
-              <button onClick={() => setShowModalServicio(true)} className="flex-1 md:flex-none justify-center text-xs font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 px-4 py-2.5 rounded-xl flex items-center transition-all shadow-sm active:scale-95"><Briefcase className="w-4 h-4 mr-2 text-slate-400" /> Nuevo Servicio</button>
-              <button onClick={() => setShowModalCotizacion(true)} className="w-full md:w-auto justify-center text-xs font-bold text-white bg-slate-900 hover:bg-black px-5 py-2.5 rounded-xl flex items-center shadow-md active:scale-95 transition-all"><PlusCircle className="w-4 h-4 mr-2" /> Nueva Cotización</button>
+              <button data-actv-command="secondary" onClick={() => setShowModalCliente(true)} className="flex-1 md:flex-none"><Users className="w-4 h-4 mr-2 text-slate-400" /> Nuevo Cliente</button>
+              <button data-actv-command="secondary" onClick={() => setShowModalServicio(true)} className="flex-1 md:flex-none"><Briefcase className="w-4 h-4 mr-2 text-slate-400" /> Nuevo Servicio</button>
+              <button data-actv-command="primary" onClick={() => setShowModalCotizacion(true)} className="w-full md:w-auto"><PlusCircle className="w-4 h-4 mr-2" /> Nueva Cotización</button>
             </div>
           </div>
 
@@ -287,20 +287,20 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-8">
             <div className="md:col-span-2 relative group">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 group-focus-within:text-slate-900 transition-colors" />
-              <input
+              <input data-actv-field
                 type="text"
                 placeholder="Buscar por folio, evento o cliente..."
                 value={busquedaCotizacion}
                 onChange={(e) => cambiarBusquedaCotizacion(e.target.value)}
-                className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-200 focus:border-slate-400 focus:ring-4 focus:ring-slate-900/5 rounded-xl outline-none text-sm text-slate-900 placeholder:text-slate-400 font-medium transition-all"
+                className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-200 focus:border-slate-400 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 font-medium"
               />
             </div>
             <div className="relative">
               <ArrowUpDown className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
-              <select
+              <select data-actv-field
                 value={ordenCotizacion}
                 onChange={(e) => cambiarOrdenCotizacion(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 text-slate-900 text-sm rounded-xl pl-11 pr-8 py-3 outline-none focus:border-slate-400 font-bold appearance-none cursor-pointer transition-all"
+                className="w-full bg-slate-50 border border-slate-200 text-slate-900 text-sm rounded-xl pl-11 pr-8 py-3 focus:border-slate-400 font-bold appearance-none cursor-pointer"
               >
                 <option value="reciente">Más recientes</option>
                 <option value="antigua">Más antiguas</option>
@@ -344,13 +344,13 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
                     <td className="px-6 py-4 text-right font-black text-slate-900 text-base">${parseFloat(String(c.total || 0)).toLocaleString('es-MX')}</td>
                     <td className="px-6 py-4 text-right">
                       <div className="flex justify-end gap-2 opacity-100 sm:opacity-0 group-hover:opacity-100 transition-opacity">
-                        <button onClick={() => enviarWhatsApp(c)} className="p-2 bg-white border border-slate-200 text-green-600 rounded-xl hover:bg-green-50 hover:border-green-200 transition-all shadow-sm" title="Enviar Resumen WhatsApp">
+                        <button data-actv-command="icon" onClick={() => enviarWhatsApp(c)} title="Enviar Resumen WhatsApp">
                           <MessageCircle size={16} />
                         </button>
-                        <button onClick={() => manejarImpresion(c, 'ticket')} className="p-2 bg-white border border-slate-200 text-slate-600 rounded-xl hover:bg-slate-100 transition-all shadow-sm" title="Imprimir Ticket 58mm">
+                        <button data-actv-command="icon" onClick={() => manejarImpresion(c, 'ticket')} title="Imprimir Ticket 58mm">
                           <FileText size={16} />
                         </button>
-                        <button onClick={() => manejarImpresion(c, 'carta')} className="p-2 bg-white border border-slate-200 text-indigo-600 rounded-xl hover:bg-indigo-50 hover:border-indigo-200 transition-all shadow-sm" title="Imprimir Propuesta Carta">
+                        <button data-actv-command="icon" onClick={() => manejarImpresion(c, 'carta')} title="Imprimir Propuesta Carta">
                           <Printer size={16} />
                         </button>
                       </div>
@@ -375,20 +375,18 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
               Mostrando <span className="text-slate-900">{indexPrimeraCot + 1}</span> a <span className="text-slate-900">{Math.min(indexUltimaCot, cotizacionesVisibles.length)}</span> de <span className="text-slate-900">{cotizacionesVisibles.length}</span> cotizaciones emitidas
             </p>
             <div className="flex gap-2">
-              <button
+              <button data-actv-command="icon" aria-label="Página anterior"
                 onClick={() => setPaginaActual(prev => Math.max(prev - 1, 1))}
                 disabled={paginaActual === 1}
-                className="p-2.5 bg-white border border-slate-200 rounded-xl text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
               >
                 <ChevronLeft className="w-5 h-5" />
               </button>
               <div className="flex items-center px-5 bg-slate-50 border border-slate-200 rounded-xl text-[11px] font-black text-slate-700 uppercase tracking-widest">
                 Página {paginaActual} / {totalPaginasCot}
               </div>
-              <button
+              <button data-actv-command="icon" aria-label="Página siguiente"
                 onClick={() => setPaginaActual(prev => Math.min(prev + 1, totalPaginasCot))}
                 disabled={paginaActual === totalPaginasCot}
-                className="p-2.5 bg-white border border-slate-200 rounded-xl text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm"
               >
                 <ChevronRight className="w-5 h-5" />
               </button>
@@ -424,10 +422,10 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
                   <td className="px-6 py-4"><span className="text-[10px] font-black text-slate-400 bg-slate-100 px-2 py-0.5 rounded uppercase">{s.tipo_cobro}</span></td>
                   <td className="px-6 py-4 text-right">
                     <div className="flex justify-end gap-2 opacity-100 sm:opacity-0 group-hover:opacity-100 transition-opacity">
-                      <button onClick={() => abrirEdicionServicio(s)} className="p-2 bg-white border border-slate-200 text-slate-600 rounded-xl hover:bg-slate-900 hover:text-white hover:border-slate-900 transition-all shadow-sm">
+                      <button data-actv-command="icon" aria-label="Editar servicio" onClick={() => abrirEdicionServicio(s)}>
                         <Edit size={15} />
                       </button>
-                      <button onClick={() => handleEliminarServicio(s.id, s.nombre)} className="p-2 bg-white border border-slate-200 text-red-500 rounded-xl hover:bg-red-50 hover:border-red-200 transition-all shadow-sm">
+                      <button data-actv-command="danger" data-actv-icon aria-label="Eliminar servicio" onClick={() => handleEliminarServicio(s.id, s.nombre)}>
                         <Trash2 size={15} />
                       </button>
                     </div>
@@ -442,31 +440,31 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
       {/* MODAL: EDITAR SERVICIO BASE */}
       {isMounted && editandoServicio && createPortal(
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-[9999] p-4 no-print">
-          <div className="bg-white rounded-[32px] p-6 md:p-8 w-full max-w-sm relative border border-slate-100 shadow-2xl animate-in zoom-in-95 duration-200">
-            <button onClick={() => setEditandoServicio(null)} className="absolute top-5 right-5 text-slate-400 hover:text-slate-900 bg-slate-100 p-1.5 rounded-full transition-all"><X size={16}/></button>
+          <div data-actv-december data-actv-window className="rounded-xl p-6 md:p-8 w-full max-w-sm relative border border-slate-100 shadow-2xl animate-in zoom-in-95 duration-200">
+            <button data-actv-command="icon" aria-label="Cerrar edición" onClick={() => setEditandoServicio(null)} className="absolute top-5 right-5"><X size={16}/></button>
             <div className="mb-6 pb-3 border-b border-slate-100">
               <h3 className="text-lg font-black text-slate-900 flex items-center"><Edit className="mr-2 text-blue-500 w-5 h-5"/> Editar Servicio Base</h3>
             </div>
             <form onSubmit={handleActualizarServicio} className="space-y-4">
               <div className="space-y-1.5">
                 <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Nombre</label>
-                <input required className="w-full bg-slate-50 border border-slate-200 p-3 rounded-xl text-sm text-slate-900 outline-none font-medium focus:border-slate-400" value={formEditServicio.nombre} onChange={e => setFormEditServicio({...formEditServicio, nombre: e.target.value})} />
+                <input data-actv-field required className="w-full bg-slate-50 border border-slate-200 p-3 rounded-xl text-sm text-slate-900 font-medium focus:border-slate-400" value={formEditServicio.nombre} onChange={e => setFormEditServicio({...formEditServicio, nombre: e.target.value})} />
               </div>
               <div className="space-y-1.5">
                 <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Precio Unitario ($)</label>
-                <input required type="number" step="0.01" className="w-full bg-slate-50 border border-slate-200 p-3 rounded-xl text-sm text-slate-900 outline-none font-black focus:border-slate-400" value={formEditServicio.precio_unitario} onChange={e => setFormEditServicio({...formEditServicio, precio_unitario: e.target.value})} />
+                <input data-actv-field required type="number" step="0.01" className="w-full bg-slate-50 border border-slate-200 p-3 rounded-xl text-sm text-slate-900 font-black focus:border-slate-400" value={formEditServicio.precio_unitario} onChange={e => setFormEditServicio({...formEditServicio, precio_unitario: e.target.value})} />
               </div>
               <div className="space-y-1.5">
                 <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Tipo de Cobro</label>
                 <div className="relative">
-                  <select className="w-full bg-slate-50 border border-slate-200 p-3 rounded-xl text-sm text-slate-900 font-bold outline-none appearance-none cursor-pointer focus:border-slate-400" value={formEditServicio.tipo_cobro} onChange={e => setFormEditServicio({...formEditServicio, tipo_cobro: e.target.value})}>
+                  <select data-actv-field className="w-full bg-slate-50 border border-slate-200 p-3 rounded-xl text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400" value={formEditServicio.tipo_cobro} onChange={e => setFormEditServicio({...formEditServicio, tipo_cobro: e.target.value})}>
                     <option value="Fijo">Precio Fijo</option>
                     <option value="Por Atleta">Por Atleta</option>
                   </select>
                   <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
                 </div>
               </div>
-              <button type="submit" disabled={guardando} className="w-full bg-slate-900 hover:bg-black text-white py-3.5 rounded-xl font-bold shadow-md transition-all active:scale-[0.98] text-sm mt-2">Guardar Cambios</button>
+              <button data-actv-command="primary" type="submit" disabled={guardando} className="w-full mt-2">Guardar Cambios</button>
             </form>
           </div>
         </div>,
@@ -477,8 +475,8 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
       {isMounted && showModalCotizacion && createPortal(
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-[9999] p-4 no-print overflow-y-auto">
           {/* max-h-[90vh] y my-auto aseguran el scroll interno centrado perfecto en celulares */}
-          <div className="bg-white rounded-[32px] p-6 md:p-10 max-w-5xl w-full shadow-2xl relative animate-in zoom-in-95 duration-200 my-auto max-h-[90vh] overflow-y-auto custom-scrollbar grid grid-cols-1 lg:grid-cols-5 gap-8">
-            <button onClick={cerrarModalCotizacion} className="absolute top-6 right-6 text-slate-400 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-full p-2 z-20 transition-all"><X size={18}/></button>
+          <div data-actv-december data-actv-window className="rounded-xl p-6 md:p-10 max-w-5xl w-full shadow-2xl relative animate-in zoom-in-95 duration-200 my-auto max-h-[90vh] overflow-y-auto custom-scrollbar grid grid-cols-1 lg:grid-cols-5 gap-8">
+            <button data-actv-command="icon" aria-label="Cerrar cotización" onClick={cerrarModalCotizacion} className="absolute top-6 right-6 z-20"><X size={18}/></button>
 
             {/* LADO IZQUIERDO: FORMULARIO */}
             <div className="lg:col-span-3 order-2 lg:order-1">
@@ -489,7 +487,7 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Cliente Corporativo *</label>
                   <div className="relative">
-                    <select required value={formCotizacion.cliente_id} onChange={e => setFormCotizacion({...formCotizacion, cliente_id: e.target.value})} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl outline-none text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400">
+                    <select data-actv-field required value={formCotizacion.cliente_id} onChange={e => setFormCotizacion({...formCotizacion, cliente_id: e.target.value})} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400">
                       <option value="">Seleccionar cliente...</option>
                       {clientes.map(c => <option key={c.id} value={c.id}>{c.nombre_completo} ({c.empresa_o_club})</option>)}
                     </select>
@@ -499,15 +497,15 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="md:col-span-2 space-y-1.5">
                     <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Nombre del Evento *</label>
-                    <input required placeholder="Ej. 5K Matamoros" value={formCotizacion.nombre_evento} onChange={e => setFormCotizacion({...formCotizacion, nombre_evento: e.target.value})} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl outline-none text-slate-900 font-medium focus:border-slate-400" />
+                    <input data-actv-field required placeholder="Ej. 5K Matamoros" value={formCotizacion.nombre_evento} onChange={e => setFormCotizacion({...formCotizacion, nombre_evento: e.target.value})} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-slate-900 font-medium focus:border-slate-400" />
                   </div>
                   <div className="space-y-1.5">
                     <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Atletas Proyectados *</label>
-                    <input required type="number" min="1" value={formCotizacion.asistentes_esperados || ''} onChange={e => setFormCotizacion({...formCotizacion, asistentes_esperados: parseInt(e.target.value)})} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl outline-none font-black text-slate-900 focus:border-slate-400" />
+                    <input data-actv-field required type="number" min="1" value={formCotizacion.asistentes_esperados || ''} onChange={e => setFormCotizacion({...formCotizacion, asistentes_esperados: parseInt(e.target.value)})} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl font-black text-slate-900 focus:border-slate-400" />
                   </div>
                   <div className="space-y-1.5">
                     <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Fecha del Evento</label>
-                    <input type="date" value={formCotizacion.fecha_evento} onChange={e => setFormCotizacion({...formCotizacion, fecha_evento: e.target.value})} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl outline-none text-slate-900 font-medium focus:border-slate-400" />
+                    <input data-actv-field type="date" value={formCotizacion.fecha_evento} onChange={e => setFormCotizacion({...formCotizacion, fecha_evento: e.target.value})} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-slate-900 font-medium focus:border-slate-400" />
                   </div>
                 </div>
 
@@ -528,13 +526,13 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
                           <div className="flex items-center gap-3 justify-between sm:justify-end">
                             <div className={`flex items-center border rounded-xl px-3 py-1.5 transition-all ${isSelected ? 'bg-white border-slate-400 shadow-sm' : 'bg-slate-50 border-slate-200'}`}>
                               <span className="text-slate-400 text-xs font-black mr-1.5">$</span>
-                              <input
+                              <input data-actv-field
                                 type="number"
                                 step="0.01"
                                 value={precioActual}
                                 onClick={(e) => e.stopPropagation()}
                                 onChange={(e) => setPreciosCustom({...preciosCustom, [s.id]: e.target.value})}
-                                className="w-20 text-right text-sm font-black text-slate-900 outline-none bg-transparent"
+                                className="w-20 text-right text-sm font-black text-slate-900 bg-transparent"
                               />
                             </div>
                             <div onClick={() => toggleServicio(s.id)} className={`w-5 h-5 shrink-0 rounded-full border-2 flex items-center justify-center cursor-pointer transition-all ${isSelected ? 'border-slate-900 bg-slate-900' : 'border-slate-300'}`}>
@@ -561,8 +559,8 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
                     <div className="flex justify-between items-center">
                       <span className="text-xs font-bold text-slate-400 flex items-center"><Percent className="w-3 h-3 mr-1"/> Tipo Descuento</span>
                       <div className="relative">
-                        <select
-                          className="bg-transparent text-[10px] uppercase font-black outline-none text-slate-300 tracking-wider text-right cursor-pointer pr-4 appearance-none"
+                        <select data-actv-field
+                          className="bg-transparent text-[10px] uppercase font-black text-slate-300 tracking-wider text-right cursor-pointer pr-4 appearance-none"
                           value={formCotizacion.tipo_descuento}
                           onChange={e => setFormCotizacion({...formCotizacion, tipo_descuento: e.target.value})}
                         >
@@ -575,7 +573,7 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
                     </div>
                     <div className="flex justify-between items-center text-slate-400">
                       <span className="text-xs font-medium">Monto / Valor:</span>
-                      <input type="number" step="0.01" className="w-24 bg-slate-900 border border-slate-700 rounded-lg p-1.5 text-right text-sm font-black outline-none text-white focus:border-slate-500" value={formCotizacion.descuento || ''} onChange={e => setFormCotizacion({...formCotizacion, descuento: parseFloat(String(e.target.value)) || 0})} placeholder="0.00" />
+                      <input data-actv-field type="number" step="0.01" className="w-24 bg-slate-900 border border-slate-700 rounded-lg p-1.5 text-right text-sm font-black text-white focus:border-slate-500" value={formCotizacion.descuento || ''} onChange={e => setFormCotizacion({...formCotizacion, descuento: parseFloat(String(e.target.value)) || 0})} placeholder="0.00" />
                     </div>
                     {montoDescuentoCalculado > 0 && (
                       <div className="text-right text-[10px] text-red-400 font-bold pt-1 border-t border-slate-900">- ${montoDescuentoCalculado.toLocaleString('es-MX')} Aplicados</div>
@@ -587,7 +585,7 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
               </div>
               <div className="border-t border-slate-800 pt-6 mt-8 relative z-10">
                 <div className="flex justify-between items-end mb-6"><span className="text-xs font-black text-slate-400 uppercase tracking-wider">Total Neto</span><span className="text-3xl font-black text-green-400 tracking-tighter">${total.toLocaleString('es-MX')}</span></div>
-                <button type="submit" form="formCot" disabled={guardando || !formCotizacion.cliente_id || serviciosSeleccionados.length === 0} className="w-full bg-white text-slate-900 hover:bg-slate-100 py-4 rounded-xl font-black uppercase tracking-widest text-sm transition-all active:scale-[0.98] disabled:opacity-40 shadow-md">
+                <button data-actv-command="primary" type="submit" form="formCot" disabled={guardando || !formCotizacion.cliente_id || serviciosSeleccionados.length === 0} className="w-full">
                   {guardando ? 'Guardando...' : 'Confirmar Presupuesto'}
                 </button>
               </div>
@@ -600,15 +598,15 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
       {/* MODAL: NUEVO CLIENTE */}
       {isMounted && showModalCliente && createPortal(
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-[9999] p-4 no-print">
-          <div className="bg-white rounded-[32px] p-6 md:p-8 w-full max-w-sm relative border border-slate-100 shadow-2xl animate-in zoom-in-95 duration-200">
-            <button onClick={() => setShowModalCliente(false)} className="absolute top-5 right-5 text-slate-400 hover:text-slate-900 bg-slate-100 p-1.5 rounded-full transition-all"><X size={16}/></button>
+          <div data-actv-december data-actv-window className="rounded-xl p-6 md:p-8 w-full max-w-sm relative border border-slate-100 shadow-2xl animate-in zoom-in-95 duration-200">
+            <button data-actv-command="icon" aria-label="Cerrar alta de cliente" onClick={() => setShowModalCliente(false)} className="absolute top-5 right-5"><X size={16}/></button>
             <div className="mb-6 pb-3 border-b border-slate-100"><h3 className="text-lg font-black text-slate-900 flex items-center"><Users className="w-5 h-5 mr-2 text-blue-500"/> Alta de Cliente</h3></div>
             <form onSubmit={handleGuardarCliente} className="space-y-4">
-              <input required placeholder="Nombre Completo *" className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-sm text-slate-900 outline-none font-medium focus:border-slate-400" value={formCliente.nombre_completo} onChange={e => setFormCliente({...formCliente, nombre_completo: e.target.value})} />
-              <input placeholder="Empresa o Club" className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-sm text-slate-900 outline-none font-medium focus:border-slate-400" value={formCliente.empresa_o_club} onChange={e => setFormCliente({...formCliente, empresa_o_club: e.target.value})} />
-              <input required type="tel" placeholder="Teléfono *" className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-sm text-slate-900 outline-none font-black focus:border-slate-400" value={formCliente.telefono} onChange={e => setFormCliente({...formCliente, telefono: e.target.value})} />
-              <input type="email" placeholder="Correo Electrónico" className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-sm text-slate-900 outline-none font-medium focus:border-slate-400" value={formCliente.email} onChange={e => setFormCliente({...formCliente, email: e.target.value})} />
-              <button type="submit" disabled={guardando} className="w-full bg-slate-900 hover:bg-black text-white py-3.5 rounded-xl font-bold mt-2 transition-all active:scale-[0.98] text-sm">Guardar Cliente</button>
+              <input data-actv-field required placeholder="Nombre Completo *" className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-sm text-slate-900 font-medium focus:border-slate-400" value={formCliente.nombre_completo} onChange={e => setFormCliente({...formCliente, nombre_completo: e.target.value})} />
+              <input data-actv-field placeholder="Empresa o Club" className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-sm text-slate-900 font-medium focus:border-slate-400" value={formCliente.empresa_o_club} onChange={e => setFormCliente({...formCliente, empresa_o_club: e.target.value})} />
+              <input data-actv-field required type="tel" placeholder="Teléfono *" className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-sm text-slate-900 font-black focus:border-slate-400" value={formCliente.telefono} onChange={e => setFormCliente({...formCliente, telefono: e.target.value})} />
+              <input data-actv-field type="email" placeholder="Correo Electrónico" className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-sm text-slate-900 font-medium focus:border-slate-400" value={formCliente.email} onChange={e => setFormCliente({...formCliente, email: e.target.value})} />
+              <button data-actv-command="primary" type="submit" disabled={guardando} className="w-full mt-2">Guardar Cliente</button>
             </form>
           </div>
         </div>,
@@ -618,20 +616,20 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
       {/* MODAL: NUEVO SERVICIO */}
       {isMounted && showModalServicio && createPortal(
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-[9999] p-4 no-print">
-          <div className="bg-white rounded-[32px] p-6 md:p-8 w-full max-w-sm relative border border-slate-100 shadow-2xl animate-in zoom-in-95 duration-200">
-            <button onClick={() => setShowModalServicio(false)} className="absolute top-5 right-5 text-slate-400 hover:text-slate-900 bg-slate-100 p-1.5 rounded-full transition-all"><X size={16}/></button>
+          <div data-actv-december data-actv-window className="rounded-xl p-6 md:p-8 w-full max-w-sm relative border border-slate-100 shadow-2xl animate-in zoom-in-95 duration-200">
+            <button data-actv-command="icon" aria-label="Cerrar alta de servicio" onClick={() => setShowModalServicio(false)} className="absolute top-5 right-5"><X size={16}/></button>
             <div className="mb-6 pb-3 border-b border-slate-100"><h3 className="text-lg font-black text-slate-900 flex items-center"><Briefcase className="w-5 h-5 mr-2 text-emerald-500"/> Alta de Servicio</h3></div>
             <form onSubmit={handleGuardarServicio} className="space-y-4">
-              <input required placeholder="Nombre Servicio *" className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-sm text-slate-900 outline-none font-medium focus:border-slate-400" value={formServicio.nombre} onChange={e => setFormServicio({...formServicio, nombre: e.target.value})} />
-              <input required type="number" step="0.01" placeholder="Precio Unitario *" className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-sm text-slate-900 outline-none font-black focus:border-slate-400" value={formServicio.precio_unitario} onChange={e => setFormServicio({...formServicio, precio_unitario: e.target.value})} />
+              <input data-actv-field required placeholder="Nombre Servicio *" className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-sm text-slate-900 font-medium focus:border-slate-400" value={formServicio.nombre} onChange={e => setFormServicio({...formServicio, nombre: e.target.value})} />
+              <input data-actv-field required type="number" step="0.01" placeholder="Precio Unitario *" className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-sm text-slate-900 font-black focus:border-slate-400" value={formServicio.precio_unitario} onChange={e => setFormServicio({...formServicio, precio_unitario: e.target.value})} />
               <div className="relative">
-                <select className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-sm text-slate-900 font-bold outline-none appearance-none cursor-pointer focus:border-slate-400" value={formServicio.tipo_cobro} onChange={e => setFormServicio({...formServicio, tipo_cobro: e.target.value})}>
+                <select data-actv-field className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400" value={formServicio.tipo_cobro} onChange={e => setFormServicio({...formServicio, tipo_cobro: e.target.value})}>
                   <option value="Fijo">Precio Fijo</option>
                   <option value="Por Atleta">Por Atleta</option>
                 </select>
                 <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
               </div>
-              <button type="submit" disabled={guardando} className="w-full bg-slate-900 hover:bg-black text-white py-3.5 rounded-xl font-bold mt-2 transition-all active:scale-[0.98] text-sm">Guardar Servicio</button>
+              <button data-actv-command="primary" type="submit" disabled={guardando} className="w-full mt-2">Guardar Servicio</button>
             </form>
           </div>
         </div>,

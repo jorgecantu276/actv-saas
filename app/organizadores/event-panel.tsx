@@ -122,7 +122,7 @@ export default function EventPanel({ eventId }: { eventId: string }) {
     <section id="inscritos" aria-labelledby="attendance-heading" className={styles.panel}>
       <header className={styles.header}>
         <h2 id="attendance-heading">Inscripciones y asistencia</h2>
-        <button type="button" className={styles.button} onClick={reload} disabled={loading || !!marking}>
+        <button data-actv-command="text" type="button" className={styles.button} onClick={reload} disabled={loading || !!marking}>
           <RefreshCw size={15} aria-hidden="true" /> Actualizar lista
         </button>
       </header>
@@ -178,7 +178,7 @@ export default function EventPanel({ eventId }: { eventId: string }) {
                 {matches.length === 0
                   ? <div className={styles.empty}>
                     <p>No se encontraron inscripciones.</p>
-                    <button type="button" className={styles.button} onClick={() => {
+                    <button data-actv-command="text" type="button" className={styles.button} onClick={() => {
                       setQuery('');
                       setFilter('all');
                       setLimit(pageSize);
@@ -208,7 +208,7 @@ export default function EventPanel({ eventId }: { eventId: string }) {
                                 {registration.attended ? 'Presente' : 'Por registrar'}
                               </span>
                               {canRecord && !registration.attended && (
-                                <button
+                                <button data-actv-command="primary"
                                   type="button"
                                   className={styles.mark}
                                   disabled={loading || !!marking}
@@ -223,7 +223,7 @@ export default function EventPanel({ eventId }: { eventId: string }) {
                     </tbody>
                   </table>}
                 {matches.length > limit && (
-                  <button type="button" className={styles.more + ' ' + styles.button} onClick={() => setLimit((value) => value + pageSize)}>
+                  <button data-actv-command="text" type="button" className={styles.more + ' ' + styles.button} onClick={() => setLimit((value) => value + pageSize)}>
                     Mostrar {Math.min(pageSize, matches.length - limit)} más
                   </button>
                 )}

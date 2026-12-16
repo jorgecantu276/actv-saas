@@ -101,24 +101,6 @@
 .address summary { cursor: pointer; font-size: .84rem; font-weight: 700; }
 .address label { margin-top: .6rem; }
 .address span { display: block; overflow-wrap: anywhere; font-weight: 500; }
-.primaryButton, .outlineButton {
-  display: inline-flex;
-  justify-content: center;
-  align-items: center;
-  gap: .4rem;
-  width: fit-content;
-  min-height: 2.75rem;
-  padding: .55rem .8rem;
-  border: 1px solid #181818;
-  border-radius: var(--actv-radius);
-  cursor: pointer;
-  font-size: .84rem;
-  font-weight: 800;
-}
-.primaryButton { background: var(--actv-action); border-color: transparent; }
-.primaryButton:hover { background: var(--actv-ink); color: #fff; }
-.outlineButton:hover { background: #eae7dc; }
-.primaryButton:disabled, .outlineButton:disabled { opacity: .5; cursor: not-allowed; }
 .results { margin-top: 2.2rem; }
 .savedValues { display: grid; gap: 0; }
 .savedValues > div { padding: .65rem 0; border-bottom: 1px solid var(--actv-rule); }
@@ -131,7 +113,6 @@
 .registrationReview { display: grid; gap: .7rem; padding: .85rem; border-left: 3px solid #98402a; background: #fff9f2; }
 .registrationReview h4 { margin: 0; font-weight: 780; }
 .registrationReview p { font-size: .9rem; color: var(--actv-neutral); }
-.closeButton { composes: outlineButton; border-color: #92372a; color: #873527; }
 .fieldError, .savedFeedback { padding: .55rem .65rem; border-left: 3px solid currentColor; font-size: .9rem; }
 .fieldError { color: #873527; background: #fff3ed; }
 .savedFeedback { color: var(--actv-forest); background: #eef5ed; }
@@ -184,18 +165,12 @@
   text-align: start;
   cursor: pointer;
 }
-.publicationRail button:hover { background: var(--actv-surface); }
-.publicationRail button[aria-current="true"] { background: var(--actv-wash); color: var(--actv-focus); }
 .paneIcon {
   display: grid;
   place-items: center;
   width: 32px;
   height: 32px;
-  background: var(--actv-surface);
-  border: 1px solid var(--actv-rule);
-  border-radius: var(--actv-radius);
 }
-.publicationRail button[aria-current="true"] .paneIcon { background: var(--actv-action); border-color: transparent; }
 .paneLabel { display: grid; gap: 2px; min-width: 0; line-height: 1.2; overflow-wrap: anywhere; }
 .paneLabel strong { font-size: .85rem; }
 .paneLabel small { display: flex; align-items: center; gap: 5px; color: var(--actv-neutral); font-size: .75rem; }
@@ -220,10 +195,6 @@
 .publicationActions:is(:empty, [data-pane-action='true']) { display: none; }
 .notice { padding: clamp(12px, 2vw, 22px); }
 .workspace { padding: clamp(12px, 2vw, 22px); background: var(--actv-surface); border: 1px solid var(--actv-rule); border-radius: 12px; }
-.primaryButton { background: var(--actv-violet); color: var(--actv-on-action); }
-.primaryButton:hover:not(:disabled) { background: var(--actv-violet-hover); color: var(--actv-on-action); }
-.outlineButton:hover:not(:disabled) { background: var(--actv-panel); }
-.outlineButton[aria-pressed="true"] { background: var(--actv-wash); border-color: var(--actv-violet); color: var(--actv-focus); }
 .page :is(a, button, input, summary, textarea, select):focus-visible { outline-color: var(--actv-focus); }
 
 @media (max-width: 700px) {
@@ -231,10 +202,8 @@
   .publicationDesk[data-pane-open='true'] .publicationRail,
   .publicationDesk[data-pane-open='false'] .publicationPanel { display: none; }
   .publicationRail { border: 0; background: var(--actv-surface); }
-  .publicationRail button { min-height: 56px; background: var(--actv-panel); }
-  .publicationRail button[aria-current="true"] { background: var(--actv-panel); color: var(--actv-ink); }
-  .publicationRail button[aria-current="true"] .paneIcon { background: var(--actv-surface); border-color: var(--actv-rule); }
-  .paneBack { display: flex; justify-content: start; margin: -4px 0 9px; border: 1px solid var(--actv-rule); border-radius: var(--actv-radius); }
+  .publicationRail button { min-height: 56px; }
+  .paneBack { display: flex; justify-content: start; margin: -4px 0 9px; }
   .publicationDesk[data-pane-open='false'] .publicationActions[data-pane-action='true']:not(:empty) { display: flex; }
-  .publicationActions .primaryButton { width: 100%; }
+  .publicationActions button { width: 100%; }
 }

@@ -19,7 +19,6 @@
 .racesLink, .signOut { display: inline-flex; align-items: center; gap: 7px; min-height: 42px; color: var(--ink); font-size: .875rem; font-weight: 660; }
 .signOut { padding: 7px 12px; border: 1px solid var(--line); border-radius: 4px; }
 .header a:hover, .signOut:hover { text-decoration: underline; }
-.site :is(a,button,input,summary):focus-visible { outline: 2px solid #a6371b; outline-offset: 3px; }
 .site button:not(:disabled), .site summary { cursor: pointer; }
 .site button:disabled { cursor: wait; opacity: .63; }
 

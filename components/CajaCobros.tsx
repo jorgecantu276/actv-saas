@@ -1,7 +1,7 @@
 'use client';
 
 import station from './SaleStation.module.css';
-import { Banknote, CreditCard, Wallet } from 'lucide-react';
+import { Banknote, ChevronDown, CreditCard, Wallet } from 'lucide-react';
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { supabase } from '../lib/supabase';
@@ -71,9 +71,6 @@ export function centavos(value: string): number | null {
   return Number(valid[1]) * 100 + Number((valid[2] ?? '').padEnd(2, '0'));
 }
 
-const buttons = 'min-h-11 rounded-[var(--actv-radius)] px-4 py-2 text-sm font-semibold disabled:opacity-45';
-const submit = `${buttons} bg-[var(--actv-ink)] text-white hover:opacity-90`;
-const secondary = `${buttons} border border-[var(--actv-rule)] bg-[var(--actv-control-paper)] text-[var(--actv-ink)] hover:bg-[var(--actv-paper)]`;
 const field = 'actv-control mt-1 block';
 
 const orderLabels: Record<State, string> = {
@@ -451,10 +448,10 @@ function CajaBody({ eventId, userId, cart, estimate, onLock, onReceipt, children
           {shift && <span className="tabular-nums">Efectivo esperado {formatMoney(shift.expected)} MXN</span>}
         </p>
         <div className={station.shiftActions}>
-          <button type="button" className={secondary} aria-expanded={shiftOpen} aria-controls="caja-turno"
-            onClick={() => setTool(shiftOpen ? null : 'shift')}>{shift ? 'Gestionar turno' : 'Turno de efectivo'}</button>
-          <button type="button" className={secondary} aria-expanded={recoveryOpen} aria-controls="caja-recovery"
-            onClick={() => setTool(recoveryOpen ? null : 'recovery')}>Recuperar orden</button>
+          <button data-actv-command="secondary" data-actv-disclosure type="button" aria-expanded={shiftOpen} aria-controls="caja-turno"
+            onClick={() => setTool(shiftOpen ? null : 'shift')}>{shift ? 'Gestionar turno' : 'Turno de efectivo'} <ChevronDown size={15} data-actv-chevron aria-hidden="true" /></button>
+          <button data-actv-command="secondary" data-actv-disclosure type="button" aria-expanded={recoveryOpen} aria-controls="caja-recovery"
+            onClick={() => setTool(recoveryOpen ? null : 'recovery')}>Recuperar orden <ChevronDown size={15} data-actv-chevron aria-hidden="true" /></button>
         </div>
       </div>
       <p className={closedShift ? 'actv-feedback rounded-lg bg-green-50 p-3 text-sm text-green-900' : 'sr-only'} role="status">
@@ -469,14 +466,14 @@ function CajaBody({ eventId, userId, cart, estimate, onLock, onReceipt, children
               ? `Fondo de apertura ${formatMoney(shift.opening)} · esperado ${formatMoney(shift.expected)} MXN`
               : shiftKnown ? 'Abre el turno para cobrar en efectivo.' : 'Consulta el turno para confirmar si está abierto.'}</p>
           </div>
-          <button type="button" className={secondary} disabled={loading} onClick={() => void run(readShift)}>Consultar turno</button>
+          <button data-actv-command="text" type="button" disabled={loading} onClick={() => void run(readShift)}>Consultar turno</button>
         </div>
         {shiftKnown && <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={changeShift}>
           <label className="text-sm font-semibold text-slate-700">
             {shift ? 'Efectivo contado (MXN)' : 'Fondo de apertura (MXN)'}
             <input className={field} inputMode="decimal" required value={shiftAmount} onChange={event => setShiftAmount(event.target.value)} placeholder="0.00" />
           </label>
-          <button type="submit" className={submit} disabled={!ready || loading || Boolean(draft && cash && (!order || pending || order.state === 'review'))}>
+          <button data-actv-command="primary" type="submit" disabled={!ready || loading || Boolean(draft && cash && (!order || pending || order.state === 'review'))}>
             {shift ? 'Cerrar turno' : 'Abrir turno'}
           </button>
         </form>}
@@ -488,21 +485,21 @@ function CajaBody({ eventId, userId, cart, estimate, onLock, onReceipt, children
             <h3 id="caja-recovery-title" className="text-base font-bold">Recuperar una orden existente</h3>
             <p className="mt-1 max-w-lg text-sm text-slate-600">Si el resultado de un cobro es incierto, consulta la orden original antes de volver a cobrar.</p>
           </div>
-          <button type="button" className={secondary} disabled={loading} onClick={() => void run(readRecovery)}>Actualizar órdenes</button>
+          <button data-actv-command="text" type="button" disabled={loading} onClick={() => void run(readRecovery)}>Actualizar órdenes</button>
         </div>
         {draft && <p className="mt-3 text-sm font-semibold text-amber-900">Resuelve la orden abierta antes de recuperar otra.</p>}
         <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={event => { event.preventDefault(); if (!draft) recover(recoveryId); }}>
           <label className="min-w-0 flex-[1_1_16rem] text-sm font-semibold">Identificador de orden a recuperar
             <input className={field} placeholder="Escribe o pega la referencia" value={recoveryId} onChange={event => setRecoveryId(event.target.value)} required disabled={Boolean(draft)} />
           </label>
-          <button type="submit" className={secondary} disabled={loading || Boolean(draft)}>Recuperar por identificador</button>
+          <button data-actv-command="secondary" type="submit" disabled={loading || Boolean(draft)}>Recuperar por identificador</button>
         </form>
         {!!recent.length && <ul aria-label="Órdenes recientes" className="mt-3 divide-y divide-slate-200">{recent.map(item => (
           <li key={item.order_id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm text-slate-700">
             <div className="min-w-0"><strong>{orderLabels[item.state]}</strong> · <span className="tabular-nums">{formatMoney(item.amount)}</span> · {item.channel === 'cash' ? 'Efectivo' : 'Terminal'}
               <p className="break-all text-xs text-slate-600">{item.order_id}{item.cart?.eventId && item.cart.eventId !== eventId && ' · Otra carrera'}</p>
             </div>
-            <button type="button" className={secondary} disabled={loading || Boolean(draft)} onClick={() => recover(item.order_id)}>Recuperar</button>
+            <button data-actv-command="text" type="button" disabled={loading || Boolean(draft)} onClick={() => recover(item.order_id)}>Recuperar</button>
           </li>
         ))}</ul>}
       </section>
@@ -533,7 +530,7 @@ function CajaBody({ eventId, userId, cart, estimate, onLock, onReceipt, children
           )}
         </div>
 
-        {!draft && cart && <button type="button" disabled={loading} className={secondary} onClick={() => void run(readPolicy)}>Actualizar requisitos y documentos</button>}
+        {!draft && cart && <button data-actv-command="text" type="button" disabled={loading} onClick={() => void run(readPolicy)}>Actualizar requisitos y documentos</button>}
         {!draft && cart && (policy?.notice_version || policy?.waiver_version) && <div className="space-y-3">{cart.items.map((item, index) => <section key={item.athlete_id}>
           <h4 className="mb-2 text-sm font-bold">Participante {index + 1}</h4>
           <RegistrationConsentFields policy={policy} staff notice={acceptance[item.athlete_id]?.notice ?? false} waiver={acceptance[item.athlete_id]?.waiver ?? false}
@@ -543,13 +540,13 @@ function CajaBody({ eventId, userId, cart, estimate, onLock, onReceipt, children
         {!order && <>
           {!draft && !cart && <p className="text-sm text-slate-600">{saleBlock ?? 'Agrega al menos un participante para preparar la orden.'}</p>}
           {!draft && cart && channel === 'cash' && !shift && <p className="text-sm text-amber-900">
-            <button type="button" className="font-semibold underline" onClick={() => {
+            <button data-actv-command="text" type="button"  onClick={() => {
               setTool('shift');
               requestAnimationFrame(() => shiftPanel.current?.focus());
             }}>Abre un turno</button> antes de preparar este cobro en efectivo.
           </p>}
-          <button type="button" disabled={!ready || loading || (!draft && (!cart || !sales || sales.paused || !policyReady || (channel === 'cash' && !shift)))}
-            className={`${submit} ${station.prepare}`} onClick={prepare}>{draft ? 'Recuperar orden' : 'Preparar orden'}</button>
+          <button data-actv-command="primary" type="button" disabled={!ready || loading || (!draft && (!cart || !sales || sales.paused || !policyReady || (channel === 'cash' && !shift)))}
+            className={station.prepare} onClick={prepare}>{draft ? 'Recuperar orden' : 'Preparar orden'}</button>
         </>}
         {order && (
           <>
@@ -569,10 +566,10 @@ function CajaBody({ eventId, userId, cart, estimate, onLock, onReceipt, children
                     : <>Faltan <strong>{formatMoney(order.amount - received)}</strong></>}
                 </p>}
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" disabled={loading || (!shift && !draft?.shiftId) || received === null || received < order.amount || (expired && !hasUnresolvedTender)} className={submit} onClick={confirmCash}>
+                  <button data-actv-command="primary" type="button" disabled={loading || (!shift && !draft?.shiftId) || received === null || received < order.amount || (expired && !hasUnresolvedTender)} onClick={confirmCash}>
                     {hasUnresolvedTender ? 'Reintentar la misma confirmación' : 'Confirmar efectivo recibido'}
                   </button>
-                  <button type="button" disabled={loading || hasUnresolvedTender} className={secondary} onClick={cancelCash}>Cancelar orden</button>
+                  <button data-actv-command="danger" type="button" disabled={loading || hasUnresolvedTender} onClick={cancelCash}>Cancelar orden</button>
                 </div>
               </>
             )}
@@ -580,44 +577,44 @@ function CajaBody({ eventId, userId, cart, estimate, onLock, onReceipt, children
               <>
                 {readerLabel && <p className="text-sm text-slate-700">Estado de la terminal: {readerLabels[readerLabel] ?? 'Consulta el estado de la orden'}</p>}
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" disabled={loading || expired || reader.status === 'in_progress' || reader.status === 'failed'} className={submit} onClick={() => terminal('start')}>Enviar a la terminal</button>
+                  <button data-actv-command="primary" type="button" disabled={loading || expired || reader.status === 'in_progress' || reader.status === 'failed'} onClick={() => terminal('start')}>Enviar a la terminal</button>
                   {reader.status === 'failed' && reader.provider === 'requires_payment_method' && (
-                    <button type="button" disabled={loading || expired} className={secondary} onClick={() => terminal('retry')}>Reintentar en la misma orden</button>
+                    <button data-actv-command="secondary" type="button" disabled={loading || expired} onClick={() => terminal('retry')}>Reintentar en la misma orden</button>
                   )}
-                  <button type="button" disabled={loading} className={secondary} onClick={() => terminal('status')}>Consultar terminal</button>
-                  <button type="button" disabled={loading} className={secondary} onClick={() => terminal('cancel')}>Cancelar cobro</button>
+                  <button data-actv-command="text" type="button" disabled={loading} onClick={() => terminal('status')}>Consultar terminal</button>
+                  <button data-actv-command="danger" type="button" disabled={loading} onClick={() => terminal('cancel')}>Cancelar cobro</button>
                 </div>
               </>
             )}
             {(pending || order.state === 'review') && (
-              <button type="button" className={secondary} disabled={loading} onClick={() => draft && void run(() => refreshOrder(draft))}>Consultar estado</button>
+              <button data-actv-command="text" type="button" disabled={loading} onClick={() => draft && void run(() => refreshOrder(draft))}>Consultar estado</button>
             )}
             {order.state === 'review' && <p className="text-sm text-amber-800">Comparte esta orden con la persona responsable de la conciliación antes de cobrar de nuevo.</p>}
             {order.state === 'issued' && (
-              <button type="button" className={submit} disabled={loading} onClick={finish}>Ver recibo</button>
+              <button data-actv-command="primary" type="button" disabled={loading} onClick={finish}>Ver recibo</button>
             )}
             {(order.state === 'closed' || order.state === 'voided') && (
-              <button type="button" className={secondary} disabled={loading} onClick={finish}>Preparar otro cobro</button>
+              <button data-actv-command="secondary" type="button" disabled={loading} onClick={finish}>Preparar otro cobro</button>
             )}
           </>
         )}
       </section>
       </div>
       {sales?.can_manage && <details className="rounded-xl border border-[var(--actv-rule)] bg-[var(--actv-control-paper)] p-4">
-        <summary className="cursor-pointer font-semibold">Estado general de ventas</summary>
+        <summary data-actv-disclosure className="cursor-pointer font-semibold">Estado general de ventas</summary>
         <div className="mt-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-black text-slate-900">{sales ? (sales.paused ? 'Ventas pausadas' : 'Ventas habilitadas') : 'Consultar estado de ventas'}</h3>
             <p className="mt-1 text-sm text-slate-600">{sales?.reason ?? 'El servidor confirma si se pueden crear órdenes nuevas.'}</p>
           </div>
-          <button type="button" className={secondary} disabled={loading} onClick={() => void run(readRecovery)}>Consultar ventas</button>
+          <button data-actv-command="text" type="button" disabled={loading} onClick={() => void run(readRecovery)}>Consultar ventas</button>
         </div>
         <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={changeSales}>
           <label className="text-xs font-semibold text-slate-700">Motivo operativo
             <input className={field} value={pauseReason} minLength={5} maxLength={500} required onChange={event => setPauseReason(event.target.value)} />
           </label>
-          <button type="submit" className={secondary} disabled={loading}>{sales.paused ? 'Reanudar ventas' : 'Pausar ventas nuevas'}</button>
+          <button data-actv-command={sales.paused ? 'secondary' : 'danger'} type="submit" disabled={loading}>{sales.paused ? 'Reanudar ventas' : 'Pausar ventas nuevas'}</button>
         </form>
         </div>
       </details>}

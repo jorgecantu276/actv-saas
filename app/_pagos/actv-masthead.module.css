@@ -30,3 +30,7 @@
   .brand img { width: 33px; height: 33px; }
   .brand span { display: none; }
 }
+
+@media (max-width: 720px) {
+  [data-mobile-dock] .navigation { display: none; }
+}

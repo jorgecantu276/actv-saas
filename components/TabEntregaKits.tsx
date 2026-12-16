@@ -296,7 +296,7 @@ function KitEventBody({ eventos, userRole, eventId, initialSelection, selectedEv
             </h2>
             <p className="text-sm text-slate-600 mt-1">Busca el folio, verifica el kit y registra la entrega con una foto.</p>
           </div>
-          <button type="button" disabled={cargando} onClick={() => void cargarDatos()} className="min-h-11 rounded-lg border border-[var(--actv-rule)] px-3 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50">
+          <button data-actv-command="text" type="button" disabled={cargando} onClick={() => void cargarDatos()}>
             Actualizar
           </button>
         </div>
@@ -326,10 +326,10 @@ function KitEventBody({ eventos, userRole, eventId, initialSelection, selectedEv
 
           {vistaActual === 'entregados' && (userRole === 'Administrador' || userRole === 'Moderador') && (
             <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={exportarCSV} className="flex min-h-11 items-center gap-2 rounded-lg border border-[var(--actv-rule)] bg-white px-3 text-sm font-semibold">
+              <button data-actv-command="secondary" type="button" onClick={exportarCSV}>
                 <Download size={16} aria-hidden="true"/> Exportar CSV
               </button>
-              <button type="button" onClick={exportarXML} className="flex min-h-11 items-center gap-2 rounded-lg border border-[var(--actv-rule)] bg-white px-3 text-sm font-semibold">
+              <button data-actv-command="secondary" type="button" onClick={exportarXML}>
                 <FileCode2 size={16} aria-hidden="true"/> Exportar XML
               </button>
             </div>
@@ -376,15 +376,15 @@ function KitEventBody({ eventos, userRole, eventId, initialSelection, selectedEv
                 <div className="pt-4 border-t border-slate-100">
                   {!i.kit_entregado && i.entry_allowed !== true && <p className="mb-3 text-sm text-amber-900">El acceso de este folio no está vigente. Consulta su inscripción antes de entregar el kit.</p>}
                   {!i.kit_entregado ? (
-                    <button type="button" disabled={i.entry_allowed !== true} onClick={() => setModalEntrega(i)} className="flex min-h-11 w-full items-center justify-center rounded-lg bg-[var(--actv-ink)] px-3 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-45">
+                    <button data-actv-command="primary" type="button" disabled={i.entry_allowed !== true} onClick={() => setModalEntrega(i)} className="w-full">
                       <Package className="w-4 h-4 mr-2"/> Entregar Kit
                     </button>
                   ) : (
-                    <button disabled={!i.foto_evidencia} onClick={() => void abrirEvidencia(i.id)} className="w-full py-3.5 bg-white border border-slate-200 hover:bg-slate-50 hover:border-slate-300 text-slate-700 rounded-xl text-sm font-bold transition-all active:scale-95 shadow-sm flex justify-center items-center disabled:opacity-50">
+                    <button data-actv-command="secondary" disabled={!i.foto_evidencia} onClick={() => void abrirEvidencia(i.id)} className="w-full">
                       <Eye className="w-4 h-4 mr-2"/> {i.foto_evidencia ? 'Ver Evidencia' : 'Sin evidencia conservada'}
                     </button>
                   )}
-                  {isManager && i.foto_evidencia && <button onClick={() => void cambiarRetencion(i.id)} className="w-full mt-2 border rounded-xl p-2 text-xs font-bold">Consultar / cambiar retención legal</button>}
+                  {isManager && i.foto_evidencia && <button data-actv-command="text" onClick={() => void cambiarRetencion(i.id)} className="w-full mt-2">Consultar / cambiar retención legal</button>}
                 </div>
               </article>
             ))}
@@ -403,20 +403,18 @@ function KitEventBody({ eventos, userRole, eventId, initialSelection, selectedEv
                 Mostrando <span className="text-slate-900">{indexPrimerItem + 1}</span> a <span className="text-slate-900">{Math.min(indexUltimoItem, totalRegistros)}</span> de <span className="text-orange-600">{totalRegistros}</span> registros
               </p>
               <div className="flex gap-2">
-                <button
+                <button data-actv-command="text" aria-label="Página anterior"
                   onClick={() => setPaginaActual(prev => Math.max(prev - 1, 1))}
                   disabled={paginaActual === 1}
-                  className="px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center transition-all shadow-sm"
                 >
                   <ChevronLeft className="w-4 h-4 md:mr-1" /> <span className="hidden md:inline">Anterior</span>
                 </button>
                 <div className="flex items-center px-5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-black text-slate-700">
                   {paginaActual} de {totalPaginas}
                 </div>
-                <button
+                <button data-actv-command="text" aria-label="Página siguiente"
                   onClick={() => setPaginaActual(prev => Math.min(prev + 1, totalPaginas))}
                   disabled={paginaActual === totalPaginas}
-                  className="px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center transition-all shadow-sm"
                 >
                   <span className="hidden md:inline">Siguiente</span> <ChevronRight className="w-4 h-4 md:ml-1" />
                 </button>
@@ -427,19 +425,19 @@ function KitEventBody({ eventos, userRole, eventId, initialSelection, selectedEv
       )}
 
         {isManager && <details className="mt-5 rounded-xl border border-slate-200 p-4 text-sm">
-          <summary className="font-bold cursor-pointer">Privacidad y conservación de evidencias</summary>
+          <summary data-actv-disclosure className="font-bold cursor-pointer">Privacidad y conservación de evidencias</summary>
           <p className="my-3">Fotos privadas. La eliminación automática requiere una política aprobada. Las fotos históricas sin fecha conocida se conservan hasta revisión; la retención legal impide eliminarlas.</p>
           <p>Política actual: {cleanup?.policy.approved_days ? `${cleanup.policy.approved_days} días` : 'sin eliminación automática aprobada'}.</p>
           <div className="my-3 flex flex-wrap gap-2 items-center">
-            <label>Días de conservación <input aria-label="Días de conservación" type="number" min="1" max="3650" value={retentionDays} onChange={e => setRetentionDays(e.target.value)} className="border rounded p-2 w-24" /></label>
-            <button disabled={policyBusy} onClick={() => void saveRetention(Number(retentionDays))} className="border rounded p-2">Aprobar política</button>
-            <button disabled={policyBusy} onClick={() => void saveRetention(null)} className="border rounded p-2">Pausar eliminación</button>
-            <button onClick={() => void loadCleanup()} className="border rounded p-2">Actualizar estado</button>
-            <button onClick={async () => {
+            <label>Días de conservación <input data-actv-field aria-label="Días de conservación" type="number" min="1" max="3650" value={retentionDays} onChange={e => setRetentionDays(e.target.value)} className="border rounded p-2 w-24" /></label>
+            <button data-actv-command="primary" disabled={policyBusy} onClick={() => void saveRetention(Number(retentionDays))}>Aprobar política</button>
+            <button data-actv-command="danger" disabled={policyBusy} onClick={() => void saveRetention(null)}>Pausar eliminación</button>
+            <button data-actv-command="text" onClick={() => void loadCleanup()}>Actualizar estado</button>
+            <button data-actv-command="secondary" onClick={async () => {
               const origin = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).origin;
               const { error } = await supabase.rpc('actv_evidence_adopt_legacy', { p_origin: origin });
               if (error) alert(error.message); else await loadCleanup();
-            }} className="border rounded p-2">Vincular fotos históricas de este servidor</button>
+            }}>Vincular fotos históricas de este servidor</button>
           </div>
           <p>Referencias históricas por revisar: {cleanup?.unmapped_legacy ?? '…'}. Trabajos de limpieza: {cleanup?.queue.length ?? 0}.</p>
           {cleanup?.queue.filter(q => q.state !== 'done').map(q => <p key={q.evidence_id} className="mt-2 text-amber-800">{q.evidence_id}: {q.state}, intentos {q.attempts}{q.last_error ? ` · ${q.last_error}` : ''}</p>)}
@@ -447,12 +445,12 @@ function KitEventBody({ eventos, userRole, eventId, initialSelection, selectedEv
 
       {/* MODAL DE CONFIRMACIÓN DE ENTREGA */}
       {isMounted && modalEntrega && createPortal(
-        <dialog ref={deliveryDialog} data-actv-december aria-labelledby="kit-delivery-title" onClose={cerrarModal}
+        <dialog ref={deliveryDialog} data-actv-december data-actv-window aria-labelledby="kit-delivery-title" onClose={cerrarModal}
           onCancel={event => { if (procesando) event.preventDefault(); }}
           className="actv-reveal m-auto max-h-[90vh] w-[calc(100%_-_2rem)] max-w-md overflow-auto rounded-2xl bg-white backdrop:bg-slate-900/60">
           <div className="relative p-6 sm:p-8">
-            <button type="button" aria-label="Cerrar entrega de kit" disabled={procesando} onClick={() => deliveryDialog.current?.close()}
-              className="absolute top-4 right-4 rounded-lg bg-slate-100 p-2 text-slate-700 hover:bg-slate-200 disabled:opacity-50"><X size={20}/></button>
+            <button data-actv-command="icon" type="button" aria-label="Cerrar entrega de kit" disabled={procesando} onClick={() => deliveryDialog.current?.close()}
+              className="absolute top-4 right-4"><X size={20}/></button>
 
             <div className="mb-4 pr-10">
               <h3 id="kit-delivery-title" className="text-2xl font-bold text-slate-900">Entrega de kit</h3>
@@ -476,15 +474,15 @@ function KitEventBody({ eventos, userRole, eventId, initialSelection, selectedEv
                 {fotoPreview && <img src={fotoPreview} alt="Vista previa de la evidencia" className="mb-3 h-44 w-full rounded-lg object-cover" />}
                 <input ref={photoInput} type="file" aria-label="Fotografía de evidencia" accept="image/*" capture="environment"
                   hidden onChange={handleCapturaFoto} />
-                <button type="button" disabled={procesando} onClick={() => photoInput.current?.click()}
-                  className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-4 py-2 font-semibold text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:opacity-50">
+                <button data-actv-command="secondary" type="button" disabled={procesando} onClick={() => photoInput.current?.click()}
+                  className="w-full">
                   {fotoPreview ? <Upload size={18} aria-hidden="true"/> : <Camera size={18} aria-hidden="true"/>}
                   {fotoPreview ? 'Cambiar foto' : 'Tomar foto'}
                 </button>
               </div>
               {deliveryError && <p role="alert" className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-900">{deliveryError}</p>}
-              <button type="submit" disabled={procesando}
-                className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-lg px-4 py-2 font-semibold disabled:opacity-50 ${fotoArchivo ? 'bg-slate-900 text-white' : 'border border-slate-300 text-slate-700'}`}>
+              <button data-actv-command={fotoArchivo ? 'primary' : 'secondary'} type="submit" disabled={procesando}
+                className="w-full">
                 {procesando ? 'Consultando la entrega…' : fotoArchivo ? 'Confirmar entrega' : 'Recuperar una entrega anterior'}
               </button>
               {procesando && <p role="status" className="mt-3 text-sm text-slate-600">Espera la confirmación antes de repetir la entrega.</p>}
@@ -496,12 +494,12 @@ function KitEventBody({ eventos, userRole, eventId, initialSelection, selectedEv
 
       {/* MODAL PARA VER LA FOTO DE EVIDENCIA */}
       {isMounted && modalEvidencia && createPortal(
-        <dialog ref={evidenceDialog} data-actv-december aria-labelledby="kit-evidence-title" onClose={() => setModalEvidencia(null)}
+        <dialog ref={evidenceDialog} data-actv-december data-actv-window aria-labelledby="kit-evidence-title" onClose={() => setModalEvidencia(null)}
           className="actv-reveal m-auto max-h-[90vh] w-[calc(100%_-_2rem)] max-w-xl overflow-auto rounded-xl bg-white p-4 backdrop:bg-slate-900/70">
           <div className="mb-3 flex items-center justify-between gap-2">
             <h3 id="kit-evidence-title" className="text-lg font-semibold">Evidencia de entrega</h3>
-            <button type="button" aria-label="Cerrar evidencia de entrega" onClick={() => evidenceDialog.current?.close()}
-              className="grid size-11 place-items-center rounded-lg border border-[var(--actv-rule)]"><X size={20} aria-hidden="true"/></button>
+            <button data-actv-command="icon" type="button" aria-label="Cerrar evidencia de entrega" onClick={() => evidenceDialog.current?.close()}
+             ><X size={20} aria-hidden="true"/></button>
           </div>
           {/* An authorized private download produces a browser-local object URL. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}

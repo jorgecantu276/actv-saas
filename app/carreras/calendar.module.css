@@ -37,8 +37,6 @@
 
 .month {
   padding: .65rem 0;
-  border-top: 1px solid var(--actv-ink);
-  border-bottom: 1px solid var(--actv-rule);
   color: var(--actv-neutral);
   font-size: .875rem;
   font-weight: 700;
@@ -55,8 +53,7 @@
   column-gap: .85rem;
   row-gap: .55rem;
   align-items: start;
-  padding: 1rem 0;
-  border-bottom: 1px solid var(--actv-rule);
+  padding: 12px;
 }
 
 .date {
@@ -107,23 +104,6 @@
   font-size: .875rem;
 }
 
-.buy {
-  display: inline-flex;
-  min-height: 2.75rem;
-  flex: none;
-  align-items: center;
-  gap: .45rem;
-  padding: .5rem .72rem;
-  background: var(--actv-violet);
-  color: var(--actv-on-action);
-  border-radius: var(--actv-radius);
-  font-weight: 750;
-}
-
-.buy:hover {
-  background: var(--actv-violet-hover);
-}
-
 .textLink {
   display: inline-flex;
   align-items: center;
@@ -133,12 +113,6 @@
   font-weight: 750;
   text-decoration: underline;
   text-underline-offset: .2em;
-}
-
-.buy:focus-visible,
-.textLink:focus-visible {
-  outline: 2px solid var(--actv-ink);
-  outline-offset: 4px;
 }
 
 .notice {
@@ -157,7 +131,6 @@
 .search label { display: block; margin-bottom: .45rem; font-size: .875rem; font-weight: 750; }
 .search > div { display: flex; flex-wrap: wrap; gap: .65rem; align-items: center; }
 .search input { width: min(100%, 22rem); min-height: 2.75rem; padding-inline: .65rem; background: var(--actv-control-paper); border: 1px solid var(--actv-control-edge); }
-.search input:focus-visible { outline: 2px solid var(--actv-ink); outline-offset: 3px; }
 .archive {
   width: 100%;
   max-width: 18rem;
@@ -205,4 +178,33 @@
     padding-top: 0;
     border-top: 0;
   }
+}
+
+.races { display: grid; gap: 10px; }
+.race {
+  border: 1px solid var(--actv-surface-border);
+  border-radius: 14px;
+  background: var(--actv-surface);
+  box-shadow: var(--actv-card-shadow);
+}
+.raceLead { display: grid; position: relative; grid-row: span 2; min-width: 0; }
+.racePhoto { width: 100%; aspect-ratio: 1; border-radius: 9px; }
+.racePhoto + .date { margin-top: 6px; }
+.date {
+  padding: 7px 5px;
+  border-radius: 9px;
+  background: var(--actv-panel);
+  text-align: center;
+}
+.date strong {
+  font: 690 1.35rem/1.05 var(--actv-ui);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 540px) {
+  .page { padding-inline: 14px; }
+  .layout { gap: 28px; }
+  .search > div { flex-wrap: nowrap; }
+  .search input { flex: 1; min-width: 0; }
+  .search > div:has(a) { flex-wrap: wrap; }
+  .entry { justify-content: space-between; }
 }

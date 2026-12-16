@@ -63,7 +63,7 @@ export function PendingOrders({ liveMode, requested, refresh }: {
     if (!requested) return null;
     if (error) return <div className={styles.empty}>
       <p role="alert">No pudimos consultar tus pedidos. Confirma tu correo o vuelve a intentar.</p>
-      <button type="button" className={styles.textButton} onClick={() => setRetry(value => value + 1)}>Volver a intentar</button>
+      <button data-actv-command="text" type="button" className={styles.textButton} onClick={() => setRetry(value => value + 1)}>Volver a intentar</button>
     </div>;
     return <p role="status" className={styles.loading}>
       {page ? 'No hay pedidos pendientes o en revisión con este correo. Si el pago ya se confirmó, busca tu folio arriba.' : 'Consultando tus pedidos…'}
@@ -79,13 +79,13 @@ export function PendingOrders({ liveMode, requested, refresh }: {
             <h3>{order.event_name}</h3>
             <p>{order.status === 'review' ? 'Pedido en revisión' : 'Confirmación pendiente'} · <time dateTime={order.created_at}>{orderDate.format(new Date(order.created_at))}</time></p>
           </div>
-          <Link href={order.status_path} prefetch={false} className={styles.secondary}>Consultar pedido</Link>
+          <Link data-actv-nav-item="tabs" href={order.status_path} prefetch={false} className={styles.secondary}>Consultar pedido</Link>
         </div>
       </li>)}
     </ul> : <p role="status" className={styles.loading}>{error ? 'No pudimos cargar estos pedidos.' : page ? 'Ya no hay más pedidos en esta página.' : 'Consultando tus pedidos…'}</p>}
     {(offset > 0 || page?.has_more) && <div className={styles.empty}>
-      {offset > 0 && <button type="button" className={styles.secondary} disabled={!page && !error} onClick={() => openPage(Math.max(0, offset - 10))}>Anterior</button>}
-      {page?.has_more && <button type="button" className={styles.secondary} onClick={() => openPage(offset + 10)}>Siguiente</button>}
+      {offset > 0 && <button data-actv-command="text" type="button" className={styles.secondary} disabled={!page && !error} onClick={() => openPage(Math.max(0, offset - 10))}>Anterior</button>}
+      {page?.has_more && <button data-actv-command="text" type="button" className={styles.secondary} onClick={() => openPage(offset + 10)}>Siguiente</button>}
     </div>}
   </section>;
 }
