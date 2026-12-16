@@ -14,9 +14,9 @@ export const reconciliationHandler = handler('actv-mercadopago-reconcile', async
   const deadline = Date.now() + 15_000;
   let attempted = 0;
   let failed = 0;
-  let chargebackAttempted = false;
+  let chargeback: Awaited<ReturnType<typeof reconcileMercadoPagoChargeback>> = null;
   try {
-    chargebackAttempted = await reconcileMercadoPagoChargeback();
+    chargeback = await reconcileMercadoPagoChargeback();
     while (attempted < 8 && Date.now() < deadline) {
       const result = await reconcileMercadoPagoDirect();
       if (!result) break;
@@ -32,8 +32,9 @@ export const reconciliationHandler = handler('actv-mercadopago-reconcile', async
     throw cause;
   }
   const timeBudgetExceeded = Date.now() >= deadline;
-  await recordHealth(!timeBudgetExceeded && failed === 0);
-  return { attempted, failed, chargebackAttempted, timeBudgetExceeded };
+  const chargebackFailed = chargeback?.failed ?? false;
+  await recordHealth(!timeBudgetExceeded && failed === 0 && !chargebackFailed);
+  return { attempted, failed, chargebackAttempted: Boolean(chargeback), chargebackFailed, timeBudgetExceeded };
 });
 
 export default { fetch: reconciliationHandler };

@@ -5,9 +5,9 @@ import { connectedMercadoPago } from './mercado-pago-oauth.ts';
 type Job = { case_id: string; version: number; lease: string; order_id: string | null };
 
 export async function reconcileMercadoPagoChargeback(readCase = getMercadoPagoChargeback) {
-  if (liveMode()) return false;
+  if (liveMode()) return null;
   const job = await rpc<Job | null>('actv_claim_mp_chargeback', {});
-  if (!job) return false;
+  if (!job) return null;
   const identity = { p_case: job.case_id, p_version: job.version, p_lease: job.lease };
   try {
     const seller = job.order_id ? await connectedMercadoPago(null, job.order_id) : null;
@@ -20,6 +20,7 @@ export async function reconcileMercadoPagoChargeback(readCase = getMercadoPagoCh
     await rpc('actv_note_mp_chargeback', { ...identity,
       p_error: failure instanceof HttpError ? failure.code : 'mercadopago_chargeback_lookup_unavailable',
     });
+    return { failed: true };
   }
-  return true;
+  return { failed: false };
 }
