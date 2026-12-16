@@ -62,7 +62,8 @@ function Table({ title, columns, rows }: { title: string; columns: string[]; row
                   const field = columns[column];
                   const type = column === 0 ? 'title' : field === 'Registro' ? 'actions' : undefined;
                   return <td key={field} role="cell" data-record-cell={type}>
-                    {type !== 'actions' && <span data-record-label aria-hidden="true">{field}</span>}{cell}
+                    {type !== 'actions' && <span data-record-label aria-hidden="true">{field}</span>}
+                    {type === 'actions' ? cell : <span>{cell}</span>}
                   </td>;
                 })}
               </tr>
