@@ -286,12 +286,19 @@ export async function verifyOperationsBrowser(context) {
     await cashierStation.getByText('Turno abierto', { exact: true }).waitFor();
     console.info('ACTV browser phase: preserve Caja and athlete forms across stations');
     const cashierSearch = cashierStation.getByRole('searchbox', { name: 'Buscar y agregar participantes' });
-    await cashierSearch.fill('Browser later profile');
-    await cashierStation.getByRole('list', { name: 'Resultados de participantes' }).waitFor();
     const staffMenu = staffPage.locator('summary').filter({ hasText: 'Administración' });
+    const intake = staffPage.getByLabel(/Nombre\(s\)/);
+    // This browser runs the Next development server. Load the dynamic Alta
+    // station once so its first compilation cannot refresh the test page.
     await staffMenu.click();
     await staffPage.getByRole('button', { name: 'Alta de atleta', exact: true }).click();
-    const intake = staffPage.getByLabel(/Nombre\(s\)/);
+    await intake.waitFor();
+    await staffPage.getByRole('button', { name: 'Caja y recuperación', exact: true }).click();
+    await staffPage.waitForLoadState('networkidle');
+    await cashierSearch.fill('Browser later profile');
+    await cashierStation.getByRole('list', { name: 'Resultados de participantes' }).waitFor();
+    await staffMenu.click();
+    await staffPage.getByRole('button', { name: 'Alta de atleta', exact: true }).click();
     await intake.fill('Synthetic draft');
     await staffPage.getByRole('button', { name: 'Caja y recuperación', exact: true }).click();
     equal(await cashierSearch.inputValue(), 'Browser later profile');

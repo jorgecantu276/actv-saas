@@ -136,7 +136,10 @@ export default function EventOperations({ initialEventId = '', initialReports = 
     const url = new URL(window.location.href);
     if (key === 'reports' && event) url.searchParams.set('vista', 'reportes');
     else url.searchParams.delete('vista');
-    window.history.replaceState(null, '', url.pathname + url.search);
+    const nextPath = url.pathname + url.search;
+    if (nextPath !== window.location.pathname + window.location.search) {
+      window.history.replaceState(null, '', nextPath);
+    }
     setKitTarget(undefined);
     setCreating(false);
   }
@@ -233,13 +236,13 @@ export default function EventOperations({ initialEventId = '', initialReports = 
       {tab==='clubs'&&context.staff&&<EventOperationsClubs/>}
       {tab==='users'&&context.manager&&<AllEventsForUsers/>}
       </div>
-      {event?.can_sell && (cashStationOpened || tab === 'sales') && <div className="actv-reveal" hidden={tab !== 'sales'}>
+      {event?.can_sell && (cashStationOpened || tab === 'sales') && <div key="cash-station" className="actv-reveal" hidden={tab !== 'sales'}>
         <TabCaja key={context.user_id + ':' + event.id} event={event} recargarDatos={reload} userRole={role} userId={context.user_id}/>
       </div>}
-      {context.staff && (athleteIntakeOpened || tab === 'intake') && <div className="actv-reveal" hidden={tab !== 'intake'}>
+      {context.staff && (athleteIntakeOpened || tab === 'intake') && <div key="intake-station" className="actv-reveal" hidden={tab !== 'intake'}>
         <AthleteData key={context.user_id} directory={false}>{(_athletes,clubs,refresh)=><TabAtletas clubes={clubs} userId={context.user_id} recargarDatos={refresh}/>}</AthleteData>
       </div>}
-      {(tab==='quotes'||quotesOpened)&&context.staff&&<div className="actv-reveal" hidden={tab!=='quotes'}>
+      {(tab==='quotes'||quotesOpened)&&context.staff&&<div key="quotes-station" className="actv-reveal" hidden={tab!=='quotes'}>
         <TabCotizaciones key={context.user_id} userRole={role}/>
       </div>}
       </div>
