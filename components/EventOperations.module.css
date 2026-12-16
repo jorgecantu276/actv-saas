@@ -86,7 +86,7 @@
 .portals > div{position:absolute;top:100%;right:0;z-index:3;display:grid;min-width:10rem;padding:4px;background:var(--actv-control-paper);border:1px solid var(--actv-control-edge);border-radius:var(--actv-radius)}
 .portals a{display:flex;align-items:center;min-height:44px;padding-inline:10px;color:var(--actv-ink)}
 .portals a:hover{background:#eee9df}
-.eventHeader{display:flex;align-items:flex-end;justify-content:space-between;gap:8px 20px;flex-wrap:wrap}
+.eventHeader{position:relative;display:flex;align-items:flex-end;justify-content:space-between;gap:8px 20px;flex-wrap:wrap}
 .eventHeader h1{margin:0;color:var(--actv-ink);font-size:clamp(2rem,4.2vw,3.15rem);font-weight:790;line-height:1.04;letter-spacing:-.05em;overflow-wrap:anywhere}
 .eventMeta{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;margin-top:8px;color:var(--actv-neutral);font-size:.86rem}
 .stationTabs{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:18px;border-bottom:1px solid var(--actv-rule)}
@@ -94,18 +94,19 @@
 .stationTabs button[aria-pressed=true]{border-bottom-color:var(--actv-action);color:var(--actv-ink)}
 .stationTabs button:hover{color:var(--actv-ink);text-decoration:underline;text-underline-offset:4px}
 .stationShort{display:none}
-.management{position:relative}
 .management summary{gap:0;white-space:nowrap}.management summary svg{margin-left:6px}
 .managementSuffix{margin-left:.24em}
 .management summary::-webkit-details-marker{display:none}
 .management summary[data-active='true']{text-decoration:underline;text-decoration-color:var(--actv-action);text-underline-offset:5px}
-.managementLinks{position:absolute;z-index:4;top:100%;right:0;display:grid;min-width:min(240px,calc(100vw - 32px));padding:4px;background:var(--actv-control-paper);border:1px solid var(--actv-control-edge);border-radius:var(--actv-radius);box-shadow:0 12px 30px #1a191816}
+.managementLinks{position:absolute;z-index:4;top:100%;inset-inline-end:0;display:grid;width:min(240px,100%);padding:4px;background:var(--actv-control-paper);border:1px solid var(--actv-control-edge);border-radius:var(--actv-radius);box-shadow:0 12px 30px #1a191816}
 .managementLinks button{min-height:44px;padding:6px 10px;text-align:left;border-radius:var(--actv-radius);color:var(--actv-ink);font-size:.86rem;font-weight:650;cursor:pointer}
 .managementLinks button:hover,.managementLinks button[aria-pressed='true']{background:#eee9df}
 
 @media(max-width:600px){
   .surface .header{gap:4px}.surface .header nav{gap:2px}.surface .header .brand{gap:6px}.surface .header .rosterAction{padding-inline:6px}
-  .eventHeader > .actions{gap:6px}.actions .rosterAction{padding-inline:5px}
+  .eventHeader > .actions{width:100%;min-width:0;gap:6px}.eventHeader > .actions .rosterAction{padding-inline:5px}
+  .management[open]{flex-basis:100%;min-width:0}
+  .managementLinks{position:static;width:100%;margin-top:4px;box-shadow:none}
   .managementSuffix{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   .stationTabs{margin-top:3px;gap:10px}.stationTabs button{padding-inline:9px;font-size:.85rem}
   .stationFull{display:none}.stationShort{display:inline}
@@ -132,6 +133,7 @@
 .surface[data-actv-december] .eventHeader :is(h1, .eventMeta, .eventHeader > .actions .rosterAction) { color: white; }
 .surface[data-actv-december] .eventHeader .managementLinks { color: var(--actv-ink); }
 .surface[data-actv-december] .eventHeader .rosterAction:hover:not(:disabled) { background: #30263e; }
+.surface[data-actv-december] .eventHeader .rosterAction:focus-visible { outline-color: var(--actv-action); }
 .surface[data-actv-december] .header .portals > div { color: var(--actv-ink); }
 .surface[data-actv-december] :is(.roster, .panel, .recordSection) {
   background: var(--actv-control-paper);

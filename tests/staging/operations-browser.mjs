@@ -120,7 +120,7 @@ export async function verifyOperationsBrowser(context) {
     // Next's documented source test hook avoids font API/file network requests.
     // Font rendering is explicitly synthetic and cannot qualify printed output.
     const fontMock = join(temporary, 'fonts.cjs');
-    writeFileSync(fontMock, `module.exports=new Proxy({}, {get(_target,url){const family=new URL(url).searchParams.get('family').split(':')[0];if(!['Geist','Geist Mono'].includes(family))throw Error('Unexpected test font');return "@font-face {font-family:'"+family+"';src:local('Arial');font-style:normal;font-weight:100 900;}";}});`);
+    writeFileSync(fontMock, `module.exports=new Proxy({}, {get(_target,url){const family=new URL(url).searchParams.get('family').split(':')[0];if(!['Geist','Geist Mono','Barlow Condensed'].includes(family))throw Error('Unexpected test font');return "@font-face {font-family:'"+family+"';src:local('Arial');font-style:"+(family==='Barlow Condensed'?'italic':'normal')+";font-weight:100 900;}";}});`);
     const environment = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
       !/^(?:ACTV_|SUPABASE_|NEXT_PUBLIC_|STRIPE_|HOSTINGER_|AWS_|AZURE_|GOOGLE_|NEXT_FONT_|GH_TOKEN$|GITHUB_TOKEN$)/i.test(name)));
     Object.assign(environment, { NEXT_PUBLIC_SUPABASE_URL: apiUrl, NEXT_PUBLIC_SUPABASE_ANON_KEY: anonKey,
@@ -171,6 +171,12 @@ export async function verifyOperationsBrowser(context) {
         const response = await warmPage.goto(appOrigin + path, { waitUntil: 'networkidle', timeout: 90000 });
         assert(response?.ok(), 'Owned anonymous public route must finish compiling');
       }
+      await warmPage.setViewportSize({ width: 320, height: 658 });
+      const photo = warmPage.getByRole('img', { name: 'Corredores de ACTV en Matamoros', exact: true });
+      await photo.waitFor();
+      const photoBounds = await photo.boundingBox();
+      check(photoBounds !== null && photoBounds.x >= 0 && photoBounds.x + photoBounds.width <= 320);
+      equal(await warmPage.evaluate(() => document.documentElement.scrollWidth), 320);
     } finally { await warming.close(); }
     const contexts = [];
     const open = async (user, viewport, expectedName = 'Browser Original Participant') => {
@@ -206,6 +212,26 @@ export async function verifyOperationsBrowser(context) {
     check(await managerPage.getByRole('button', { name: 'Usuarios y asignaciones', exact: true }).isVisible());
     await managerPage.locator('summary').filter({ hasText: 'Administración y reportes' }).click();
     check(await managerPage.getByRole('button', { name: 'Caja y recuperación', exact: true }).isVisible());
+    // Compare the menu itself with the viewport. The document scroll width
+    // stays unchanged when a right-aligned overlay is clipped on the left.
+    for (const width of [320, 640, 820]) {
+      await managerPage.setViewportSize({ width, height: 900 });
+      const trigger = managerPage.locator('summary').filter({ hasText: 'Administración y reportes' });
+      const menu = managerPage.getByRole('navigation', { name: 'Administración y reportes', exact: true });
+      await trigger.focus();
+      await managerPage.keyboard.press('Enter');
+      await menu.waitFor();
+      const bounds = await menu.boundingBox();
+      check(bounds !== null && bounds.x >= 0 && bounds.x + bounds.width <= width + 1);
+      for (const item of await menu.getByRole('button').all()) {
+        const box = await item.boundingBox();
+        check(box !== null && box.x >= 0 && box.x + box.width <= width + 1);
+      }
+      await managerPage.keyboard.press('Escape');
+      check(!await menu.isVisible());
+      check(await trigger.evaluate(element => element === document.activeElement));
+    }
+    await managerPage.setViewportSize({ width: 1440, height: 1080 });
     await managerPage.getByRole('row').filter({ hasText: 'Browser Original Participant' }).getByRole('button', { name: 'Detalle', exact: true }).click();
     const detail = managerPage.getByRole('region', { name: 'Datos e historial de inscripción', exact: true });
     await detail.getByRole('button', { name: 'Corregir datos con motivo', exact: true }).click();

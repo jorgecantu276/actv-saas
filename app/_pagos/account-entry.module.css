@@ -161,8 +161,8 @@
   .header, .layout { width: min(100% - 36px, 540px); }
   .header { min-height: 66px; }
   .nav { gap: 8px 14px; font-size: .8rem; }
-  .layout { grid-template-columns: 1fr; gap: 28px; }
-  .imagePanel { grid-row: 2; min-height: 181px; aspect-ratio: 1.75; }
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .imagePanel { grid-row: 2; min-height: 0; width: 100%; aspect-ratio: 1.75; }
   .formPanel { grid-row: 1; padding: 0; }
   .formInner { max-width: 100%; }
   .switcher { margin-bottom: 19px; }
