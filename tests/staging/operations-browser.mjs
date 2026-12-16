@@ -173,7 +173,7 @@ export async function verifyOperationsBrowser(context) {
         assert(response?.ok(), 'Owned anonymous public route must finish compiling');
       }
       await warmPage.setViewportSize({ width: 320, height: 658 });
-      const photo = warmPage.getByRole('img', { name: 'Participantes en la salida del RoadRunners 10K', exact: true });
+      const photo = warmPage.getByRole('img', { name: 'Dos corredores en ruta durante una carrera en Matamoros', exact: true });
       await photo.waitFor();
       await photo.evaluate(image => image.decode());
       const photoBounds = await photo.boundingBox();
