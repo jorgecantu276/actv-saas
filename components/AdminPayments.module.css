@@ -254,7 +254,6 @@
 .reconciliationBody { display: grid; gap: 12px; min-width: 0; padding: 12px; border-top: 1px solid var(--line); }
 .reconciliationBody > h2 { padding: 0; }
 .reconciliationBody .tableWrap { max-width: 100%; }
-.reconciliationBody td { white-space: nowrap; }
 .reconciliationToolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .reconciliationToolbar p { color: var(--muted); font-size: .8rem; }
 .reconciliationForm { display: grid; gap: 10px; max-width: 420px; padding: 12px; background: var(--actv-panel); border-radius: 9px; }

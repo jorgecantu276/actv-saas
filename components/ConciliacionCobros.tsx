@@ -50,20 +50,26 @@ function Table({ title, columns, rows }: { title: string; columns: string[]; row
   return (
     <section className={styles.register}>
       <h3 className={styles.tableTitle}>{title}</h3>
-      <div className={styles.tableWrap} tabIndex={rows.length ? 0 : undefined} role="region" aria-label={title}>
-        <table className={styles.table} aria-label={title}>
-          <thead>
-            <tr>{columns.map(column => <th scope="col" key={column}>{column}</th>)}</tr>
+      <div data-actv-record-region className={styles.tableWrap}>
+        <table data-actv-records role="table" className={styles.table} aria-label={title}>
+          <thead role="rowgroup">
+            <tr role="row">{columns.map(column => <th role="columnheader" scope="col" key={column}>{column}</th>)}</tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {rows.map(row => (
-              <tr key={row.id}>
-                {row.cells.map((cell, column) => <td key={columns[column]}>{cell}</td>)}
+              <tr key={row.id} role="row">
+                {row.cells.map((cell, column) => {
+                  const field = columns[column];
+                  const type = column === 0 ? 'title' : field === 'Registro' ? 'actions' : undefined;
+                  return <td key={field} role="cell" data-record-cell={type}>
+                    {type !== 'actions' && <span data-record-label aria-hidden="true">{field}</span>}{cell}
+                  </td>;
+                })}
               </tr>
             ))}
-            {!rows.length && <tr><td colSpan={columns.length} className={styles.empty}>Sin registros en el periodo.</td></tr>}
           </tbody>
         </table>
+        {!rows.length && <p className={styles.empty}>Sin registros en el periodo.</p>}
       </div>
     </section>
   );
