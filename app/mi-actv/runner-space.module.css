@@ -25,7 +25,8 @@
 .history { padding-block: clamp(26px, 5vw, 58px) 80px; }
 .runnerTitle { font-size: clamp(2.5rem, 5vw, 3.6rem); font-weight: 800; line-height: 1.1; letter-spacing: -.04em; }
 .passportHero { display: grid; grid-template-columns: 1fr 1.35fr; margin-top: 18px; border: 1px solid var(--line); background: var(--paper); }
-.passportIntro { align-self: center; padding: 20px; color: var(--muted); }
+.passportIntro { margin-top: 12px; color: var(--muted); }
+.passportPhoto { min-height: clamp(156px, 24vw, 290px); }
 .runnerEmail { margin: 5px 0 0; color: var(--muted); font-size: .84rem; overflow-wrap: anywhere; }
 .passportCount { position: relative; display: flex; flex-direction: column; justify-content: center; overflow: hidden; padding: 32px 40px; background: #202d29; color: #fcfbf8; }
 .passportCount > :not(.track) { position: relative; }
@@ -63,6 +64,8 @@
 .historyPanel { margin-block: 27px 0; border: 1px solid var(--line); background: var(--paper); scroll-margin-top: 18px; }
 .sectionHeader { padding: 15px 20px; border-bottom: 1px solid var(--line); }
 .sectionHeader h2 { margin: 0; font-size: clamp(1.28rem, 3vw, 1.65rem); font-weight: 760; line-height: 1.2; letter-spacing: -.045em; }
+.sectionHeader[data-photo-header], .invitationHeading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.sectionPhoto { width: clamp(68px, 17vw, 112px); aspect-ratio: 3 / 2; margin: 0; border-radius: 9px; }
 
 .primary, .secondary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 7px 12px; border: 1px solid; border-radius: 4px; font-size: .875rem; font-weight: 660; text-align: center; }
 .primary { border-color: var(--ink); background: var(--ink); color: var(--paper); }

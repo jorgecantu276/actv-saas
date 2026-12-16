@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
+import { RacePhoto } from '@/app/_pagos/race-art';
+import { actvPhotography } from '@/app/_pagos/race-photography';
 import styles from './runner-space.module.css';
 
 type PendingOrder = {
@@ -60,19 +62,18 @@ export function PendingOrders({ liveMode, requested, refresh }: {
     setOffset(nextOffset);
   }
 
-  if (!page?.orders.length && !offset) {
-    if (!requested) return null;
-    if (error) return <div className={styles.empty}>
-      <p role="alert">No pudimos consultar tus pedidos. Confirma tu correo o vuelve a intentar.</p>
-      <button data-actv-command="text" type="button" className={styles.textButton} onClick={() => setRetry(value => value + 1)}>Volver a intentar</button>
-    </div>;
-    return <p role="status" className={styles.loading}>
-      {page ? 'No encontramos pedidos en línea con este correo.' : 'Consultando tus pedidos…'}
-    </p>;
-  }
+  const firstPageEmpty = !page?.orders.length && !offset;
+  if (firstPageEmpty && !requested) return null;
 
   return <section className={styles.historyPanel} aria-labelledby="pending-orders-title">
-    <div className={styles.sectionHeader}><h2 id="pending-orders-title">Mis pedidos en línea</h2></div>
+    <div className={styles.sectionHeader} data-photo-header>
+      <h2 id="pending-orders-title">Mis pedidos en línea</h2>
+      <RacePhoto fallback={actvPhotography.expo} decorative className={styles.sectionPhoto} sizes="112px" />
+    </div>
+    {firstPageEmpty && error && <div className={styles.empty}>
+      <p role="alert">No pudimos consultar tus pedidos. Confirma tu correo o vuelve a intentar.</p>
+      <button data-actv-command="text" type="button" className={styles.textButton} onClick={() => setRetry(value => value + 1)}>Volver a intentar</button>
+    </div>}
     {page?.orders.length ? <ul className={styles.raceList} role="list">
       {page.orders.map(order => <li key={order.status_path.split('#', 1)[0]} className={styles.race}>
         <div className={styles.raceInformation}>
@@ -83,7 +84,12 @@ export function PendingOrders({ liveMode, requested, refresh }: {
           <Link data-actv-nav-item="tabs" href={order.status_path} prefetch={false} className={styles.secondary}>Consultar pedido</Link>
         </div>
       </li>)}
-    </ul> : <p role="status" className={styles.loading}>{error ? 'No pudimos cargar estos pedidos.' : page ? 'Ya no hay más pedidos en esta página.' : 'Consultando tus pedidos…'}</p>}
+    </ul> : !(firstPageEmpty && error) && <p role="status" className={styles.loading}>{
+      error ? 'No pudimos cargar estos pedidos.'
+        : !page ? 'Consultando tus pedidos…'
+        : firstPageEmpty ? 'No encontramos pedidos en línea con este correo.'
+        : 'Ya no hay más pedidos en esta página.'
+    }</p>}
     {(offset > 0 || page?.has_more) && <div className={styles.empty}>
       {offset > 0 && <button data-actv-command="text" type="button" className={styles.secondary} disabled={!page && !error} onClick={() => openPage(Math.max(0, offset - 10))}>Anterior</button>}
       {page?.has_more && <button data-actv-command="text" type="button" className={styles.secondary} onClick={() => openPage(offset + 10)}>Siguiente</button>}

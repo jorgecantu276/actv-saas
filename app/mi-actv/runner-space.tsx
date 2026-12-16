@@ -147,8 +147,9 @@ function RunnerHistory({ email, liveMode, recoverOrders }: { email?: string; liv
       <a href="#folios-anteriores">Otras inscripciones</a>
     </nav>
     <section id="inscripciones" className={`${styles.historyPanel} ${styles.ticketPanel}`} aria-labelledby="runner-history-title">
-      <div className={styles.sectionHeader}>
+      <div className={styles.sectionHeader} data-photo-header>
         <h2 id="runner-history-title">Mis próximos folios</h2>
+        <RacePhoto fallback={actvPhotography.startingLine} decorative className={styles.sectionPhoto} sizes="112px" />
       </div>
       {changed.length > 0 && <div className={styles.changedRaces}>
         <h3>Cambios en tus inscripciones</h3>
@@ -194,8 +195,9 @@ function RunnerHistory({ email, liveMode, recoverOrders }: { email?: string; liv
             <p className={styles.passportLabel}><Flag size={15} aria-hidden="true" /> Asistencias confirmadas</p>
             <p className={styles.bigCount}>{String(history.count).padStart(2, '0')}</p>
           </div>
-          <p className={styles.passportIntro}>Consulta tus asistencias y comparte las carreras que corriste.</p>
+          <RacePhoto fallback={actvPhotography.podium} className={styles.passportPhoto} sizes="(max-width: 620px) 90vw, 520px" />
         </div>
+        <p className={styles.passportIntro}>Consulta tus asistencias y comparte las carreras que corriste.</p>
         <ol className={styles.milestones} aria-label="Hitos de asistencia">
           {attendanceMilestones.map((milestone) => {
             const earned = history.count >= milestone.count;
@@ -223,7 +225,10 @@ function RunnerHistory({ email, liveMode, recoverOrders }: { email?: string; liv
       </>}
     </section>
     <section id="folios-anteriores" className={styles.historyPanel} aria-labelledby="runner-past-title">
-      <div className={styles.sectionHeader}><h2 id="runner-past-title">Otras inscripciones</h2></div>
+      <div className={styles.sectionHeader} data-photo-header>
+        <h2 id="runner-past-title">Otras inscripciones</h2>
+        <RacePhoto fallback={actvPhotography.norteno} decorative className={styles.sectionPhoto} sizes="112px" />
+      </div>
       {!dashboard && <p className={styles.loading}>{error ? 'No pudimos cargar el historial.' : 'Cargando el historial…'}</p>}
       {dashboard && (previous.length
         ? rows(previous)

@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import ParticipantLinking from '@/components/ParticipantLinking';
+import { RacePhoto } from '@/app/_pagos/race-art';
+import { actvPhotography } from '@/app/_pagos/race-photography';
 import styles from './runner-space.module.css';
 
 type Inventory = {
@@ -54,7 +56,10 @@ export default function ParticipantLinkRedeemer({ onLinked }: { onLinked?: () =>
     onLinked?.();
   }
   return <section className={styles.invitation + ' actv-reveal'} aria-label="Aceptar invitación privada">
-    <h2>Invitación pendiente</h2>
+    <div className={styles.invitationHeading} data-photo-header>
+      <h2>Invitación pendiente</h2>
+      <RacePhoto fallback={actvPhotography.runners} decorative className={styles.sectionPhoto} sizes="112px" />
+    </div>
     <p>Usa el correo de la invitación para agregar el folio a tu historial.</p>
     <button data-actv-command="primary" type="button" className={styles.primary} disabled={busy} onClick={() => void accept()}>
       {busy ? 'Vinculando…' : 'Aceptar invitación'}
@@ -105,7 +110,10 @@ export function ParticipantInvitationInbox({ onLinked }: { onLinked?: () => void
   const incoming = inventory?.incoming ?? [];
 
   return <section id="invitaciones" className={styles.historyPanel} aria-labelledby="invitaciones-title">
-    <div className={styles.sectionHeader}><h2 id="invitaciones-title" ref={inboxTitle} tabIndex={-1}>Invitaciones y folios de acompañantes</h2></div>
+    <div className={styles.sectionHeader} data-photo-header>
+      <h2 id="invitaciones-title" ref={inboxTitle} tabIndex={-1}>Invitaciones y folios de acompañantes</h2>
+      <RacePhoto fallback={actvPhotography.community} decorative className={styles.sectionPhoto} sizes="112px" />
+    </div>
     {loadFailed && <div className={styles.empty}>
       <p role="alert">No pudimos consultar la bandeja. Confirma tu correo o vuelve a intentar.</p>
       <button data-actv-command="text" type="button" className={styles.textButton} onClick={() => setRevision(value => value + 1)}>Volver a intentar</button>
