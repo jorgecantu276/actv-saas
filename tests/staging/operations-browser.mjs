@@ -173,8 +173,9 @@ export async function verifyOperationsBrowser(context) {
         assert(response?.ok(), 'Owned anonymous public route must finish compiling');
       }
       await warmPage.setViewportSize({ width: 320, height: 658 });
-      const photo = warmPage.getByRole('img', { name: 'Corredores de ACTV en Matamoros', exact: true });
+      const photo = warmPage.getByRole('img', { name: 'Participantes en la salida del RoadRunners 10K', exact: true });
       await photo.waitFor();
+      await photo.evaluate(image => image.decode());
       const photoBounds = await photo.boundingBox();
       check(photoBounds !== null && photoBounds.x >= 0 && photoBounds.x + photoBounds.width <= 320);
       equal(await warmPage.evaluate(() => document.documentElement.scrollWidth), 320);
