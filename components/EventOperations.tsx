@@ -63,27 +63,30 @@ function AthleteData({directory=true,children}:{directory?:boolean;children:(dat
       <label className={styles.field}>Buscar atleta en el padrón
         <input type="search" maxLength={120} value={query} onChange={e=>{setQuery(e.target.value);setOffset(0);}} placeholder="Nombre, teléfono o club"/>
       </label>
-      {result&&<div className={styles.pager}>
-        <button data-actv-command="text" className={styles.button} disabled={loading||offset===0} onClick={()=>setOffset(Math.max(0,offset-50))}>Anterior</button>
-        <span>Atletas {result.total===0?0:offset+1}–{Math.min(offset+50,result.total)} de {result.total}</span>
-        <button data-actv-command="text" className={styles.button} disabled={loading||offset+50>=result.total} onClick={()=>setOffset(offset+50)}>Siguiente</button>
-      </div>}
+
     </div>}
     {error&&<p className={styles.error} role="alert">{error}</p>}
     {loading&&<p className={styles.notice} role="status">{directory ? 'Consultando atletas…' : 'Consultando clubes…'}</p>}
     {result&&!loading&&children(result.rows,clubs,reload)}
+      {directory && result && result.total > 50 &&<div className={styles.pager}>
+        <button data-actv-command="text" className={styles.button} disabled={loading||offset===0} onClick={()=>setOffset(Math.max(0,offset-50))}>Anterior</button>
+        <span>Atletas {result.total===0?0:offset+1}–{Math.min(offset+50,result.total)} de {result.total}</span>
+        <button data-actv-command="text" className={styles.button} disabled={loading||offset+50>=result.total} onClick={()=>setOffset(offset+50)}>Siguiente</button>
+      </div>}
   </>;
 }
 
-export default function EventOperations({ initialEventId = '', paymentReturn = null, loginPath = '/operaciones' }: {
+export default function EventOperations({ initialEventId = '', initialReports = false, paymentReturn = null, loginPath = '/operaciones' }: {
   initialEventId?: string;
+  initialReports?: boolean;
   paymentReturn?: string | null;
   loginPath?: string;
 }){
   const router = useRouter();
   const [session,setSession]=useState<Session|null|undefined>(undefined),[context,setContext]=useState<Context|null>(null),[error,setError]=useState('');
   const [eventId,setEventId]=useState(initialEventId),[event,setEvent]=useState<OperationsEvent|null>(null),[events,setEvents]=useState<Page<OperationsEvent>>({rows:[],total:0});
-  const [query,setQuery]=useState(''),[offset,setOffset]=useState(0),[revision,setRevision]=useState(0),[tab,setTab]=useState('roster'),[loading,setLoading]=useState(true),[creating,setCreating]=useState(false);
+  const [query,setQuery]=useState(''),[offset,setOffset]=useState(0),[revision,setRevision]=useState(0),[requestedTab,setTab]=useState(initialReports ? 'reports' : 'roster'),[loading,setLoading]=useState(true),[creating,setCreating]=useState(false);
+  const tab = requestedTab === 'reports' && !event?.can_sell ? 'roster' : requestedTab;
   const [kitTarget, setKitTarget] = useState<{ folio: string; delivered: boolean }>();
   const reload=useCallback(()=>setRevision(v=>v+1),[]);
   useEffect(()=>{
@@ -117,13 +120,17 @@ export default function EventOperations({ initialEventId = '', paymentReturn = n
   const eventTabs=[...coreTabs,...settingsTabs];
   const managementTabs=[...settingsTabs,...globalTabs];
   const isManagement=managementTabs.some(([key])=>key===tab);
-  const title = creating ? 'Nueva carrera' : [...eventTabs, ...managementTabs].find(([key])=>key===tab)?.[1] ?? 'Operación';
+  const title = creating ? 'Nueva carrera' : tab === 'athletes' ? 'Padrón de Atletas' : [...eventTabs, ...managementTabs].find(([key])=>key===tab)?.[1] ?? 'Operación';
   function chooseTab(key:string){
     if (key === 'finance') {
       router.push(paymentPath(event ? { eventId: event.id } : undefined));
       return;
     }
     setTab(key);
+    const url = new URL(window.location.href);
+    if (key === 'reports' && event) url.searchParams.set('vista', 'reportes');
+    else url.searchParams.delete('vista');
+    window.history.replaceState(null, '', url.pathname + url.search);
     setKitTarget(undefined);
     setCreating(false);
   }
@@ -169,11 +176,14 @@ export default function EventOperations({ initialEventId = '', paymentReturn = n
       </div>
     </div>
       <div className={styles.stationWorkspace}>
-      <nav className={styles.stationTabs} aria-label={event?'Secciones de esta carrera':'Operaciones'}>
+      <nav className={styles.stationTabs} data-station-dock={Boolean(event)} aria-label={event?'Secciones de esta carrera':'Operaciones'}>
         {(event?coreTabs:[['roster','Carreras']]).map(([key,label]) => {
           const Icon = !event ? CalendarDays : key === 'roster' ? UsersRound : key === 'sales' ? WalletCards : PackageCheck;
           const shortLabel = !event ? label : key === 'roster' ? 'Asistencia' : key === 'sales' ? 'Caja' : 'Kits';
-          return <button key={key} type="button" data-actv-nav-item="station" aria-label={label} aria-pressed={tab===key} onClick={()=>chooseTab(key)}>
+          return <button key={key} type="button" data-actv-nav-item="station" aria-label={label} aria-current={tab===key ? 'page' : undefined} onClick={() => {
+              chooseTab(key);
+              if (window.matchMedia('(max-width: 740px)').matches) window.scrollTo({ top: 0 });
+            }}>
             <Icon size={17} aria-hidden="true" /><span className={styles.stationFull}>{label}</span><span className={styles.stationShort} aria-hidden="true">{shortLabel}</span>
           </button>;
         })}

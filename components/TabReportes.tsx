@@ -2,10 +2,13 @@
 
 
 import { useClientReady } from '../lib/use-client-ready';
-import type { Registration, AthleteHistory, StaffScreenProps } from '../lib/legacy-types';
+import type { Registration, StaffScreenProps } from '../lib/legacy-types';
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import { paymentPath } from '@/lib/actv-payment-paths';
 import { createPortal } from 'react-dom';
+import { useOperationsHistory } from '../lib/use-operations-history';
+import OperationsDialog from './OperationsDialog';
 import { supabase } from '../lib/supabase';
 import SaleReceipt from './SaleReceipt';
 import { loadSaleReceipt, type SaleReceipt as SaleReceiptData } from '../lib/sale-receipt';
@@ -67,7 +70,7 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
   const cambiarOrden = (value: string) => { setOrden(value); setPaginaActual(1); };
 
   // ESTADOS PARA EL HISTORIAL DEL ATLETA
-  const [atletaHistorial, setAtletaHistorial] = useState<AthleteHistory | null>(null);
+  const { history: atletaHistorial, loading: cargandoHistorial, error: errorHistorial, open: abrirHistorial, close: cerrarHistorial } = useOperationsHistory();
   const [ordenHistorial, setOrdenHistorial] = useState('reciente');
 
 
@@ -109,18 +112,9 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
   };
 
   // LOGICA PARA EL HISTORIAL DEL ATLETA
-  const verHistorial = async (atletaId: string) => {
-    try {
-      const historial: Registration[] = [];
-      for (let offset = 0;; offset += 100) {
-        const { data, error } = await supabase.rpc('actv_operations_history', { p_athlete_id: atletaId, p_offset: offset, p_limit: 100 });
-        if (error) throw error;
-        const page = data as { rows: Registration[]; total: number };
-        historial.push(...page.rows);
-        if (historial.length >= page.total || !page.rows.length) break;
-      }
-      if (historial.length) { setAtletaHistorial({ atleta: historial[0].atletas, inscripciones: historial }); setOrdenHistorial('reciente'); }
-    } catch (error) { alert(String((error as { message?: string }).message ?? 'No fue posible consultar el historial.')); }
+  const verHistorial = (id: string, atleta: Registration['atletas']) => {
+    setOrdenHistorial('reciente');
+    void abrirHistorial(id, atleta);
   };
 
   const historialProcesado = atletaHistorial ? [...atletaHistorial.inscripciones] : [];
@@ -177,7 +171,7 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
 
 
 
-      {userRole === 'Administrador' && event && <Link href={`/pagos?evento=${encodeURIComponent(event.id)}`} data-actv-nav-item="tabs" className="no-print w-fit px-2 text-sm font-semibold text-[var(--actv-focus)]">
+      {userRole === 'Administrador' && event && <Link href={paymentPath({ eventId: event.id }, true)} data-actv-nav-item="tabs" className="no-print w-fit px-2 text-sm font-semibold text-[var(--actv-focus)]">
         Ver pagos de esta carrera <span aria-hidden="true">↗</span>
       </Link>}
 
@@ -260,23 +254,23 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
         <>
           {/* TABLA ESTILO ENTERPRISE */}
           <div className="bg-white rounded-3xl ring-1 ring-slate-200 overflow-hidden shadow-sm no-print">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm min-w-[1400px]">
-                <thead>
-                  <tr className="bg-slate-50/50 border-b border-slate-100">
-                    <th className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Fecha</th>
-                    <th className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Folio</th>
-                    <th className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Corredor / Carrera</th>
-                    <th className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Edad / Cat.</th>
-                    <th className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Club</th>
-                    <th className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Contacto</th>
-                    <th className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Talla / Gen</th>
-                    <th className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Paquete / Pago</th>
-                    <th className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Cajero</th>
-                    <th className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest text-right">Acciones</th>
+            <div data-actv-record-region className="overflow-x-auto">
+              <table data-actv-records role="table" aria-label="Resultados del reporte de inscripciones" className="w-full text-left text-sm ">
+                <thead role="rowgroup">
+                  <tr role="row" className="bg-slate-50/50 border-b border-slate-100">
+                    <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Fecha</th>
+                    <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Folio</th>
+                    <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Corredor / Carrera</th>
+                    <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Edad / Cat.</th>
+                    <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Club</th>
+                    <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Contacto</th>
+                    <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Talla / Gen</th>
+                    <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Paquete / Pago</th>
+                    <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Cajero</th>
+                    <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest text-right">Acciones</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-50">
+                <tbody role="rowgroup" className="divide-y divide-slate-50">
                   {inscritosPaginados.map((i) => {
                     const edadNumerica = calcularEdadNumero(i.atletas?.fecha_nacimiento, i.eventos?.fecha);
                     const categoriaTxt = obtenerCategoria(edadNumerica);
@@ -284,45 +278,45 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
                     const colorCategoria = isMujer ? '#e75488' : '#0767ff';
 
                     return (
-                    <tr key={i.id} className="hover:bg-slate-50/80 transition-colors group">
-                      <td className="px-6 py-4 text-slate-500 font-medium">{new Date(i.created_at).toLocaleDateString('es-MX')}</td>
-                      <td className="px-6 py-4 font-black text-red-600 text-base">{i.folio_asignado}</td>
-                      <td className="px-6 py-4">
+                    <tr role="row" key={i.id} className="hover:bg-slate-50/80 transition-colors group">
+                      <td role="cell" className="px-6 py-4 text-slate-500 font-medium"><span data-record-label aria-hidden="true">Fecha</span>{new Date(i.created_at).toLocaleDateString('es-MX')}</td>
+                      <td role="cell" className="px-6 py-4 font-black text-red-600 text-base"><span data-record-label aria-hidden="true">Folio</span>{i.folio_asignado}</td>
+                      <td data-record-cell="title" role="cell" className="px-6 py-4">
                         <button data-actv-command="text"
-                          onClick={() => verHistorial(i.atleta_id)}
+                          onClick={event => { event.currentTarget.focus({ preventScroll: true }); verHistorial(i.atleta_id, i.atletas); }}
                         >
                           {capitalizarNombres(i.atletas?.nombre)} {capitalizarNombres(i.atletas?.apellido)}
                         </button>
                         <p className="text-[10px] text-slate-500 font-medium mt-0.5 line-clamp-1">{i.eventos?.nombre_carrera}</p>
                       </td>
 
-                      <td className="px-6 py-4">
+                      <td role="cell" className="px-6 py-4"><span data-record-label aria-hidden="true">Edad y categoría</span>
                         <p className="font-black text-slate-700">{edadNumerica !== null ? `${edadNumerica} años` : 'N/A'}</p>
                         <span style={{ backgroundColor: colorCategoria }} className="inline-block text-[9px] text-white px-2 py-0.5 mt-1 rounded-md font-bold uppercase tracking-wider shadow-sm">
                           {categoriaTxt}
                         </span>
                       </td>
 
-                      <td className="px-6 py-4 text-slate-700 font-bold">{i.atletas?.club || 'Libre'}</td>
-                      <td className="px-6 py-4 text-slate-600 font-medium">
+                      <td role="cell" className="px-6 py-4 text-slate-700 font-bold"><span data-record-label aria-hidden="true">Club</span>{i.atletas?.club || 'Libre'}</td>
+                      <td role="cell" className="px-6 py-4 text-slate-600 font-medium"><span data-record-label aria-hidden="true">Contacto</span>
                         {i.atletas?.telefono || '-'}
                         <span className="block text-[9px] text-red-500 font-bold uppercase mt-1">Emer: {i.atletas?.telefono_emergencia || '-'}</span>
                       </td>
-                      <td className="px-6 py-4">
+                      <td role="cell" className="px-6 py-4"><span data-record-label aria-hidden="true">Talla y género</span>
                         <p className="font-bold text-slate-900">{i.atletas?.talla_playera || '-'}</p>
                         <p className="text-[10px] text-slate-400 mt-1 uppercase">{i.atletas?.genero || '-'}</p>
                       </td>
-                      <td className="px-6 py-4">
+                      <td role="cell" className="px-6 py-4"><span data-record-label aria-hidden="true">Paquete y pago</span>
                         <span className="text-slate-700 font-medium block line-clamp-1">{i.paquete_comprado}</span>
                         <span className="text-[10px] text-slate-600 font-black mt-1 block">{describePago(i)}</span>
                       </td>
 
-                      <td className="px-6 py-4 text-[10px] font-black text-slate-500 uppercase">
+                      <td role="cell" className="px-6 py-4 text-[10px] font-black text-slate-500 uppercase"><span data-record-label aria-hidden="true">Cajero</span>
                         {i.monto_pagado === 'WP / Online' ? <span className="text-blue-600 bg-blue-50 px-2 py-1 rounded">WordPress</span> : (i.perfiles?.nombre_completo || 'Sistema Web')}
                       </td>
 
-                      <td className="px-6 py-4 text-right">
-                        <div className="flex justify-end gap-2 opacity-100 lg:opacity-0 group-hover:opacity-100 transition-opacity">
+                      <td data-record-cell="actions" role="cell" className="px-6 py-4 text-right">
+                        <div className="flex justify-end gap-2">
                           <button data-actv-command="icon" disabled={!puedeReimprimir(i)} onClick={() => reimprimirTicket(i)} title="Consultar recibo" aria-label={`Consultar recibo del folio ${i.folio_asignado}`}>
                             <Printer className="w-4 h-4" />
                           </button>
@@ -334,7 +328,7 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
               </table>
             </div>
             {inscritosProcesados.length === 0 && (
-              <div className="p-20 text-center">
+              <div className="px-4 py-8 text-center">
                 <UserCheck className="w-12 h-12 text-slate-200 mx-auto mb-4" />
                 <p className="text-slate-400 font-bold tracking-tight">No hay registros que coincidan con tu búsqueda.</p>
               </div>
@@ -358,7 +352,7 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
                 <div className="flex items-center bg-slate-50 border border-slate-200 rounded-xl px-3 py-1 text-[11px] font-black text-slate-700 tracking-widest uppercase">
                   <span className="mr-2">Página</span>
                   <div className="relative">
-                    <select data-actv-field
+                     <select data-actv-field aria-label="Página del reporte"
                       value={paginaActual}
                       onChange={(e) => setPaginaActual(Number(e.target.value))}
                       className="bg-white border border-slate-200 rounded-lg py-1.5 pl-3 pr-7 text-xs font-bold text-slate-900 appearance-none cursor-pointer focus:border-slate-400 shadow-sm"
@@ -386,10 +380,10 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
 
       {/* ✅ MODAL: HISTORIAL DEL ATLETA */}
       {isMounted && atletaHistorial && createPortal(
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[99999] p-4 sm:p-6 no-print overflow-y-auto">
-          <div data-actv-december data-actv-window className="rounded-xl p-6 sm:p-8 max-w-md w-full shadow-2xl relative animate-in zoom-in-95 duration-200 my-auto max-h-[90vh] overflow-y-auto custom-scrollbar flex flex-col">
+        <OperationsDialog label="Historial del corredor" wide onDismiss={cerrarHistorial}>
+          <div className="min-w-0">
 
-            <button data-actv-command="icon" aria-label="Cerrar historial" type="button" onClick={() => setAtletaHistorial(null)} className="absolute top-5 right-5 sm:top-6 sm:right-6 z-20"><X size={20}/></button>
+            <button data-actv-command="icon" aria-label="Cerrar historial" type="button" onClick={cerrarHistorial} className="absolute top-5 right-5 sm:top-6 sm:right-6 z-20"><X size={20}/></button>
 
             <div className="mb-6 pr-8 flex-shrink-0">
               <div className="bg-indigo-50 w-12 h-12 rounded-2xl flex items-center justify-center mb-4 border border-indigo-100">
@@ -402,7 +396,7 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
             <div className="mb-4 flex-shrink-0">
               <div className="relative">
                 <ArrowUpDown className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
-                <select data-actv-field
+                 <select data-actv-field aria-label="Ordenar historial"
                   className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-xl text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400"
                   value={ordenHistorial}
                   onChange={(e) => setOrdenHistorial(e.target.value)}
@@ -418,7 +412,10 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
 
             {/* ✅ LISTA DE CARRERAS CON BOTÓN DE REIMPRESIÓN INCORPORADO */}
             <div className="space-y-3 flex-1 overflow-y-auto custom-scrollbar pr-1">
-              {historialProcesado.map((insc) => (
+              {errorHistorial ? <p role="alert" className="actv-feedback">{errorHistorial}</p>
+                : cargandoHistorial ? <p role="status" className="actv-feedback py-8 text-sm">Consultando historial…</p>
+                : !historialProcesado.length ? <p className="py-8 text-sm">No hay carreras disponibles en este historial.</p>
+                : historialProcesado.map((insc) => (
                 <div key={insc.id} className="bg-slate-50 border border-slate-200 p-4 rounded-2xl flex flex-col hover:border-slate-300 transition-colors">
                   <div className="flex justify-between items-start mb-2">
                     <h4 className="font-bold text-slate-900 text-sm leading-tight pr-2">{insc.eventos?.nombre_carrera}</h4>
@@ -443,9 +440,8 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
                 </div>
               ))}
             </div>
-
           </div>
-        </div>,
+        </OperationsDialog>,
         document.body
       )}
 

@@ -208,11 +208,9 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
         {/* ========================================================= */}
         {/* COLUMNA IZQ: NUEVO ACCESO                                 */}
         {/* ========================================================= */}
-        <div className="xl:col-span-1 bg-white p-6 md:p-8 rounded-3xl shadow-sm ring-1 ring-slate-200 h-fit">
-          <h3 className="text-sm font-black text-slate-900 uppercase mb-6 flex items-center border-b border-slate-100 pb-4 tracking-wider">
-            <UserPlus className="w-5 h-5 mr-2 text-slate-900" /> Nuevo Acceso
-          </h3>
-          <form onSubmit={handleCrearUsuario} className="space-y-4">
+        <details data-actv-task className="xl:col-span-1 h-fit">
+          <summary data-actv-disclosure><UserPlus size={18} aria-hidden="true" /> Nuevo acceso <ChevronDown size={16} data-actv-chevron aria-hidden="true" /></summary>
+          <form onSubmit={handleCrearUsuario} className="space-y-4" aria-label="Nuevo acceso">
             {pendingUserId && <p role="status" className="text-sm text-amber-800">La cuenta está pendiente de activación. Reintenta con los mismos datos o complétala desde la lista de personal.</p>}
             <div className="space-y-1.5">
               <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Nombre Completo *</label>
@@ -295,7 +293,7 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
               {enviando ? 'Procesando...' : pendingUserId ? 'Completar Acceso' : 'Crear Acceso'}
             </button>
           </form>
-        </div>
+        </details>
 
         {/* ========================================================= */}
         {/* COLUMNA DER: LISTADO Y CONTROL                            */}

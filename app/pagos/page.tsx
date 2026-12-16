@@ -4,8 +4,8 @@ import { paymentScope } from '@/lib/actv-payment-paths';
 
 export const metadata: Metadata = { title: 'Pagos | ACTV' };
 
-export default async function PaymentsPage({ searchParams }: { searchParams: Promise<{ orden?: string | string[]; evento?: string | string[] }> }) {
-  const { orden, evento } = await searchParams;
+export default async function PaymentsPage({ searchParams }: { searchParams: Promise<{ orden?: string | string[]; evento?: string | string[]; volver?: string | string[] }> }) {
+  const { orden, evento, volver } = await searchParams;
   const scope = paymentScope(orden, evento);
-  return <AdminPayments key={scope ? ('orderId' in scope ? scope.orderId : scope.eventId) : ''} initialQuery={scope} />;
+  return <AdminPayments key={scope ? ('orderId' in scope ? scope.orderId : scope.eventId) : ''} initialQuery={scope} returnToReports={volver === 'reportes'} />;
 }

@@ -124,7 +124,6 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
   return (
     <section className={styles.panel + ' actv-reveal'} aria-labelledby="race-settings-title">
       <h2 className={styles.heading} id="race-settings-title">{event ? 'Configuración de la carrera' : 'Nueva carrera'}</h2>
-      {event && <EventLifecycle eventId={event.id} canOpenPayments={manager} onChanged={() => onSaved(event.id)}/>}
       <form className="mt-4 space-y-3" onSubmit={save} aria-label="Datos y ajustes de la carrera" aria-busy={busy === 'event'}
         onInvalid={validation => {
           const section = (validation.target as HTMLElement).closest('details');
@@ -183,6 +182,10 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
         <p role="status" className={eventNotice ? styles.success + ' actv-feedback' : 'sr-only'}>{eventNotice}</p>
         <button data-actv-command="primary" className={styles.button} disabled={Boolean(busy)}>{busy === 'event' ? 'Guardando…' : 'Guardar carrera'}</button>
       </form>
+      {event && <details data-actv-task>
+        <summary data-actv-disclosure>Estado y cancelación de la carrera</summary>
+        <EventLifecycle eventId={event.id} canOpenPayments={manager} onChanged={() => onSaved(event.id)}/>
+      </details>}
       {eventId && manager && <details className={group + ' mt-4'}>
         <summary data-actv-disclosure className={sectionTitle}>Campos y documentos de inscripción</summary>
         <p className="mt-2 text-sm text-slate-600">Registra la política aprobada por ACTV. El aviso de privacidad y la exención deportiva se registran por separado.</p>

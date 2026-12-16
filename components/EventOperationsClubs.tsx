@@ -1,5 +1,6 @@
 'use client';
 
+import { ChevronDown, Plus } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { supabase } from '@/lib/supabase';
 
@@ -40,6 +41,7 @@ export default function EventOperationsClubs() {
   const [editing, setEditing] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const mutation = useRef(false);
+  const editor = useRef<HTMLDetailsElement>(null);
   const [selected, setSelected] = useState<Club | null>(null);
   const [memberQuery, setMemberQuery] = useState('');
   const [memberOffset, setMemberOffset] = useState(0);
@@ -101,6 +103,7 @@ export default function EventOperationsClubs() {
       if (!data?.id) throw new Error('No se confirmó el club. Consulta el directorio antes de volver a registrar.');
       setMessage('Club guardado. Las inscripciones conservan su club aceptado; el cambio del nombre del directorio no reasigna perfiles.');
       setForm(empty); setEditing(null); setSelected(null); setRefresh(value => value + 1);
+      closeEditor();
     } catch (failure) { setError((failure as { message?: string }).message || 'No se pudo confirmar el cambio. Consulta el directorio antes de repetirlo.'); }
     finally { mutation.current = false; setBusy(false); }
   }
@@ -117,8 +120,17 @@ export default function EventOperationsClubs() {
     } catch (failure) { setError((failure as { message?: string }).message || 'No se pudo confirmar la eliminación. Actualiza el directorio.'); }
     finally { mutation.current = false; setBusy(false); }
   }
+  function closeEditor() {
+    if (!editor.current) return;
+    editor.current.open = false;
+    editor.current.querySelector('summary')?.focus();
+  }
   function edit(club: Club) {
     setEditing(club.id); setSelected(null); setMessage('');
+    if (editor.current) {
+      editor.current.open = true;
+      requestAnimationFrame(() => editor.current?.querySelector('input')?.focus());
+    }
     setForm(Object.fromEntries(Object.keys(empty).map(key => [key, club[key as keyof ClubFields] || ''])) as ClubFields);
   }
   async function exportDirectory(format: 'csv' | 'xls') {
@@ -159,8 +171,9 @@ export default function EventOperationsClubs() {
     <header><h2 className="text-xl font-bold">Clubes y equipos</h2></header>
     {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-red-800">{error}</p>}
     {message && <p role="status" className="rounded-lg bg-slate-100 p-3 text-sm">{message}</p>}
-    <form onSubmit={event => void save(event)} className="space-y-3 rounded-xl border border-slate-200 p-4">
-      <h3 className="font-bold">{editing === null ? 'Registrar club' : 'Editar club'}</h3>
+    <details ref={editor} data-actv-task>
+      <summary data-actv-disclosure><Plus size={17} aria-hidden="true" /> {editing === null ? 'Registrar club' : 'Editar club'} <ChevronDown size={16} data-actv-chevron aria-hidden="true" /></summary>
+      <form aria-label={editing === null ? 'Registrar club' : 'Editar club'} onSubmit={event => void save(event)} className="space-y-3">
       <div className="grid gap-3 md:grid-cols-2">{(Object.keys(empty) as (keyof ClubFields)[]).map(key => <label key={key} className="text-sm">
         {labels[key]}{['nombre', 'responsable1', 'telefono1'].includes(key) ? ' *' : ''}
         <input className={field} type={key.endsWith('_url') ? 'url' : key.startsWith('telefono') ? 'tel' : 'text'}
@@ -169,37 +182,43 @@ export default function EventOperationsClubs() {
       </label>)}</div>
       {editing !== null && <p className="text-xs text-slate-600">Cambiar el nombre del directorio conserva los textos de club en perfiles y en inscripciones anteriores.</p>}
       <div className="flex gap-2"><button data-actv-command="primary" type="submit" className={button} disabled={busy}>{busy ? 'Guardando…' : 'Guardar club'}</button>
-        {editing !== null && <button data-actv-command="text" type="button" className={button} disabled={busy} onClick={() => { setEditing(null); setForm(empty); }}>Cancelar edición</button>}</div>
-    </form>
+        {editing !== null && <button data-actv-command="text" type="button" className={button} disabled={busy} onClick={() => { setEditing(null); setForm(empty); closeEditor(); }}>Cancelar edición</button>}</div>
+      </form>
+    </details>
     <div className="flex flex-wrap items-end gap-3">
       <label className="min-w-48 flex-1 text-sm">Buscar club o responsable<input type="search" maxLength={120} className={field} value={query} onChange={event => { setQuery(event.target.value); setOffset(0); }} /></label>
       <label className="text-sm">Orden<select className={field} value={sort} onChange={event => { setSort(event.target.value); setOffset(0); }}>
         <option value="az">A–Z</option><option value="za">Z–A</option><option value="mayor">Más integrantes</option><option value="menor">Menos integrantes</option>
       </select></label>
       <button data-actv-command="text" type="button" className={button} disabled={loading} onClick={() => setRefresh(value => value + 1)}>Actualizar</button>
+    </div>
+    <details data-actv-task>
+      <summary data-actv-disclosure>Exportar directorio <ChevronDown size={16} data-actv-chevron aria-hidden="true" /></summary>
+      <div className="flex flex-wrap gap-2">
       <button data-actv-command="secondary" type="button" className={button} disabled={exporting || loading || !result} onClick={() => void exportDirectory('csv')}>Exportar búsqueda CSV</button>
       <button data-actv-command="secondary" type="button" className={button} disabled={exporting || loading || !result} onClick={() => void exportDirectory('xls')}>Exportar búsqueda Excel</button>
-    </div>
+      </div>
+    </details>
     {loading && <p role="status">Consultando clubes…</p>}
     {result && <>
-      <p className="text-sm text-slate-600">{result.total} clubes encontrados · página {Math.floor(offset / pageSize) + 1}</p>
+      <p className="text-sm text-slate-600">{result.total} {result.total === 1 ? 'club encontrado' : 'clubes encontrados'} · página {Math.floor(offset / pageSize) + 1}</p>
       {!result.rows.length && <p>No hay clubes en esta página.</p>}
       <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200">{result.rows.map(club => <li key={club.id} className="space-y-3 p-4">
         <div className="flex items-start gap-3">
           {safeUrl(club.logo_url) && <img src={safeUrl(club.logo_url)} alt={`Logo de ${club.nombre}`} width={64} height={64} className="h-16 w-16 rounded-lg object-contain" />}
           <div className="flex-1"><h3 className="font-bold">{club.nombre}</h3>
-            <p className="text-sm">{club.responsable1} · {club.telefono1}</p>
+            {(club.responsable1 || club.telefono1) && <p className="text-sm">{[club.responsable1, club.telefono1].filter(Boolean).join(' · ')}</p>}
             {(club.responsable2 || club.telefono2) && <p className="text-sm">{club.responsable2} · {club.telefono2}</p>}
             <div className="mt-2 flex flex-wrap gap-3 text-sm">{(['facebook_url', 'instagram_url', 'web_url'] as const).map(key => safeUrl(club[key]) && <a key={key} href={safeUrl(club[key])} target="_blank" rel="noopener noreferrer" className="underline">{labels[key]}</a>)}</div>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2"><button data-actv-command="text" type="button" className={button} disabled={loading || busy} onClick={() => { setSelected(club); setMembers(null); setMembersLoading(true); setMemberError(''); setMemberQuery(''); setMemberOffset(0); }}>{club.total_atletas} integrantes</button>
+        <div className="flex flex-wrap gap-2"><button data-actv-command="text" type="button" className={button} disabled={loading || busy} onClick={() => { setSelected(club); setMembers(null); setMembersLoading(true); setMemberError(''); setMemberQuery(''); setMemberOffset(0); }}>Ver integrantes{Number.isFinite(club.total_atletas) ? ' · ' + club.total_atletas : ''}</button>
           <button data-actv-command="text" type="button" className={button} disabled={loading || busy} onClick={() => edit(club)}>Editar</button>
           <button data-actv-command="danger" type="button" className={button} disabled={loading || busy} onClick={() => void remove(club)}>Eliminar del directorio</button>
         </div>
       </li>)}</ul>
-      <div className="flex gap-2"><button data-actv-command="text" type="button" className={button} disabled={loading || offset === 0} onClick={() => setOffset(value => Math.max(0, value - pageSize))}>Anterior</button>
-        <button data-actv-command="text" type="button" className={button} disabled={loading || offset + pageSize >= result.total} onClick={() => setOffset(value => value + pageSize)}>Siguiente</button></div>
+      {result.total > pageSize && <div className="flex gap-2"><button data-actv-command="text" type="button" className={button} disabled={loading || offset === 0} onClick={() => setOffset(value => Math.max(0, value - pageSize))}>Anterior</button>
+        <button data-actv-command="text" type="button" className={button} disabled={loading || offset + pageSize >= result.total} onClick={() => setOffset(value => value + pageSize)}>Siguiente</button></div>}
     </>}
     {selected && <section className="space-y-3 rounded-xl border border-slate-300 p-4" aria-label={`Integrantes de ${selected.nombre}`}>
       <div className="flex items-center justify-between gap-3"><h3 className="font-bold">Integrantes de {selected.nombre}</h3><button data-actv-command="text" type="button" className={button} onClick={() => setSelected(null)}>Cerrar integrantes</button></div>

@@ -2,14 +2,16 @@
 
 
 import { useClientReady } from '../lib/use-client-ready';
-import type { Athlete, Registration, AthleteHistory, StaffScreenProps } from '../lib/legacy-types';
+import type { Athlete, Registration, StaffScreenProps } from '../lib/legacy-types';
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useOperationsHistory } from '../lib/use-operations-history';
+import OperationsDialog from './OperationsDialog';
 import { supabase } from '../lib/supabase';
 import SaleReceipt from './SaleReceipt';
 import { loadSaleReceipt, type SaleReceipt as SaleReceiptData } from '../lib/sale-receipt';
 import { describePago, puedeReimprimir } from '../lib/eligibilidadFolio';
-import { Search, Download, Users, Edit, Trash2, ArrowUpDown, X, Mail, Phone, MapPin, Award, Calendar, Timer, FileSpreadsheet, ChevronLeft, ChevronRight, UserCircle, ChevronDown, History, Printer } from 'lucide-react';
+import { Download, Users, Edit, Trash2, ArrowUpDown, X, Mail, Phone, MapPin, Award, Calendar, Timer, FileSpreadsheet, UserCircle, ChevronDown, History, Printer } from 'lucide-react';
 
 // ✅ FUNCIÓN: Capitaliza la primera letra de cada palabra
 const capitalizarNombres = (texto: string | null | undefined) => {
@@ -22,9 +24,10 @@ const capitalizarNombres = (texto: string | null | undefined) => {
 };
 
 const calcularEdadActual = (fechaNacimiento: string) => {
-  if (!fechaNacimiento) return 'N/A';
+  if (!fechaNacimiento) return null;
   const hoy = new Date();
   const nac = new Date(fechaNacimiento);
+  if (!Number.isFinite(nac.getTime())) return null;
   let edad = hoy.getFullYear() - nac.getFullYear();
   const m = hoy.getMonth() - nac.getMonth();
   if (m < 0 || (m === 0 && hoy.getDate() < nac.getDate())) edad--;
@@ -36,20 +39,12 @@ const calcularEdadActual = (fechaNacimiento: string) => {
 export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick<StaffScreenProps, 'atletas' | 'clubes' | 'recargarDatos'>) {
   const isMounted = useClientReady();
 
-  const [busqueda, setBusqueda] = useState('');
   const [filtroClub, setFiltroClub] = useState('');
   const [orden, setOrden] = useState('nombre_asc');
 
-  const [paginaActual, setPaginaActual] = useState(1);
-  const atletasPorPagina = 25;
-  const cambiarBusqueda = (value: string) => { setBusqueda(value); setPaginaActual(1); };
-  const cambiarFiltroClub = (value: string) => { setFiltroClub(value); setPaginaActual(1); };
-  const cambiarOrden = (value: string) => { setOrden(value); setPaginaActual(1); };
-
   // ✅ ESTADOS PARA EL HISTORIAL Y TICKETS
-  const [atletaHistorial, setAtletaHistorial] = useState<AthleteHistory | null>(null);
+  const { history: atletaHistorial, loading: cargandoHistorial, error: errorHistorial, open: abrirHistorial, close: cerrarHistorial } = useOperationsHistory();
   const [ordenHistorial, setOrdenHistorial] = useState('reciente');
-  const [cargandoHistorial, setCargandoHistorial] = useState(false);
   const [ticketReciente, setTicketReciente] = useState<SaleReceiptData | null>(null);
 
 
@@ -57,13 +52,7 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
   const [guardando, setGuardando] = useState(false);
   const [formEdicion, setFormEdicion] = useState<Partial<Athlete>>({});
 
-  const filtrados = atletas.filter((a) => {
-    const nombreCompleto = `${a.nombre} ${a.apellido} ${a.telefono}`.toLowerCase();
-    const coincideBusqueda = nombreCompleto.includes(busqueda.toLowerCase());
-    const coincideClub = filtroClub === '' || a.club === filtroClub;
-    return coincideBusqueda && coincideClub;
-  });
-
+  const filtrados = atletas.filter(atleta => !filtroClub || atleta.club === filtroClub);
   filtrados.sort((a, b) => {
     if (orden === 'nombre_asc') return (a.nombre).localeCompare(b.nombre);
     if (orden === 'nombre_desc') return (b.nombre).localeCompare(a.nombre);
@@ -71,29 +60,13 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
     return 0;
   });
 
-  const totalPaginas = Math.ceil(filtrados.length / atletasPorPagina);
-  const indexUltimoAtleta = paginaActual * atletasPorPagina;
-  const indexPrimerAtleta = indexUltimoAtleta - atletasPorPagina;
-  const atletasPaginados = filtrados.slice(indexPrimerAtleta, indexUltimoAtleta);
 
   // =======================================================
   // ✅ LOGICA PARA CARGAR EL HISTORIAL BAJO DEMANDA
   // =======================================================
-  const verHistorial = async (atleta: Athlete) => {
-    setAtletaHistorial({ atleta, inscripciones: [] }); // Abre el modal de inmediato
-    setCargandoHistorial(true);
+  const verHistorial = (id: string, atleta: Registration['atletas']) => {
     setOrdenHistorial('reciente');
-
-    // Buscamos las inscripciones de este atleta en la base de datos
-    const { data } = await supabase
-      .from('inscripciones')
-      .select('*, eventos(nombre_carrera, fecha), perfiles(nombre_completo)')
-      .eq('atleta_id', atleta.id);
-
-    if (data) {
-      setAtletaHistorial({ atleta, inscripciones: data });
-    }
-    setCargandoHistorial(false);
+    void abrirHistorial(id, atleta);
   };
 
   const historialProcesado = atletaHistorial ? [...atletaHistorial.inscripciones] : [];
@@ -211,17 +184,40 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
       {/* ESTILOS DE IMPRESIÓN */}
 
 
-      {/* CABECERA */}
-      <div className="bg-white p-6 md:p-8 rounded-3xl shadow-sm ring-1 ring-slate-200 no-print">
-        <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-6">
-          <div>
-            <h2 className="text-xl font-black text-slate-900 tracking-tight flex items-center">
-              <Users className="mr-2.5 text-slate-900 w-6 h-6" /> Padrón de Atletas
-            </h2>
-            <p className="text-xs font-medium text-slate-500 mt-1">Gestiona la base de datos maestra de competidores.</p>
-          </div>
+      <details data-actv-task className="no-print">
+        <summary data-actv-disclosure>Orden, club y exportación <ChevronDown size={16} data-actv-chevron aria-hidden="true" /></summary>
+        <div className="space-y-3">
+          <p className="text-sm text-slate-600">Estas opciones aplican a los atletas de la página actual.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="relative">
+              <Award className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
+              <select data-actv-field aria-label="Filtrar por club"
+                className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-xl text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400"
+                value={filtroClub}
+                onChange={(e) => setFiltroClub(e.target.value)}
+              >
+                <option value="">Todos los Clubes</option>
+                <option value="Libre">Libre</option>
+                {clubesOrdenados.map((c) => <option key={c.id} value={c.nombre}>{c.nombre}</option>)}
+              </select>
+              <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
+            </div>
 
-          <div className="flex flex-wrap gap-3 w-full xl:w-auto">
+            <div className="relative">
+              <ArrowUpDown className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
+              <select data-actv-field aria-label="Ordenar atletas"
+                className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-xl text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400"
+                value={orden}
+                onChange={(e) => setOrden(e.target.value)}
+              >
+                <option value="nombre_asc">Nombre (A - Z)</option>
+                <option value="nombre_desc">Nombre (Z - A)</option>
+                <option value="recientes">Registro más reciente</option>
+              </select>
+              <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
             <button data-actv-command="secondary" onClick={exportarCSV} className="flex-1 md:flex-none">
               <Download className="w-4 h-4 mr-2 text-green-600" /> Exportar CSV
             </button>
@@ -230,110 +226,68 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
             </button>
           </div>
         </div>
+      </details>
 
-        {/* FILTROS */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-8">
-          <div className="relative group">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 group-focus-within:text-slate-900 transition-colors" />
-            <input data-actv-field
-              type="text"
-              aria-label="Filtrar los atletas de esta página"
-              placeholder="Filtrar esta página"
-              className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-xl text-sm focus:border-slate-400 text-slate-900 placeholder:text-slate-400 font-medium"
-              value={busqueda}
-              onChange={(e) => cambiarBusqueda(e.target.value)}
-            />
-          </div>
-
-          <div className="relative">
-            <Award className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
-            <select data-actv-field
-              className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-xl text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400"
-              value={filtroClub}
-              onChange={(e) => cambiarFiltroClub(e.target.value)}
-            >
-              <option value="">Todos los Clubes</option>
-              <option value="Libre">Libre</option>
-              {clubesOrdenados.map((c) => <option key={c.id} value={c.nombre}>{c.nombre}</option>)}
-            </select>
-            <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
-          </div>
-
-          <div className="relative">
-            <ArrowUpDown className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
-            <select data-actv-field
-              className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-xl text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400"
-              value={orden}
-              onChange={(e) => cambiarOrden(e.target.value)}
-            >
-              <option value="nombre_asc">Nombre (A - Z)</option>
-              <option value="nombre_desc">Nombre (Z - A)</option>
-              <option value="recientes">Registro más reciente</option>
-            </select>
-            <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
-          </div>
-        </div>
-      </div>
-
-      {/* TABLA ESTILO ENTERPRISE */}
+      {/* Registros del padrón */}
       <div className="bg-white rounded-3xl ring-1 ring-slate-200 overflow-hidden shadow-sm no-print">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm min-w-[1000px]">
-            <thead>
-              <tr className="bg-slate-50/50 border-b border-slate-100">
-                <th className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Atleta</th>
-                <th className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Perfil</th>
-                <th className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Contacto</th>
-                <th className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Club / Ciudad</th>
-                <th className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Récords</th>
-                <th className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Registrado por</th>
-                <th className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest text-right">Acciones</th>
+        <div data-actv-record-region className="overflow-x-auto">
+          <table data-actv-records role="table" aria-label="Padrón de atletas" className="w-full text-left text-sm ">
+            <thead role="rowgroup">
+              <tr role="row" className="bg-slate-50/50 border-b border-slate-100">
+                <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Atleta</th>
+                <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Perfil</th>
+                <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Contacto</th>
+                <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Club / Ciudad</th>
+                <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Récords</th>
+                <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Registrado por</th>
+                <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest text-right">Acciones</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-50">
-              {atletasPaginados.map((a) => (
-                <tr key={a.id} className="hover:bg-slate-50/80 transition-colors group">
-                  <td className="px-6 py-4">
+            <tbody role="rowgroup" className="divide-y divide-slate-50">
+              {filtrados.map((a) => (
+                <tr role="row" key={a.id} className="hover:bg-slate-50/80 transition-colors group">
+                  <td data-record-cell="title" role="cell" className="px-6 py-4">
                     {/* ✅ NOMBRE COMO BOTÓN PARA ABRIR HISTORIAL */}
                     <button data-actv-command="text"
-                      onClick={() => verHistorial(a)}
+                      onClick={event => { event.currentTarget.focus({ preventScroll: true }); verHistorial(a.id, a); }}
                     >
                       {capitalizarNombres(a.nombre)} {capitalizarNombres(a.apellido)}
                     </button>
                     <p className="text-[10px] font-medium text-slate-400 mt-0.5">ID: {a.id.toString().slice(-6).toUpperCase()}</p>
                   </td>
-                  <td className="px-6 py-4">
-                    <p className="font-bold text-slate-700">{calcularEdadActual(a.fecha_nacimiento)} años</p>
+                  <td role="cell" className="px-6 py-4"><span data-record-label aria-hidden="true">Perfil</span>
+                    <p className="font-bold text-slate-700">{calcularEdadActual(a.fecha_nacimiento) === null ? 'Edad sin registrar' : calcularEdadActual(a.fecha_nacimiento) + ' años'}</p>
                     <p className="text-[10px] font-black text-slate-400 uppercase mt-0.5 bg-slate-100 w-fit px-1.5 rounded">{a.genero}</p>
                   </td>
-                  <td className="px-6 py-4">
+                  <td role="cell" className="px-6 py-4"><span data-record-label aria-hidden="true">Contacto</span>
                     <div className="flex items-center text-slate-600 font-medium"><Phone className="w-3.5 h-3.5 mr-2 text-slate-400"/> {a.telefono}</div>
                     <div className="flex items-center text-[11px] text-slate-400 lowercase mt-1"><Mail className="w-3.5 h-3.5 mr-2 text-slate-300"/> {a.email || 'sin correo'}</div>
                   </td>
-                  <td className="px-6 py-4">
+                  <td role="cell" className="px-6 py-4"><span data-record-label aria-hidden="true">Club y ciudad</span>
                     <div className="flex items-center font-black text-slate-900"><Award className="w-3.5 h-3.5 mr-2 text-slate-900"/> {a.club}</div>
-                    <div className="flex items-center text-[11px] text-slate-400 uppercase mt-1 font-bold"><MapPin className="w-3.5 h-3.5 mr-2 text-slate-300"/> {capitalizarNombres(a.ciudad)}</div>
+                    {a.ciudad && <div className="flex items-center text-[11px] text-slate-400 uppercase mt-1 font-bold"><MapPin className="w-3.5 h-3.5 mr-2 text-slate-300"/> {capitalizarNombres(a.ciudad)}</div>}
                   </td>
-                  <td className="px-6 py-4">
+                  <td role="cell" className="px-6 py-4"><span data-record-label aria-hidden="true">Récords</span>
                     <div className="flex flex-col gap-1">
                       {a.pr_5k && <span className="text-[9px] font-black bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md border border-slate-200">5K: {a.pr_5k}</span>}
                       {a.pr_10k && <span className="text-[9px] font-black bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md border border-slate-200">10K: {a.pr_10k}</span>}
+                      {!a.pr_5k && !a.pr_10k && <span>Sin marcas registradas</span>}
                     </div>
                   </td>
-                  <td className="px-6 py-4">
+                  <td role="cell" className="px-6 py-4"><span data-record-label aria-hidden="true">Registrado por</span>
                     <div className="flex items-center gap-2">
                       <div className="w-7 h-7 rounded-full bg-slate-100 flex items-center justify-center shrink-0">
                         <UserCircle className="w-5 h-5 text-slate-400" />
                       </div>
                       <div>
                         <p className="text-xs font-bold text-slate-700 leading-none">{a.perfiles?.nombre_completo || 'Sistema / Web'}</p>
-                        <p className="text-[9px] text-slate-400 font-medium mt-1">{new Date(a.created_at).toLocaleDateString('es-MX')}</p>
+                        <p className="text-[9px] text-slate-400 font-medium mt-1">{a.created_at && Number.isFinite(Date.parse(a.created_at)) ? new Date(a.created_at).toLocaleDateString('es-MX') : 'Fecha sin registrar'}</p>
                       </div>
                     </div>
                   </td>
-                  <td className="px-6 py-4 text-right">
-                    <div className="flex justify-end gap-2 opacity-100 lg:opacity-0 group-hover:opacity-100 transition-opacity">
-                      <button data-actv-command="icon" aria-label="Editar atleta" onClick={() => abrirEdicion(a)}>
+                  <td data-record-cell="actions" role="cell" className="px-6 py-4 text-right">
+                    <div className="flex justify-end gap-2">
+                      <button data-actv-command="icon" aria-label="Editar atleta" onClick={event => { event.currentTarget.focus({ preventScroll: true }); abrirEdicion(a); }}>
                         <Edit className="w-4 h-4" />
                       </button>
                       <button data-actv-command="danger" data-actv-icon aria-label="Eliminar atleta" onClick={() => eliminarAtleta(a.id, a.nombre)}>
@@ -348,60 +302,19 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
         </div>
 
         {filtrados.length === 0 && (
-          <div className="p-20 text-center">
+          <div className="px-4 py-8 text-center">
             <Users className="w-12 h-12 text-slate-200 mx-auto mb-4" />
             <p className="text-slate-400 font-bold tracking-tight">No se encontraron atletas con esos criterios.</p>
           </div>
         )}
       </div>
 
-      {/* PAGINACIÓN */}
-      {filtrados.length > 0 && (
-        <div className="flex flex-col sm:flex-row justify-between items-center bg-white p-5 rounded-3xl ring-1 ring-slate-200 shadow-sm gap-4 no-print">
-          <p className="text-xs text-slate-500 font-bold">
-            Mostrando <span className="text-slate-900">{(paginaActual - 1) * atletasPorPagina + 1}</span> a <span className="text-slate-900">{Math.min(paginaActual * atletasPorPagina, filtrados.length)}</span> de <span className="text-slate-900">{filtrados.length}</span> atletas registrados
-          </p>
-          <div className="flex items-center gap-2">
-            <button data-actv-command="icon" aria-label="Página anterior"
-              onClick={() => setPaginaActual(prev => Math.max(prev - 1, 1))}
-              disabled={paginaActual === 1}
-            >
-              <ChevronLeft className="w-5 h-5" />
-            </button>
-
-            <div className="flex items-center bg-slate-50 border border-slate-200 rounded-xl px-3 py-1 text-[11px] font-black text-slate-700 tracking-widest uppercase">
-              <span className="mr-2">Página</span>
-              <div className="relative">
-                <select data-actv-field
-                  value={paginaActual}
-                  onChange={(e) => setPaginaActual(Number(e.target.value))}
-                  className="bg-white border border-slate-200 rounded-lg py-1.5 pl-3 pr-7 text-xs font-bold text-slate-900 appearance-none cursor-pointer focus:border-slate-400 shadow-sm"
-                >
-                  {Array.from({ length: totalPaginas }, (_, i) => (
-                    <option key={i + 1} value={i + 1}>{i + 1}</option>
-                  ))}
-                </select>
-                <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 h-3 w-3 text-slate-400 pointer-events-none" />
-              </div>
-              <span className="ml-2">/ {totalPaginas}</span>
-            </div>
-
-            <button data-actv-command="icon" aria-label="Página siguiente"
-              onClick={() => setPaginaActual(prev => Math.min(prev + 1, totalPaginas))}
-              disabled={paginaActual === totalPaginas}
-            >
-              <ChevronRight className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* ✅ MODAL: HISTORIAL DEL ATLETA */}
       {isMounted && atletaHistorial && createPortal(
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[99999] p-4 sm:p-6 no-print overflow-y-auto">
-          <div data-actv-december data-actv-window className="rounded-xl p-6 sm:p-8 max-w-md w-full shadow-2xl relative animate-in zoom-in-95 duration-200 my-auto max-h-[90vh] overflow-y-auto custom-scrollbar flex flex-col">
+        <OperationsDialog label="Historial del atleta" wide onDismiss={cerrarHistorial}>
+          <div className="min-w-0">
 
-            <button data-actv-command="icon" aria-label="Cerrar historial" type="button" onClick={() => setAtletaHistorial(null)} className="absolute top-5 right-5 sm:top-6 sm:right-6 z-20"><X size={20}/></button>
+            <button data-actv-command="icon" aria-label="Cerrar historial" type="button" onClick={cerrarHistorial} className="absolute top-5 right-5 sm:top-6 sm:right-6 z-20"><X size={20}/></button>
 
             <div className="mb-6 pr-8 flex-shrink-0">
               <div className="bg-indigo-50 w-12 h-12 rounded-2xl flex items-center justify-center mb-4 border border-indigo-100">
@@ -414,7 +327,7 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
             <div className="mb-4 flex-shrink-0">
               <div className="relative">
                 <ArrowUpDown className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
-                <select data-actv-field
+                 <select data-actv-field aria-label="Ordenar historial"
                   className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-xl text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400"
                   value={ordenHistorial}
                   onChange={(e) => setOrdenHistorial(e.target.value)}
@@ -429,8 +342,8 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
             </div>
 
             <div className="space-y-3 flex-1 overflow-y-auto custom-scrollbar pr-1">
-              {cargandoHistorial ? (
-                 <div className="py-10 text-center text-slate-400 font-bold tracking-widest uppercase text-xs animate-pulse">Buscando tickets...</div>
+              {errorHistorial ? <p role="alert" className="actv-feedback">{errorHistorial}</p> : cargandoHistorial ? (
+                 <p role="status" className="actv-feedback py-8 text-sm">Consultando historial…</p>
               ) : historialProcesado.length === 0 ? (
                  <div className="py-10 text-center text-slate-400 font-medium text-sm">Este atleta aún no tiene carreras registradas.</div>
               ) : (
@@ -460,9 +373,8 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
                 ))
               )}
             </div>
-
           </div>
-        </div>,
+        </OperationsDialog>,
         document.body
       )}
 
@@ -471,9 +383,9 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
 
       {/* MODAL DE EDICIÓN (ATLETA) */}
       {isMounted && editando && createPortal(
-        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-[9999] p-4 no-print overflow-y-auto">
-          <div data-actv-december data-actv-window className="rounded-xl p-8 md:p-10 max-w-2xl w-full shadow-2xl relative my-auto border border-slate-100 animate-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto custom-scrollbar">
-            <button data-actv-command="icon" aria-label="Cerrar edición" type="button" onClick={() => setEditando(null)} className="absolute top-6 right-6"><X size={20}/></button>
+        <OperationsDialog label="Editar atleta" wide busy={guardando} onDismiss={() => setEditando(null)}>
+          <div className="min-w-0">
+            <button data-actv-command="icon" aria-label="Cerrar edición" type="button" disabled={guardando} onClick={() => setEditando(null)} className="absolute top-6 right-6"><X size={20}/></button>
 
             <div className="mb-8">
               <div className="bg-slate-100 w-12 h-12 rounded-2xl flex items-center justify-center mb-4">
@@ -486,21 +398,21 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
             <form onSubmit={guardarEdicion} className="space-y-6">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Nombre(s) *</label>
-                  <input data-actv-field type="text" name="nombre" required value={formEdicion.nombre || ''} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl text-slate-900 focus:border-slate-400 text-sm font-bold" />
+                  <label htmlFor="edit-athlete-nombre" className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Nombre(s) *</label>
+                  <input data-actv-field type="text" name="nombre" id="edit-athlete-nombre" required value={formEdicion.nombre || ''} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl text-slate-900 focus:border-slate-400 text-sm font-bold" />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Apellido(s) *</label>
-                  <input data-actv-field type="text" name="apellido" required value={formEdicion.apellido || ''} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl text-slate-900 focus:border-slate-400 text-sm font-bold" />
+                  <label htmlFor="edit-athlete-apellido" className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Apellido(s) *</label>
+                  <input data-actv-field type="text" name="apellido" id="edit-athlete-apellido" required value={formEdicion.apellido || ''} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl text-slate-900 focus:border-slate-400 text-sm font-bold" />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1 flex items-center"><Calendar className="w-3.5 h-3.5 mr-1.5"/> Fecha Nacimiento</label>
-                  <input data-actv-field type="date" name="fecha_nacimiento" required value={formEdicion.fecha_nacimiento || ''} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl text-slate-900 focus:border-slate-400 text-sm font-medium" />
+                  <label htmlFor="edit-athlete-fecha_nacimiento" className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1 flex items-center"><Calendar className="w-3.5 h-3.5 mr-1.5"/> Fecha Nacimiento</label>
+                  <input data-actv-field type="date" name="fecha_nacimiento" id="edit-athlete-fecha_nacimiento" required value={formEdicion.fecha_nacimiento || ''} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl text-slate-900 focus:border-slate-400 text-sm font-medium" />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Género</label>
+                  <label htmlFor="edit-athlete-genero" className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Género</label>
                   <div className="relative">
-                    <select data-actv-field name="genero" required value={formEdicion.genero || 'Hombre'} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400">
+                    <select data-actv-field name="genero" id="edit-athlete-genero" required value={formEdicion.genero || 'Hombre'} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400">
                       <option value="Hombre">Hombre</option>
                       <option value="Mujer">Mujer</option>
                     </select>
@@ -509,9 +421,9 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1 flex items-center"><Award className="w-3.5 h-3.5 mr-1.5"/> Club / Equipo</label>
+                  <label htmlFor="edit-athlete-club" className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1 flex items-center"><Award className="w-3.5 h-3.5 mr-1.5"/> Club / Equipo</label>
                   <div className="relative">
-                    <select data-actv-field name="club" required value={formEdicion.club || 'Libre'} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400">
+                    <select data-actv-field name="club" id="edit-athlete-club" required value={formEdicion.club || 'Libre'} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400">
                       <option value="Libre">Libre</option>
                       {clubesOrdenados.map((c) => (
                         <option key={c.id} value={c.nombre}>{c.nombre}</option>
@@ -521,9 +433,9 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
                   </div>
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Talla Playera</label>
+                  <label htmlFor="edit-athlete-talla_playera" className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Talla Playera</label>
                   <div className="relative">
-                    <select data-actv-field name="talla_playera" required value={formEdicion.talla_playera || ''} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400">
+                    <select data-actv-field name="talla_playera" id="edit-athlete-talla_playera" required value={formEdicion.talla_playera || ''} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400">
                       <option value="" disabled>Talla...</option>
                       <option value="XS">XS</option><option value="S">S</option><option value="M">M</option><option value="L">L</option><option value="XL">XL</option><option value="XXL">XXL</option>
                     </select>
@@ -532,30 +444,30 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1 flex items-center"><Phone className="w-3.5 h-3.5 mr-1.5"/> Tel. Celular</label>
-                  <input data-actv-field type="text" name="telefono" required value={formEdicion.telefono || ''} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl text-slate-900 focus:border-slate-400 text-sm font-medium" />
+                  <label htmlFor="edit-athlete-telefono" className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1 flex items-center"><Phone className="w-3.5 h-3.5 mr-1.5"/> Tel. Celular</label>
+                  <input data-actv-field type="tel" name="telefono" id="edit-athlete-telefono" required value={formEdicion.telefono || ''} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl text-slate-900 focus:border-slate-400 text-sm font-medium" />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-red-400 uppercase tracking-wider pl-1 flex items-center"><Phone className="w-3.5 h-3.5 mr-1.5"/> Tel. Emergencia</label>
-                  <input data-actv-field type="text" name="telefono_emergencia" required value={formEdicion.telefono_emergencia || ''} onChange={handleChangeEdicion} className="w-full bg-red-50/30 border border-red-100 p-3.5 rounded-2xl text-slate-900 focus:border-red-400 text-sm font-medium" />
+                  <label htmlFor="edit-athlete-telefono_emergencia" className="text-[10px] font-bold text-red-400 uppercase tracking-wider pl-1 flex items-center"><Phone className="w-3.5 h-3.5 mr-1.5"/> Tel. Emergencia</label>
+                  <input data-actv-field type="tel" name="telefono_emergencia" id="edit-athlete-telefono_emergencia" required value={formEdicion.telefono_emergencia || ''} onChange={handleChangeEdicion} className="w-full bg-red-50/30 border border-red-100 p-3.5 rounded-2xl text-slate-900 focus:border-red-400 text-sm font-medium" />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1 flex items-center"><MapPin className="w-3.5 h-3.5 mr-1.5"/> Ciudad</label>
-                  <input data-actv-field type="text" name="ciudad" required value={formEdicion.ciudad || ''} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl text-slate-900 focus:border-slate-400 text-sm font-medium" />
+                  <label htmlFor="edit-athlete-ciudad" className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1 flex items-center"><MapPin className="w-3.5 h-3.5 mr-1.5"/> Ciudad</label>
+                  <input data-actv-field type="text" name="ciudad" id="edit-athlete-ciudad" required value={formEdicion.ciudad || ''} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl text-slate-900 focus:border-slate-400 text-sm font-medium" />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1 flex items-center"><Mail className="w-3.5 h-3.5 mr-1.5"/> Email</label>
-                  <input data-actv-field type="email" name="email" value={formEdicion.email || ''} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl text-slate-900 focus:border-slate-400 text-sm font-medium" />
+                  <label htmlFor="edit-athlete-email" className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1 flex items-center"><Mail className="w-3.5 h-3.5 mr-1.5"/> Email</label>
+                  <input data-actv-field type="email" name="email" id="edit-athlete-email" value={formEdicion.email || ''} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl text-slate-900 focus:border-slate-400 text-sm font-medium" />
                 </div>
               </div>
 
               <div className="bg-slate-50 rounded-[24px] p-6 border border-slate-200/60 mt-4">
                 <h4 className="text-[10px] font-bold text-slate-500 mb-4 uppercase tracking-widest flex items-center"><Timer className="w-3.5 h-3.5 mr-2"/> Récords Personales (Opcional)</h4>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                  <input data-actv-field type="text" name="pr_5k" placeholder="5K" value={formEdicion.pr_5k || ''} onChange={handleChangeEdicion} className="w-full bg-white border border-slate-200 p-2.5 rounded-xl text-xs focus:border-slate-400 text-slate-900 font-mono shadow-sm" />
-                  <input data-actv-field type="text" name="pr_10k" placeholder="10K" value={formEdicion.pr_10k || ''} onChange={handleChangeEdicion} className="w-full bg-white border border-slate-200 p-2.5 rounded-xl text-xs focus:border-slate-400 text-slate-900 font-mono shadow-sm" />
-                  <input data-actv-field type="text" name="pr_21k" placeholder="21K" value={formEdicion.pr_21k || ''} onChange={handleChangeEdicion} className="w-full bg-white border border-slate-200 p-2.5 rounded-xl text-xs focus:border-slate-400 text-slate-900 font-mono shadow-sm" />
-                  <input data-actv-field type="text" name="pr_42k" placeholder="42K" value={formEdicion.pr_42k || ''} onChange={handleChangeEdicion} className="w-full bg-white border border-slate-200 p-2.5 rounded-xl text-xs focus:border-slate-400 text-slate-900 font-mono shadow-sm" />
+                  <input data-actv-field type="text" name="pr_5k" aria-label="Récord personal 5K" placeholder="5K" value={formEdicion.pr_5k || ''} onChange={handleChangeEdicion} className="w-full bg-white border border-slate-200 p-2.5 rounded-xl text-xs focus:border-slate-400 text-slate-900 font-mono shadow-sm" />
+                  <input data-actv-field type="text" name="pr_10k" aria-label="Récord personal 10K" placeholder="10K" value={formEdicion.pr_10k || ''} onChange={handleChangeEdicion} className="w-full bg-white border border-slate-200 p-2.5 rounded-xl text-xs focus:border-slate-400 text-slate-900 font-mono shadow-sm" />
+                  <input data-actv-field type="text" name="pr_21k" aria-label="Récord personal 21K" placeholder="21K" value={formEdicion.pr_21k || ''} onChange={handleChangeEdicion} className="w-full bg-white border border-slate-200 p-2.5 rounded-xl text-xs focus:border-slate-400 text-slate-900 font-mono shadow-sm" />
+                  <input data-actv-field type="text" name="pr_42k" aria-label="Récord personal 42K" placeholder="42K" value={formEdicion.pr_42k || ''} onChange={handleChangeEdicion} className="w-full bg-white border border-slate-200 p-2.5 rounded-xl text-xs focus:border-slate-400 text-slate-900 font-mono shadow-sm" />
                 </div>
               </div>
 
@@ -567,7 +479,7 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
               </div>
             </form>
           </div>
-        </div>,
+        </OperationsDialog>,
         document.body
       )}
     </section>

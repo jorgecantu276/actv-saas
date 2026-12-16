@@ -1,0 +1,112 @@
+/* The same records keep their columns at a desk and become readable cards in narrow panes. */
+[data-actv-december] [data-actv-record-region] { container: actv-records / inline-size; }
+[data-actv-december] [data-actv-records] { width: 100%; min-width: 0; }
+[data-actv-december] [data-actv-records] :is(th, td) {
+  padding: 10px clamp(6px, .85vw, 14px);
+  overflow-wrap: anywhere;
+  vertical-align: middle;
+}
+[data-actv-december] [data-actv-records] [data-record-label] { display: none; }
+[data-actv-december] [data-actv-records] [data-record-cell="title"] button {
+  min-width: 0;
+  padding-inline: 3px;
+  text-align: start;
+}
+@container actv-records (max-width: 54rem) {
+  [data-actv-december] [data-actv-records] { display: block; background: var(--actv-paper); }
+  [data-actv-december] [data-actv-records] thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  [data-actv-december] [data-actv-records] tbody { display: grid; gap: 9px; border: 0; }
+  [data-actv-december] [data-actv-records] tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 12px;
+    border: 1px solid var(--actv-surface-border);
+    border-radius: 13px;
+    background: var(--actv-surface);
+    padding: 3px 12px;
+  }
+  [data-actv-december] [data-actv-records] td {
+    display: block;
+    min-width: 0;
+    padding: 8px 0;
+    text-align: start;
+    border: 0;
+  }
+  [data-actv-december] [data-actv-records] td[data-record-cell="title"] {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    padding-block: 7px;
+    border-bottom: 1px solid var(--actv-rule);
+    font-size: 1rem;
+  }
+  [data-actv-december] [data-actv-records] [data-record-cell="title"] button {
+    padding-inline: 3px;
+    font-size: 1rem;
+    font-weight: 740;
+  }
+  [data-actv-december] [data-actv-records] td[data-record-cell="actions"] {
+    grid-column: 1 / -1;
+    border-top: 1px solid var(--actv-rule);
+    margin-top: 3px;
+  }
+  [data-actv-december] [data-actv-records] [data-record-label] {
+    display: block;
+    margin-bottom: 3px;
+    color: var(--actv-neutral);
+    font: 580 .75rem/1.2 var(--actv-ui);
+    letter-spacing: normal;
+    text-transform: none;
+  }
+}
+@container actv-records (min-width: 36rem) and (max-width: 54rem) {
+  [data-actv-december] [data-actv-records] tbody tr {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+[data-actv-december] details[data-actv-task] {
+  border: 1px solid var(--actv-surface-border);
+  border-radius: 13px;
+  background: var(--actv-surface);
+  margin-block: 10px;
+}
+[data-actv-december] details[data-actv-task] > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 13px;
+  color: var(--actv-ink);
+  font-weight: 700;
+  list-style: none;
+}
+[data-actv-december] details[data-actv-task] > summary::-webkit-details-marker { display: none; }
+[data-actv-december] details[data-actv-task] > summary > [data-actv-chevron] { margin-inline-start: auto; }
+[data-actv-december] details[data-actv-task] > :is(form, div, section) { margin: 0; padding: 13px; }
+[data-actv-december] details[data-actv-task][open] > summary { border-bottom: 1px solid var(--actv-rule); }
+
+[data-actv-december] dialog[data-actv-task-window] {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(960px, calc(100% - 24px));
+  max-height: calc(100dvh - 26px);
+  padding: clamp(14px, 4vw, 30px);
+  border: 1px solid var(--actv-surface-border);
+  border-radius: 16px;
+  background: var(--actv-surface);
+  overscroll-behavior: contain;
+  overflow: auto;
+}
+[data-actv-december] dialog[data-actv-task-window].max-w-sm { width: min(25rem, calc(100% - 24px)); }
+[data-actv-december] dialog[data-actv-task-window]::backdrop { background: #302d3478; }
+
+@media (max-width: 740px) { html:has([data-station-dock="true"]) { scroll-padding-bottom: calc(75px + env(safe-area-inset-bottom)); } }

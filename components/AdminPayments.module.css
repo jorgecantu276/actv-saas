@@ -261,3 +261,13 @@
   .deskSearch { border-inline-end: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
   .workspace[data-actv-december] .main { padding: 12px; }
 }
+
+@media (max-width: 780px) {
+  .workspace[data-actv-december] .header { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 6px 0 12px; }
+  .workspace[data-actv-december] .desk { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+  .deskSearch { padding: 0; background: transparent; }
+  .deskSearch .filterDisclosure { margin: 0; }
+  .deskResult { padding: 12px 0; }
+  .workspace[data-actv-december] .healthLedger .metric { padding: 9px; min-height: 68px; align-items: flex-start; flex-direction: column; }
+  .accessContent { align-content: start; padding-block-start: clamp(25px, 7vw, 80px); }
+}

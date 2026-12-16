@@ -62,9 +62,8 @@
 @media (max-width: 620px) {
   .photoContext { grid-template-columns: minmax(0, 1fr); }
   .photoContext .contextPhoto { height: clamp(100px, 30vw, 142px); }
-  .photoContext[data-compact='true'] { grid-template-columns: minmax(0, 1fr) minmax(0, .68fr); }
-  .photoContext[data-compact='true'] .contextPhoto { height: 82px; border-radius: var(--actv-radius); }
-  .photoContext[data-compact='true'] .contextPhoto figcaption { font-size: .56rem; }
+  .photoContext[data-compact='true'] { grid-template-columns: minmax(0, 1fr); }
+  .photoContext[data-compact='true'] .contextPhoto { height: clamp(104px, 25vw, 138px); border-radius: 12px; }
 }
 
 .section {

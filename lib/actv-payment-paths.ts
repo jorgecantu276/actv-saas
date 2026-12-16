@@ -19,13 +19,23 @@ function scopeParams(scope?: PaymentScope) {
   return params;
 }
 
-export function paymentPath(scope?: PaymentScope) {
-  const query = scopeParams(scope).toString();
+export function paymentPath(scope?: PaymentScope, returnToReports = false) {
+  const params = scopeParams(scope);
+  if (scope && 'eventId' in scope && returnToReports) params.set('volver', 'reportes');
+  const query = params.toString();
   return query ? '/pagos?' + query : '/pagos';
 }
 
-export function paymentLoginPath(scope?: PaymentScope) {
+export function operationsPath(eventId?: string, reports = false) {
+  const params = scopeParams(eventId ? { eventId } : undefined);
+  if (eventId && reports) params.set('vista', 'reportes');
+  const query = params.toString();
+  return query ? '/operaciones?' + query : '/operaciones';
+}
+
+export function paymentLoginPath(scope?: PaymentScope, returnToReports = false) {
   const params = scopeParams(scope);
+  if (scope && 'eventId' in scope && returnToReports) params.set('volver', 'reportes');
   params.set('continuar', 'pagos');
   return '/operaciones?' + params;
 }

@@ -41,6 +41,9 @@
     transition: rotate var(--actv-motion-fast) var(--actv-motion-out);
   }
   :is([data-actv-motion], [data-actv-december]) details[open] > summary [data-actv-chevron] { rotate: 180deg; }
+  [data-actv-motion] :is([data-actv-select][aria-pressed="true"], [data-actv-select][aria-selected="true"]) > [data-actv-check] {
+    animation: actv-check-in var(--actv-motion-fast) var(--actv-motion-out) both;
+  }
   :is([data-actv-motion], [data-actv-december]) [aria-busy] { transition: opacity var(--actv-motion-fast) ease-out; }
   :is([data-actv-motion], [data-actv-december]) button[aria-pressed],
   [data-actv-motion] [data-actv-nav-item],
@@ -63,6 +66,10 @@
 @keyframes actv-route-progress { from { transform: translateX(-100%); } to { transform: translateX(335%); } }
 @keyframes actv-page-appear { from { opacity: .76; } to { opacity: 1; } }
 @keyframes actv-panel-appear { from { opacity: .45; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes actv-check-in {
+  from { opacity: 0; transform: scale(.78); }
+  to { opacity: 1; transform: scale(1); }
+}
 @keyframes actv-modal-appear { from { opacity: .35; transform: scale(.98); } to { opacity: 1; transform: scale(1); } }
 
 @media (prefers-reduced-motion: reduce) {

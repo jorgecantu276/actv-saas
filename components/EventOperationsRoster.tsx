@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Check, Clock3, PackageCheck, ReceiptText, RefreshCw, Search, X } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Check, Clock3, PackageCheck, ReceiptText, RefreshCw, Search, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { raceDate } from '@/app/_pagos/race-date';
 import RegistrationRecord from './RegistrationRecord';
@@ -26,6 +26,11 @@ const rosterFilters = [
   ['pending', 'Kit pendiente'], ['delivered', 'Kit entregado'],
 ] as const;
 const resultNumber = new Intl.NumberFormat('es-MX');
+const recordSections = [
+  ['data', 'Datos'], ['attendance', 'Asistencia'],
+  ['link', 'Vinculación'], ['refund', 'Reembolso'],
+] as const;
+type RecordSection = (typeof recordSections)[number][0];
 
 export default function EventOperationsRoster({ eventId, eventDate, onReviewKit }: {
   eventId: string;
@@ -43,6 +48,7 @@ export default function EventOperationsRoster({ eventId, eventDate, onReviewKit 
   const [busy, setBusy] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [registration, setRegistration] = useState<Roster['rows'][number] | null>(null);
+  const [recordSection, setRecordSection] = useState<RecordSection>('data');
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -102,6 +108,21 @@ export default function EventOperationsRoster({ eventId, eventDate, onReviewKit 
     }));
   }
 
+  function backToRoster() {
+    setSelectedId(null);
+    requestAnimationFrame(() => search.current?.focus());
+  }
+
+  function openRecord(row: Roster['rows'][number]) {
+    setRecordSection('data');
+    setRegistration(row);
+  }
+
+  function showRecordSection(section: RecordSection) {
+    setRecordSection(section);
+    dialog.current?.scrollTo({ top: 0 });
+  }
+
   async function attendance(row: Roster['rows'][number]) {
     if (startAttendance.current) return;
     startAttendance.current = true;
@@ -116,8 +137,8 @@ export default function EventOperationsRoster({ eventId, eventDate, onReviewKit 
         rows: current.rows.map(item => item.id === row.id ? { ...item, attended: true } : item),
       } : current);
       setNotice('Asistencia confirmada · Folio ' + row.folio_asignado);
-      search.current?.focus();
-      search.current?.select();
+      if (window.matchMedia('(max-width: 740px)').matches) backToRoster();
+      else { search.current?.focus(); search.current?.select(); }
       reload();
     } catch (failure) {
       const message = (failure as { message?: string }).message;
@@ -137,7 +158,9 @@ export default function EventOperationsRoster({ eventId, eventDate, onReviewKit 
   }
 
   return (
-    <section className={`${styles.roster} ${styles.rosterDesk}`} aria-label="Inscripciones y asistencia">
+    <section className={`${styles.roster} ${styles.rosterDesk}`} aria-label="Inscripciones y asistencia" data-roster-detail={Boolean(selected)}>
+      {error && <p role="alert" className={styles.error + ' ' + styles.deskFeedback}>{error}</p>}
+      <p role="status" className={notice ? styles.success + ' ' + styles.deskFeedback : styles.visuallyHidden}>{notice}</p>
       <div className={styles.deskIndex}>
       <div className={styles.rosterTop}>
         <h2 className={styles.heading}><label htmlFor="actv-roster-search">Folio o participante</label></h2>
@@ -169,8 +192,6 @@ export default function EventOperationsRoster({ eventId, eventDate, onReviewKit 
         </select>
         <p className={styles.rosterCount} role="status">{loading ? 'Consultando…' : countText}</p>
       </div>
-      {error && <p role="alert" className={styles.error}>{error}</p>}
-      <p role="status" className={notice ? styles.success : styles.visuallyHidden}>{notice}</p>
       {data && <>
         {data.rows.length > 0 && <div className={styles.deskResults} aria-busy={loading}>
           <table role="table" aria-label="Inscripciones encontradas">
@@ -202,7 +223,8 @@ export default function EventOperationsRoster({ eventId, eventDate, onReviewKit 
       </>}
       </div>
       <section className={styles.deskTask} aria-label="Inscripción seleccionada">
-        {selected ? <div key={selected.id} className="actv-reveal">
+        {selected && <button type="button" data-actv-nav-item="back" className={styles.deskBack} onClick={backToRoster}><ArrowLeft size={17} aria-hidden="true" /> Inscripciones</button>}
+        {selected ? <div key={selected.id} data-actv-pane>
           <p className={styles.deskFolio}>{selected.folio_asignado}</p>
           <h2 ref={selectedHeading} tabIndex={-1}>{nameOf(selected)}</h2>
           <dl className={styles.deskFacts}>
@@ -214,7 +236,7 @@ export default function EventOperationsRoster({ eventId, eventDate, onReviewKit 
           </dl>
           <div className={styles.deskActions}>
             {canCheckIn && <button data-actv-command="primary" className={styles.checkInAction} onClick={() => void attendance(selected)} disabled={busy || loading}><Check size={17} aria-hidden="true" /> Registrar asistencia</button>}
-            <button data-actv-command="secondary" className={styles.rosterAction} onClick={() => setRegistration(selected)} disabled={loading}>Detalle <ArrowUpRight size={15} aria-hidden="true" /></button>
+            <button data-actv-command="secondary" className={styles.rosterAction} onClick={() => openRecord(selected)} disabled={loading}>Detalle <ArrowUpRight size={15} aria-hidden="true" /></button>
             {data?.can_sell && <button data-actv-command="text" className={styles.rosterAction} onClick={() => void openReceipt(selected.id)} disabled={busy || loading}><ReceiptText size={15} aria-hidden="true" /> Recibo</button>}
             {data?.can_sell && selected.folio_asignado && onReviewKit && <button data-actv-command="text" type="button" className={styles.rosterAction}
               disabled={busy || loading} onClick={() => onReviewKit(selected.folio_asignado, selected.kit_entregado === true)}>
@@ -224,15 +246,34 @@ export default function EventOperationsRoster({ eventId, eventDate, onReviewKit 
         </div> : <div className={styles.deskEmpty}><h2>Busca una inscripción</h2><p>Selecciona un nombre o folio para verificar la asistencia, el acceso y el kit.</p></div>}
       </section>
       {registration && <dialog ref={dialog} className={styles.recordDialog} aria-labelledby="registration-detail-title" onClose={() => setRegistration(null)}>
-        <div className={styles.recordHeader}>
-          <h2 id="registration-detail-title">Folio {registration.folio_asignado}</h2>
-          <button data-actv-command="text" className={styles.rosterAction} onClick={() => dialog.current?.close()}>Cerrar detalle <X size={18} aria-hidden="true" /></button>
+        <header className={styles.recordChrome}>
+          <div className={styles.recordHeader}>
+            <div><h2 id="registration-detail-title">Folio {registration.folio_asignado}</h2><p>{nameOf(registration)}</p></div>
+            <button data-actv-command="icon" aria-label="Cerrar detalle" type="button" onClick={() => dialog.current?.close()}><X size={20} aria-hidden="true" /></button>
+          </div>
+          <nav className={styles.recordNav} aria-label="Secciones del folio">
+            {(data?.can_sell ? recordSections : recordSections.slice(0, 2)).map(([key, label]) => (
+              <button key={key} type="button" data-actv-nav-item="tabs"
+                aria-current={recordSection === key ? 'true' : undefined}
+                aria-controls={'record-' + key} onClick={() => showRecordSection(key)}>
+                {label}
+              </button>
+            ))}
+          </nav>
+        </header>
+        <div id="record-data" className={styles.recordPane} data-actv-pane hidden={recordSection !== 'data'}>
+          <RegistrationRecord registrationId={registration.id} onChanged={reload}/>
         </div>
-        <RegistrationRecord registrationId={registration.id} onChanged={reload}/>
-        <AttendanceRecord registrationId={registration.id} onChanged={reload}/>
+        <div id="record-attendance" className={styles.recordPane} data-actv-pane hidden={recordSection !== 'attendance'}>
+          <AttendanceRecord registrationId={registration.id} onChanged={reload}/>
+        </div>
         {data?.can_sell && <>
-          <ParticipantLinking registrationId={registration.id}/>
-          <ParticipantRefunds registrationId={registration.id} onChanged={reload}/>
+          <div id="record-link" className={styles.recordPane} data-actv-pane hidden={recordSection !== 'link'}>
+            <ParticipantLinking registrationId={registration.id}/>
+          </div>
+          <div id="record-refund" className={styles.recordPane} data-actv-pane hidden={recordSection !== 'refund'}>
+            <ParticipantRefunds registrationId={registration.id} onChanged={reload}/>
+          </div>
         </>}
       </dialog>}
       {receipt && <SaleReceipt receipt={receipt} onClose={() => setReceipt(null)}/>}

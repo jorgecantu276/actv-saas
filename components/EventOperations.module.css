@@ -279,3 +279,96 @@
   .surface[data-actv-december] .stationTabs button { justify-content: start; text-align: start; line-height: 1.24; }
   .surface[data-actv-december] .eventHeader { border-radius: 12px; }
 }
+
+/* One task stays in view on a phone; a wide workspace keeps the parallel index. */
+.recordChrome {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--actv-surface);
+  border-bottom: 1px solid var(--actv-rule);
+}
+.recordHeader { padding: 14px 18px 6px; margin: 0; }
+.recordHeader p { color: var(--actv-neutral); font-size: .85rem; }
+.recordNav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  padding: 0 12px 5px;
+}
+.recordNav button { padding: 5px 9px; font-size: .83rem; font-weight: 680; }
+.surface[data-actv-december] .recordDialog { padding: 0; overscroll-behavior: contain; }
+.surface[data-actv-december] .recordDialog .recordHeader { margin: 0; border: 0; }
+.recordPane { padding: 10px clamp(13px, 3vw, 24px) 18px; }
+.recordPane[hidden], .deskBack { display: none; }
+.recordPane > :is(section, div) { margin-block: 0; }
+.deskFeedback { grid-column: 1 / -1; margin: 8px 12px 0; }
+.deskBack svg { flex: none; }
+
+@media (max-width: 900px) {
+  .surface[data-actv-december] .eventHeader {
+    border: 0;
+    border-bottom: 1px solid var(--actv-rule);
+    border-radius: 0;
+    background: transparent;
+    padding: 6px 0 8px;
+    gap: 5px 12px;
+  }
+  .surface[data-actv-december] .body { padding-top: 12px; }
+  .eventContext { font-family: var(--actv-ui); margin-bottom: 4px; }
+  .surface[data-actv-december] .workArea[data-tool] {
+    padding: 10px 0 0;
+    border: 0;
+    background: none;
+  }
+}
+@media (max-width: 740px) {
+  .body:has([data-station-dock="true"]) { padding-bottom: calc(75px + env(safe-area-inset-bottom)); }
+  .surface[data-actv-december] .stationTabs[data-station-dock="true"] {
+    position: fixed;
+    z-index: 5;
+    inset: auto 0 0;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    padding: 4px 8px max(6px, env(safe-area-inset-bottom));
+    border: 0;
+    border-top: 1px solid var(--actv-rule);
+    border-radius: 0;
+    margin: 0;
+    box-shadow: 0 -3px 18px #29262f12;
+  }
+  .stationTabs[data-station-dock="true"] button {
+    flex-direction: column;
+    gap: 2px;
+    font-size: .75rem;
+  }
+  .stationTabs[data-station-dock="true"] .stationFull { display: none; }
+  .stationTabs[data-station-dock="true"] .stationShort { display: inline; }
+  .surface[data-actv-december] .rosterDesk { background: transparent; border: 0; box-shadow: none; }
+  .deskIndex, .deskTask { padding: 12px 0; border: 0; background: transparent; }
+  .rosterDesk[data-roster-detail="true"] .deskIndex,
+  .rosterDesk[data-roster-detail="false"] .deskTask { display: none; }
+  .deskBack {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin: 0 0 8px;
+    color: var(--actv-focus);
+    font-size: .84rem;
+    font-weight: 670;
+  }
+  .deskFacts { margin-block: 12px; }
+  .deskActions { align-items: start; }
+  .deskActions button:first-child[data-actv-command="primary"] { flex-basis: 100%; }
+  .surface[data-actv-december] .recordDialog {
+    width: 100%;
+    max-width: none;
+    height: calc(100dvh - 18px);
+    max-height: none;
+    margin: auto 0 0;
+    border: 0;
+    border-radius: 16px 16px 0 0;
+  }
+  .recordNav button { flex: 1 1 auto; font-size: .78rem; padding-inline: 6px; }
+}

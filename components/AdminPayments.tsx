@@ -10,7 +10,7 @@ import {
   ChevronRight, CreditCard, List, Search, ShieldAlert, Wallet, X,
 } from 'lucide-react';
 import { paymentFunction, PaymentsError } from '@/app/_pagos/api';
-import { paymentLoginPath } from '@/lib/actv-payment-paths';
+import { operationsPath, paymentLoginPath } from '@/lib/actv-payment-paths';
 import { supabase } from '@/lib/supabase';
 import styles from './AdminPayments.module.css';
 import ParticipantRefunds from './ParticipantRefunds';
@@ -160,7 +160,7 @@ const labelRefund = (status: string) => refundStates[status] ?? status;
 const money = (value: number | null, currency: string) => value === null ? '—'
   : new Intl.NumberFormat('es-MX', { style: 'currency', currency: currency.toUpperCase() }).format(value / 100);
 
-export default function AdminPayments({ initialQuery }: { initialQuery?: LookupQuery }) {
+export default function AdminPayments({ initialQuery, returnToReports = false }: { initialQuery?: LookupQuery; returnToReports?: boolean }) {
   const [access, setAccess] = useState<'loading' | 'signed-out' | 'denied' | 'unavailable' | 'allowed'>('loading');
   const [account, setAccount] = useState('');
   useEffect(() => {
@@ -201,7 +201,7 @@ export default function AdminPayments({ initialQuery }: { initialQuery?: LookupQ
     return () => { active = false; inflight?.abort(); subscription.unsubscribe(); };
   }, []);
 
-  if (access === 'allowed') return <PaymentsWorkspace key={account} initialQuery={initialQuery} />;
+  if (access === 'allowed') return <PaymentsWorkspace key={account} initialQuery={initialQuery} returnToReports={returnToReports} />;
   return <main className={actvDisplay.variable + ' ' + styles.accessPage} data-actv-december data-actv-motion>
     <ActvMasthead suite="Pagos" href="/pagos" />
     <div className={styles.accessContent} data-actv-entry>
@@ -215,14 +215,14 @@ export default function AdminPayments({ initialQuery }: { initialQuery?: LookupQ
         unavailable: 'No pudimos comprobar tu acceso. Vuelve al punto de venta e inténtalo de nuevo.',
       }[access]}</p>
       {access !== 'loading' && <Link data-actv-command="primary" className={styles.primary}
-        href={access === 'signed-out' ? paymentLoginPath(initialQuery && !('reference' in initialQuery) ? initialQuery : undefined) : '/operaciones'}>
+        href={access === 'signed-out' ? paymentLoginPath(initialQuery && !('reference' in initialQuery) ? initialQuery : undefined, returnToReports) : '/operaciones'}>
         {access === 'signed-out' ? 'Iniciar sesión en Operaciones' : 'Volver a Operaciones'}<ArrowRight size={16} aria-hidden="true" />
       </Link>}
     </section></div>
   </main>;
 }
 
-function PaymentsWorkspace({ initialQuery }: { initialQuery?: LookupQuery }) {
+function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: LookupQuery; returnToReports: boolean }) {
   const [filters, setFilters] = useState<Filters>(() => ({
     from: day.format(new Date(Date.now() - 6 * 86400_000)), to: day.format(new Date()), search: '', channel: '', state: '',
   }));
@@ -435,8 +435,8 @@ function PaymentsWorkspace({ initialQuery }: { initialQuery?: LookupQuery }) {
           <ShieldAlert size={18} strokeWidth={1.7} />Incidencias
         </button>
       </nav>}
-      actions={<Link data-actv-nav-item="tabs" className={styles.back} href={scopedEventId ? '/operaciones?evento=' + encodeURIComponent(scopedEventId) : '/operaciones'}>
-        <ArrowLeft size={17} strokeWidth={1.7} aria-hidden="true" /> Volver a Operaciones
+      actions={<Link data-actv-nav-item="tabs" className={styles.back} href={operationsPath(scopedEventId ?? undefined, returnToReports)}>
+        <ArrowLeft size={17} strokeWidth={1.7} aria-hidden="true" /> {returnToReports && scopedEventId ? 'Volver a Reportes' : 'Volver a Operaciones' }
       </Link>} />
 
     <section className={styles.main} data-actv-entry aria-labelledby="admin-payment-title">
@@ -467,7 +467,7 @@ function PaymentsWorkspace({ initialQuery }: { initialQuery?: LookupQuery }) {
         <button data-actv-command="primary" type="submit" className={styles.primary} disabled={loading || !reference.trim()}>Buscar en todas las fechas</button>
       </form>}
 
-      <details className={styles.filterDisclosure} key={view} open={view === 'outflows' || undefined}>
+      <details className={styles.filterDisclosure} key={view}>
         <summary data-actv-disclosure>
           <ChevronDown size={16} data-actv-chevron aria-hidden="true" />{isList && scopedEventId ? 'Filtros de la carrera' : 'Filtros por periodo'}
           {(!isList || !lookup) && <span>{periodSummary}</span>}
@@ -658,19 +658,19 @@ function PaymentTable({ rows, selected, disabled, onSelect }: {
 }) {
   const tableId = useId();
   return <>
-    <div className={styles.tableWrap}>
-      <table className={styles.table}>
-        <thead><tr>
-          <th scope="col">Pedido</th><th scope="col" className={styles.dateColumn}>Fecha</th>
-          <th scope="col" className={styles.methodColumn}>Método de pago</th><th scope="col">Estado</th>
-          <th scope="col" className={styles.number}>Importe</th><th scope="col"><span className="sr-only">Detalle</span></th>
+    <div data-actv-record-region className={styles.tableWrap}>
+      <table data-actv-records role="table" aria-label="Pagos encontrados" className={styles.table}>
+        <thead role="rowgroup"><tr role="row">
+          <th role="columnheader" scope="col">Pedido</th><th role="columnheader" scope="col" className={styles.dateColumn}>Fecha</th>
+          <th role="columnheader" scope="col" className={styles.methodColumn}>Método de pago</th><th role="columnheader" scope="col">Estado</th>
+          <th role="columnheader" scope="col" className={styles.number}>Importe</th><th role="columnheader" scope="col"><span className="sr-only">Detalle</span></th>
         </tr></thead>
-        <tbody>{rows.map((payment) => {
+        <tbody role="rowgroup">{rows.map((payment) => {
           const repeated = rows.some((other) => other.id !== payment.id && payment.folios.some((folio) => other.folios.includes(folio)));
           const shortOrder = payment.id.slice(-8);
           const rowContext = `${tableId}-${payment.id}`;
-          return <tr key={payment.id} data-selected={selected === payment.id}>
-          <td>
+          return <tr role="row" key={payment.id} data-selected={selected === payment.id}>
+          <td data-record-cell="title" role="cell">
             <strong className={styles.event}>{payment.event_name}</strong>
             <span id={rowContext} hidden>{payment.event_name} · Pedido {shortOrder} · {formatDate(payment.transaction_at)}</span>
             {payment.folios.length > 0 && <span className={styles.reference}>Folio {payment.folios.join(', ')}</span>}
@@ -680,17 +680,17 @@ function PaymentTable({ rows, selected, disabled, onSelect }: {
               <Method channel={payment.channel} provider={payment.provider} />
             </span>
           </td>
-          <td className={styles.dateColumn}>{formatDate(payment.transaction_at, time)}</td>
-          <td className={styles.methodColumn}><Method channel={payment.channel} provider={payment.provider} /></td>
-          <td>
+          <td role="cell" className={styles.dateColumn}><span data-record-label aria-hidden="true">Fecha</span>{formatDate(payment.transaction_at, time)}</td>
+          <td role="cell" className={styles.methodColumn}><span data-record-label aria-hidden="true">Método</span><Method channel={payment.channel} provider={payment.provider} /></td>
+          <td role="cell"><span data-record-label aria-hidden="true">Estado</span>
             <Status value={payment.state} label={states[payment.state] ?? payment.state} />
             {payment.refund_status && payment.state !== 'voided' && <span className={styles.reference}>{labelRefund(payment.refund_status)}</span>}
           </td>
-          <td className={styles.number}>
+          <td role="cell" className={styles.number}><span data-record-label aria-hidden="true">Importe</span>
             <strong>{formatMoney(payment.captured ?? payment.amount)}</strong>
             {payment.refunded > 0 && <span className={styles.reference}>−{formatMoney(payment.refunded)}</span>}
           </td>
-          <td><button data-actv-command="text" type="button" className={styles.rowAction} aria-label={`Ver pago ${payment.folios[0] && !repeated ? `del folio ${payment.folios[0]}` : `del pedido ${shortOrder}`}`}
+          <td data-record-cell="actions" role="cell"><button data-actv-command="text" type="button" className={styles.rowAction} aria-label={`Ver pago ${payment.folios[0] && !repeated ? `del folio ${payment.folios[0]}` : `del pedido ${shortOrder}`}`}
             aria-describedby={rowContext} aria-expanded={selected === payment.id} disabled={disabled} onClick={(event) => onSelect(payment, event.currentTarget)}>Ver pago <ChevronRight size={16} aria-hidden="true" /></button></td>
         </tr>;
         })}</tbody>
@@ -708,24 +708,24 @@ function MovementTable({ rows, disabled, onInspect }: {
     duplicate_charge: 'Cobro duplicado de Mercado Pago', duplicate_refund: 'Devolución de cobro duplicado de Mercado Pago',
   };
   return <>
-    <div className={styles.tableWrap}>
-      <table className={styles.table}>
-        <thead><tr><th scope="col">Movimiento</th><th scope="col" className={styles.dateColumn}>Fecha de registro</th>
-          <th scope="col">Estado</th><th scope="col" className={styles.number}>Importe</th></tr></thead>
-        <tbody>{rows.map((row) => <tr key={`${row.kind}:${row.id}`}>
-          <td><strong className={styles.event}>{kinds[row.kind]}</strong>
+    <div data-actv-record-region className={styles.tableWrap}>
+      <table data-actv-records role="table" aria-label="Movimientos del periodo" className={styles.table}>
+        <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Movimiento</th><th role="columnheader" scope="col" className={styles.dateColumn}>Fecha de registro</th>
+          <th role="columnheader" scope="col">Estado</th><th role="columnheader" scope="col" className={styles.number}>Importe</th></tr></thead>
+        <tbody role="rowgroup">{rows.map((row) => <tr role="row" key={`${row.kind}:${row.id}`}>
+          <td data-record-cell="title" role="cell"><strong className={styles.event}>{kinds[row.kind]}</strong>
             <span className={styles.reference}>{row.label}</span>
             {row.order_id && <button data-actv-command="text" type="button" className={styles.iconButton} disabled={disabled}
               onClick={(event) => { if (row.order_id) onInspect(row.order_id, event.currentTarget); }}>Abrir pago</button>}
             <details className={styles.reference}><summary data-actv-disclosure>Ver referencia</summary><code>{row.id}</code></details>
           </td>
-          <td className={styles.dateColumn}>{formatDate(row.recorded_at, time)}
+          <td role="cell"><span data-record-label aria-hidden="true">Fecha</span>{formatDate(row.recorded_at, time)}
             {row.date_is_estimated && <small className={styles.reference}>
               {row.kind === 'duplicate_charge' ? 'Fecha del intento' : 'Fecha de solicitud'}
             </small>}
           </td>
-          <td><Status value={row.state} label={row.kind === 'duplicate_charge' ? 'Cobrado' : labelRefund(row.state)} /></td>
-          <td className={styles.number}><strong>{money(row.amount, row.currency)}</strong></td>
+          <td role="cell"><span data-record-label aria-hidden="true">Estado</span><Status value={row.state} label={row.kind === 'duplicate_charge' ? 'Cobrado' : labelRefund(row.state)} /></td>
+          <td role="cell" className={styles.number}><span data-record-label aria-hidden="true">Importe</span><strong>{money(row.amount, row.currency)}</strong></td>
         </tr>)}</tbody>
       </table>
       {!rows.length && <p className={styles.empty}>Sin movimientos en el periodo.</p>}

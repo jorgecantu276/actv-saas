@@ -182,5 +182,8 @@
 }
 @media (max-width: 760px) {
   .surface[data-actv-december] .layout { grid-template-columns: minmax(0, 1fr); }
-  .surface[data-actv-december] .imagePanel { grid-column: 1; grid-row: 3; }
+  .surface[data-actv-december] .accessTitle { padding: 0; border: 0; background: none; }
+  .surface[data-actv-december] .imagePanel { grid-column: 1; grid-row: 2; height: clamp(110px, 27vw, 155px); aspect-ratio: auto; }
+  .surface[data-actv-december] .formPanel { grid-row: 3; }
+  .surface[data-actv-december] .layout { gap: 10px; }
 }
