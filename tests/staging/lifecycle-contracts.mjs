@@ -107,6 +107,9 @@ export async function verifyLifecycleContracts(context) {
  dashboard=await rpc(runner.client,'actv_runner_dashboard');equal(dashboard.attended_count,1);equal(dashboard.registrations.length,1);
  equal((await db.query('select * from actv_payments.attendance where registration_id=$1',[regs[0].id])).rows[0],original);
  equal((await db.query('select r.id,r.folio_asignado,r.actv_order_item_id from public.inscripciones r join actv_payments.items i on i.id=r.actv_order_item_id where i.order_id=$1 order by i.number',[order.order_id])).rows,regs);
+ equal((await db.query('select actv_payments.used($1)::integer n',[race])).rows[0].n,3);
+ // The unbound, unpaid reservation releases its temporary capacity on expiry.
+ await db.query("update actv_payments.orders set expires_at=now()-interval '1 second' where id=$1",[unbound.order_id]);
  equal((await db.query('select actv_payments.used($1)::integer n',[race])).rows[0].n,2);
  equal((await rpc(manager.client,'actv_close_shift',{p_shift_id:shift.id,p_counted:0})).variance,0);
  await denied(manager.client,'actv_create_staff_order',{p_event_id:race,p_request_id:randomUUID(),p_channel:'cash',p_items:[{athlete_id:freshAthlete,package:1}],p_relay:false},'23514');
