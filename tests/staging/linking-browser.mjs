@@ -27,6 +27,8 @@ export async function verifyLinkingBrowser({ managerPage, browser, appOrigin, ap
   const row = managerPage.getByRole('row').filter({ hasText: 'Browser Linking Participant' });
   await row.getByRole('button').click();
   await managerPage.getByRole('region', { name: 'Inscripción seleccionada', exact: true }).getByRole('button', { name: 'Detalle', exact: true }).click();
+  const folioDialog = managerPage.getByRole('dialog', { name: 'Folio ' + registration.folio_asignado, exact: true });
+  await folioDialog.getByRole('button', { name: 'Vinculación', exact: true }).click();
   const linking = managerPage.getByRole('region', { name: 'Vinculación personal del participante', exact: true });
   mark('staff invitation create and lost-response recovery');
   await linking.getByLabel('Correo confirmado del participante', { exact: true }).fill(recipient.email);
@@ -108,6 +110,7 @@ export async function verifyLinkingBrowser({ managerPage, browser, appOrigin, ap
     await managerPage.getByRole('region', { name: 'Inscripción seleccionada', exact: true }).getByText('Presente', { exact: true }).waitFor();
     check(await managerPage.getByRole('searchbox', { name: 'Folio o participante' }).evaluate(element => element === document.activeElement));
     await managerPage.getByRole('region', { name: 'Inscripción seleccionada', exact: true }).getByRole('button', { name: 'Detalle', exact: true }).click();
+    await folioDialog.getByRole('button', { name: 'Asistencia', exact: true }).click();
     const attendance = managerPage.locator('section').filter({ has: managerPage.getByRole('heading', { name: 'Historial de asistencia', exact: true }) }).last();
     await attendance.getByText('Asistencia confirmada · Revisión 0', { exact: true }).waitFor();
     mark('audited attendance stale revision recovery');
@@ -126,8 +129,9 @@ export async function verifyLinkingBrowser({ managerPage, browser, appOrigin, ap
     check((await db.query('select present from actv_payments.attendance_state where registration_id=$1', [registration.id])).rows[0].present === false);
     check((await db.query('select count(*)::int n from actv_payments.attendance where registration_id=$1', [registration.id])).rows[0].n === 1);
 
-    const refund = managerPage.getByRole('region', { name: 'Reembolsos por participante', exact: true });
     mark('cash participant refund');
+    await folioDialog.getByRole('button', { name: 'Reembolso', exact: true }).click();
+    const refund = managerPage.getByRole('region', { name: 'Reembolsos por participante', exact: true });
     await refund.getByLabel(/Browser Linking Participant/).check();
     await refund.getByRole('radio', { name: 'Conservar el acceso de los demás participantes.', exact: true }).check();
     await refund.getByLabel('Motivo del reembolso (queda en el historial)', { exact: true }).fill('Synthetic browser participant cancellation refund');
@@ -141,6 +145,7 @@ export async function verifyLinkingBrowser({ managerPage, browser, appOrigin, ap
     mark('event cancellation');
     await managerPage.locator('summary').filter({ hasText: 'Administración y reportes' }).click();
     await managerPage.getByRole('button', { name: 'Configuración', exact: true }).click();
+    await managerPage.locator('summary').filter({ hasText: 'Estado y cancelación de la carrera' }).click();
     const lifecycle = managerPage.locator('section').filter({ has: managerPage.getByRole('heading', { name: 'Estado y cancelación de la carrera', exact: true }) }).last();
     await lifecycle.getByRole('radio', { name: 'Cancelar definitivamente', exact: true }).press('Space');
     await lifecycle.getByLabel('Motivo interno', { exact: true }).fill('Synthetic browser event cancellation reviewed');
