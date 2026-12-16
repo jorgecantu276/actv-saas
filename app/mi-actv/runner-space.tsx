@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import Link from 'next/link';
 import {
-  ArrowRight, ArrowUpRight, Check, CheckCircle2, Clipboard,
-  Flag, LogOut, RefreshCw, Share2,
+  ArrowRight, ArrowUpRight, CalendarDays, Check, CheckCircle2, Clipboard,
+  Flag, LogOut, RefreshCw, Share2, Ticket,
 } from 'lucide-react';
 import { AccountEntry } from '@/app/_pagos/account-entry';
 import { supabase } from '@/lib/supabase';
@@ -117,6 +117,7 @@ function RunnerHistory({ email, liveMode, recoverOrders }: { email?: string; liv
   const { upcoming, otherPast } = history;
   const changed = otherPast.filter(race => race.event_date >= today && (race.event_status === 'cancelled' || race.entry_allowed === false));
   const previous = otherPast.filter(race => !changed.includes(race));
+  const nextRace = upcoming.find(race => race.personal) ?? upcoming[0];
 
   function rows(items: Registration[]) {
     return <ul className={`${styles.raceList} actv-reveal`}>
@@ -141,11 +142,33 @@ function RunnerHistory({ email, liveMode, recoverOrders }: { email?: string; liv
     </header>
     <ParticipantLinkRedeemer onLinked={retry}/>
     <nav className={styles.sectionNav} aria-label="Secciones de Mi ACTV">
-      <a href="#inscripciones">Mis folios</a>
-      <a href="#invitaciones">Invitaciones</a>
-      <a href="#pasaporte">Mi pasaporte{dashboard ? ' · ' + history.count : ''}</a>
-      <a href="#folios-anteriores">Otras inscripciones</a>
+      <a data-actv-nav-item="tabs" href="#inscripciones">Mis folios</a>
+      <Link data-actv-nav-item="tabs" href={recoverOrders ? '#pedidos' : '/mi-actv?pedidos=1#pedidos'}>Pedidos</Link>
+      <a data-actv-nav-item="tabs" href="#invitaciones">Invitaciones</a>
+      <a data-actv-nav-item="tabs" href="#pasaporte">Mi pasaporte</a>
+      <a data-actv-nav-item="tabs" href="#folios-anteriores">Historial</a>
     </nav>
+    <div className={styles.runnerDashboard}>
+    {dashboard && <aside className={styles.raceOverview} aria-labelledby="next-runner-event">
+      <RacePhoto fallback={actvPhotography.contas} decorative className={styles.overviewPhoto} sizes="(max-width: 780px) 90vw, 320px" />
+      <div className={styles.overviewBody}>
+        <h2 id="next-runner-event"><CalendarDays aria-hidden="true" size={18} /> Próxima carrera</h2>
+        {nextRace ? <>
+          <h3>{nextRace.event_name}</h3>
+          <time dateTime={nextRace.event_date}>{raceDate.format(new Date(nextRace.event_date + 'T12:00:00Z'))}</time>
+          <div className={styles.overviewFolio}><Ticket size={18} aria-hidden="true" /> Folio <strong>{nextRace.folio}</strong></div>
+          <a data-actv-command="primary" href="#inscripciones" className={styles.primary}>
+            Ver mis folios <ArrowRight size={17} aria-hidden="true" />
+          </a>
+        </> : <>
+          <p>Aún no tienes una carrera próxima.</p>
+          <Link data-actv-command="primary" href="/carreras" className={styles.primary}>
+            Explorar carreras <ArrowRight size={17} aria-hidden="true" />
+          </Link>
+        </>}
+      </div>
+    </aside>}
+    <div className={styles.runnerRecords}>
     <section id="inscripciones" className={`${styles.historyPanel} ${styles.ticketPanel}`} aria-labelledby="runner-history-title">
       <div className={styles.sectionHeader} data-photo-header>
         <h2 id="runner-history-title">Mis próximos folios</h2>
@@ -235,6 +258,8 @@ function RunnerHistory({ email, liveMode, recoverOrders }: { email?: string; liv
         : <div className={styles.empty}><p>No tienes otras inscripciones anteriores.</p></div>)}
       {dashboard && <p className={styles.historyNote}>Los folios de acompañantes y las asistencias sin confirmar permanecen aquí. Solo tu asistencia confirmada suma a tu pasaporte.</p>}
     </section>
+    </div>
+    </div>
   </div>;
 }
 

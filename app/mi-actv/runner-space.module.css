@@ -29,6 +29,22 @@
 .passportPhoto { min-height: clamp(156px, 24vw, 290px); }
 .passportPhoto figcaption { max-width: calc(100% - 24px); border-radius: 6px; background: var(--paper); color: var(--ink); }
 .runnerEmail { margin: 5px 0 0; color: var(--muted); font-size: .84rem; overflow-wrap: anywhere; }
+.runnerDashboard { display: grid; align-items: start; gap: clamp(18px, 3vw, 32px); }
+.runnerRecords { min-width: 0; }
+.runnerRecords > section { scroll-margin-top: 20px; }
+.runnerRecords > .historyPanel:first-child { margin-top: 0; }
+.raceOverview { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); }
+.overviewPhoto { height: clamp(110px, 26vw, 160px); }
+.overviewBody { display: grid; gap: 9px; padding: clamp(15px, 3vw, 22px); }
+.overviewBody h2 { display: flex; gap: 8px; align-items: center; color: var(--actv-focus); font-size: .85rem; font-weight: 750; }
+.overviewBody h3 { font-size: clamp(1.2rem, 2.8vw, 1.6rem); font-weight: 810; line-height: 1.13; }
+.overviewBody :is(p, time) { color: var(--muted); font-size: .91rem; }
+.overviewBody a { justify-self: start; margin-top: 5px; }
+.overviewFolio { display: flex; align-items: center; gap: 7px; min-height: 34px; color: var(--ink); font-size: .88rem; }
+.overviewFolio strong { font-variant-numeric: tabular-nums; }
+@media (min-width: 781px) {
+  .runnerDashboard:has(.raceOverview) { grid-template-columns: minmax(225px, .8fr) minmax(0, 1.9fr); }
+}
 .passportCount { position: relative; display: flex; flex-direction: column; justify-content: center; overflow: hidden; padding: 32px 40px; background: #202d29; color: #fcfbf8; }
 .passportCount > :not(.track) { position: relative; }
 .track { position: absolute; inset: 0; width: 100%; height: 100%; stroke: #f5f3ed; stroke-width: 1; opacity: .13; }
@@ -174,18 +190,14 @@
 .ticketPanel .secondary:hover:not(:disabled) { background: var(--actv-violet-hover); }
 @media (max-width: 700px) {
   .site[data-actv-december] .sectionNav {
-    position: fixed;
-    z-index: 8;
-    inset: auto 0 0;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    margin: 0;
-    padding: 3px 4px max(3px, env(safe-area-inset-bottom));
-    background: var(--actv-chrome);
-    border-top: 1px solid var(--actv-chrome-edge);
-    gap: 0;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: 3px;
+    border: 1px solid var(--actv-surface-border);
+    border-radius: 10px;
+    background: var(--actv-surface);
+    gap: 3px;
   }
-  .site[data-actv-december] .sectionNav a { justify-content: center; text-align: center; padding: 3px; color: var(--actv-chrome-ink); font-size: .72rem; line-height: 1.15; }
-  .site[data-actv-december] .sectionNav a:focus-visible { outline-color: var(--actv-focus-on-chrome); }
+  .site[data-actv-december] .sectionNav a { justify-content: center; text-align: center; padding: 3px; font-size: .75rem; line-height: 1.15; }
   .site[data-actv-december] .history { padding-bottom: 88px; }
 }

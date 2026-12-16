@@ -65,7 +65,7 @@ export function PendingOrders({ liveMode, requested, refresh }: {
   const firstPageEmpty = !page?.orders.length && !offset;
   if (firstPageEmpty && !requested) return null;
 
-  return <section className={styles.historyPanel} aria-labelledby="pending-orders-title">
+  return <section id="pedidos" className={styles.historyPanel} aria-labelledby="pending-orders-title">
     <div className={styles.sectionHeader} data-photo-header>
       <h2 id="pending-orders-title">Mis pedidos en línea</h2>
       <RacePhoto fallback={actvPhotography.expo} decorative className={styles.sectionPhoto} sizes="112px" />
