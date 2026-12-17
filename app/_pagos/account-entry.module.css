@@ -150,30 +150,30 @@
 .surface[data-actv-december] .header { width: 100%; padding-inline: max(16px, calc((100% - 1160px) / 2)); }
 .surface[data-actv-december] .layout {
   align-items: stretch;
-  grid-template-columns: minmax(0, 1fr) minmax(0, .8fr);
-  max-width: 940px;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  max-width: 1120px;
   min-height: 0;
-  gap: 12px;
+  gap: 2px;
   padding-block: clamp(16px, 4vw, 42px);
 }
 .surface[data-actv-december] .accessTitle {
   grid-column: 1 / -1;
   padding: 14px clamp(14px, 3vw, 24px);
-  background: var(--actv-panel);
-  border: 1px solid var(--actv-surface-border);
-  border-radius: 12px;
-  font-size: clamp(1.75rem, 4vw, 2.65rem);
-  line-height: 1.08;
+  background: var(--actv-night);
+  color: var(--actv-night-ink);
+  border-top: 4px solid var(--actv-highlight);
+  font-size: clamp(2.35rem, 6vw, 5rem);
+  line-height: .98;
 }
-.surface[data-actv-december] .imagePanel { grid-column: 2; grid-row: 2; border-radius: 12px; min-height: 0; background: var(--actv-panel); }
-.surface[data-actv-december] .imagePanel figcaption { background: var(--actv-chrome); color: var(--actv-chrome-ink); }
+.surface[data-actv-december] .imagePanel { grid-column: 1; grid-row: 2; min-height: 340px; background: var(--actv-panel); }
+.surface[data-actv-december] .imagePanel figcaption { background: var(--actv-night); color: var(--actv-night-ink); }
 .surface[data-actv-december] .formPanel {
-  grid-column: 1;
+  grid-column: 2;
   grid-row: 2;
   padding: clamp(14px, 3vw, 28px);
   background: var(--actv-surface);
   border: 1px solid var(--actv-surface-border);
-  border-radius: 12px;
+  border-radius: var(--actv-radius);
   box-shadow: var(--actv-card-shadow);
 }
 .surface[data-actv-december] .formPanel h2 { margin: 0 0 8px; font: 720 clamp(1.35rem, 3vw, 1.9rem)/1.12 var(--actv-ui); }
@@ -184,8 +184,8 @@
 }
 @media (max-width: 760px) {
   .surface[data-actv-december] .layout { grid-template-columns: minmax(0, 1fr); }
-  .surface[data-actv-december] .accessTitle { padding: 0; border: 0; background: none; }
-  .surface[data-actv-december] .imagePanel { grid-column: 1; grid-row: 2; height: clamp(110px, 27vw, 155px); aspect-ratio: auto; }
-  .surface[data-actv-december] .formPanel { grid-row: 3; }
-  .surface[data-actv-december] .layout { gap: 10px; }
+  .surface[data-actv-december] .accessTitle { padding: 15px; }
+  .surface[data-actv-december] .imagePanel { grid-column: 1; grid-row: 2; min-height: 0; height: clamp(120px, 36vw, 220px); aspect-ratio: auto; }
+  .surface[data-actv-december] .formPanel { grid-column: 1; grid-row: 3; }
+  .surface[data-actv-december] .layout { gap: 3px; }
 }

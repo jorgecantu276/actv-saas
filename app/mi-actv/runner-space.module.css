@@ -170,17 +170,34 @@
   background: var(--actv-paper);
 }
 .site[data-actv-december] .header .shell { border-bottom: 0; }
-.site[data-actv-december] .runnerTitle { font-size: clamp(1.75rem, 4vw, 2.65rem); line-height: 1.06; }
-.site[data-actv-december] .runnerEmail { color: var(--muted); }
-.site[data-actv-december] .passportCount { background: var(--actv-chrome); color: var(--actv-chrome-ink); }
-.site[data-actv-december] :is(.passportLabel,.bigCount) { color: var(--actv-focus-on-chrome); }
+.site[data-actv-december] .runnerBanner {
+  padding: clamp(15px, 4vw, 42px);
+  background: var(--actv-night);
+  border-block-start: 4px solid var(--actv-highlight);
+}
+.site[data-actv-december] .runnerTitle {
+  color: var(--actv-night-ink);
+  font: 800 clamp(2.45rem, 5vw, 5rem)/.96 var(--actv-december-display);
+}
+.site[data-actv-december] .runnerEmail { color: var(--actv-night-muted); }
+.site[data-actv-december] .runnerBanner figure {
+  height: clamp(112px, 17vw, 220px);
+  border-radius: var(--actv-photo-edge);
+}
+.site[data-actv-december] .runnerBanner figcaption { color: var(--actv-night-ink); }
+.site[data-actv-december] .raceOverview { border-radius: var(--actv-radius); border-bottom: 3px solid var(--actv-violet); }
+.site[data-actv-december] .overviewPhoto { height: clamp(125px, 24vw, 185px); }
+.site[data-actv-december] .overviewBody h3 { font: 800 clamp(1.7rem, 4vw, 2.45rem)/1 var(--actv-december-display); }
+.site[data-actv-december] .sectionHeader h2 { font: 800 clamp(1.6rem, 3vw, 2.35rem)/1.08 var(--actv-december-display); }
+.site[data-actv-december] .passportCount { background: var(--actv-night); color: var(--actv-night-ink); }
+.site[data-actv-december] :is(.passportLabel,.bigCount) { color: var(--actv-highlight); }
 .site[data-actv-december] :is(.milestones,.sharePanel) { background: var(--actv-panel); }
 .site[data-actv-december] .milestones [data-earned='true'] :is(.stamp, small) { color: var(--actv-focus); }
 .site[data-actv-december] .milestones [data-earned='true'] .stamp { background: var(--actv-wash); border-color: var(--actv-violet); outline-color: var(--actv-violet); }
 .site[data-actv-december] .nextMilestone progress { accent-color: var(--actv-violet); }
 .site[data-actv-december] .nextMilestone progress::-webkit-progress-bar { background: var(--actv-panel); }
 .site[data-actv-december] .nextMilestone progress::-webkit-progress-value { background: var(--actv-violet); }
-.site[data-actv-december] :is(.historyPanel,.invitation) { border-radius: 12px; border-color: var(--actv-surface-border); box-shadow: var(--actv-card-shadow); overflow: clip; }
+.site[data-actv-december] :is(.historyPanel,.invitation) { border-radius: var(--actv-radius); border-color: var(--actv-surface-border); box-shadow: var(--actv-card-shadow); overflow: clip; }
 .ticketLabel { padding: 10px 20px; border-bottom: 1px solid var(--actv-rule); background: var(--actv-panel); color: var(--actv-neutral); font: 650 .78rem var(--font-geist-mono), monospace; text-transform: uppercase; }
 .ticketPanel .raceInformation { align-items: end; gap: 14px 20px; border-bottom: 1px dashed var(--actv-control-edge); }
 .ticketPanel .raceText h3 { font: 800 clamp(1.65rem, 4.5vw, 2.8rem)/.98 var(--actv-display), sans-serif; }

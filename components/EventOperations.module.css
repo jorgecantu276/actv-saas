@@ -372,3 +372,18 @@
   }
   .recordNav button { flex: 1 1 auto; font-size: .78rem; padding-inline: 6px; }
 }
+
+.surface[data-actv-december] .eventHeader {
+  border-block-start: 4px solid var(--actv-violet);
+  border-radius: var(--actv-radius) var(--actv-radius) 0 0;
+  background: var(--actv-panel);
+}
+.surface[data-actv-december] .eventHeader h1 {
+  font: 800 clamp(2.2rem, 5vw, 3.9rem)/.98 var(--actv-december-display);
+}
+.surface[data-actv-december] .stationTabs { border-radius: 0 0 var(--actv-radius) var(--actv-radius); }
+.surface[data-actv-december] :is(.roster, .panel, .recordSection) {
+  border-radius: var(--actv-radius);
+  background: var(--actv-surface);
+}
+.surface[data-actv-december] .recordDialog { border-top: 4px solid var(--actv-violet); }

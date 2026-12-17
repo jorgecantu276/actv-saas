@@ -1,6 +1,7 @@
 /* The same records keep their columns at a desk and become readable cards in narrow panes. */
 [data-actv-december] [data-actv-record-region] { container: actv-records / inline-size; }
 [data-actv-december] [data-actv-records] { width: 100%; min-width: 0; }
+[data-actv-december] [data-actv-records] th { color: var(--actv-neutral); font-weight: 750; }
 [data-actv-december] [data-actv-records] :is(th, td) {
   padding: 10px clamp(6px, .85vw, 14px);
   overflow-wrap: anywhere;
@@ -30,7 +31,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 12px;
     border: 1px solid var(--actv-surface-border);
-    border-radius: 13px;
+    border-radius: var(--actv-radius);
     background: var(--actv-surface);
     padding: 3px 12px;
   }

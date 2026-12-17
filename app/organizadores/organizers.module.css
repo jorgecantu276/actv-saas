@@ -130,12 +130,13 @@
 
 .page { padding-top: clamp(14px, 3vw, 30px); }
 .header {
-  padding: clamp(12px, 2vw, 22px);
+  padding: clamp(14px, 3vw, 30px);
   background: var(--actv-panel);
   border: 1px solid var(--actv-surface-border);
-  border-radius: 14px 14px 0 0;
+  border-top: 4px solid var(--actv-violet);
+  border-radius: var(--actv-radius) var(--actv-radius) 0 0;
 }
-.page .title { font-size: clamp(1.75rem, 4vw, 2.8rem); line-height: 1.08; }
+.page .title { font: 800 clamp(2.35rem, 5vw, 4.35rem)/.98 var(--actv-december-display); }
 .topline,.raceMeta,.race time,.muted,.empty { color: var(--actv-neutral); }
 .listHeading { border-color: var(--actv-rule); }
 .publicationDesk {
@@ -143,7 +144,7 @@
   grid-template-columns: minmax(14.5rem, .36fr) minmax(0, 1fr);
   border: 1px solid var(--actv-surface-border);
   border-top: 0;
-  border-radius: 0 0 14px 14px;
+  border-radius: 0 0 var(--actv-radius) var(--actv-radius);
   background: var(--actv-surface);
   box-shadow: var(--actv-card-shadow);
 }
@@ -152,7 +153,7 @@
   align-content: start;
   gap: 5px;
   padding: 10px;
-  background: var(--actv-panel);
+  background: var(--actv-paper);
   border-inline-end: 1px solid var(--actv-rule);
 }
 .publicationRail button {
@@ -170,6 +171,7 @@
   place-items: center;
   width: 32px;
   height: 32px;
+  color: var(--actv-focus);
 }
 .paneLabel { display: grid; gap: 2px; min-width: 0; line-height: 1.2; overflow-wrap: anywhere; }
 .paneLabel strong { font-size: .85rem; }
@@ -187,7 +189,7 @@
 .paneBack { display: none; }
 .paneSlot { display: grid; align-content: start; gap: 18px; }
 .paneSlot[hidden] { display: none; }
-.paneSlot h2 { font-weight: 720; font-size: clamp(1.2rem, 2vw, 1.6rem); letter-spacing: -.025em; }
+.paneSlot h2 { font-weight: 790; font-size: clamp(1.24rem, 2.5vw, 1.75rem); letter-spacing: -.03em; }
 .paneSlot .fields { max-width: 39rem; }
 .paneSlot .savedValues > div { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px 20px; }
 .paneSlot .savedValues dt { font-size: .85rem; }

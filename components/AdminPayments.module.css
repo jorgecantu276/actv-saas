@@ -270,6 +270,11 @@
 .workspace[data-actv-december] .rowAction[aria-expanded='true'] { background: var(--actv-wash); color: var(--actv-focus); }
 .workspace[data-actv-december] .healthLedger .metric dd { color: var(--actv-focus); }
 .workspace[data-actv-december] .header + .activity { margin-top: 10px; }
+.workspace[data-actv-december] .header { border-block-start: 4px solid var(--actv-violet); }
+.workspace[data-actv-december] .header h1, .accessPage[data-actv-december] .accessPanel h1 {
+  font-family: var(--actv-december-display);
+  font-weight: 800;
+}
 .accessPage[data-actv-december] .accessPanel {
   width: min(100%, 680px);
   background: var(--surface);

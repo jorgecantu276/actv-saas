@@ -5,7 +5,7 @@
   gap: clamp(5px, 2vw, 22px);
 }
 .toolbar a, .dock a { font-size: .8rem; font-weight: 650; white-space: nowrap; }
-.toolbar a { padding: 6px 10px; }
+.toolbar a { padding: 6px 10px; letter-spacing: .01em; }
 .toolbar svg { width: 17px; height: 17px; }
 .dock { display: none; }
 @media (max-width: 720px) {
@@ -18,8 +18,8 @@
     inset: auto 0 0;
     padding: 5px 8px max(7px, env(safe-area-inset-bottom));
     border-top: 1px solid var(--actv-rule);
-    background: var(--actv-chrome);
-    box-shadow: 0 -3px 18px #29262f12;
+    background: var(--actv-surface);
+    box-shadow: 0 -3px 18px #3822521e;
   }
   .dock a {
     flex-direction: column;

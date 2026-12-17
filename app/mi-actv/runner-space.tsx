@@ -141,7 +141,7 @@ function RunnerHistory({ email, liveMode, recoverOrders, publishedRaces }: {
   }
 
   return <div className={styles.history}>
-    <header data-window-heading data-compact="true" className={journey.photoContext}>
+    <header data-window-heading data-compact="true" className={journey.photoContext + ' ' + styles.runnerBanner}>
       <div>
         <h1 className={styles.runnerTitle}>Mis inscripciones</h1>
         {email && <p className={styles.runnerEmail}>{email}</p>}

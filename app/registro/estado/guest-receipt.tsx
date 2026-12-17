@@ -39,8 +39,8 @@ export function GuestPaymentReceipt({ receipt, eventName }: { receipt: GuestRece
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  return <section className={styles.workflowPanel + ' actv-reveal'} aria-labelledby="guest-receipt-title">
-    <h2 id="guest-receipt-title">Comprobante de pago</h2>
+  return <section className={styles.workflowPanel + ' ' + styles.guestReceipt + ' actv-reveal'} aria-labelledby="guest-receipt-title">
+    <header><h2 id="guest-receipt-title">Comprobante de pago</h2></header>
     <dl>{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     {receipt.items.length > 0 && <ul>{receipt.items.map((item, index) => (
       <li key={item.folio ?? index}>{item.name} · {format(item.amount)}{item.folio && <> · Folio {item.folio}</>}</li>

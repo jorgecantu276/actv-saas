@@ -1,12 +1,12 @@
 /* Control roles are scoped to the ACTV race and operations workspaces. */
 [data-actv-december] {
   --actv-control-height: 44px;
-  --actv-control-radius: 7px;
-  --actv-control-weight: 630;
-  --actv-control-hover: #ece6eb;
-  --actv-command-face: #f5f1f3;
-  --actv-command-edge: #93848f;
-  --actv-choice-track: #eee8ed;
+  --actv-control-radius: var(--actv-radius);
+  --actv-control-weight: 710;
+  --actv-control-hover: var(--actv-wash);
+  --actv-command-face: var(--actv-control-paper);
+  --actv-command-edge: var(--actv-control-edge);
+  --actv-choice-track: var(--actv-panel);
   --actv-danger: #7b2d3c;
   --actv-danger-hover: #692332;
   --actv-danger-wash: #efdee4;
@@ -43,6 +43,7 @@
   background: var(--actv-violet);
   border-color: var(--actv-violet);
   color: var(--actv-on-action);
+  padding-inline: clamp(13px, 2vw, 22px);
 }
 [data-actv-december] :is(button, a)[data-actv-command="primary"]:not(:disabled):hover {
   background: var(--actv-violet-hover);
@@ -52,6 +53,10 @@
 [data-actv-december] :is(button, a)[data-actv-command="secondary"] {
   background: var(--actv-command-face);
   border-color: var(--actv-command-edge);
+}
+[data-actv-december] :is(button, a)[data-actv-command="secondary"]:not(:disabled):hover {
+  border-color: var(--actv-focus);
+  color: var(--actv-focus);
 }
 [data-actv-december] :is(button, a)[data-actv-command="danger"] { color: var(--actv-danger); }
 [data-actv-december] :is(button, a)[data-actv-command="danger"]:not(:disabled):hover {

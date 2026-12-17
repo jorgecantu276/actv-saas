@@ -149,7 +149,8 @@
 
 
 .workspace { background: var(--actv-surface); }
-.shiftBar { background: var(--actv-panel); }
-.participants { background: var(--actv-surface); }
-.order { background: var(--actv-panel); }
-.receiptDialog { background: var(--actv-surface); }
+.shiftBar { background: var(--actv-panel); border-inline-start: 4px solid var(--actv-violet); }
+.participants { background: var(--actv-surface); border-radius: var(--actv-radius); }
+.order { background: var(--actv-panel); border-radius: var(--actv-radius); }
+.totals p { color: var(--actv-focus); }
+.receiptDialog { background: var(--actv-surface); border-top: 4px solid var(--actv-violet); border-radius: var(--actv-radius); }

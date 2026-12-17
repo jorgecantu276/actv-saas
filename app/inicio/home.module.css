@@ -1,36 +1,42 @@
 .hero {
-  background: #382640;
-  color: #fff9f2;
+  background: var(--actv-night);
+  color: var(--actv-night-ink);
 }
 
 .heroCanvas {
   position: relative;
   display: grid;
-  align-items: end;
+  align-items: center;
   min-height: clamp(230px, 32vw, 395px);
   isolation: isolate;
 }
 
-.heroCanvas:has(.heroPhoto) { min-height: clamp(350px, 49vw, 610px); }
+.heroCanvas:has(.heroPhoto) { min-height: clamp(390px, 58vw, 760px); }
 
 .heroCanvas > .heroPhoto { position: absolute; inset: 0; z-index: -1; }
-.heroPhoto img { object-position: 56% 46%; }
+.heroPhoto img { object-position: 65% 46%; }
 
 .heroPhoto::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(0deg, #302236f5, #302236a8 29%, transparent 75%),
-    linear-gradient(90deg, #30223670, transparent 72%);
+  background: linear-gradient(90deg, var(--actv-night-deep) 0%, #382252ec 35%, #38225264 60%, transparent 85%);
 }
 
 .heroCopy {
-  width: min(100% - clamp(40px, 8vw, 116px), 1300px);
+  position: relative;
+  width: min(100% - 2 * var(--actv-gutter), var(--actv-wide));
   margin-inline: auto;
-  padding-block: 50px 28px;
+  padding-block: clamp(48px, 11vw, 115px);
 }
-.heroCopy > p { color: #f6e9fb; }
-.heroCopy > a { margin-top: 21px; }
+.heroCopy > p { color: var(--actv-highlight); font-size: clamp(.76rem, 1.25vw, .94rem); }
+.heroCopy > a { margin-top: clamp(16px, 4vw, 34px); }
+.heroCopy > a[data-actv-command="primary"] {
+  border-color: var(--actv-highlight);
+  background: var(--actv-highlight);
+  color: var(--actv-night-deep);
+}
+.heroCopy > a[data-actv-command="primary"]:hover { background: var(--actv-night-ink); color: var(--actv-night-deep); }
 
 .hero h1,
 .sectionHead h2 {
@@ -42,43 +48,44 @@
 
 .hero h1 {
   margin-top: 10px;
-  max-width: 17ch;
-  font-size: clamp(3.6rem, 7.6vw, 7.4rem);
+  max-width: 13ch;
+  font-size: clamp(3.6rem, 9.3vw, 10rem);
   line-height: 0.86;
   letter-spacing: -.025em;
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
 
-.heroDetails { border-top: 1px solid #ffffff30; }
+.heroDetails { border-top: 1px solid var(--actv-night-edge); background: var(--actv-night-deep); }
 .heroDetailsInner {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 17px 24px;
-  width: min(100% - clamp(40px, 8vw, 116px), 1300px);
+  width: min(100% - 2 * var(--actv-gutter), var(--actv-wide));
   margin-inline: auto;
   padding-block: 17px;
 }
 
 .raceFacts { display: grid; width: 100%; grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); gap: 12px 18px; }
-.raceFacts > div { padding-inline-start: 12px; border-inline-start: 2px solid #d9b2eb; }
-.raceFacts dt { color: #ebd6f2; font-size: .74rem; font-weight: 650; }
-.raceFacts dd { margin: 3px 0 0; font-size: clamp(.91rem, 1.7vw, 1.15rem); font-weight: 760; }
+.raceFacts > div { padding-inline-start: 12px; border-inline-start: 2px solid var(--actv-highlight); }
+.raceFacts dt { color: var(--actv-night-muted); font-size: .74rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.raceFacts dd { margin: 4px 0 0; font-size: clamp(1rem, 2vw, 1.45rem); font-weight: 780; }
 
 .schedule,
 .archive,
 .runnerLinks,
 .footerInner {
-  width: min(100% - clamp(36px, 8vw, 116px), 1300px);
+  width: min(100% - 2 * var(--actv-gutter), var(--actv-wide));
   margin-inline: auto;
 }
 .runnerLinks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding-block: 18px; }
 .runnerLinks > a {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 9px;
   min-height: 54px; padding: 10px 13px; border: 1px solid var(--actv-surface-border);
-  border-radius: 9px; background: var(--actv-surface); color: var(--actv-ink); font-size: .88rem; font-weight: 740;
+  border-width: 0 0 2px; border-color: var(--actv-rule); border-radius: 0;
+  background: var(--actv-surface); color: var(--actv-ink); font-size: .92rem; font-weight: 770;
 }
 .runnerLinks a:hover { border-color: var(--actv-focus); }
 .runnerLinks a svg:first-child { color: var(--actv-focus); }
@@ -94,7 +101,7 @@
   padding-block: 16px;
   border-bottom: 1px solid var(--actv-rule);
 }
-.schedulePhoto { width: 100%; aspect-ratio: 1; border-radius: 9px; }
+.schedulePhoto { width: 100%; aspect-ratio: 1; border-radius: var(--actv-photo-edge); }
 .schedule li > time, .schedule li > :last-child { color: var(--actv-neutral); font-size: .81rem; }
 .scheduleRace { display: grid; gap: 2px; }
 .scheduleRace span, .scheduleEmpty { color: var(--actv-neutral); font-size: .85rem; }
@@ -115,7 +122,7 @@
 }
 
 .sectionHead h2 {
-  font-size: clamp(2.45rem, 5vw, 4.35rem);
+  font-size: clamp(2.45rem, 6vw, 5.3rem);
   line-height: .9;
   letter-spacing: -.018em;
   scroll-margin-top: 24px;
@@ -149,7 +156,7 @@
   display: grid;
   grid-template-rows: auto 1fr;
   border: 1px solid var(--actv-rule);
-  border-radius: 12px;
+  border-radius: var(--actv-photo-edge);
   overflow: hidden;
   background: var(--actv-surface);
   height: 100%;
@@ -215,8 +222,8 @@
 .otherStories time { display: block; margin-top: 3px; }
 
 .footer {
-  background: var(--actv-chrome);
-  color: var(--actv-chrome-ink);
+  background: var(--actv-night);
+  color: var(--actv-night-ink);
 }
 
 .footerInner {
@@ -226,17 +233,18 @@
   padding-block: 41px;
 }
 
-.footerBrand img { display: block; width: 55px; height: auto; }
+.footerBrand img { display: block; width: 55px; height: auto; filter: grayscale(1) invert(1); }
 .footerBrand p { margin-top: 10px; font-size: .75rem; }
 .footer nav h2,
 .legacy summary { margin-bottom: 7px; font-size: .83rem; font-weight: 800; }
 .footer nav a,
-.legacy a { display: block; width: fit-content; max-width: 100%; padding-block: 4px; color: var(--actv-chrome-ink); font-size: .78rem; }
-.footer :is(a, summary):focus-visible { outline: 2px solid var(--actv-focus-on-chrome); }
+.legacy a { display: block; width: fit-content; max-width: 100%; padding-block: 4px; color: var(--actv-night-ink); font-size: .78rem; }
+.footer :is(a, summary):focus-visible { outline: 2px solid var(--actv-highlight); }
 .legacy summary { cursor: pointer; }
 
 @media (max-width: 760px) {
-  .heroCanvas { min-height: clamp(330px, 84vw, 440px); }
+  .heroCanvas { align-items: end; min-height: clamp(360px, 94vw, 530px); }
+  .heroPhoto::after { background: linear-gradient(0deg, #302044fa 0%, #382252ae 42%, transparent 84%); }
   .heroCopy { padding-bottom: 46px; }
   .hero h1 { font-size: clamp(2.85rem, 10.4vw, 5.4rem); }
   .heroDetailsInner { align-items: flex-start; }
