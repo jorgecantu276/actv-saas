@@ -5,6 +5,7 @@ import { PublicSite } from '../../_pagos/public-site';
 import { legacyRacePages, wordpressSite } from '../../inicio/wordpress-content';
 import { RacePhoto } from '../../_pagos/race-art';
 import { actvPhotography } from '../../_pagos/race-photography';
+import { RacePhotoSequence } from '../../_pagos/race-photo-sequence';
 import journey from '../../_pagos/race-journey.module.css';
 import Checkout from './checkout';
 
@@ -67,6 +68,8 @@ export default async function RaceCheckoutPage({ params, searchParams }: {
           {legacyLink && <a data-actv-nav-item="tabs" href={legacyLink}>Ver ficha original</a>}
           <Link href="/inicio#race-archive-title" className="self-center font-semibold underline underline-offset-4">Comunidad ACTV</Link>
         </div>
+        <RacePhotoSequence id="archived-event-photo-moments" title="Más momentos del archivo ACTV"
+          order={['start', 'course', 'community']} />
       </section>
     </PublicSite>
   );

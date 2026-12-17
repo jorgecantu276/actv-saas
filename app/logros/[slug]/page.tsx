@@ -5,6 +5,7 @@ import { Award, ArrowUpRight } from 'lucide-react';
 import { PublicSite, raceDate } from '../../_pagos/public-site';
 import { RacePhoto } from '../../_pagos/race-art';
 import { actvPhotography } from '../../_pagos/race-photography';
+import { RacePhotoSequence } from '../../_pagos/race-photo-sequence';
 import journey from '../../_pagos/race-journey.module.css';
 import { getAchievement } from './achievement-data';
 import { ShareAchievement } from './share-achievement';
@@ -55,6 +56,8 @@ export default async function AchievementPage({ params }: { params: Promise<{ sl
           </nav>
           </div>
         </div>
+        <RacePhotoSequence id="achievement-photo-moments" title="Recuerdos de la comunidad ACTV"
+          order={['podium', 'community']} />
       </section>
     </PublicSite>
   );

@@ -6,6 +6,7 @@ import { PublicSite, raceDate } from '../_pagos/public-site';
 import { loadPublicRaces } from '../_pagos/public-races';
 import { RacePhoto } from '../_pagos/race-art';
 import { actvPhotography } from '../_pagos/race-photography';
+import { RacePhotoSequence } from '../_pagos/race-photo-sequence';
 import journey from '../_pagos/race-journey.module.css';
 import { additionalRaceArticles, raceArchive, wordpressAccountLinks, wordpressPaths, wordpressResources, wordpressSite } from './wordpress-content';
 import styles from './home.module.css';
@@ -54,7 +55,7 @@ export default async function PublicHome() {
       <nav className={styles.runnerLinks} aria-label="Accesos para corredores">
         <Link href="/carreras"><CalendarDays size={22} aria-hidden="true" /><span>Calendario de carreras</span><ArrowUpRight size={16} aria-hidden="true" /></Link>
         <Link href="/mi-actv?pedidos=1#pedidos"><Ticket size={22} aria-hidden="true" /><span>Consultar mis pedidos</span><ArrowUpRight size={16} aria-hidden="true" /></Link>
-        <a href="#race-archive-title"><UsersRound size={22} aria-hidden="true" /><span>Fotos y crónicas</span><ArrowUpRight size={16} aria-hidden="true" /></a>
+        <a href="#race-photo-moments"><UsersRound size={22} aria-hidden="true" /><span>Fotos y crónicas</span><ArrowUpRight size={16} aria-hidden="true" /></a>
       </nav>
 
       <section className={styles.schedule} aria-labelledby="home-schedule">
@@ -87,8 +88,10 @@ export default async function PublicHome() {
       </section>
 
       <section className={styles.archive} aria-labelledby="race-archive-title">
+        <RacePhotoSequence id="race-photo-moments" title="De la salida al podio"
+          order={['start', 'course', 'podium']} archiveLink={false} />
         <div className={styles.sectionHead}>
-          <h2 id="race-archive-title">Nuestra comunidad en la ruta</h2>
+          <h2 id="race-archive-title">Crónicas de nuestra comunidad</h2>
           <a data-actv-nav-item="tabs" className={styles.textLink} href={wordpressSite + wordpressPaths.archive}>Archivo de eventos <ArrowUpRight size={17} aria-hidden /></a>
         </div>
         <ul className={styles.stories}>

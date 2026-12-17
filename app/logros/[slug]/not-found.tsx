@@ -3,6 +3,7 @@ import { ArrowRight } from 'lucide-react';
 import { PublicSite } from '../../_pagos/public-site';
 import { RacePhoto } from '../../_pagos/race-art';
 import { actvPhotography } from '../../_pagos/race-photography';
+import { RacePhotoSequence } from '../../_pagos/race-photo-sequence';
 import styles from '../../_pagos/race-journey.module.css';
 
 export default function MissingAchievement() {
@@ -19,6 +20,8 @@ export default function MissingAchievement() {
           </div>
           <RacePhoto fallback={actvPhotography.beachRun} className={styles.contextPhoto} sizes="(max-width: 620px) 95vw, 40vw" />
         </header>
+        <RacePhotoSequence id="unavailable-achievement-photo-moments" title="Fotos del archivo ACTV"
+          order={['course', 'community']} />
       </section>
     </PublicSite>
   );

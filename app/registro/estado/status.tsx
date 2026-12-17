@@ -7,6 +7,7 @@ import { goToCheckout, orderStatusPath, paymentFunction, PaymentsError, resumeOr
 import { PublicSite, raceDate } from '../../_pagos/public-site';
 import { RacePhoto } from '../../_pagos/race-art';
 import { actvPhotography } from '../../_pagos/race-photography';
+import { RacePhotoSequence } from '../../_pagos/race-photo-sequence';
 import { GuestPaymentReceipt } from './guest-receipt';
 import styles from '../../_pagos/race-journey.module.css';
 
@@ -220,6 +221,8 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
             </div>
           </div>
         )}
+        <RacePhotoSequence id="receipt-photo-moments" title="Del kit a la salida"
+          order={['preparation', 'start']} />
       </div>
     </PublicSite>
   );

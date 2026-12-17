@@ -4,10 +4,12 @@
   color: #181818;
 }
 
-.header, .layout {
+.header, .layout, .community {
   width: min(100% - 64px, 1250px);
   margin-inline: auto;
 }
+.community { padding-bottom: 62px; }
+@media (max-width: 620px) { .community { width: calc(100% - 32px); } }
 
 .header {
   min-height: 75px;

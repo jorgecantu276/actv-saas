@@ -15,6 +15,7 @@ import { CustomerTabs } from '@/app/_pagos/customer-tabs';
 import { ActvMasthead } from '@/app/_pagos/actv-masthead';
 import { RacePhoto } from '@/app/_pagos/race-art';
 import { actvPhotography } from '@/app/_pagos/race-photography';
+import { RacePhotoSequence } from '@/app/_pagos/race-photo-sequence';
 import journey from '../_pagos/race-journey.module.css';
 import styles from './runner-space.module.css';
 import ParticipantLinkRedeemer, { ParticipantInvitationInbox } from './participant-link';
@@ -272,6 +273,8 @@ function RunnerHistory({ email, liveMode, recoverOrders, publishedRaces }: {
     </section>
     </div>
     </div>
+    <RacePhotoSequence id="runner-photo-moments" title="Momentos de la comunidad ACTV"
+      order={['course', 'podium']} />
   </div>;
 }
 

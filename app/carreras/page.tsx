@@ -7,6 +7,7 @@ import { loadPublicRaces, type PublicRace } from '../_pagos/public-races';
 import { raceArchive } from '../inicio/wordpress-content';
 import { RacePhoto } from '../_pagos/race-art';
 import { actvPhotography } from '../_pagos/race-photography';
+import { RacePhotoSequence } from '../_pagos/race-photo-sequence';
 import styles from './calendar.module.css';
 
 export const dynamic = 'force-dynamic';
@@ -136,6 +137,8 @@ export default async function RacesPage({ searchParams }: { searchParams: Promis
             </Link>
           </aside>
         </div>
+        <RacePhotoSequence id="calendar-photo-moments" title="Así se corren nuestras carreras"
+          order={['preparation', 'course', 'podium']} />
       </div>
     </PublicSite>
   );

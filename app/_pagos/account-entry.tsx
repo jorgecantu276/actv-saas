@@ -9,6 +9,7 @@ import { CustomerTabs } from './customer-tabs';
 import { ActvMasthead } from './actv-masthead';
 import { RacePhoto } from './race-art';
 import { actvPhotography } from './race-photography';
+import { RacePhotoSequence } from './race-photo-sequence';
 import { useClientReady } from '@/lib/use-client-ready';
 import styles from './account-entry.module.css';
 
@@ -166,6 +167,10 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
             )}
           </div>
         </section>
+      </div>
+      <div className={styles.community}>
+        <RacePhotoSequence id="entry-photo-moments" title="Comunidad ACTV"
+          order={audience === 'runner' ? ['start', 'course'] : ['start', 'community']} />
       </div>
       <CustomerTabs active={audience === 'runner' ? returnPath : '/organizadores'} placement="dock" />
     </main>
