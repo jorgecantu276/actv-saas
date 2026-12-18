@@ -1,6 +1,7 @@
 'use client';
 
 
+import { OperationsConfirm } from './OperationsDialog';
 import { useClientReady } from '../lib/use-client-ready';
 import type { StaffProfile, StaffScreenProps } from '../lib/legacy-types';
 import { crearAccesoUsuario, vincularAccesoExistente, actualizarAccesoUsuario, desactivarAccesoUsuario, actualizarContrasenaUsuario } from '../app/actions/usuarios';
@@ -21,6 +22,9 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
   const [pendingUserId, setPendingUserId] = useState<string>();
   const [useExistingAccount, setUseExistingAccount] = useState(false);
   const [listError, setListError] = useState('');
+  const [createFeedback, setCreateFeedback] = useState<{text: string; error: boolean} | null>(null);
+  const [editError, setEditError] = useState('');
+  const [editFeedback, setEditFeedback] = useState<{text: string; error: boolean} | null>(null);
 
   // ESTADO NUEVO USUARIO
   const [form, setForm] = useState({
@@ -70,9 +74,10 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
 
   const handleCrearUsuario = async (e: React.FormEvent) => {
     e.preventDefault();
+    setCreateFeedback(null);
 
     if (!useExistingAccount && form.password !== form.confirmPassword) {
-      alert("⚠️ Las contraseñas no coinciden. Por favor, verifícalas.");
+      setCreateFeedback({text: "Las contraseñas no coinciden. Por favor, verifícalas.", error: true});
       return;
     }
 
@@ -84,14 +89,14 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
       : await crearAccesoUsuario(form, session?.access_token ?? '', pendingUserId);
 
     if (resultado.success) {
-      alert("¡Usuario y acceso activados con éxito!");
+      setCreateFeedback({text: "Usuario y acceso activados con éxito.", error: false});
       setPendingUserId(undefined);
       setUseExistingAccount(false);
       setForm({ nombre_completo: '', telefono: '', email: '', password: '', confirmPassword: '', rol: 'Cajero', eventos_asignados: [] });
       cargarUsuarios();
     } else {
       if ('pendingUserId' in resultado && typeof resultado.pendingUserId === 'string') setPendingUserId(resultado.pendingUserId);
-      alert("Error: " + resultado.error);
+      setCreateFeedback({text: "Error: " + resultado.error, error: true});
       void cargarUsuarios();
     }
     setEnviando(false);
@@ -119,6 +124,7 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
   };
 
   const abrirEdicion = (u: StaffProfile) => {
+    setEditError('');
     setEditando(u);
 
     let rolFormat = 'Cajero';
@@ -139,23 +145,25 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
   const guardarEdicion = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editando) return;
+    setEditError('');
+    setEditFeedback(null);
     setEnviando(true);
     if (formEdit.nueva_contrasena && formEdit.nueva_contrasena.length < 8) {
-      alert('La nueva contraseña debe tener al menos 8 caracteres.');
+      setEditError('La nueva contraseña debe tener al menos 8 caracteres.');
       setEnviando(false);
       return;
     }
     const { data: { session } } = await supabase.auth.getSession();
     const accessResult = await actualizarAccesoUsuario(editando.id, formEdit, session?.access_token ?? '');
     if (!accessResult.success) {
-      alert('No se confirmó el cambio de acceso: ' + accessResult.error);
+      setEditError('No se confirmó el cambio de acceso: ' + accessResult.error);
       setEnviando(false);
       return;
     }
 
     if (formEdit.nueva_contrasena && formEdit.nueva_contrasena.trim() !== '') {
       if (formEdit.nueva_contrasena.length < 8) {
-        alert("La nueva contraseña debe tener al menos 8 caracteres.");
+        setEditError("La nueva contraseña debe tener al menos 8 caracteres.");
         setEnviando(false);
         return;
       }
@@ -163,12 +171,12 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
       const { data: { session } } = await supabase.auth.getSession();
       const resPwd = await actualizarContrasenaUsuario(editando.id, formEdit.nueva_contrasena, session?.access_token ?? '');
       if (!resPwd.success) {
-        alert("Perfil actualizado, pero hubo un error al cambiar la contraseña: " + resPwd.error);
+        setEditFeedback({text: "Perfil actualizado, pero hubo un error al cambiar la contraseña: " + resPwd.error, error: true});
       } else {
-        alert("Perfil y contraseña actualizados correctamente.");
+        setEditFeedback({text: "Perfil y contraseña actualizados correctamente.", error: false});
       }
     } else {
-      alert("Perfil actualizado correctamente.");
+      setEditFeedback({text: "Perfil actualizado correctamente.", error: false});
     }
 
     setEditando(null);
@@ -176,8 +184,8 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
     setEnviando(false);
   };
 
+  const [disableUser, setDisableUser] = useState<StaffAccess | null>(null);
   const eliminarUsuario = async (user: StaffAccess) => {
-    if (!window.confirm('¿Desactivar el acceso de ' + (user.nombre_completo || user.email) + '? Sus registros se conservarán.')) return;
     setEnviando(true);
     const { data: { session } } = await supabase.auth.getSession();
     const result = await desactivarAccesoUsuario(user.id, {
@@ -185,35 +193,39 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
       telefono: user.telefono || '', rol: user.rol === 'Sin acceso' ? 'Cajero' : user.rol,
       eventos_asignados: user.eventos_asignados || [],
     }, session?.access_token ?? '');
-    if (!result.success) alert('No se confirmó la desactivación: ' + result.error);
     await cargarUsuarios();
     setEnviando(false);
+    if (!result.success) throw new Error('No se confirmó la desactivación: ' + result.error);
   };
 
+  const staffQuery = busqueda.trim().toLocaleLowerCase('es-MX');
+  const visibleStaff = usuarios.filter(user => [user.rol, user.nombre_completo, user.email].some(value => value?.toLocaleLowerCase('es-MX').includes(staffQuery)));
+
   return (
-    <section className="actv-reveal space-y-8 relative">
-      <div className="bg-white p-6 md:p-8 rounded-3xl shadow-sm ring-1 ring-slate-200 mb-8">
-        <div className="flex justify-between items-center border-b border-slate-100 pb-5">
+    <section className="actv-reveal relative" data-console-staff-directory>
+      <div>
+        <div className="flex justify-between items-center pb-3">
           <div>
-            <h2 className="text-xl font-black text-slate-900 tracking-tight flex items-center">
-              <UserCog className="mr-2.5 text-blue-600 w-6 h-6" /> Gestión de Personal
+            <h2 data-actv-work-heading>Gestión de personal
             </h2>
             <p className="text-xs font-medium text-slate-500 mt-1">Crea accesos y administra los roles de tu equipo.</p>
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+      {editFeedback && <p role={editFeedback.error ? "alert" : "status"} className="actv-feedback" data-console-feedback={editFeedback.error ? "error" : "success"}>{editFeedback.text}</p>}
+      <div data-console-staff-workspace>
 
         {/* ========================================================= */}
         {/* COLUMNA IZQ: NUEVO ACCESO                                 */}
         {/* ========================================================= */}
-        <details data-actv-task className="xl:col-span-1 h-fit">
+        <details data-actv-task data-console-staff-add>
           <summary data-actv-disclosure><UserPlus size={18} aria-hidden="true" /> Nuevo acceso <ChevronDown size={16} data-actv-chevron aria-hidden="true" /></summary>
           <form onSubmit={handleCrearUsuario} className="space-y-4" aria-label="Nuevo acceso">
+            {createFeedback && <p role={createFeedback.error ? "alert" : "status"} className="actv-feedback" data-console-feedback={createFeedback.error ? "error" : "success"}>{createFeedback.text}</p>}
             {pendingUserId && <p role="status" className="text-sm text-amber-800">La cuenta está pendiente de activación. Reintenta con los mismos datos o complétala desde la lista de personal.</p>}
             <div className="space-y-1.5">
-              <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Nombre Completo *</label>
+              <label className="text-sm font-semibold text-slate-700">Nombre Completo *</label>
               <input data-actv-field type="text" required aria-label="Nombre completo" value={form.nombre_completo} onChange={(e) => setForm({...form, nombre_completo: e.target.value})} className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3.5 focus:border-slate-400 text-sm font-bold text-slate-900 placeholder:text-slate-400" />
             </div>
 
@@ -241,7 +253,7 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
 
             }
             <div className="pt-4 border-t border-slate-100 mt-2 space-y-1.5">
-              <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Rol de Usuario *</label>
+              <label className="text-sm font-semibold text-slate-700">Rol de Usuario *</label>
               <div className="relative group">
                 <select data-actv-field aria-label="Rol operativo" value={form.rol} onChange={(e) => setForm({...form, rol: e.target.value, eventos_asignados: []})} className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3.5 focus:border-slate-400 text-sm font-black text-slate-900 appearance-none cursor-pointer">
                   <option value="Cajero">Cajero (Venta Restringida)</option>
@@ -298,44 +310,44 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
         {/* ========================================================= */}
         {/* COLUMNA DER: LISTADO Y CONTROL                            */}
         {/* ========================================================= */}
-        <div className="xl:col-span-2 space-y-6">
+        <div data-console-staff-list>
           {listError && <p role="alert" className="text-sm text-red-700">{listError}</p>}
           <div className="relative group">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400 group-focus-within:text-slate-900 transition-colors" />
             <input data-actv-field
               type="text"
-              aria-label="Buscar personal por nombre o rol"
-              placeholder="Buscar personal por nombre o rol..."
+              aria-label="Buscar personal por nombre, rol o correo"
+              placeholder="Buscar nombre, rol o correo"
               className="w-full bg-white border border-slate-200 p-4 pl-12 rounded-3xl text-sm shadow-sm focus:border-slate-400 text-slate-900 placeholder:text-slate-400 font-medium"
               onChange={(e) => setBusqueda(e.target.value)}
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-5">
-            {usuarios.filter(u => u.rol?.toLowerCase().includes(busqueda.toLowerCase()) || u.nombre_completo?.toLowerCase().includes(busqueda.toLowerCase())).map((u) => {
-              const rL = u.rol?.toLowerCase();
+          <div data-console-staff-rows>
+            {visibleStaff.map((u) => {
+              const rL = u.rol?.toLowerCase() ?? "";
               const rolUI = !u.staff_active ? (u.staff_pending ? 'Pendiente de activación' : 'Sin acceso') : rL.includes('admin') ? 'Administrador' : rL.includes('pdv') ? 'PDV ACTV' : rL.includes('moderad') ? 'Moderador' : 'Cajero';
 
               return (
-              <div key={u.id} className="bg-white p-5 rounded-3xl ring-1 ring-slate-200 shadow-sm hover:shadow-md transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-5 group">
+              <div key={u.id} data-console-staff-row>
 
                 <div className="flex items-start sm:items-center gap-4">
-                  <div className={`p-4 rounded-2xl shrink-0 ${rolUI === 'Administrador' ? 'bg-purple-50 text-purple-600 ring-1 ring-purple-100' : rolUI === 'PDV ACTV' ? 'bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100' : rolUI === 'Moderador' ? 'bg-blue-50 text-blue-600 ring-1 ring-blue-100' : 'bg-slate-50 text-slate-600 ring-1 ring-slate-200'}`}>
+                  <div data-console-staff-avatar aria-hidden="true">
                     {rolUI === 'Administrador' ? <Shield className="w-6 h-6" /> : rolUI === 'PDV ACTV' ? <Store className="w-6 h-6" /> : <Briefcase className="w-6 h-6" />}
                   </div>
                   <div>
-                    <h4 className="font-black text-slate-900 uppercase text-lg tracking-tight leading-none">{u.nombre_completo || 'Usuario ACTV'}</h4>
+                    <h4 data-console-staff-name>{u.nombre_completo || 'Usuario ACTV'}</h4>
                     <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4 mt-2">
-                      <p className="text-xs font-medium text-slate-500 flex items-center"><Mail className="w-3.5 h-3.5 mr-1.5 text-slate-400"/> {u.email}</p>
+                      <p className="text-sm text-slate-600 flex items-center break-all"><Mail className="w-3.5 h-3.5 mr-1.5 text-slate-400"/> {u.email}</p>
                     </div>
 
                     <div className="flex flex-wrap gap-2 mt-3">
-                      <span className={`text-[9px] font-black px-3 py-1 rounded-full uppercase tracking-widest shadow-sm ${rolUI === 'Administrador' ? 'bg-purple-600 text-white' : rolUI === 'PDV ACTV' ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-white'}`}>
+                      <span data-console-staff-role data-active={u.staff_active}>
                         {rolUI}
                       </span>
                       {/* Mostrar eventos para Moderadores y Cajeros */}
                       {(rolUI === 'Moderador' || rolUI === 'Cajero') && u.eventos_asignados?.map((id: string) => (
-                        <span key={id} className="text-[9px] font-bold bg-slate-100 text-slate-600 border border-slate-200 px-2 py-1 rounded-md uppercase line-clamp-1 max-w-[150px]">
+                        <span key={id} data-console-staff-assignment>
                           {eventos?.find((e) => e.id === id)?.nombre_carrera || 'Carrera'}
                         </span>
                       ))}
@@ -343,21 +355,21 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
                   </div>
                 </div>
 
-                <div className="flex flex-wrap justify-end gap-2 border-t sm:border-t-0 border-slate-100 pt-4 sm:pt-0">
+                <div data-console-staff-actions>
                   <button data-actv-command="text" type="button" disabled={enviando} aria-label={`Editar acceso de ${u.nombre_completo || u.email}`} onClick={() => abrirEdicion(u)}>
                     <Edit className="w-4 h-4" aria-hidden="true" /> Editar acceso
                   </button>
-                  {(u.staff_active || u.staff_pending) && <button data-actv-command="danger" type="button" disabled={enviando} aria-label={`Desactivar acceso de ${u.nombre_completo || u.email}`} onClick={() => eliminarUsuario(u)}>
+                  {(u.staff_active || u.staff_pending) && <button data-actv-command="danger" type="button" disabled={enviando} aria-label={`Desactivar acceso de ${u.nombre_completo || u.email}`} onClick={() => setDisableUser(u)}>
                     <Trash2 className="w-4 h-4" aria-hidden="true" /> Desactivar acceso
                   </button>}
                 </div>
 
               </div>
             )})}
-            {usuarios.length === 0 && (
+            {visibleStaff.length === 0 && (
               <div className="p-10 text-center bg-white rounded-3xl ring-1 ring-slate-200">
                 <UserCog className="w-10 h-10 text-slate-200 mx-auto mb-3" />
-                <p className="text-slate-400 font-bold tracking-tight">No hay usuarios registrados aún.</p>
+                <p className="text-slate-400 font-bold tracking-tight">{usuarios.length ? "No hay resultados. Prueba con otro nombre, rol o correo." : "No hay usuarios registrados aún."}</p>
               </div>
             )}
           </div>
@@ -367,36 +379,26 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
       {/* ========================================================= */}
       {/* MODAL DE EDICIÓN RESPONSIVO CON PORTAL                      */}
       {/* ========================================================= */}
+      {disableUser && <OperationsConfirm label="Desactivar acceso" description={`¿Desactivar el acceso de ${disableUser.nombre_completo || disableUser.email}? Sus registros se conservarán.`} action="Desactivar acceso" onDismiss={() => setDisableUser(null)} onConfirm={() => eliminarUsuario(disableUser)} />}
       {isMounted && editando && createPortal(
-        <dialog data-actv-december data-actv-window ref={editDialog} aria-labelledby="staff-edit-heading" onClose={() => setEditando(null)}
+        <dialog data-actv-december data-actv-window data-console-dialog="access" ref={editDialog} aria-labelledby="staff-edit-heading" onClose={() => setEditando(null)}
           onCancel={(event) => { if (enviando) event.preventDefault(); }}
-          className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%_-_2rem)] max-w-md overflow-y-auto rounded-2xl bg-white p-6 text-slate-900 shadow-xl backdrop:bg-slate-900/60 no-print">
-            <button data-actv-command="icon" type="button" aria-label="Cerrar edición de acceso" onClick={() => editDialog.current?.close()} disabled={enviando}
-              className="absolute top-5 right-5">
-              <X size={20} aria-hidden="true" />
-            </button>
-
-            <div className="mb-8 border-b pb-5 border-slate-100">
-              <div className="bg-slate-100 w-12 h-12 rounded-2xl flex items-center justify-center mb-4">
-                <UserCog className="w-6 h-6 text-slate-900"/>
-              </div>
-              <h3 id="staff-edit-heading" className="text-2xl font-black text-slate-900 tracking-tight flex items-center leading-none">Editar acceso</h3>
-              <p className="text-[10px] text-slate-500 mt-2 uppercase font-black tracking-widest">{editando.email}</p>
-            </div>
-
-            <form onSubmit={guardarEdicion} className="space-y-5">
+          className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%_-_2rem)] max-w-md overflow-y-auto rounded-2xl bg-white text-slate-900 shadow-xl backdrop:bg-slate-900/60 no-print">
+            <header data-console-dialog-heading><div data-console-dialog-title><UserCog size={23} aria-hidden="true" /><div><h3 id="staff-edit-heading">Editar acceso</h3><p>{editando.email}</p></div></div><button data-actv-command="secondary" data-console-dialog-close type="button" aria-label="Cerrar edición de acceso" onClick={() => editDialog.current?.close()} disabled={enviando}><X size={18} aria-hidden="true" /> Cerrar</button></header>
+            <form data-console-dialog-body onSubmit={guardarEdicion} className="space-y-5">
+              {editError && <p role="alert" className="actv-feedback" data-console-feedback="error">{editError}</p>}
               <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Nombre Completo</label>
+                <label className="text-sm font-semibold text-slate-700">Nombre Completo</label>
                 <input data-actv-field required aria-label="Nombre completo" value={formEdit.nombre_completo} onChange={(e) => setFormEdit({...formEdit, nombre_completo: e.target.value})} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-slate-900 font-bold focus:border-slate-400 text-sm" />
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Teléfono</label>
+                <label className="text-sm font-semibold text-slate-700">Teléfono</label>
                 <input data-actv-field type="tel" required aria-label="Teléfono" value={formEdit.telefono} onChange={(e) => setFormEdit({...formEdit, telefono: e.target.value})} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-slate-900 focus:border-slate-400 text-sm font-medium" />
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Rol Operativo</label>
+                <label className="text-sm font-semibold text-slate-700">Rol Operativo</label>
                 <div className="relative">
                   <select data-actv-field aria-label="Rol operativo" value={formEdit.rol} onChange={(e) => setFormEdit({...formEdit, rol: e.target.value, eventos_asignados: []})} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl font-bold text-slate-900 appearance-none cursor-pointer focus:border-slate-400 text-sm">
                     <option value="Cajero">Cajero (Venta Restringida)</option>
@@ -425,10 +427,10 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
                     <PlusCircle className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
                   </div>
 
-                  <div className="flex flex-wrap gap-2 pt-1">
+                  <div data-console-assignment>
                     {formEdit.eventos_asignados.length === 0 && <span className="text-[10px] text-slate-400 font-bold italic">No hay carreras asignadas.</span>}
                     {formEdit.eventos_asignados.map(id => (
-                      <span key={id} className="bg-slate-900 text-white text-[10px] font-bold px-2.5 py-1.5 rounded-lg flex items-center shadow-sm animate-in zoom-in duration-200">
+                      <span key={id} className="font-semibold">
                         {eventos?.find((e) => e.id === id)?.nombre_carrera || 'Carrera'}
                         <button data-actv-command="icon" type="button" aria-label={`Quitar la carrera ${eventos.find((event) => event.id === id)?.nombre_carrera ?? 'asignada'}`} onClick={() => removeEventoEdit(id)} className="ml-1">
                           <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -441,7 +443,7 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
 
               {/* RECUPERACIÓN DE CONTRASEÑA */}
               <div className="pt-5 mt-6 border-t border-slate-100">
-                <label className="text-[10px] font-bold text-slate-400 uppercase mb-1.5 flex items-center tracking-wider pl-1"><Lock className="w-3 h-3 mr-1.5"/> Forzar Nueva Contraseña</label>
+                <label className="text-[10px] font-bold text-slate-400 uppercase mb-1.5 flex items-center tracking-wider pl-1"><Lock className="w-3 h-3 mr-1.5"/> Cambiar contraseña (opcional)</label>
                 <input data-actv-field
                   type="password"
                   minLength={8}
@@ -450,7 +452,7 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
                   placeholder="Escribe para cambiarla..."
                   className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl font-mono tracking-widest text-slate-900 placeholder:text-slate-400 text-sm focus:border-slate-400"
                 />
-                <p className="text-[9px] text-slate-400 mt-2 font-bold px-1">Si la dejas en blanco, conservará la contraseña actual intacta.</p>
+                <p className="text-sm text-slate-600 mt-2">Si la dejas en blanco, conservará la contraseña actual intacta.</p>
               </div>
 
               <button data-actv-command="primary" type="submit" disabled={enviando} className="w-full mt-6">

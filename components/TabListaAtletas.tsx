@@ -1,17 +1,20 @@
 'use client';
 
 
+import { ageOnCivilDate } from '../lib/civil-age';
 import { useClientReady } from '../lib/use-client-ready';
 import type { Athlete, Registration, StaffScreenProps } from '../lib/legacy-types';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useOperationsHistory } from '../lib/use-operations-history';
-import OperationsDialog from './OperationsDialog';
+import OperationsDialog, { OperationsConfirm } from './OperationsDialog';
 import { supabase } from '../lib/supabase';
+import { readExportSnapshot, spreadsheetCell } from '../lib/complete-export';
+import type { AthleteDirectoryFilters } from '../lib/athlete-directory';
 import SaleReceipt from './SaleReceipt';
 import { loadSaleReceipt, type SaleReceipt as SaleReceiptData } from '../lib/sale-receipt';
 import { describePago, puedeReimprimir } from '../lib/eligibilidadFolio';
-import { Download, Users, Edit, Trash2, ArrowUpDown, X, Mail, Phone, MapPin, Award, Calendar, Timer, FileSpreadsheet, UserCircle, ChevronDown, History, Printer } from 'lucide-react';
+import { Download, Users, Edit, Trash2, ArrowUpDown, Mail, Phone, MapPin, Award, Calendar, Timer, FileSpreadsheet, UserCircle, ChevronDown, History, Printer } from 'lucide-react';
 
 // ✅ FUNCIÓN: Capitaliza la primera letra de cada palabra
 const capitalizarNombres = (texto: string | null | undefined) => {
@@ -24,27 +27,18 @@ const capitalizarNombres = (texto: string | null | undefined) => {
 };
 
 const calcularEdadActual = (fechaNacimiento: string) => {
-  if (!fechaNacimiento) return null;
-  const hoy = new Date();
-  const nac = new Date(fechaNacimiento);
-  if (!Number.isFinite(nac.getTime())) return null;
-  let edad = hoy.getFullYear() - nac.getFullYear();
-  const m = hoy.getMonth() - nac.getMonth();
-  if (m < 0 || (m === 0 && hoy.getDate() < nac.getDate())) edad--;
-  return edad;
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Matamoros', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  return ageOnCivilDate(fechaNacimiento, today);
 };
 
-
-
-export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick<StaffScreenProps, 'atletas' | 'clubes' | 'recargarDatos'>) {
+export default function TabListaAtletas({ atletas, clubes, recargarDatos, onAddAthlete, filters, manager }: Pick<StaffScreenProps, 'atletas' | 'clubes' | 'recargarDatos'> & { onAddAthlete?: () => void; filters: AthleteDirectoryFilters; manager: boolean }) {
   const isMounted = useClientReady();
 
-  const [filtroClub, setFiltroClub] = useState('');
-  const [orden, setOrden] = useState('nombre_asc');
 
   // ✅ ESTADOS PARA EL HISTORIAL Y TICKETS
   const { history: atletaHistorial, loading: cargandoHistorial, error: errorHistorial, open: abrirHistorial, close: cerrarHistorial } = useOperationsHistory();
   const [ordenHistorial, setOrdenHistorial] = useState('reciente');
+  const [actionError, setActionError] = useState("");
   const [ticketReciente, setTicketReciente] = useState<SaleReceiptData | null>(null);
 
 
@@ -52,13 +46,11 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
   const [guardando, setGuardando] = useState(false);
   const [formEdicion, setFormEdicion] = useState<Partial<Athlete>>({});
 
-  const filtrados = atletas.filter(atleta => !filtroClub || atleta.club === filtroClub);
-  filtrados.sort((a, b) => {
-    if (orden === 'nombre_asc') return (a.nombre).localeCompare(b.nombre);
-    if (orden === 'nombre_desc') return (b.nombre).localeCompare(a.nombre);
-    if (orden === 'recientes') return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-    return 0;
-  });
+  const exportRequest = useRef<AbortController | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportStatus, setExportStatus] = useState('');
+  const [exportError, setExportError] = useState('');
+  useEffect(() => () => exportRequest.current?.abort(), [filters]);
 
 
   // =======================================================
@@ -84,67 +76,68 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
   const reimprimirTicket = async (inscripcion: Registration) => {
     try {
       setTicketReciente(await loadSaleReceipt({ p_registration_id: inscripcion.id }));
-    } catch (error) { alert(error instanceof Error ? error.message : 'Recibo no disponible.'); }
+    } catch (error) { setActionError(error instanceof Error ? error.message : 'Recibo no disponible.'); }
   };
 
 
 
-  const exportarCSV = () => {
-    const cabeceras = ['Nombre', 'Apellido', 'Edad', 'Genero', 'Club', 'Ciudad', 'Telefono', 'Email', 'Talla', 'PR 5K', 'PR 10K', 'PR 21K', 'PR 42K'];
-    const filas = filtrados.map((a) => [
-      capitalizarNombres(a.nombre), capitalizarNombres(a.apellido), calcularEdadActual(a.fecha_nacimiento), a.genero, a.club, a.ciudad, a.telefono, a.email, a.talla_playera, a.pr_5k, a.pr_10k, a.pr_21k, a.pr_42k
-    ]);
-    const csvContent = [cabeceras.join(','), ...filas.map((r) => r.map((f) => `"${String(f ?? '')}"`).join(','))].join('\n');
-    const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', `Padron_Atletas_ACTV.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
-
-  const exportarXLSX = () => {
-    let tablaHTML = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8" /></head><body><table>';
-
-    tablaHTML += '<tr><th>Nombre</th><th>Apellido</th><th>Edad</th><th>Género</th><th>Club</th><th>Ciudad</th><th>Teléfono</th><th>Email</th><th>Talla</th><th>PR 5K</th><th>PR 10K</th><th>PR 21K</th><th>PR 42K</th></tr>';
-
-    filtrados.forEach((a) => {
-      tablaHTML += `<tr>
-        <td>${capitalizarNombres(a.nombre) || ''}</td>
-        <td>${capitalizarNombres(a.apellido) || ''}</td>
-        <td>${calcularEdadActual(a.fecha_nacimiento)}</td>
-        <td>${a.genero || ''}</td>
-        <td>${a.club || 'Libre'}</td>
-        <td>${a.ciudad || ''}</td>
-        <td>${a.telefono || ''}</td>
-        <td>${a.email || ''}</td>
-        <td>${a.talla_playera || ''}</td>
-        <td>${a.pr_5k || ''}</td>
-        <td>${a.pr_10k || ''}</td>
-        <td>${a.pr_21k || ''}</td>
-        <td>${a.pr_42k || ''}</td>
-      </tr>`;
-    });
-
-    tablaHTML += '</table></body></html>';
-
-    const blob = new Blob([tablaHTML], { type: 'application/vnd.ms-excel;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url; link.setAttribute('download', `Padron_Atletas_ACTV_${new Date().getTime()}.xls`);
-    document.body.appendChild(link); link.click(); document.body.removeChild(link);
-  };
-
-  const eliminarAtleta = async (id: string, nombre: string) => {
-    if (window.confirm(`¿Eliminar permanentemente a ${nombre}? Se borrará su historial de récords.`)) {
-      const { error } = await supabase.from('atletas').delete().eq('id', id);
-      if (!error) recargarDatos();
+  const exportDirectory = async (format: 'csv' | 'xls') => {
+    if (exportRequest.current) return;
+    const controller = new AbortController();
+    exportRequest.current = controller;
+    setExporting(true);
+    setExportStatus('Consultando todos los resultados…');
+    setExportError('');
+    try {
+      const exportAthletes = await readExportSnapshot<Athlete>({ p_kind: 'athletes', p_query: filters.query,
+        p_club: filters.club, p_sort: filters.sort }, controller.signal);
+      if (!exportAthletes.length) {
+        setExportStatus('No hay atletas que coincidan con la búsqueda y el club seleccionado.');
+        return;
+      }
+      const headers = ['Nombre', 'Apellido', 'Edad', 'Género', 'Club', 'Ciudad', 'Teléfono', 'Email', 'Talla', 'PR 5K', 'PR 10K', 'PR 21K', 'PR 42K'];
+      const rows = exportAthletes.map(a => [
+        capitalizarNombres(a.nombre), capitalizarNombres(a.apellido), calcularEdadActual(a.fecha_nacimiento),
+        a.genero, a.club, a.ciudad, a.telefono, a.email, a.talla_playera, a.pr_5k, a.pr_10k, a.pr_21k, a.pr_42k,
+      ]);
+      const html = (value: unknown) => spreadsheetCell(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+      const content = format === 'csv'
+        ? [headers, ...rows].map(row => row.map(value => '"' + spreadsheetCell(value).replaceAll('"', '""') + '"').join(',')).join('\n')
+        : '<html><head><meta charset="utf-8" /></head><body><table><tr>' + headers.map(value => '<th>' + html(value) + '</th>').join('') + '</tr>' + rows.map(row => '<tr>' + row.map(value => '<td>' + html(value) + '</td>').join('') + '</tr>').join('') + '</table></body></html>';
+      const type = format === 'csv' ? 'text/csv;charset=utf-8' : 'application/vnd.ms-excel;charset=utf-8';
+      const url = URL.createObjectURL(new Blob(['\uFEFF' + content], { type }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `Padron_Atletas_ACTV.${format}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setExportStatus(`${exportAthletes.length} atletas incluidos en el archivo.`);
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setExportStatus('');
+        setExportError(error instanceof Error ? error.message : 'No se pudo completar la exportación.');
+      }
+    } finally {
+      if (exportRequest.current === controller) {
+        exportRequest.current = null;
+        setExporting(false);
+        if (controller.signal.aborted) setExportStatus('');
+      }
     }
   };
 
+  const [deleteAthlete, setDeleteAthlete] = useState<{id: string; nombre: string} | null>(null);
+  const eliminarAtleta = async (id: string) => {
+    const { data, error } = await supabase.from('atletas').delete().eq('id', id).select('id').maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) throw new Error('No se pudo eliminar el perfil. Revisa tus permisos y actualiza el padrón.');
+    recargarDatos();
+  };
+
   const abrirEdicion = (atleta: Athlete) => {
+    setActionError("");
     setEditando(atleta);
     setFormEdicion({ ...atleta });
   };
@@ -156,18 +149,23 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
   const guardarEdicion = async (e: React.FormEvent) => {
     e.preventDefault();
     setGuardando(true);
-    const datosParaEnviar: { [K in keyof Athlete]?: Athlete[K] | null } = { ...formEdicion };
-
-    delete datosParaEnviar.perfiles;
-
-    if (!datosParaEnviar.email || datosParaEnviar.email.trim() === '') datosParaEnviar.email = null;
-    if (!datosParaEnviar.pr_5k || datosParaEnviar.pr_5k.trim() === '') datosParaEnviar.pr_5k = null;
-    if (!datosParaEnviar.pr_10k || datosParaEnviar.pr_10k.trim() === '') datosParaEnviar.pr_10k = null;
-    if (!datosParaEnviar.pr_21k || datosParaEnviar.pr_21k.trim() === '') datosParaEnviar.pr_21k = null;
-    if (!datosParaEnviar.pr_42k || datosParaEnviar.pr_42k.trim() === '') datosParaEnviar.pr_42k = null;
+    const fields = ['nombre', 'apellido', 'fecha_nacimiento', 'genero', 'club', 'talla_playera', 'telefono', 'telefono_emergencia', 'ciudad', 'email', 'pr_5k', 'pr_10k', 'pr_21k', 'pr_42k'] as const;
+    const optionalFields = new Set<string>(['email', 'pr_5k', 'pr_10k', 'pr_21k', 'pr_42k']);
+    const datosParaEnviar: Record<string, string | null> = {};
+    for (const field of fields) {
+      const value = formEdicion[field];
+      if (value !== undefined && value !== editando?.[field]) {
+        datosParaEnviar[field] = optionalFields.has(field) && !value.trim() ? null : value;
+      }
+    }
+    if (!Object.keys(datosParaEnviar).length) {
+      setEditando(null);
+      setGuardando(false);
+      return;
+    }
 
     const { error } = await supabase.from('atletas').update(datosParaEnviar).eq('id', formEdicion.id);
-    if (error) alert("Error al actualizar: " + error.message);
+    if (error) setActionError("Error al actualizar: " + error.message);
     else { setEditando(null); if (recargarDatos) recargarDatos(); }
     setGuardando(false);
   };
@@ -179,54 +177,26 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
   });
 
   return (
-    <section className="animate-in fade-in slide-in-from-bottom-2 duration-500 space-y-8">
+    <section className="space-y-4">
+      {onAddAthlete && <div className="flex justify-end"><button data-actv-command="primary" type="button" onClick={onAddAthlete}><UserCircle size={18} aria-hidden="true" /> Registrar atleta</button></div>}
+      {actionError && !atletaHistorial && !editando && <p role="alert" className="actv-feedback" data-console-feedback="error">{actionError}</p>}
 
       {/* ESTILOS DE IMPRESIÓN */}
 
 
-      <details data-actv-task className="no-print">
-        <summary data-actv-disclosure>Orden, club y exportación <ChevronDown size={16} data-actv-chevron aria-hidden="true" /></summary>
-        <div className="space-y-3">
-          <p className="text-sm text-slate-600">Estas opciones aplican a los atletas de la página actual.</p>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="relative">
-              <Award className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
-              <select data-actv-field aria-label="Filtrar por club"
-                className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-xl text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400"
-                value={filtroClub}
-                onChange={(e) => setFiltroClub(e.target.value)}
-              >
-                <option value="">Todos los Clubes</option>
-                <option value="Libre">Libre</option>
-                {clubesOrdenados.map((c) => <option key={c.id} value={c.nombre}>{c.nombre}</option>)}
-              </select>
-              <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
-            </div>
-
-            <div className="relative">
-              <ArrowUpDown className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
-              <select data-actv-field aria-label="Ordenar atletas"
-                className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-xl text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400"
-                value={orden}
-                onChange={(e) => setOrden(e.target.value)}
-              >
-                <option value="nombre_asc">Nombre (A - Z)</option>
-                <option value="nombre_desc">Nombre (Z - A)</option>
-                <option value="recientes">Registro más reciente</option>
-              </select>
-              <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button data-actv-command="secondary" onClick={exportarCSV} className="flex-1 md:flex-none">
-              <Download className="w-4 h-4 mr-2 text-green-600" /> Exportar CSV
-            </button>
-            <button data-actv-command="secondary" onClick={exportarXLSX} className="flex-1 md:flex-none">
-              <FileSpreadsheet className="w-4 h-4 mr-2 text-indigo-600" /> Exportar Excel
-            </button>
-          </div>
+      <div className="no-print space-y-2">
+        <p className="text-sm text-slate-600">La exportación incluye todos los resultados del padrón con los filtros y el orden elegidos.</p>
+        <div className="flex flex-wrap gap-2">
+          <button data-actv-command="secondary" disabled={exporting || !atletas.length} onClick={() => void exportDirectory('csv')} className="flex-1 md:flex-none">
+            <Download className="w-4 h-4 mr-2 text-green-600" /> Exportar CSV
+          </button>
+          <button data-actv-command="secondary" disabled={exporting || !atletas.length} onClick={() => void exportDirectory('xls')} className="flex-1 md:flex-none">
+            <FileSpreadsheet className="w-4 h-4 mr-2 text-indigo-600" /> Exportar Excel
+          </button>
         </div>
-      </details>
+        {exportStatus && <p role="status" className="text-sm text-slate-600">{exportStatus}</p>}
+        {exportError && <p role="alert" className="actv-feedback" data-console-feedback="error">{exportError}</p>}
+      </div>
 
       {/* Registros del padrón */}
       <div className="bg-white rounded-3xl ring-1 ring-slate-200 overflow-hidden shadow-sm no-print">
@@ -235,64 +205,45 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
             <thead role="rowgroup">
               <tr role="row" className="bg-slate-50/50 border-b border-slate-100">
                 <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Atleta</th>
-                <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Perfil</th>
+
                 <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Contacto</th>
                 <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Club / Ciudad</th>
-                <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Récords</th>
-                <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Registrado por</th>
+                <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Talla</th>
+
                 <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest text-right">Acciones</th>
               </tr>
             </thead>
             <tbody role="rowgroup" className="divide-y divide-slate-50">
-              {filtrados.map((a) => (
+              {atletas.map((a) => (
                 <tr role="row" key={a.id} className="hover:bg-slate-50/80 transition-colors group">
                   <td data-record-cell="title" role="cell" className="px-6 py-4">
                     {/* ✅ NOMBRE COMO BOTÓN PARA ABRIR HISTORIAL */}
                     <button data-actv-command="text"
-                      onClick={event => { event.currentTarget.focus({ preventScroll: true }); verHistorial(a.id, a); }}
+                      title="Consultar historial del atleta" onClick={event => { event.currentTarget.focus({ preventScroll: true }); verHistorial(a.id, a); }}
                     >
                       {capitalizarNombres(a.nombre)} {capitalizarNombres(a.apellido)}
                     </button>
-                    <p className="text-[10px] font-medium text-slate-400 mt-0.5">ID: {a.id.toString().slice(-6).toUpperCase()}</p>
-                  </td>
-                  <td role="cell" className="px-6 py-4"><span data-record-label aria-hidden="true">Perfil</span>
-                    <p className="font-bold text-slate-700">{calcularEdadActual(a.fecha_nacimiento) === null ? 'Edad sin registrar' : calcularEdadActual(a.fecha_nacimiento) + ' años'}</p>
-                    <p className="text-[10px] font-black text-slate-400 uppercase mt-0.5 bg-slate-100 w-fit px-1.5 rounded">{a.genero}</p>
+                    <p className="mt-1 text-xs text-slate-600">{[calcularEdadActual(a.fecha_nacimiento) !== null ? `${calcularEdadActual(a.fecha_nacimiento)} años` : null, a.genero].filter(Boolean).join(' · ')}</p>
                   </td>
                   <td role="cell" className="px-6 py-4"><span data-record-label aria-hidden="true">Contacto</span>
-                    <div className="flex items-center text-slate-600 font-medium"><Phone className="w-3.5 h-3.5 mr-2 text-slate-400"/> {a.telefono}</div>
-                    <div className="flex items-center text-[11px] text-slate-400 lowercase mt-1"><Mail className="w-3.5 h-3.5 mr-2 text-slate-300"/> {a.email || 'sin correo'}</div>
+                    {a.telefono ? <a href={`tel:${a.telefono.replace(/[^+\d]/g, '')}`} className="font-medium underline underline-offset-2">{a.telefono}</a> : <span>Sin teléfono</span>}
+                    {a.email && <p className="mt-1 text-xs text-slate-600 break-all">{a.email}</p>}
                   </td>
                   <td role="cell" className="px-6 py-4"><span data-record-label aria-hidden="true">Club y ciudad</span>
                     <div className="flex items-center font-black text-slate-900"><Award className="w-3.5 h-3.5 mr-2 text-slate-900"/> {a.club}</div>
                     {a.ciudad && <div className="flex items-center text-[11px] text-slate-400 uppercase mt-1 font-bold"><MapPin className="w-3.5 h-3.5 mr-2 text-slate-300"/> {capitalizarNombres(a.ciudad)}</div>}
                   </td>
-                  <td role="cell" className="px-6 py-4"><span data-record-label aria-hidden="true">Récords</span>
-                    <div className="flex flex-col gap-1">
-                      {a.pr_5k && <span className="text-[9px] font-black bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md border border-slate-200">5K: {a.pr_5k}</span>}
-                      {a.pr_10k && <span className="text-[9px] font-black bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md border border-slate-200">10K: {a.pr_10k}</span>}
-                      {!a.pr_5k && !a.pr_10k && <span>Sin marcas registradas</span>}
-                    </div>
-                  </td>
-                  <td role="cell" className="px-6 py-4"><span data-record-label aria-hidden="true">Registrado por</span>
-                    <div className="flex items-center gap-2">
-                      <div className="w-7 h-7 rounded-full bg-slate-100 flex items-center justify-center shrink-0">
-                        <UserCircle className="w-5 h-5 text-slate-400" />
-                      </div>
-                      <div>
-                        <p className="text-xs font-bold text-slate-700 leading-none">{a.perfiles?.nombre_completo || 'Sistema / Web'}</p>
-                        <p className="text-[9px] text-slate-400 font-medium mt-1">{a.created_at && Number.isFinite(Date.parse(a.created_at)) ? new Date(a.created_at).toLocaleDateString('es-MX') : 'Fecha sin registrar'}</p>
-                      </div>
-                    </div>
+                  <td role="cell" className="px-6 py-4"><span data-record-label aria-hidden="true">Talla</span>
+                    <span className="font-semibold tabular-nums">{a.talla_playera || '—'}</span>
                   </td>
                   <td data-record-cell="actions" role="cell" className="px-6 py-4 text-right">
                     <div className="flex justify-end gap-2">
-                      <button data-actv-command="icon" aria-label="Editar atleta" onClick={event => { event.currentTarget.focus({ preventScroll: true }); abrirEdicion(a); }}>
-                        <Edit className="w-4 h-4" />
+                      <button data-actv-command="text" aria-label="Editar atleta" onClick={event => { event.currentTarget.focus({ preventScroll: true }); abrirEdicion(a); }}>
+                        <Edit className="w-4 h-4" /> Editar
                       </button>
-                      <button data-actv-command="danger" data-actv-icon aria-label="Eliminar atleta" onClick={() => eliminarAtleta(a.id, a.nombre)}>
+                      {manager && <button data-actv-command="danger" data-actv-icon title="Eliminar atleta" aria-label="Eliminar atleta" onClick={() => setDeleteAthlete({id: a.id, nombre: a.nombre})}>
                         <Trash2 className="w-4 h-4" />
-                      </button>
+                      </button>}
                     </div>
                   </td>
                 </tr>
@@ -301,7 +252,7 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
           </table>
         </div>
 
-        {filtrados.length === 0 && (
+        {atletas.length === 0 && (
           <div className="px-4 py-8 text-center">
             <Users className="w-12 h-12 text-slate-200 mx-auto mb-4" />
             <p className="text-slate-400 font-bold tracking-tight">No se encontraron atletas con esos criterios.</p>
@@ -310,20 +261,17 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
       </div>
 
       {/* ✅ MODAL: HISTORIAL DEL ATLETA */}
+      {manager && deleteAthlete && <OperationsConfirm label="Eliminar atleta" description={`¿Eliminar el perfil de ${deleteAthlete.nombre}? Verifica que no tenga inscripciones asociadas antes de continuar.`} action="Eliminar atleta" onDismiss={() => setDeleteAthlete(null)} onConfirm={() => eliminarAtleta(deleteAthlete.id)} />}
       {isMounted && atletaHistorial && createPortal(
-        <OperationsDialog label="Historial del atleta" wide onDismiss={cerrarHistorial}>
+        <OperationsDialog label="Historial del atleta" icon={History} closeLabel="Cerrar historial" subtitle={capitalizarNombres(atletaHistorial.atleta.nombre) + " " + capitalizarNombres(atletaHistorial.atleta.apellido)} wide error={actionError} onDismiss={() => { cerrarHistorial(); setActionError(""); }}>
           <div className="min-w-0">
 
-            <button data-actv-command="icon" aria-label="Cerrar historial" type="button" onClick={cerrarHistorial} className="absolute top-5 right-5 sm:top-6 sm:right-6 z-20"><X size={20}/></button>
-
-            <div className="mb-6 pr-8 flex-shrink-0">
-              <div className="bg-indigo-50 w-12 h-12 rounded-2xl flex items-center justify-center mb-4 border border-indigo-100">
-                <History className="w-6 h-6 text-indigo-600"/>
-              </div>
-              <h3 className="text-xl font-black text-slate-900 tracking-tight leading-none">Historial de Carreras</h3>
-              <p className="text-sm font-bold text-indigo-600 mt-2">{capitalizarNombres(atletaHistorial.atleta.nombre)} {capitalizarNombres(atletaHistorial.atleta.apellido)}</p>
+            <div className="mb-4 flex flex-wrap gap-x-6 gap-y-1 border-b border-slate-200 pb-4 text-sm">
+              <span><strong>Teléfono</strong> {atletaHistorial.atleta.telefono || 'Sin dato'}</span>
+              <span><strong>Talla</strong> {atletaHistorial.atleta.talla_playera || 'Sin dato'}</span>
+              <span><strong>Club</strong> {atletaHistorial.atleta.club || 'Libre'}</span>
             </div>
-
+            <p className="mb-3 text-sm text-slate-600">{!cargandoHistorial && !errorHistorial ? historialProcesado.length + ' inscripciones visibles en las carreras a las que tienes acceso.' : 'Historial de las carreras a las que tienes acceso.'}</p>
             <div className="mb-4 flex-shrink-0">
               <div className="relative">
                 <ArrowUpDown className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
@@ -345,7 +293,7 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
               {errorHistorial ? <p role="alert" className="actv-feedback">{errorHistorial}</p> : cargandoHistorial ? (
                  <p role="status" className="actv-feedback py-8 text-sm">Consultando historial…</p>
               ) : historialProcesado.length === 0 ? (
-                 <div className="py-10 text-center text-slate-400 font-medium text-sm">Este atleta aún no tiene carreras registradas.</div>
+                 <div className="py-10 text-center text-slate-400 font-medium text-sm">No hay inscripciones de este atleta en las carreras a las que tienes acceso.</div>
               ) : (
                 historialProcesado.map((insc) => (
                   <div key={insc.id} className="bg-slate-50 border border-slate-200 p-4 rounded-2xl flex flex-col hover:border-slate-300 transition-colors">
@@ -383,17 +331,8 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
 
       {/* MODAL DE EDICIÓN (ATLETA) */}
       {isMounted && editando && createPortal(
-        <OperationsDialog label="Editar atleta" wide busy={guardando} onDismiss={() => setEditando(null)}>
+        <OperationsDialog label="Editar atleta" icon={Edit} closeLabel="Cerrar edición" subtitle="Modifica la información del perfil seleccionado." wide busy={guardando} error={actionError} onDismiss={() => { setEditando(null); setActionError(""); }}>
           <div className="min-w-0">
-            <button data-actv-command="icon" aria-label="Cerrar edición" type="button" disabled={guardando} onClick={() => setEditando(null)} className="absolute top-6 right-6"><X size={20}/></button>
-
-            <div className="mb-8">
-              <div className="bg-slate-100 w-12 h-12 rounded-2xl flex items-center justify-center mb-4">
-                <Edit className="w-6 h-6 text-slate-900"/>
-              </div>
-              <h3 className="text-2xl font-black text-slate-900 tracking-tight leading-none">Editar Atleta</h3>
-              <p className="text-sm font-medium text-slate-400 mt-2">Modifica la información del perfil seleccionado.</p>
-            </div>
 
             <form onSubmit={guardarEdicion} className="space-y-6">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -425,6 +364,7 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
                   <div className="relative">
                     <select data-actv-field name="club" id="edit-athlete-club" required value={formEdicion.club || 'Libre'} onChange={handleChangeEdicion} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-2xl text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400">
                       <option value="Libre">Libre</option>
+                      {formEdicion.club && formEdicion.club !== "Libre" && !clubesOrdenados.some(c => c.nombre === formEdicion.club) && <option value={formEdicion.club}>{formEdicion.club}</option>}
                       {clubesOrdenados.map((c) => (
                         <option key={c.id} value={c.nombre}>{c.nombre}</option>
                       ))}
@@ -461,17 +401,19 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos }: Pick
                 </div>
               </div>
 
-              <div className="bg-slate-50 rounded-[24px] p-6 border border-slate-200/60 mt-4">
-                <h4 className="text-[10px] font-bold text-slate-500 mb-4 uppercase tracking-widest flex items-center"><Timer className="w-3.5 h-3.5 mr-2"/> Récords Personales (Opcional)</h4>
+              <details data-console-disclosure>
+                <summary data-actv-disclosure><Timer size={19} aria-hidden="true" /> Récords personales (opcional)</summary>
+                <div data-console-disclosure-body>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                   <input data-actv-field type="text" name="pr_5k" aria-label="Récord personal 5K" placeholder="5K" value={formEdicion.pr_5k || ''} onChange={handleChangeEdicion} className="w-full bg-white border border-slate-200 p-2.5 rounded-xl text-xs focus:border-slate-400 text-slate-900 font-mono shadow-sm" />
                   <input data-actv-field type="text" name="pr_10k" aria-label="Récord personal 10K" placeholder="10K" value={formEdicion.pr_10k || ''} onChange={handleChangeEdicion} className="w-full bg-white border border-slate-200 p-2.5 rounded-xl text-xs focus:border-slate-400 text-slate-900 font-mono shadow-sm" />
                   <input data-actv-field type="text" name="pr_21k" aria-label="Récord personal 21K" placeholder="21K" value={formEdicion.pr_21k || ''} onChange={handleChangeEdicion} className="w-full bg-white border border-slate-200 p-2.5 rounded-xl text-xs focus:border-slate-400 text-slate-900 font-mono shadow-sm" />
                   <input data-actv-field type="text" name="pr_42k" aria-label="Récord personal 42K" placeholder="42K" value={formEdicion.pr_42k || ''} onChange={handleChangeEdicion} className="w-full bg-white border border-slate-200 p-2.5 rounded-xl text-xs focus:border-slate-400 text-slate-900 font-mono shadow-sm" />
                 </div>
-              </div>
+                </div>
+              </details>
 
-              <div className="flex flex-col sm:flex-row gap-3 pt-6">
+              <div data-console-dialog-actions>
                 <button data-actv-command="text" type="button" onClick={() => setEditando(null)} className="flex-1">Cancelar</button>
                 <button data-actv-command="primary" type="submit" disabled={guardando} className="flex-[2]">
                   {guardando ? 'Guardando cambios...' : 'Guardar Cambios'}

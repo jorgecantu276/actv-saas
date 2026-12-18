@@ -1,4 +1,5 @@
 'use client';
+import { FileText } from 'lucide-react';
 import type { RegistrationPolicy } from '../lib/registration-contract';
 
 export default function RegistrationConsentFields({ policy, notice, waiver, onNotice, onWaiver, staff = false, fieldHints }: {
@@ -14,7 +15,7 @@ export default function RegistrationConsentFields({ policy, notice, waiver, onNo
         const hint = fieldHints?.[key];
         const errorId = hint?.error ? hint.id + '-error' : undefined;
         return <section key={key}>
-          <details><summary className="cursor-pointer font-semibold">{label} · versión {version}</summary><p className="mt-2 whitespace-pre-wrap">{text}</p></details>
+          <details data-console-disclosure={staff || undefined}><summary data-actv-disclosure={staff || undefined} className="cursor-pointer font-semibold">{staff && <FileText size={18} aria-hidden="true" />} {label} · versión {version}</summary><p data-console-disclosure-body={staff || undefined} className={staff ? "whitespace-pre-wrap" : "mt-2 whitespace-pre-wrap"}>{text}</p></details>
           <label className={hint ? 'mt-2 flex min-h-11 cursor-pointer items-center gap-2 py-2' : 'mt-2 flex items-start gap-2'}>
             <input type="checkbox" required id={hint?.id}
             aria-invalid={hint?.error ? true : undefined}

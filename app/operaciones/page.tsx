@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import EventOperations from '@/components/EventOperations';
-import { operationsPath, paymentLoginPath, paymentPath, paymentRouteId, paymentScope } from '@/lib/actv-payment-paths';
+import { operationsStationPath, operationsView, paymentLoginPath, paymentPath, paymentRouteId, paymentScope } from '@/lib/actv-payment-paths';
 
 export const metadata: Metadata = { title: 'Operaciones | ACTV', robots: { index: false, follow: false }, referrer: 'no-referrer' };
 export default async function OperationsPage({ searchParams }: {
@@ -11,7 +11,7 @@ export default async function OperationsPage({ searchParams }: {
   const returnToReports = params.volver === 'reportes';
   const paymentReturn = params.continuar === 'pagos' ? paymentPath(scope, returnToReports) : null;
   const eventId = paymentRouteId(params.evento);
-  const initialReports = Boolean(eventId) && params.vista === 'reportes';
-  const loginPath = paymentReturn ? paymentLoginPath(scope, returnToReports) : operationsPath(eventId, initialReports);
-  return <EventOperations initialEventId={eventId} initialReports={initialReports} paymentReturn={paymentReturn} loginPath={loginPath} />;
+  const initialView = eventId ? operationsView(params.vista) : 'roster';
+  const loginPath = paymentReturn ? paymentLoginPath(scope, returnToReports) : eventId ? operationsStationPath(eventId, initialView) : '/operaciones';
+  return <EventOperations initialEventId={eventId} initialView={initialView} paymentReturn={paymentReturn} loginPath={loginPath} />;
 }

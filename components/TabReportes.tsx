@@ -3,16 +3,17 @@
 
 import { useClientReady } from '../lib/use-client-ready';
 import type { Registration, StaffScreenProps } from '../lib/legacy-types';
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { paymentPath } from '@/lib/actv-payment-paths';
 import { createPortal } from 'react-dom';
 import { useOperationsHistory } from '../lib/use-operations-history';
 import OperationsDialog from './OperationsDialog';
 import { supabase } from '../lib/supabase';
+import { readExportSnapshot, spreadsheetCell } from '../lib/complete-export';
 import SaleReceipt from './SaleReceipt';
 import { loadSaleReceipt, type SaleReceipt as SaleReceiptData } from '../lib/sale-receipt';
-import { Search, Download, UserCheck, ArrowUpDown, X, FileSpreadsheet, Printer, ChevronLeft, ChevronRight, ChevronDown, History, Calendar } from 'lucide-react';
+import { Search, Download, UserCheck, ArrowUpDown, FileSpreadsheet, Printer, ChevronLeft, ChevronRight, ChevronDown, History, Calendar } from 'lucide-react';
 import { describePago, puedeReimprimir } from '../lib/eligibilidadFolio';
 import { ageOnCivilDate } from '../lib/civil-age';
 
@@ -39,13 +40,23 @@ const obtenerCategoria = (edad: number | null) => {
   return '70 y más';
 };
 
+type RaceStats = {
+  registrations: number;
+  legacy_unknown: number;
+  kits: number;
+  attended: number;
+};
+
 export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps, 'eventos' | 'userRole' | 'userId'>) {
   const isMounted = useClientReady();
 
   const [inscripciones, setInscripciones] = useState<Registration[]>([]);
   const [serverTotal, setServerTotal] = useState(0);
+  const [raceStats, setRaceStats] = useState<RaceStats | null>(null);
   const [loadError, setLoadError] = useState('');
   const [exporting, setExporting] = useState(false);
+  const exportController = useRef<AbortController | null>(null);
+  useEffect(() => () => exportController.current?.abort(), []);
 
   const [filtroEvento, setFiltroEvento] = useState('');
   const [busqueda, setBusqueda] = useState('');
@@ -63,27 +74,29 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
   const [ordenHistorial, setOrdenHistorial] = useState('reciente');
 
 
+  const [actionError, setActionError] = useState("");
   const [ticketReciente, setTicketReciente] = useState<SaleReceiptData | null>(null);
 
   const event = eventos.find((item) => item.id === filtroEvento) ?? eventos[0];
   const eventId = event?.id ?? '';
   const query = JSON.stringify([eventId, busqueda, orden, paginaActual]);
   const cargando = query !== loadedQuery;
-  const consultarDatosSeguros = useCallback(async (offset = 0, limit = 25) => {
-    if (!eventId) return { rows: [] as Registration[], total: 0 };
-    const { data, error } = await supabase.rpc('actv_operations_roster', {
+  const consultarDatosSeguros = useCallback(async (offset = 0, limit = 25, signal?: AbortSignal) => {
+    if (!eventId) return { rows: [] as Registration[], total: 0, stats: null };
+    const request = supabase.rpc('actv_operations_roster', {
       p_event_id: eventId, p_query: busqueda, p_offset: offset, p_limit: limit, p_sort: orden,
     });
-    if (error) throw new Error(error.message);
-    return data as { rows: Registration[]; total: number };
+    const { data, error } = await (signal ? request.abortSignal(signal) : request);
+    if (error || !data?.can_sell) throw new Error(error?.message || 'No se autorizó la consulta del reporte.');
+    return data as { rows: Registration[]; total: number; stats?: RaceStats | null };
   }, [eventId, busqueda, orden]);
   useEffect(() => {
     let active = true;
     void consultarDatosSeguros((paginaActual - 1) * inscripcionesPorPagina).then(data => {
       if (!active) return;
-      setInscripciones(data.rows); setServerTotal(data.total); setLoadError('');
+      setInscripciones(data.rows); setServerTotal(data.total); setRaceStats(data.stats ?? null); setLoadError('');
       setLoadedQuery(query);
-    }).catch(error => { if (active) { setInscripciones([]); setServerTotal(0); setLoadError(error.message); setLoadedQuery(query); } });
+    }).catch(error => { if (active) { setInscripciones([]); setServerTotal(0); setRaceStats(null); setLoadError(error.message); setLoadedQuery(query); } });
     return () => { active = false; };
   }, [consultarDatosSeguros, paginaActual, query]);
   const inscritosProcesados = inscripciones;
@@ -91,15 +104,6 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
   const indexUltimaInscripcion = paginaActual * inscripcionesPorPagina;
   const indexPrimeraInscripcion = indexUltimaInscripcion - inscripcionesPorPagina;
   const inscritosPaginados = inscritosProcesados;
-  const exportRows = async () => {
-    const rows: Registration[] = [];
-    for (let offset = 0;; offset += 100) {
-      const page = await consultarDatosSeguros(offset, 100);
-      rows.push(...page.rows);
-      if (rows.length >= page.total || !page.rows.length) return rows;
-    }
-  };
-
   // LOGICA PARA EL HISTORIAL DEL ATLETA
   const verHistorial = (id: string, atleta: Registration['atletas']) => {
     setOrdenHistorial('reciente');
@@ -119,10 +123,14 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
   // EXPORTAR A CSV (Capitalizado y Nombres Separados)
   // =======================================================
   const exportReport = async (format: 'csv' | 'xls') => {
-    if (exporting) return;
+    if (exportController.current) return;
+    const controller = new AbortController();
+    exportController.current = controller;
     setExporting(true);
+    setActionError('');
     try {
-      const data = await exportRows();
+      const data = await readExportSnapshot<Registration>({ p_kind: 'roster', p_event_id: eventId,
+        p_query: busqueda, p_sort: orden }, controller.signal);
       const headers = ['Folio', 'Fecha de Registro', 'Nombres', 'Apellidos', 'Fecha de Nacimiento', 'Edad al Evento', 'Categoría', 'Teléfono', 'Emergencia', 'Club/Equipo', 'Ciudad', 'Género', 'Talla', 'Paquete', 'Cajero', 'Importe registrado', 'Estado del pago', 'Carrera'];
       const rows = data.map(i => {
         const age = ageOnCivilDate(i.atletas?.fecha_nacimiento, i.eventos?.fecha);
@@ -131,18 +139,16 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
           i.atletas?.club ?? '', i.atletas?.ciudad ?? '', i.atletas?.genero ?? '', i.atletas?.talla_playera ?? '', i.paquete_comprado ?? '',
           i.perfiles?.nombre_completo ?? 'No registrado', i.monto_pagado ?? '', i.actv_eligible === null ? 'Histórico sin validar' : i.actv_eligible ? 'Vigente' : 'No vigente', i.eventos?.nombre_carrera ?? ''];
       });
-      const text = (value: unknown) => String(value ?? '');
-      const cell = (value: unknown) => { const raw = text(value); return /^[=+@-]/.test(raw) ? "'" + raw : raw; };
-      const csv = [headers, ...rows].map(row => row.map(value => '"' + cell(value).replaceAll('"', '""') + '"').join(',')).join('\n');
-      const html = (value: unknown) => cell(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+      const csv = [headers, ...rows].map(row => row.map(value => '"' + spreadsheetCell(value).replaceAll('"', '""') + '"').join(',')).join('\n');
+      const html = (value: unknown) => spreadsheetCell(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
       const table = '<html><head><meta charset="utf-8" /></head><body><table><tr>' + headers.map(value => '<th>' + html(value) + '</th>').join('') + '</tr>' + rows.map(row => '<tr>' + row.map(value => '<td>' + html(value) + '</td>').join('') + '</tr>').join('') + '</table></body></html>';
       const blob = new Blob(['\uFEFF' + (format === 'csv' ? csv : table)], { type: format === 'csv' ? 'text/csv;charset=utf-8;' : 'application/vnd.ms-excel;charset=utf-8;' });
       const url = URL.createObjectURL(blob), link = document.createElement('a');
       const raceName = event?.nombre_carrera.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '');
       link.href = url; link.download = 'Reporte_ACTV_' + (raceName || 'carrera') + '_' + Date.now() + '.' + format;
       document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
-    } catch (error) { alert(error instanceof Error ? error.message : 'No se pudo exportar.'); }
-    finally { setExporting(false); }
+    } catch (error) { if (!controller.signal.aborted) setActionError(error instanceof Error ? error.message : 'No se pudo exportar.'); }
+    finally { exportController.current = null; if (!controller.signal.aborted) setExporting(false); }
   };
   const exportarCSV = () => exportReport('csv');
   const exportarXLSX = () => exportReport('xls');
@@ -150,13 +156,14 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
   const reimprimirTicket = async (inscripcion: Registration) => {
     try {
       setTicketReciente(await loadSaleReceipt({ p_registration_id: inscripcion.id }));
-    } catch (error) { alert(error instanceof Error ? error.message : 'Recibo no disponible.'); }
+    } catch (error) { setActionError(error instanceof Error ? error.message : 'Recibo no disponible.'); }
   };
 
 
 
   return (
     <section className="actv-reveal space-y-8">
+      {actionError && !atletaHistorial && <p role="alert" className="actv-feedback" data-console-feedback="error">{actionError}</p>}
 
 
 
@@ -165,15 +172,12 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
       </Link>}
 
       {loadError && <p role="alert" className="rounded-xl bg-red-50 p-4 text-red-800">{loadError}</p>}
-      {exporting && <p role="status">Preparando todas las páginas de la exportación…</p>}
-      {/* CABECERA ENTERPRISE */}
-      <div className="bg-white p-6 md:p-8 rounded-3xl shadow-sm ring-1 ring-slate-200 no-print">
+      {exporting && <p role="status">Preparando el reporte completo…</p>}
+      <div className="no-print">
         <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-6">
           <div>
-            <h2 className="text-xl font-black text-slate-900 tracking-tight flex items-center">
-              <UserCheck className="mr-2.5 text-blue-600 w-6 h-6" aria-hidden="true" /> Reporte de inscripciones
-            </h2>
-            <p className="mt-1 text-sm font-semibold">{event?.nombre_carrera ?? 'No hay una carrera disponible'}</p>
+            <h2 data-actv-work-heading>Inscripciones</h2>
+            {eventos.length !== 1 && <p className="mt-1 text-sm font-semibold">{event?.nombre_carrera ?? 'No hay una carrera disponible'}</p>}
             {event && <p className="mt-1 text-sm text-slate-600">La exportación incluye todos los resultados de esta carrera que coinciden con la búsqueda.</p>}
           </div>
 
@@ -192,12 +196,12 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
         </div>
 
         {/* FILTROS */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-8">
+        <div className={`grid grid-cols-1 ${eventos.length > 1 ? "md:grid-cols-3" : "md:grid-cols-2"} gap-4 mt-8`}>
           <div className="relative group">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 group-focus-within:text-slate-900 transition-colors" />
             <input data-actv-field
               type="text"
-              aria-label="Buscar en esta carrera por nombre o folio"
+              aria-label="Buscar en esta carrera por nombre o folio" disabled={exporting}
               placeholder="Buscar nombre o folio..."
               className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-xl text-sm focus:border-slate-400 text-slate-900 placeholder:text-slate-400 font-medium"
               value={busqueda}
@@ -205,26 +209,26 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
             />
           </div>
 
-          <div className="relative">
+          {eventos.length > 1 && <div className="relative">
             <select data-actv-field
               className="w-full bg-slate-50 border border-slate-200 p-3 px-4 rounded-xl text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400"
               aria-label="Carrera del reporte"
               value={eventId}
-              disabled={eventos.length < 2}
+              disabled={exporting || eventos.length < 2}
               onChange={(e) => cambiarFiltroEvento(e.target.value)}
             >
               {!event && <option value="">Sin carrera disponible</option>}
               {eventos.map((ev) => <option key={ev.id} value={ev.id}>{ev.nombre_carrera}</option>)}
             </select>
             <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
-          </div>
+          </div>}
 
           <div className="relative">
             <ArrowUpDown className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
             <select data-actv-field
               className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-xl text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400"
               value={orden}
-              aria-label="Ordenar inscripciones"
+              aria-label="Ordenar inscripciones" disabled={exporting}
               onChange={(e) => cambiarOrden(e.target.value)}
             >
               <option value="fecha_desc">Registro (Más recientes)</option>
@@ -237,6 +241,15 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
         </div>
       </div>
 
+      {!cargando && !loadError && raceStats && <section aria-label="Totales de la carrera" className="border-y border-slate-200 py-4">
+        <h3 className="text-sm font-semibold mb-3">Totales de la carrera</h3>
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-4 md:grid-cols-4">
+          <div><dt className="text-sm text-slate-600">Inscripciones</dt><dd className="text-2xl font-bold tabular-nums">{raceStats.registrations}</dd></div>
+          <div><dt className="text-sm text-slate-600">Kits entregados registrados</dt><dd className="text-2xl font-bold tabular-nums">{raceStats.kits}</dd></div>
+          <div><dt className="text-sm text-slate-600">Asistencias registradas</dt><dd className="text-2xl font-bold tabular-nums">{raceStats.attended}</dd></div>
+          <div><dt className="text-sm text-slate-600">Inscripciones históricas sin validar</dt><dd className="text-2xl font-bold tabular-nums">{raceStats.legacy_unknown}</dd></div>
+        </dl>
+      </section>}
       {cargando ? (
         <div role="status" className="py-20 text-center text-slate-600 text-sm">Consultando inscripciones…</div>
       ) : (
@@ -247,15 +260,15 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
               <table data-actv-records role="table" aria-label="Resultados del reporte de inscripciones" className="w-full text-left text-sm ">
                 <thead role="rowgroup">
                   <tr role="row" className="bg-slate-50/50 border-b border-slate-100">
-                    <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Fecha</th>
+
                     <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Folio</th>
-                    <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Corredor / Carrera</th>
-                    <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Edad / Cat.</th>
+                    <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Corredor</th>
+
                     <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Club</th>
                     <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Contacto</th>
-                    <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Talla / Gen</th>
+                    <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Talla</th>
                     <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Paquete / Pago</th>
-                    <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Cajero</th>
+                    <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Registro</th>
                     <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest text-right">Acciones</th>
                   </tr>
                 </thead>
@@ -263,12 +276,10 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
                   {inscritosPaginados.map((i) => {
                     const edadNumerica = ageOnCivilDate(i.atletas?.fecha_nacimiento, i.eventos?.fecha);
                     const categoriaTxt = obtenerCategoria(edadNumerica);
-                    const isMujer = i.atletas?.genero === 'Mujer';
-                    const colorCategoria = isMujer ? '#e75488' : '#0767ff';
 
                     return (
                     <tr role="row" key={i.id} className="hover:bg-slate-50/80 transition-colors group">
-                      <td role="cell" className="px-6 py-4 text-slate-500 font-medium"><span data-record-label aria-hidden="true">Fecha</span>{new Date(i.created_at).toLocaleDateString('es-MX')}</td>
+
                       <td role="cell" className="px-6 py-4 font-black text-red-600 text-base"><span data-record-label aria-hidden="true">Folio</span>{i.folio_asignado}</td>
                       <td data-record-cell="title" role="cell" className="px-6 py-4">
                         <button data-actv-command="text"
@@ -276,14 +287,7 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
                         >
                           {capitalizarNombres(i.atletas?.nombre)} {capitalizarNombres(i.atletas?.apellido)}
                         </button>
-                        <p className="text-[10px] text-slate-500 font-medium mt-0.5 line-clamp-1">{i.eventos?.nombre_carrera}</p>
-                      </td>
-
-                      <td role="cell" className="px-6 py-4"><span data-record-label aria-hidden="true">Edad y categoría</span>
-                        <p className="font-black text-slate-700">{edadNumerica !== null ? `${edadNumerica} años` : 'N/A'}</p>
-                        <span style={{ backgroundColor: colorCategoria }} className="inline-block text-[9px] text-white px-2 py-0.5 mt-1 rounded-md font-bold uppercase tracking-wider shadow-sm">
-                          {categoriaTxt}
-                        </span>
+                        <p className="text-xs text-slate-600 mt-1">{[edadNumerica !== null ? `${edadNumerica} años` : null, categoriaTxt, i.atletas?.genero].filter(Boolean).join(' · ')}</p>
                       </td>
 
                       <td role="cell" className="px-6 py-4 text-slate-700 font-bold"><span data-record-label aria-hidden="true">Club</span>{i.atletas?.club || 'Libre'}</td>
@@ -291,17 +295,18 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
                         {i.atletas?.telefono || '-'}
                         <span className="block text-[9px] text-red-500 font-bold uppercase mt-1">Emer: {i.atletas?.telefono_emergencia || '-'}</span>
                       </td>
-                      <td role="cell" className="px-6 py-4"><span data-record-label aria-hidden="true">Talla y género</span>
+                      <td role="cell" className="px-6 py-4"><span data-record-label aria-hidden="true">Talla</span>
                         <p className="font-bold text-slate-900">{i.atletas?.talla_playera || '-'}</p>
-                        <p className="text-[10px] text-slate-400 mt-1 uppercase">{i.atletas?.genero || '-'}</p>
+
                       </td>
                       <td role="cell" className="px-6 py-4"><span data-record-label aria-hidden="true">Paquete y pago</span>
                         <span className="text-slate-700 font-medium block line-clamp-1">{i.paquete_comprado}</span>
                         <span className="text-[10px] text-slate-600 font-black mt-1 block">{describePago(i)}</span>
                       </td>
 
-                      <td role="cell" className="px-6 py-4 text-[10px] font-black text-slate-500 uppercase"><span data-record-label aria-hidden="true">Cajero</span>
-                        {i.monto_pagado === 'WP / Online' ? <span className="text-blue-600 bg-blue-50 px-2 py-1 rounded">WordPress</span> : (i.perfiles?.nombre_completo || 'Sistema Web')}
+                      <td role="cell" className="px-6 py-4 text-xs text-slate-600"><span data-record-label aria-hidden="true">Registro</span>
+                        {i.perfiles?.nombre_completo || (i.monto_pagado === 'WP / Online' ? 'WordPress / Online' : 'Sin responsable registrado')}
+                        <p className="mt-1">{new Date(i.created_at).toLocaleDateString('es-MX')}</p>
                       </td>
 
                       <td data-record-cell="actions" role="cell" className="px-6 py-4 text-right">
@@ -369,18 +374,8 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
 
       {/* ✅ MODAL: HISTORIAL DEL ATLETA */}
       {isMounted && atletaHistorial && createPortal(
-        <OperationsDialog label="Historial del corredor" wide onDismiss={cerrarHistorial}>
+        <OperationsDialog label="Historial del corredor" icon={History} closeLabel="Cerrar historial" subtitle={capitalizarNombres(atletaHistorial.atleta.nombre) + " " + capitalizarNombres(atletaHistorial.atleta.apellido)} wide error={actionError} onDismiss={() => { cerrarHistorial(); setActionError(""); }}>
           <div className="min-w-0">
-
-            <button data-actv-command="icon" aria-label="Cerrar historial" type="button" onClick={cerrarHistorial} className="absolute top-5 right-5 sm:top-6 sm:right-6 z-20"><X size={20}/></button>
-
-            <div className="mb-6 pr-8 flex-shrink-0">
-              <div className="bg-indigo-50 w-12 h-12 rounded-2xl flex items-center justify-center mb-4 border border-indigo-100">
-                <History className="w-6 h-6 text-indigo-600"/>
-              </div>
-              <h3 className="text-xl font-black text-slate-900 tracking-tight leading-none">Historial de Carreras</h3>
-              <p className="text-sm font-bold text-indigo-600 mt-2">{capitalizarNombres(atletaHistorial.atleta.nombre)} {capitalizarNombres(atletaHistorial.atleta.apellido)}</p>
-            </div>
 
             <div className="mb-4 flex-shrink-0">
               <div className="relative">

@@ -1,145 +1,178 @@
 import Image from 'next/image';
 import Link from 'next/link';
+import { Suspense } from 'react';
 import type { Metadata } from 'next';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUpRight } from 'lucide-react';
 import { PublicSite, raceDate } from '../_pagos/public-site';
 import { loadPublicRaces, type PublicRace } from '../_pagos/public-races';
-import { raceArchive } from '../inicio/wordpress-content';
-import { RacePhoto } from '../_pagos/race-art';
-import { actvPhotography } from '../_pagos/race-photography';
-import { RacePhotoSequence } from '../_pagos/race-photo-sequence';
+import { verifyPublicRegistration } from '../_pagos/public-registration';
+import { EditorialCover } from '../_pagos/editorial-cover';
+import { EditorialClose, PassageHeading, PassagePhoto } from '../_pagos/editorial-passage';
+import { actvPhotography, calendarPhotos, clubPhotos } from '../_pagos/race-photography';
+import layout from '../_pagos/public-site.module.css';
 import styles from './calendar.module.css';
+import { PublishedCalendar } from './published-calendar-section';
+import { CommunityCalendar } from './community-calendar-section';
+import { loadCommunityCalendar, openRegistrationOptions } from './community-calendar';
+import { calendarMatches, calendarSearchTerms } from './calendar-search';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Calendario de carreras | ACTV' };
 
 const price = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
 const monthLabel = new Intl.DateTimeFormat('es-MX', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-const dayOfWeek = new Intl.DateTimeFormat('es-MX', { weekday: 'short', timeZone: 'UTC' });
-const archivePhoto = raceArchive[0];
+const shortMonth = new Intl.DateTimeFormat('es-MX', { month: 'short', timeZone: 'UTC' });
 
-function groupByMonth(races: PublicRace[]) {
-  const months = new Map<string, PublicRace[]>();
-  for (const race of races) {
-    const month = race.date.slice(0, 7);
-    const entries = months.get(month);
-    if (entries) entries.push(race);
-    else months.set(month, [race]);
-  }
-  return months;
-}
+type Registration = PublicRace & { purchaseUrl: string | null };
 
-function searchKey(value: string) {
-  return value.toLocaleLowerCase('es-MX').normalize('NFD').replace(/\p{Diacritic}/gu, '');
-}
-
-function raceAvailability(race: PublicRace) {
+function raceAvailability(race: Registration) {
   if (race.phase === 'cancelled') return 'Cancelada';
   if (race.phase === 'postponed') return 'Aplazada';
   if (race.sales_paused) return 'Inscripciones pausadas';
   if (race.available <= 0) return 'Sin lugares disponibles';
+  if (!race.purchaseUrl) return 'Inscripción en línea no disponible';
   return `Desde ${price.format(race.price / 100)}`;
 }
 
 export default async function RacesPage({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
-  const { races, unavailable } = await loadPublicRaces();
-  const { q } = await searchParams;
+  const [{ races: salesRaces, unavailable }, community, { q }] = await Promise.all([
+    loadPublicRaces(), loadCommunityCalendar(), searchParams,
+  ]);
+  const communityRaces = Array.isArray(community) ? community : [];
+  const communityLinks = new Set(communityRaces.flatMap(race => race.registrationOptions.map(option => option.eventId + ':' + race.event_date)));
+  const races = salesRaces.filter(race => !communityLinks.has(race.event_id + ':' + race.date));
   const search = typeof q === 'string' ? q.trim().slice(0, 80) : '';
-  const terms = searchKey(search).split(/\s+/).filter(Boolean);
-  const results = terms.length ? races.filter(race => {
-    const searchable = searchKey([race.name, race.distance, race.venue].filter(Boolean).join(' '));
-    return terms.every(term => searchable.includes(term));
-  }) : races;
+  const terms = calendarSearchTerms(search);
+  const results = races.filter(race => calendarMatches(terms, race.name, race.distance, race.venue, race.date, raceDate(race.date)));
+  const visibleCommunityRaces = communityRaces.filter(race => calendarMatches(terms, race.name, race.organizer, race.distance, race.venue, race.event_date, raceDate(race.event_date), ...race.registrationOptions.filter(option => option.eventDate === race.event_date).flatMap(option => [option.name, option.distance])));
+  const registrations: Registration[] = await Promise.all(results.map(async race => ({
+    ...race,
+    purchaseUrl: race.available > 0 && !race.sales_paused && (!race.phase || race.phase === 'scheduled')
+      ? await verifyPublicRegistration({ eventId: race.event_id, slug: race.slug, date: race.date }) : null,
+  })));
+  const firstCommunitySale = visibleCommunityRaces.find(race => openRegistrationOptions(race.registrationOptions).length > 0);
+  const registrationEmpty = firstCommunitySale
+    ? 'Las fechas con folios se señalan en el calendario comunitario.'
+    : community === null ? 'No pudimos comprobar las inscripciones del calendario comunitario.'
+      : search ? `No hay inscripciones que coincidan con «${search}».` : 'Por ahora no hay inscripciones abiertas en ACTV.';
+  const months = Map.groupBy(registrations, race => race.date.slice(0, 7));
+
   return (
-    <PublicSite active="/carreras">
-      <div className={styles.page}>
-        <header className={styles.calendarHero}>
-          <h1 className={styles.title}>Calendario de carreras</h1>
-          <RacePhoto fallback={actvPhotography.roadRunners} className={styles.calendarHeroPhoto} decorative priority sizes="(max-width: 720px) 95vw, 70vw" />
-        </header>
-        <div className={styles.layout}>
-          <section aria-labelledby="upcoming-races">
-            <h2 id="upcoming-races" className={styles.sectionTitle}>Próximas carreras</h2>
-            {!unavailable && races.length > 0 && <form method="get" action="/carreras" className={styles.search}>
-              <label htmlFor="race-search">Buscar por carrera, distancia o sede</label>
+    <PublicSite editorial compact active="/carreras">
+      <EditorialCover title="Calendario de carreras" eyebrow="MATAMOROS Y ALREDEDORES" photos={calendarPhotos}>
+        <a className={layout.coverLink} href="#calendario-comunitario">
+          Calendario comunitario <ArrowDown size={17} aria-hidden="true" />
+        </a>
+      </EditorialCover>
+
+      <div className={styles.registrationBand}>
+        <nav className={layout.wrap + ' ' + styles.calendarNav} aria-label="Secciones del calendario">
+          <a className={layout.textLink} href="#upcoming-races">Inscripciones ACTV</a>
+          <a className={layout.textLink} href="#calendario-comunitario">Calendario comunitario</a>
+          <a className={layout.textLink} href="#published-calendar">Archivo 2026</a>
+        </nav>
+
+        <section id="upcoming-races" data-editorial-reveal className={layout.wrap + ' ' + styles.upcoming} aria-labelledby="registration-title">
+          <div className={styles.registrationIntro} data-editorial-enter>
+            <h2 id="registration-title">Inscripciones ACTV</h2>
+            <p>Compra tu folio para las carreras con inscripción en línea abierta.</p>
+            {firstCommunitySale && (
+              <a className={styles.inlineAction} href={'#community-race-' + firstCommunitySale.id}>
+                Ver carreras con folios disponibles <ArrowDown size={16} aria-hidden="true" />
+              </a>
+            )}
+          </div>
+          <div className={styles.registrationList} data-editorial-enter>
+            <form method="get" action="/carreras#upcoming-races" className={styles.search}>
+              <label htmlFor="race-search">Buscar en todo el calendario</label>
               <div>
-                <input className="actv-control" id="race-search" name="q" type="search" maxLength={80} defaultValue={search} />
+                <input className="actv-control" id="race-search" name="q" type="search" placeholder="Carrera, fecha, distancia o sede" maxLength={80} defaultValue={search} />
                 <button data-actv-command="secondary" type="submit">Buscar</button>
-                {search && <Link data-actv-nav-item="tabs" href="/carreras" className={styles.textLink}>Limpiar búsqueda</Link>}
+                {search && <Link className={layout.textLink} href="/carreras#upcoming-races">Limpiar búsqueda</Link>}
               </div>
-            </form>}
+            </form>
             {unavailable ? (
               <div className={styles.notice}>
-                <p role="alert">No pudimos cargar las carreras.</p>
-                <form action="/carreras" method="get">
-                  <button data-actv-command="text" type="submit" className={styles.textLink}>Volver a cargar</button>
+                <p role="alert">No pudimos cargar las carreras de ACTV en este momento.</p>
+                <form action="/carreras#upcoming-races" method="get">
+                  <button className={styles.inlineAction} type="submit">Volver a cargar</button>
                 </form>
               </div>
             ) : races.length === 0 ? (
-              <p className={styles.notice}>Aún no hay carreras publicadas en el calendario.</p>
-            ) : results.length === 0 ? (
-              <p className={styles.notice}>No hay carreras que coincidan con «{search}».</p>
+              <p className={styles.notice}>{registrationEmpty}</p>
+            ) : registrations.length === 0 ? (
+              <p className={styles.notice}>{firstCommunitySale ? registrationEmpty : `No hay inscripciones que coincidan con «${search}».`}</p>
             ) : (
-              <div className={styles.months}>
-                {Array.from(groupByMonth(results), ([month, entries]) => (
-                  <section key={month} aria-labelledby={'race-month-' + month}>
-                    <h3 id={'race-month-' + month} className={styles.month}>
-                      {monthLabel.format(new Date(month + '-01T12:00:00Z'))}
-                    </h3>
-                    <ul className={styles.races} role="list">
-                      {entries.map((race) => (
+              Array.from(months, ([month, entries]) => (
+                <section key={month} aria-labelledby={'race-month-' + month} className={styles.month}>
+                  <h3 id={'race-month-' + month}>{monthLabel.format(new Date(month + '-01T12:00:00Z'))}</h3>
+                  <ul>
+                    {entries.map(race => {
+                      const logistics = [
+                        race.distance !== 'Por confirmar' && race.distance, race.venue, race.start_time?.slice(0, 5),
+                      ].filter(Boolean).join(' · ');
+                      return (
                         <li key={race.event_id} className={styles.race}>
-                          <div className={styles.raceLead}>
-                            <RacePhoto src={race.image_url} fallback={actvPhotography.roadRunners} decorative
-                              className={styles.racePhoto} sizes="64px" />
-                            <time dateTime={race.date} className={styles.date}>
-                              <span className="sr-only">{raceDate(race.date)}</span>
-                              <span aria-hidden="true">{dayOfWeek.format(new Date(race.date + 'T12:00:00Z'))}</span>
-                              <strong aria-hidden="true">{race.date.slice(8, 10)}</strong>
-                            </time>
-                          </div>
+                          <time className={styles.date} dateTime={race.date}>
+                            <span className="sr-only">{raceDate(race.date)}</span>
+                            <span aria-hidden="true">{race.date.slice(-2)}</span>
+                            <small aria-hidden="true">{shortMonth.format(new Date(race.date + 'T12:00:00Z'))}</small>
+                          </time>
                           <div className={styles.raceDetails}>
                             <h4>{race.name}</h4>
-                            {race.distance && race.distance !== 'Por confirmar' && <p>{race.distance}</p>}
-                            {(race.venue || race.start_time) && <p>{[race.venue, race.start_time?.slice(0, 5)].filter(Boolean).join(' · ')}</p>}
+                            {logistics && <p>{logistics}</p>}
+                            <p className={styles.availability}>{raceAvailability(race)}</p>
                           </div>
-                          <div className={styles.entry}>
-                            <span>{raceAvailability(race)}</span>
-                            <Link data-actv-command="secondary" href={'/carreras/' + encodeURIComponent(race.slug)}>
+                          {race.purchaseUrl ? (
+                            <Link href={race.purchaseUrl} data-actv-command="primary" aria-label={'Comprar folio para ' + race.name}>
+                              Comprar folio <ArrowUpRight size={16} aria-hidden="true" />
+                            </Link>
+                          ) : (
+                            <Link className={layout.textLink} href={'/carreras/' + encodeURIComponent(race.slug)}>
                               Ver carrera<span className="sr-only"> {race.name}</span> <ArrowUpRight size={16} aria-hidden="true" />
                             </Link>
-                          </div>
+                          )}
                         </li>
-                      ))}
-                    </ul>
-                  </section>
-                ))}
-              </div>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ))
             )}
-          </section>
-          <aside className={styles.archive} aria-labelledby="calendar-archive">
-            <h2 id="calendar-archive" className={styles.sectionTitle}>Comunidad ACTV</h2>
-            <figure>
-              <div className={styles.photo}>
-                <Image
-                  src={archivePhoto.image}
-                  alt={archivePhoto.alt}
-                  fill
-                  loading="eager"
-                  sizes="(min-width: 944px) 16rem, (max-width: 336px) calc(100vw - 3rem), 18rem"
-                  className="object-cover"
-                />
-              </div>
-              <figcaption>{archivePhoto.title}</figcaption>
-            </figure>
-            <Link data-actv-nav-item="tabs" href="/inicio#race-archive-title" className={styles.textLink}>
-              Ver archivo de carreras <ArrowUpRight size={16} aria-hidden="true" />
-            </Link>
-          </aside>
-        </div>
-        <RacePhotoSequence id="calendar-photo-moments" title="Así se corren nuestras carreras"
-          order={['preparation', 'course', 'podium']} />
+          </div>
+        </section>
       </div>
+
+      <section data-editorial-reveal id="calendario-comunitario" className={styles.community + (search ? ' ' + styles.searchResults : '')} aria-labelledby="flyer-calendar-title">
+        <PassageHeading headingId="flyer-calendar-title" title={community === 'legacy' ? 'Calendario deportivo 2027' : 'Calendario comunitario'}>
+          <a className={layout.textLink} href="/historico/calendario-deportivo-matamoros-2027.png">
+            {community === 'legacy' ? 'Ver cartel original' : 'Ver cartel original de 2027'} <ArrowUpRight size={16} aria-hidden="true" />
+          </a>
+        </PassageHeading>
+        {!search && <div className={styles.communityPassage}>
+          <PassagePhoto compact>
+            <Image src={clubPhotos[2].src} alt={clubPhotos[2].alt} fill sizes="(max-width: 1450px) 92vw, 1340px" />
+          </PassagePhoto>
+          <p className={layout.wrap + ' ' + styles.photoCredit}>{clubPhotos[2].caption}</p>
+        </div>}
+        <div className={layout.wrap + ' ' + styles.calendarDates}>
+          <span id="calendario-2027" />
+          <CommunityCalendar entries={Array.isArray(community) ? visibleCommunityRaces : community} terms={terms} />
+        </div>
+      </section>
+
+      <section data-editorial-reveal id="published-calendar" className={styles.archive + (search ? ' ' + styles.searchResults : '')} aria-label="Calendario publicado">
+        <div className={layout.wrap + ' ' + styles.calendarDates}>
+          <Suspense fallback={<p className={styles.notice}>Cargando calendario publicado…</p>}>
+            <PublishedCalendar terms={terms} />
+          </Suspense>
+        </div>
+      </section>
+
+      <EditorialClose title="Eventos anteriores" headingId="past-races" photo={actvPhotography.norteno}>
+        <Link data-actv-command="primary" href="/eventos">Ver archivo de eventos <ArrowRight size={16} aria-hidden="true" /></Link>
+        <Link className={layout.textLink} href="/nosotros">¿Quiénes somos? <ArrowUpRight size={16} aria-hidden="true" /></Link>
+      </EditorialClose>
     </PublicSite>
   );
 }

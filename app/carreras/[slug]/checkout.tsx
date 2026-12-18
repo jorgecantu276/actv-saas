@@ -9,9 +9,10 @@ import {
   type Race, type StartedOrder, type StripeElementsPayment,
 } from '../../_pagos/api';
 import { PublicSite, raceDate } from '../../_pagos/public-site';
-import { RacePhoto } from '../../_pagos/race-art';
+import { EditorialClose } from '../../_pagos/editorial-passage';
 import { actvPhotography } from '../../_pagos/race-photography';
-import { RacePhotoSequence } from '../../_pagos/race-photo-sequence';
+import { RaceHeading, RaceDetailPhoto } from './race-heading';
+import layout from '../../_pagos/public-site.module.css';
 import styles from '../../_pagos/race-journey.module.css';
 import { consentFor } from '../../../lib/registration-contract';
 import { paymentRouteId } from '@/lib/actv-payment-paths';
@@ -28,6 +29,7 @@ type RequestIdentity = { eventId: string; idempotencyKey: string; provider?: Onl
 
 const errorSummaryId = 'checkout-error-summary';
 const formHeadingId = 'checkout-form-title';
+const beginEntryId = 'checkout-begin-entry';
 const reviewHeadingId = 'checkout-review-title';
 const paymentErrorId = 'checkout-payment-error';
 
@@ -199,7 +201,13 @@ export default function Checkout({ slug }: { slug: string }) {
   }, [checking, orderId, orderToken, usesMercadoPago]);
 
   useEffect(() => {
-    if (focusRequest) document.getElementById(focusRequest.target)?.focus();
+    if (!focusRequest) return;
+    const target = document.getElementById(focusRequest.target) ??
+      (focusRequest.target === formHeadingId ? document.getElementById(beginEntryId) : null);
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    const frame = requestAnimationFrame(() => target.scrollIntoView({ block: 'start', behavior: 'instant' }));
+    return () => cancelAnimationFrame(frame);
   }, [focusRequest]);
 
   useEffect(() => {
@@ -241,6 +249,7 @@ export default function Checkout({ slug }: { slug: string }) {
       })
       .catch((cause: unknown) => {
         if (request.signal.aborted) return;
+        setNeedsRefresh(true);
         setError(cause instanceof PaymentsError && cause.status === 404
           ? 'Esta carrera no tiene inscripciones en línea disponibles.'
           : 'No pudimos cargar la carrera. Intenta de nuevo.');
@@ -275,7 +284,21 @@ export default function Checkout({ slug }: { slug: string }) {
     amount + (race?.options.find(option => option.id === row.package)?.amountMinor ?? 0), 0);
   const hasUnselectedPackage = participants.some(row => row.package === '');
   const compactContext = entryStarted || reviewing || Boolean(reviewEdit);
-  const canRegister = race && race.phase !== 'cancelled' && !race.sales_paused &&
+  const showRacePage = !compactContext && !order && !recoveryFailed;
+
+  useEffect(() => {
+    if (race && !compactContext && !recovering && window.location.hash === '#registration-options') {
+      document.getElementById('registration-options')?.scrollIntoView();
+    }
+  }, [race, compactContext, recovering]);
+
+  useEffect(() => {
+    if (race && window.location.hash === '#informacion-carrera') {
+      document.getElementById('informacion-carrera')?.scrollIntoView();
+    }
+  }, [race]);
+
+  const canRegister = race && !needsRefresh && (!race.phase || race.phase === 'scheduled') && !race.sales_paused &&
     race.options.length > 0 && maxParticipants > 0 && providers.length > 0;
   const orderPhase = order?.race?.phase ?? race?.phase;
 
@@ -478,6 +501,7 @@ export default function Checkout({ slug }: { slug: string }) {
   }
 
   function refreshRace() {
+    setNeedsRefresh(true);
     setLoading(true);
     setRefreshNotice('');
     setShowErrors(false);
@@ -499,29 +523,23 @@ export default function Checkout({ slug }: { slug: string }) {
   }
 
   return (
-    <PublicSite active="/carreras">
-      <div className={styles.section} data-registration-intro={!compactContext}>
-      <Link data-actv-nav-item="tabs" className={styles.back} href="/carreras"><ArrowLeft size={16} aria-hidden="true" /> Calendario</Link>
-      <header className={`${compactContext ? styles.entryContext : styles.heading} ${styles.photoContext}`} data-compact={compactContext}>
-        <div>
-        {!compactContext && <p className={styles.kicker}>Detalles de la carrera</p>}
-        <h1>{race?.name ?? 'Inscripción a la carrera'}</h1>
-        {race && <p className={styles.raceMeta}>
+    <PublicSite editorial compact active="/carreras">
+      <RaceHeading title={race?.name ?? order?.race?.name ?? 'Inscripción a la carrera'} compact={!showRacePage}
+        meta={race && <>
           {race.date && <time dateTime={race.date}>{raceDate(race.date)}</time>}
           {race.start_time && <span>{race.start_time.slice(0, 5)} · Hora local</span>}
           {race.distance && race.distance !== 'Por confirmar' && <span>{race.distance}</span>}
           {race.venue && <span>{race.venue}</span>}
-        </p>}
-        {!compactContext && race?.description && <p className={styles.description}>{race.description}</p>}
-        </div>
-        <RacePhoto src={race?.image_url} fallback={actvPhotography.norteno} className={styles.contextPhoto}
-          sizes="(max-width: 620px) 95vw, 39vw" />
-      </header>
-      {race && !compactContext && <nav className={styles.raceGuideNav} aria-label="Información de la carrera">
-        {canRegister && <a data-actv-nav-item="tabs" href="#registration-options">Inscribirme</a>}
-        <a data-actv-nav-item="tabs" href="#informacion-carrera">Salida y entrega de kit</a>
-        <Link data-actv-nav-item="tabs" href="/mi-actv?pedidos=1#pedidos">Consultar mis pedidos</Link>
-      </nav>}
+        </>}
+        action={canRegister && showRacePage && !recovering && <a data-actv-command="primary" href="#registration-options">Paquetes e inscripción <ArrowRight size={19} aria-hidden="true" /></a>}>
+        <Link className={layout.textLink} href="/carreras"><ArrowLeft size={16} aria-hidden="true" /> Calendario</Link>
+
+        {race && showRacePage && <a className={layout.textLink} href="#informacion-carrera">Salida y entrega de kit</a>}
+        <Link className={layout.textLink} href="/mi-actv?pedidos=1#pedidos">Mis pedidos</Link>
+      </RaceHeading>
+      {showRacePage && race && <RaceDetailPhoto src={race.image_url} alt={race.name} />}
+      <div className={layout.wrap + ' ' + layout.page + ' ' + (showRacePage ? styles.raceDetailBody : styles.checkoutPage)} data-registration-intro={!compactContext}>
+      {showRacePage && race?.description && <p className={styles.description}>{race.description}</p>}
       {loading && <p role="status" className={styles.notice}>Cargando la carrera…</p>}
       {!race && error && (
         <>
@@ -536,16 +554,15 @@ export default function Checkout({ slug }: { slug: string }) {
           setRecovering(true); setRecoveryFailed(false); setRecoveryRound(round => round + 1);
         }}>Volver a consultar</button>
       </div>}
-      {order && <section className={`${styles.participant} actv-reveal`} aria-live="polite">
+      {order && <section className={styles.paymentPanel} aria-live="polite">
         {!payment && error && <p role="alert" className={styles.error}>{error}</p>}
-        {order.status === 'issued' && order.folios.length > 0 && <>
+        {order.status === 'issued' && <>
           <h2 data-actv-swap>{orderPhase === 'cancelled' ? 'Carrera cancelada' : orderPhase === 'postponed' ? 'Carrera aplazada'
-            : order.admissionStatusKnown === false && !orderPhase ? 'Pago registrado' : 'Inscripción confirmada'}</h2>
+            : !order.folios.length || order.receiptUnavailable || order.admissionStatusKnown === false ? 'Pago registrado' : 'Inscripción confirmada'}</h2>
           {orderPhase === 'cancelled' && <p>El pago quedó registrado. Los folios de esta carrera no permiten el acceso.</p>}
           {orderPhase === 'postponed' && <p>El pago quedó registrado. Consulta la fecha actualizada con el organizador.</p>}
-          {order.admissionStatusKnown === false && !orderPhase && <p>El estado de admisión está por verificar.</p>}
-          <ul>{order.folios.map(folio => <li key={folio}>Folio {folio}</li>)}</ul>
-          <Link data-actv-nav-item="tabs" className={styles.outline} href={orderStatusPath(order.orderId, order.orderToken)}>Consultar folios y recibo</Link>
+          {(!order.folios.length || order.receiptUnavailable || order.admissionStatusKnown === false) && <p>Consulta el estado del pedido para verificar el acceso a la carrera.</p>}
+          <ul>{order.folios.map(folio => <li key={folio}>Folio {folio}{order.receipt && !order.receipt.items.some(item => item.folio === folio && item.entryAllowed) && ' · Sin acceso vigente'}</li>)}</ul>
           {canRegister && orderPhase !== 'cancelled' && orderPhase !== 'postponed' && (
             <button data-actv-command="secondary" type="button" className={styles.outline} onClick={startAnotherRegistration}>Hacer otra inscripción</button>
           )}
@@ -577,6 +594,7 @@ export default function Checkout({ slug }: { slug: string }) {
             Cancelar el pedido
           </button>}
         </>)}
+        <Link data-actv-nav-item="tabs" className={styles.outline} href={orderStatusPath(order.orderId, order.orderToken)}>{order.status === 'issued' ? 'Consultar folios y recibo' : 'Consultar estado y guardar enlace del pedido'}</Link>
       </section>}
       {race && !order && !recovering && !recoveryFailed && (
         <>
@@ -591,25 +609,29 @@ export default function Checkout({ slug }: { slug: string }) {
           )}
           {!canRegister ? (
             <>
-              {!race.sales_paused && race.phase !== 'cancelled' && <p className={styles.notice}>No hay lugares disponibles para inscripción en línea.</p>}
+              {!race.sales_paused && race.phase !== 'cancelled' && <p className={styles.notice}>{needsRefresh ? 'Consulta la disponibilidad actualizada para continuar tu inscripción.' : race.phase === 'postponed'
+                ? 'Las inscripciones están cerradas mientras la carrera está aplazada.'
+                : race.available === 0 ? 'No hay lugares disponibles para inscripción en línea.' : 'La inscripción en línea no está disponible en este momento.'}</p>}
               {error && <p role="alert" className={styles.error}>{error}</p>}
               {race.phase !== 'cancelled' && <button data-actv-command="text" type="button" id="checkout-refresh-availability" className={styles.outline} onClick={refreshRace} disabled={loading}>Actualizar disponibilidad</button>}
             </>
           ) : (
             <>
             {!compactContext && <>
-            <section className={styles.workflowPanel} aria-labelledby="registration-options">
-              <h2 id="registration-options">Paquetes e inscripción</h2>
-              <ul className={styles.reviewItems}>
+            <section className={styles.racePackages} id="registration-options" aria-labelledby="registration-options-title">
+              <h2 id="registration-options-title">Paquetes e inscripción</h2>
+              <ul className={styles.racePackageRows}>
                 {race.options.map(option => <li key={option.id}><span>{option.name}</span><strong>{formattedPrice(option.amountMinor, option.currency)} {option.currency.toUpperCase()}</strong></li>)}
               </ul>
-              <p>Inscríbete sin cuenta. Puedes agregar acompañantes.</p>
-              <button data-actv-command="primary" type="button" className={styles.action + ' ' + styles.beginEntry} onClick={beginEntry}>
-                Empezar inscripción <ArrowRight size={19} aria-hidden="true" />
-              </button>
+              <div className={styles.packageActions}>
+                <p>Inscríbete sin cuenta. Puedes agregar acompañantes.</p>
+                <button id={beginEntryId} data-actv-command="primary" type="button" className={styles.action} onClick={beginEntry}>
+                  Empezar inscripción <ArrowRight size={19} aria-hidden="true" />
+                </button>
+              </div>
             </section>
             </>}
-            <form noValidate onSubmit={startCheckout} className={styles.layout + (reviewEdit ? ' ' + styles.focusedEdit : '')}>
+            {compactContext && <form method="post" noValidate onSubmit={startCheckout} className={styles.layout + (reviewEdit ? ' ' + styles.focusedEdit : '')}>
               {reviewing ? <section key="review" className={`${styles.fields} actv-reveal`} aria-labelledby={reviewHeadingId}>
                 <h2 id={reviewHeadingId} className={styles.workflowTitle} tabIndex={-1}>2. Revisa tu inscripción</h2>
                 <div className={styles.reviewContact}>
@@ -667,7 +689,7 @@ export default function Checkout({ slug }: { slug: string }) {
                     aria-describedby={emailId + '-hint' + (issuesByField.has(emailId) ? ' ' + emailId + '-error' : '')}
                     required maxLength={250} />
                   {issuesByField.has(emailId) && <p className={styles.fieldError} id={emailId + '-error'}>{issuesByField.get(emailId)}</p>}
-                  {entryStarted && !providerLocked && !reviewEdit && <button data-actv-command="text" type="button" className={styles.textButton} onClick={discardDraft}>Borrar borrador</button>}
+                  {entryStarted && !providerLocked && !reviewEdit && <button data-actv-command="text" type="button" className={styles.textButton} onClick={() => { discardDraft(); focus(beginEntryId); }}>Borrar borrador</button>}
                 </div>}
                 {!reviewEdit && participants.length > 1 && <ul className={styles.participantPicker} aria-label="Participantes" role="list">
                   {participants.map((participant, index) => <li key={participant.rowId}>
@@ -720,24 +742,33 @@ export default function Checkout({ slug }: { slug: string }) {
                   </button>}
                 </div>
               </aside>
-            </form>
+            </form>}
             </>
           )}
         </>
       )}
-      {race && <section id="informacion-carrera" className={styles.raceGuide} aria-labelledby="race-guide-title">
-        <div>
-          <h2 id="race-guide-title">Salida y entrega de kit</h2>
-          {race.phase === 'cancelled' ? <p>La carrera está cancelada. Consulta el estado de tu pedido desde Mi ACTV.</p> : <dl>
-            <div><dt>Salida</dt><dd>{[race.venue, race.start_time && race.start_time.slice(0, 5) + ' h · Hora local'].filter(Boolean).join(' · ') || 'Por confirmar'}</dd></div>
-            <div><dt>Entrega de kit</dt><dd>{race.pickup_details || 'Por confirmar'}</dd></div>
-          </dl>}
-        </div>
-        <RacePhoto fallback={actvPhotography.expo} className={styles.raceGuidePhoto} sizes="(max-width: 620px) 90vw, 290px" />
-      </section>}
-      {!compactContext && <RacePhotoSequence id="event-photo-moments" title="Carreras de ACTV en imágenes"
-        order={['start', 'course', 'community']} />}
       </div>
+      {race && (showRacePage ? (
+        <EditorialClose title="Salida y entrega de kit" headingId="race-guide-title" id="informacion-carrera" photo={actvPhotography.runners}>
+          <RaceLogisticsDetails race={race} />
+        </EditorialClose>
+      ) : (
+        <section id="informacion-carrera" className={styles.checkoutClosing} aria-labelledby="race-guide-title" data-editorial-reveal>
+          <div className={layout.wrap + ' ' + styles.checkoutClosingLayout}>
+            <h2 id="race-guide-title" data-editorial-enter>Salida y entrega de kit</h2>
+            <div data-editorial-enter><RaceLogisticsDetails race={race} /></div>
+          </div>
+        </section>
+      ))}
     </PublicSite>
   );
+}
+
+function RaceLogisticsDetails({ race }: { race: Race }) {
+  return <div className={styles.raceLogisticsDetails}>
+    {race.phase === 'cancelled' ? <p>La carrera está cancelada. Consulta el estado de tu pedido desde Mi ACTV.</p> : <dl>
+      <div><dt>Salida</dt><dd>{[race.venue, race.start_time && race.start_time.slice(0, 5) + ' h · Hora local'].filter(Boolean).join(' · ') || 'Por confirmar'}</dd></div>
+      <div><dt>Entrega de kit</dt><dd>{race.pickup_details || 'Por confirmar'}</dd></div>
+    </dl>}
+  </div>;
 }

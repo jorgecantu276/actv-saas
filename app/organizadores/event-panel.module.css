@@ -308,3 +308,20 @@
     margin: 0 .65rem 0 0;
   }
 }
+
+.panel { border-top-color: var(--actv-night); color: var(--actv-ink); }
+.header h2, .dialog h3 {
+  font-family: var(--actv-ui);
+  font-style: normal;
+  letter-spacing: -.045em;
+}
+.totals {
+  border: 0;
+  border-radius: var(--actv-photo-edge);
+  background: var(--actv-night);
+  color: var(--actv-night-ink);
+}
+.totals div, .totals div:first-child { padding: clamp(.55rem, 2vw, 1.15rem); }
+.totals div + div { border-left-color: var(--actv-night-edge); }
+.totals dt { color: var(--actv-night-muted); }
+.totals dd { color: var(--actv-highlight); font-family: var(--actv-ui); font-style: normal; }

@@ -39,3 +39,16 @@ export function paymentLoginPath(scope?: PaymentScope, returnToReports = false) 
   params.set('continuar', 'pagos');
   return '/operaciones?' + params;
 }
+
+export type OperationsView = 'roster' | 'sales' | 'kits' | 'reports' | 'settings';
+const operationViews: Record<OperationsView, string> = {
+  roster: '', sales: 'caja', kits: 'kits', reports: 'reportes', settings: 'configuracion',
+};
+export function operationsView(value: unknown): OperationsView {
+  return (Object.entries(operationViews).find(([, query]) => query === value)?.[0] as OperationsView | undefined) ?? 'roster';
+}
+export function operationsStationPath(eventId: string, view: OperationsView = 'roster') {
+  const params = new URLSearchParams({ evento: eventId });
+  if (operationViews[view]) params.set('vista', operationViews[view]);
+  return '/operaciones?' + params;
+}

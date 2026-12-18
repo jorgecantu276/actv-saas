@@ -1,7 +1,7 @@
 'use client';
 
 import station from './SaleStation.module.css';
-import { Banknote, ChevronDown, CreditCard, Wallet } from 'lucide-react';
+import { Banknote, ChevronDown, CreditCard, Printer, Wallet, Activity, RefreshCw, Copy, Check } from 'lucide-react';
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { supabase } from '../lib/supabase';
@@ -113,11 +113,13 @@ function readOrder(data: StaffOrder): StaffOrder {
 
 type CajaProps = {
   children: ReactNode;
+  receiptLookup: ReactNode;
   eventId: string;
   saleBlock?: string;
   userId: string;
   cart: Cart | null;
   estimate: number;
+  remainingCapacity?: number | null;
   onLock: (locked: boolean) => void;
   onReceipt: (order: StaffOrder, cart: Cart, method: Channel) => void | Promise<void>;
 };
@@ -125,7 +127,7 @@ export default function CajaCobros(props: CajaProps) {
   const ready = useClientReady();
   return ready ? <CajaBody key={props.userId} {...props} /> : null;
 }
-function CajaBody({ eventId, userId, cart, estimate, onLock, onReceipt, children, saleBlock }: CajaProps) {
+function CajaBody({ eventId, userId, cart, estimate, remainingCapacity, onLock, onReceipt, children, saleBlock, receiptLookup }: CajaProps) {
   const key = `actv-caja-cobro:${userId}`;
   const [restored] = useState(() => {
     try { const saved = sessionStorage.getItem(key); return { draft: saved ? JSON.parse(saved) as Draft : null, failed: false }; }
@@ -138,6 +140,7 @@ function CajaBody({ eventId, userId, cart, estimate, onLock, onReceipt, children
   const [shiftKnown, setShiftKnown] = useState(false);
   const [closedShift, setClosedShift] = useState<Shift | null>(null);
   const [shiftAmount, setShiftAmount] = useState('');
+  const [copiedOrder, setCopiedOrder] = useState<string | null>(null);
   const [tender, setTender] = useState(restored.draft?.received === undefined ? '' : (restored.draft.received / 100).toFixed(2));
   const [message, setMessage] = useState(restored.failed ? 'La sesión local de Caja no está disponible. Recupera cualquier cobro con conciliación antes de continuar.' : '');
   const [reader, setReader] = useState<{ status: string | null; provider: string | null }>({ status: null, provider: null });
@@ -146,7 +149,7 @@ function CajaBody({ eventId, userId, cart, estimate, onLock, onReceipt, children
   const [pauseReason, setPauseReason] = useState('');
   const [recent, setRecent] = useState<RecoverableOrder[]>([]);
   const [recoveryId, setRecoveryId] = useState('');
-  const [tool, setTool] = useState<'shift' | 'recovery' | null>(null);
+  const [tool, setTool] = useState<'shift' | 'recovery' | 'receipt' | null>(null);
   const shiftPanel = useRef<HTMLElement>(null);
   const orderPanel = useRef<HTMLElement>(null);
   const busy = useRef(false);
@@ -438,18 +441,23 @@ function CajaBody({ eventId, userId, cart, estimate, onLock, onReceipt, children
   const readerLabel = reader.status ?? reader.provider;
   const shiftOpen = tool === 'shift';
   const recoveryOpen = tool === 'recovery';
+  const receiptOpen = tool === 'receipt';
 
   return (
-    <div className="space-y-4">
+    <div className={station.cashDesk}>
       <div className={station.shiftBar}>
-        <span className={station.shiftIcon}><Wallet size={18} aria-hidden="true" /></span>
-        <p className={station.shiftStatus}>
-          <strong className="block text-[var(--actv-ink)]">{shift ? 'Turno abierto' : shiftKnown ? 'Sin turno de efectivo' : 'Turno sin confirmar'}</strong>
-          {shift && <span className="tabular-nums">Efectivo esperado {formatMoney(shift.expected)} MXN</span>}
-        </p>
+        <div className={station.shiftIdentity}>
+          <span className={station.shiftIcon}><Wallet size={19} aria-hidden="true" /></span>
+          <div className={station.shiftStatus}>
+            <strong>{shift ? 'Turno abierto' : shiftKnown ? 'Sin turno de efectivo' : 'Turno sin confirmar'}</strong>
+            {shift && <span className="tabular-nums">Efectivo esperado {formatMoney(shift.expected)} MXN</span>}
+          </div>
+          {remainingCapacity != null && <div className={station.capacity}><strong>{remainingCapacity}</strong><span>{remainingCapacity === 1 ? 'lugar disponible' : 'lugares disponibles'}</span></div>}
+        </div>
         <div className={station.shiftActions}>
-          <button data-actv-command="secondary" data-actv-disclosure type="button" aria-expanded={shiftOpen} aria-controls="caja-turno"
-            onClick={() => setTool(shiftOpen ? null : 'shift')}>{shift ? 'Gestionar turno' : 'Turno de efectivo'} <ChevronDown size={15} data-actv-chevron aria-hidden="true" /></button>
+          <button data-actv-command="secondary" type="button" aria-expanded={receiptOpen} aria-controls="caja-receipt" onClick={() => setTool(receiptOpen ? null : 'receipt')}><Printer size={17} aria-hidden="true" /> Reimprimir recibo</button>
+          <button data-actv-command={shiftKnown && !shift ? "primary" : "secondary"} data-actv-disclosure type="button" aria-expanded={shiftOpen} aria-controls="caja-turno"
+            onClick={() => {setTool(shiftOpen ? null : 'shift');if(!shiftOpen) requestAnimationFrame(() => shiftPanel.current?.focus());}}>{shift ? 'Gestionar turno' : shiftKnown ? 'Abrir turno de efectivo' : 'Consultar turno'} <ChevronDown size={15} data-actv-chevron aria-hidden="true" /></button>
           <button data-actv-command="secondary" data-actv-disclosure type="button" aria-expanded={recoveryOpen} aria-controls="caja-recovery"
             onClick={() => setTool(recoveryOpen ? null : 'recovery')}>Recuperar orden <ChevronDown size={15} data-actv-chevron aria-hidden="true" /></button>
         </div>
@@ -457,6 +465,9 @@ function CajaBody({ eventId, userId, cart, estimate, onLock, onReceipt, children
       <p className={closedShift ? 'actv-feedback rounded-lg bg-green-50 p-3 text-sm text-green-900' : 'sr-only'} role="status">
         {closedShift && <>Cierre registrado. Esperado {formatMoney(closedShift.expected)} · contado {formatMoney(closedShift.counted ?? 0)} · diferencia {formatMoney(closedShift.variance ?? 0)}.</>}
       </p>
+      <section id="caja-receipt" hidden={!receiptOpen} aria-label="Reimpresión de recibos" className="rounded-xl border border-[var(--actv-rule)] bg-[var(--actv-control-paper)] p-4">
+        {receiptLookup}
+      </section>
       <section id="caja-turno" ref={shiftPanel} tabIndex={-1} hidden={!shiftOpen} aria-label="Turno de caja"
         className={`rounded-xl border border-[var(--actv-rule)] bg-[var(--actv-control-paper)] p-4 ${shiftOpen ? 'actv-reveal' : ''}`}>
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -546,23 +557,36 @@ function CajaBody({ eventId, userId, cart, estimate, onLock, onReceipt, children
             }}>Abre un turno</button> antes de preparar este cobro en efectivo.
           </p>}
           <button data-actv-command="primary" type="button" disabled={!ready || loading || (!draft && (!cart || !sales || sales.paused || !policyReady || (channel === 'cash' && !shift)))}
-            className={station.prepare} onClick={prepare}>{draft ? 'Recuperar orden' : 'Preparar orden'}</button>
+            className={station.prepare} onClick={prepare}>{draft ? 'Recuperar orden' : 'Continuar al cobro'}</button>
         </>}
         {order && (
           <>
-            <p role="status" className="text-sm text-slate-700">
-              <strong>{expired ? 'Reserva vencida · verificar cobro' : orderLabels[order.state]}</strong> · {cash ? 'Efectivo' : 'Stripe Terminal'}
-              <span className="block break-all text-xs text-slate-500">Orden {order.order_id}</span>
-              {pending && <span className="block text-xs text-slate-500">Reserva hasta {new Date(order.expires_at).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Matamoros' })} (Matamoros)</span>}
-            </p>
+            <div className={station.orderMeta}>
+              <p role="status" className={station.orderStatus} data-order-state={expired ? 'review' : order.state}>
+                <span aria-hidden="true"/><strong>{expired ? 'Reserva vencida · verificar cobro' : orderLabels[order.state]}</strong>
+              </p>
+              <p className={station.orderMethod}>{cash ? 'Efectivo' : 'Stripe Terminal'}{pending && <> · Reserva hasta {new Date(order.expires_at).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Matamoros' })}</>}</p>
+              <div className={station.orderReference}><div><span>Referencia de orden</span><code>{order.order_id}</code></div>
+                <button data-actv-command="text" type="button" aria-label="Copiar referencia de orden" onClick={() => {
+                  if (!navigator.clipboard) {
+                    setMessage('Selecciona la referencia de la orden para copiarla.');
+                    return;
+                  }
+                  void navigator.clipboard.writeText(order.order_id).then(() => setCopiedOrder(order.order_id), () => setMessage('No se pudo copiar. Selecciona la referencia de la orden.'));
+                }}>{copiedOrder === order.order_id ? <Check size={17} aria-hidden="true" /> : <Copy size={17} aria-hidden="true" />} {copiedOrder === order.order_id ? 'Copiada' : 'Copiar'}</button>
+              </div>
+            </div>
             {pending && cash && (
               <>
-                <label className="block max-w-xs text-xs font-semibold text-slate-700">
-                  Efectivo recibido (MXN)
-                  <input className={field} value={tender} inputMode="decimal" disabled={loading || hasUnresolvedTender} onChange={event => setTender(event.target.value)} placeholder="0.00" />
-                </label>
-                {received !== null && <p className="text-sm tabular-nums text-slate-700" aria-live="polite">
-                  {received >= order.amount ? <>Cambio <strong>{formatMoney(received - order.amount)}</strong></>
+                <div data-console-cash-tender>
+                  <label className="block text-sm font-semibold text-slate-700">
+                    Efectivo recibido (MXN)
+                    <input className={field} value={tender} inputMode="decimal" disabled={loading || hasUnresolvedTender} onChange={event => setTender(event.target.value)} placeholder="0.00" />
+                  </label>
+                  <button data-actv-command="secondary" type="button" disabled={loading || hasUnresolvedTender || expired} onClick={() => setTender((order.amount / 100).toFixed(2))}>Pago exacto</button>
+                </div>
+                {received !== null && <p data-console-cash-change data-short={received < order.amount} className="tabular-nums" aria-live="polite">
+                  {received >= order.amount ? <>Cambio a entregar <strong>{formatMoney(received - order.amount)}</strong></>
                     : <>Faltan <strong>{formatMoney(order.amount - received)}</strong></>}
                 </p>}
                 <div className="flex flex-wrap gap-2">
@@ -600,21 +624,25 @@ function CajaBody({ eventId, userId, cart, estimate, onLock, onReceipt, children
         )}
       </section>
       </div>
-      {sales?.can_manage && <details className="rounded-xl border border-[var(--actv-rule)] bg-[var(--actv-control-paper)] p-4">
-        <summary data-actv-disclosure className="cursor-pointer font-semibold">Estado general de ventas</summary>
-        <div className="mt-3">
+      {sales?.can_manage && <details data-console-disclosure className={station.salesControl}>
+        <summary data-actv-disclosure>
+          <Activity size={20} aria-hidden="true" />
+          <span data-console-disclosure-copy><strong>Estado general de ventas</strong><span data-console-status={sales.paused ? "paused" : "active"}>{sales.paused ? "Ventas pausadas" : "Ventas habilitadas"}</span></span>
+          <ChevronDown size={20} data-actv-chevron aria-hidden="true" />
+        </summary>
+        <div data-console-disclosure-body>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-black text-slate-900">{sales ? (sales.paused ? 'Ventas pausadas' : 'Ventas habilitadas') : 'Consultar estado de ventas'}</h3>
-            <p className="mt-1 text-sm text-slate-600">{sales?.reason ?? 'El servidor confirma si se pueden crear órdenes nuevas.'}</p>
+            <h3 className="font-semibold">Control de ventas de la carrera</h3>
+            <p className="mt-1 text-sm text-slate-600">{sales.reason || 'El servidor confirma si se pueden crear órdenes nuevas.'}</p>
           </div>
-          <button data-actv-command="text" type="button" disabled={loading} onClick={() => void run(readRecovery)}>Consultar ventas</button>
+          <button data-actv-command="text" type="button" disabled={loading} onClick={() => void run(readRecovery)}><RefreshCw size={16} aria-hidden="true" /> Consultar ventas</button>
         </div>
-        <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={changeSales}>
-          <label className="text-xs font-semibold text-slate-700">Motivo operativo
+        <form data-console-disclosure-form onSubmit={changeSales}>
+          <label className="text-sm font-semibold">Motivo operativo
             <input className={field} value={pauseReason} minLength={5} maxLength={500} required onChange={event => setPauseReason(event.target.value)} />
           </label>
-          <button data-actv-command={sales.paused ? 'secondary' : 'danger'} type="submit" disabled={loading}>{sales.paused ? 'Reanudar ventas' : 'Pausar ventas nuevas'}</button>
+          <button data-actv-command={sales.paused ? 'primary' : 'danger'} type="submit" disabled={loading}>{sales.paused ? 'Reanudar ventas' : 'Pausar ventas nuevas'}</button>
         </form>
         </div>
       </details>}

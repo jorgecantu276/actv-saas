@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_on": "2026-12-11",
+  "updated_on": "2026-12-18",
   "purpose": "Single current record for discovery decisions, known defects and required acceptance. Dated research is supporting evidence, not a competing task list.",
   "readiness": "NOT_QUALIFIED",
   "capability_inventory_complete": false,
@@ -171,6 +171,24 @@
       "scope": "2026-12-11_hosted_staging_readback",
       "reference": "ACTV-staging-readback.json from read-only Supabase CLI and staging /api/version. Canceled run https://github.com/jorgecantu276/actv-saas/actions/runs/48705055220.",
       "supports": "The live ledger has 38 migrations plus the legacy baseline, with all 39 hashes matching the local candidate. Staging reports sales paused and frontend f6e554a. Checkout, organizer-connect and Stripe Terminal are active at version 7. Mercado Pago Connect and four forward UI migrations are pending. This readback supplies no provider acceptance evidence."
+    },
+    {
+      "id": "E17",
+      "scope": "2026-12-18_aggregate_source_candidate_and_synthetic_ui",
+      "reference": "docs/actv-sprint-discoveries.md; docs/registration-operations.md; candidate migrations 151–154 and local synthetic browser fixtures",
+      "supports": "Read-only legacy usage and access-control catalog findings, scoped source and dependency changes, consolidated operational and UI debt. No deployment, real financial or physical-device acceptance, or hosted RLS qualification."
+    },
+    {
+      "id": "E18",
+      "scope": "2026-12-18_followup_local_native_postgresql_and_synthetic_browser",
+      "reference": "docs/actv-sprint-discoveries.md; docs/platform-access.md; docs/wordpress-preservation.md; tests/staging/{platform-access,directory-pages,organizer-participant-scope,community-options}.sql; migrations 155–158",
+      "supports": "Fresh PostgreSQL 18 SQL workloads with synthetic provider proof and 1500 buyers, 40 portal assertions, local Edge+SQL rehearsal, complete legacy schema-only migration with synthetic Auth/Storage tables and four direct role/workflow test transactions; decisions and candidate source/fixture improvements. Hosted Supabase/Auth/Storage API, actual providers/equipment, approved origin and production qualification remain pending."
+    },
+    {
+      "id": "E19",
+      "scope": "2026-12-18_native_access_retained_data_and_read_only_hosted_metadata",
+      "reference": "docs/actv-sprint-discoveries.md; docs/legacy-adoption.md; docs/legacy-interim-containment.md; scripts/native-workflow-rehearsal.mjs; migrations 159–163",
+      "supports": "Independent isolated PostgreSQL tests exercise permission restrictions, event and athlete writes, retained records and unambiguous evidence, legacy containment and consistent exports. Staging migration ledger readback matches committed migrations through 150. Full hosted workflows, physical devices and approved production containment/cutover remain unqualified."
     }
   ],
   "benchmark_method": {
@@ -224,7 +242,10 @@
       ],
       "existing_evidence": [
         "E3",
-        "E4"
+        "E4",
+        "E17",
+        "E18",
+        "E19"
       ],
       "source_targets": [
         "components/TabEntregaKits.tsx",
@@ -278,7 +299,10 @@
       ],
       "existing_evidence": [
         "E4",
-        "E6"
+        "E6",
+        "E17",
+        "E18",
+        "E19"
       ],
       "source_targets": [
         "components/TabCaja.tsx",
@@ -320,7 +344,10 @@
         "actv_operations"
       ],
       "existing_evidence": [
-        "E6"
+        "E6",
+        "E17",
+        "E18",
+        "E19"
       ],
       "source_targets": [
         "supabase/functions/_shared/orders.ts",
@@ -370,7 +397,10 @@
       ],
       "existing_evidence": [
         "E1",
-        "E2"
+        "E2",
+        "E17",
+        "E18",
+        "E19"
       ],
       "source_targets": [
         "supabase/migrations/20261114011400_actv_mercadopago.sql",
@@ -420,7 +450,10 @@
         "actv_finance"
       ],
       "existing_evidence": [
-        "E6"
+        "E6",
+        "E17",
+        "E18",
+        "E19"
       ],
       "source_targets": [
         "components/TabEventos.tsx",
@@ -471,7 +504,8 @@
       ],
       "existing_evidence": [
         "E4",
-        "E6"
+        "E6",
+        "E17"
       ],
       "source_targets": [
         "components/TabEntregaKits.tsx",
@@ -523,7 +557,10 @@
       "existing_evidence": [
         "E2",
         "E5",
-        "E6"
+        "E6",
+        "E17",
+        "E18",
+        "E19"
       ],
       "source_targets": [
         "tests/staging-payments.mjs",
@@ -578,7 +615,10 @@
         "actv_operations"
       ],
       "existing_evidence": [
-        "E6"
+        "E6",
+        "E17",
+        "E18",
+        "E19"
       ],
       "source_targets": [
         "docs/wordpress-preservation.md",
@@ -589,7 +629,7 @@
       "decision": {
         "status": "OPEN",
         "owner_role": "actv_operations",
-        "required": "Choose public origin and retained/redirected/authorized-retired destination for every inventoried route; identify DNS/routing owners."
+        "required": "ACTV decided 2026-12-18 that actv.mx opens Inicio, pdv.actv.mx opens staff operations, and marketplace remains at its retained destination. Source routes implement this decision. Confirm DNS/reverse-proxy owners, the distinct retained WordPress media/account/store origin, actual origin binding and all final route destinations before cutover."
       },
       "invariants": [
         "Preserve existing store/account/reset and retained content by correct links/routing; excluded imports do not become a continuity dependency."
@@ -622,7 +662,10 @@
         "E5",
         "E6",
         "E16",
-        "E15"
+        "E15",
+        "E17",
+        "E18",
+        "E19"
       ],
       "source_targets": [
         ".github/workflows/actv-pdv.yml",
@@ -657,7 +700,10 @@
         "E1",
         "E2",
         "E5",
-        "E14"
+        "E14",
+        "E17",
+        "E18",
+        "E19"
       ],
       "source_targets": [
         "supabase/functions/",
@@ -689,7 +735,8 @@
         "actv_operations"
       ],
       "existing_evidence": [
-        "E6"
+        "E6",
+        "E17"
       ],
       "source_targets": [
         "components/TabCaja.tsx",
@@ -727,7 +774,9 @@
         "E2",
         "E3",
         "E7",
-        "E16"
+        "E16",
+        "E17",
+        "E19"
       ],
       "source_targets": [
         "supabase/operations/",
@@ -767,7 +816,8 @@
       ],
       "existing_evidence": [
         "E2",
-        "E6"
+        "E6",
+        "E17"
       ],
       "source_targets": [
         "public/manifest.json",
@@ -812,7 +862,10 @@
       "existing_evidence": [
         "E3",
         "E4",
-        "E8"
+        "E8",
+        "E17",
+        "E18",
+        "E19"
       ],
       "source_targets": [
         "app/carreras/[slug]/checkout.tsx",
@@ -829,7 +882,7 @@
       "decision": {
         "status": "OPEN",
         "owner_role": "actv_legal_reviewer",
-        "required": "Identify actual controller(s), purposes and data classes, consent or documented exception, privacy contact, retained-store boundary, vendor/organizer roles and cross-border treatment. Decide minor admission/representation and the 2026 decree's scope against actual features, including public sharing. No new social, biometric or age-service feature is presumed."
+        "required": "Identify actual controller(s), purposes and data classes, consent or documented exception, privacy contact, retained-store boundary, vendor/organizer roles and cross-border treatment. Decide minor admission/representation and the 2026 decree's scope against actual features, including public sharing. No new social, biometric or age-service feature is presumed. ACTV decided 2026-12-18 that organizer membership exposes only participant name, folio, package, shirt size and attendance for owned races; assigned staff authority remains separate. Other privacy/legal decisions remain open."
       },
       "invariants": [
         "Preserve private personal race history; optional public sharing starts private and is separately revocable. A sport waiver is not automatically privacy consent, guardian authority or consent to publish kit evidence.",
@@ -878,7 +931,8 @@
       "existing_evidence": [
         "E1",
         "E2",
-        "E8"
+        "E8",
+        "E17"
       ],
       "source_targets": [
         "app/carreras/[slug]/checkout.tsx",

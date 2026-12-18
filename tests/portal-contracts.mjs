@@ -101,7 +101,10 @@ try {
   await denied('actv_claim_runner_folio', [race.event_id, folio], outsider);
   await denied('actv_claim_runner_folio', [race.event_id, folio], runner);
   const roster = await rpc('actv_organizer_attendance', [race.event_id], owner);
-  const registration = roster.registrations.find(entry => entry.folio === folio).registration_id;
+  const organizerRow = roster.registrations.find(entry => entry.folio === folio);
+  assert.deepEqual(Object.keys(organizerRow).sort(), ['attended','can_mark_attendance','folio','name','package','registration_id','shirt_size']);
+  const registration = organizerRow.registration_id;
+  assertions++;
   const token = randomUUID().replaceAll('-', '') + randomUUID().replaceAll('-', '');
   await rpc('actv_create_participant_invitation', [registration,email,randomUUID(),token,'Verified purchase contact for synthetic runner','buyer_contact'],runner);
   assert.equal((await rpc('actv_accept_participant_invitation',[token],runner)).registration_id,registration);

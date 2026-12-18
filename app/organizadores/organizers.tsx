@@ -1,17 +1,16 @@
 'use client';
 
 import type { Session } from '@supabase/supabase-js';
-import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronRight, Globe2, LogOut, MapPin, Plus, RefreshCw, WalletCards } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUpRight, CalendarDays, ChevronDown, ClipboardList, Globe, LayoutDashboard, LogOut, Menu, Plus, RefreshCw, Search, UserRound, WalletCards } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AccountEntry } from '@/app/_pagos/account-entry';
 import { supabase } from '@/lib/supabase';
+import { operationsStationPath } from '@/lib/actv-payment-paths';
 import { goToStripe, paymentFunction, PaymentsError } from '../_pagos/api';
-import { PublicSite } from '../_pagos/public-site';
-import { RacePhoto } from '../_pagos/race-art';
-import { actvPhotography } from '../_pagos/race-photography';
-import journey from '../_pagos/race-journey.module.css';
+import { ActvMasthead } from '../_pagos/actv-masthead';
+import { actvDisplay } from '../_pagos/public-type';
 import { PaymentAlert } from '../_pagos/ui';
 import styles from './organizers.module.css';
 
@@ -57,7 +56,7 @@ type EventDetail = {
   slug: string;
   date: string;
   distance: string | null;
-  capacity: number;
+  capacity: number | null;
   live_mode: boolean;
   public_details?: RaceDetails;
 };
@@ -85,6 +84,9 @@ function OrganizerHome() {
   const [profile, setProfile] = useState<OrganizerHomeData | null>(null);
   const [organizerName, setOrganizerName] = useState('');
   const [eventName, setEventName] = useState('');
+  const [createOpen, setCreateOpen] = useState(false);
+  const [raceQuery, setRaceQuery] = useState('');
+  const raceNameField = useRef<HTMLInputElement>(null);
   const [eventSlug, setEventSlug] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refresh, setRefresh] = useState(0);
@@ -95,6 +97,28 @@ function OrganizerHome() {
   const raceDateLimit = new Date(earliestRaceDate + 'T00:00:00Z');
   raceDateLimit.setUTCDate(raceDateLimit.getUTCDate() + 3650);
   const latestRaceDate = raceDateLimit.toISOString().slice(0, 10);
+  const showCreate = createOpen || profile?.events.length === 0;
+  const search = raceQuery.trim().toLocaleLowerCase('es-MX');
+  const races = (profile?.events ?? []).filter(race => [race.name, race.date].join(' ').toLocaleLowerCase('es-MX').includes(search)).sort((a,b) => {
+    const upcomingA = a.date >= earliestRaceDate;
+    const upcomingB = b.date >= earliestRaceDate;
+    return upcomingA === upcomingB ? (upcomingA ? a.date.localeCompare(b.date) : b.date.localeCompare(a.date)) : upcomingA ? -1 : 1;
+  });
+
+  const raceGroups = new Map<string, OrganizerEvent[]>();
+  for (const race of races) {
+    const group = raceGroups.get(race.date) ?? [];
+    group.push(race);
+    raceGroups.set(race.date, group);
+  }
+  const dateGroups = [
+    { label: 'Próximas carreras', groups: [...raceGroups].filter(([date]) => date >= earliestRaceDate) },
+    { label: 'Carreras anteriores', groups: [...raceGroups].filter(([date]) => date < earliestRaceDate) },
+  ];
+
+  useEffect(() => {
+    if (createOpen) raceNameField.current?.focus();
+  }, [createOpen]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -217,10 +241,10 @@ function OrganizerHome() {
       )}
       {notice && <p role="status" className={styles.notice}>{notice}</p>}
       {profile && !profile.organizer_id && (
-        <section className={styles.signup} aria-labelledby="organizer-profile-title">
+        <section className={styles.signup} data-editorial-reveal aria-labelledby="organizer-profile-title">
           <form onSubmit={signup} className={styles.fields}>
             <div>
-              <h2 id="organizer-profile-title" className={styles.heading}>Configura tu perfil</h2>
+              <h2 id="organizer-profile-title" className={styles.heading} data-editorial-enter>Configura tu perfil</h2>
               <p className={styles.muted}>Este nombre aparecerá en las carreras que organices.</p>
             </div>
             <label>Nombre del equipo, club u organizador
@@ -234,38 +258,66 @@ function OrganizerHome() {
         </section>
       )}
       {profile?.organizer_id && (
-        <div className={styles.homeGrid}>
-          <section aria-labelledby="organizer-events-title" className={styles.list}>
+        <div className={styles.homeGrid} data-create-open={showCreate}>
+          <section aria-labelledby="organizer-events-title" className={styles.list} data-editorial-reveal>
             <div className={styles.listHeading}>
               <div>
-                <h2 id="organizer-events-title" className={styles.heading}>Mis carreras</h2>
+                <h2 id="organizer-events-title" className={styles.heading} data-editorial-enter>Carreras registradas</h2>
                 {profile.organizer_name && <p className={styles.muted}>{profile.organizer_name}</p>}
               </div>
-              <a href="#nueva-carrera" data-actv-command="secondary"><Plus size={15} aria-hidden /> Nueva carrera</a>
+              {profile.events.length > 0 && <button type="button" data-actv-command={showCreate ? 'text' : 'primary'}
+                aria-expanded={showCreate} aria-controls="nueva-carrera" disabled={busy || loading} onClick={() => setCreateOpen(open => !open)}>
+                {!showCreate && <Plus size={16} aria-hidden="true" />}{showCreate ? 'Cerrar formulario' : 'Nueva carrera'}
+              </button>}
             </div>
             {profile.events.length === 0 ? (
               <p className={styles.empty}>Todavía no has creado carreras.</p>
             ) : (
-              <ul className={styles.races} role="list">
-                {profile.events.map((race) => (
-                  <li key={race.event_id}>
-                    <Link href={'/organizadores?evento=' + encodeURIComponent(race.event_id)} className={styles.race}>
-                      <time dateTime={race.date}>{raceDateFormat.format(new Date(race.date + 'T12:00:00Z'))}</time>
-                      <span>{race.name}</span>
-                      <ArrowUpRight size={17} aria-hidden />
-                    </Link>
-                  </li>
+              <>
+                {profile.events.length > 5 && <label className={styles.raceSearch}>
+                  <Search size={18} aria-hidden="true" />
+                  <input className={paymentInput} type="search" placeholder="Buscar carrera o fecha" aria-label="Buscar carrera o fecha"
+                    value={raceQuery} onChange={event => setRaceQuery(event.target.value)} maxLength={120} />
+                </label>}
+                {races.length === 0 && <p className={styles.empty}>No encontramos carreras con esa búsqueda.</p>}
+                {dateGroups.filter(period => period.groups.length > 0).map(period => (
+                  <section className={styles.racePeriod} key={period.label} aria-label={period.label}>
+                    <h3>{period.label}</h3>
+                    {period.groups.map(([date, entries]) => (
+                      <div className={styles.raceDateGroup} key={date}>
+                        <div className={styles.raceDateHeading}>
+                          <time dateTime={date}>{raceDateFormat.format(new Date(date + 'T12:00:00Z'))}</time>
+                          {entries.length > 1 && <span>{entries.length} registros de carrera</span>}
+                        </div>
+                        <ul className={styles.groupedRaces} role="list">
+                          {entries.map(race => (
+                            <li key={race.event_id}>
+                              <Link href={'/organizadores?evento=' + encodeURIComponent(race.event_id)} className={styles.raceNameLink}>
+                                <span>{race.name}</span><ArrowUpRight size={16} aria-hidden="true" />
+                              </Link>
+                              <Link data-actv-command="secondary" href={operationsStationPath(race.event_id)}
+                                aria-label={'Folios de ' + race.name}><ClipboardList size={16} aria-hidden="true" /> Folios</Link>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </section>
                 ))}
-              </ul>
+              </>
             )}
           </section>
-          <form onSubmit={createEvent} className={styles.createForm + ' ' + styles.fields} id="nueva-carrera">
+          <form onSubmit={createEvent} className={styles.createForm + ' ' + styles.fields} id="nueva-carrera" hidden={!showCreate}
+            onInvalid={event => {
+              const disclosure = (event.target as HTMLElement).closest('details');
+              if (disclosure) disclosure.open = true;
+            }}>
             <div>
               <h2 className={styles.heading}>{profile.events.length ? 'Nueva carrera' : 'Crea tu primera carrera'}</h2>
               <p className={styles.muted}>Guarda el borrador antes de abrir las inscripciones.</p>
             </div>
             <label>Nombre de la carrera
-              <input className={paymentInput} value={eventName} onChange={(event) => setEventName(event.target.value)}
+              <input ref={raceNameField} className={paymentInput} value={eventName} onChange={(event) => setEventName(event.target.value)}
                 minLength={3} maxLength={100} required disabled={busy || loading} />
             </label>
             <div className={styles.fieldGrid}>
@@ -286,14 +338,14 @@ function OrganizerHome() {
             </div>
             <fieldset disabled={busy || loading}>
               <legend>Entorno de cobro</legend>
-              <div className={styles.modeChoices}>
-                <label className="actv-choice"><input type="radio" name="mode" value="test" required /><span>Pruebas</span></label>
-                <label className="actv-choice"><input type="radio" name="mode" value="live" /><span>Real</span></label>
+              <div data-console-radio-group>
+                <label><input type="radio" name="mode" value="test" required /> Pruebas</label>
+                <label><input type="radio" name="mode" value="live" /> Real</label>
               </div>
             </fieldset>
-            <details className={styles.address}>
-              <summary data-actv-disclosure>Editar dirección de inscripción</summary>
-              <label>Enlace público de la carrera
+            <details className={styles.address} data-console-disclosure>
+              <summary data-actv-disclosure><Globe size={19} aria-hidden="true" /> Editar dirección de inscripción</summary>
+              <label data-console-disclosure-body>Enlace público de la carrera
                 <input className={paymentInput} value={eventSlug ?? raceSlug(eventName)}
                   onChange={(event) => setEventSlug(event.target.value)} placeholder="mi-carrera"
                   autoCapitalize="none" spellCheck={false} minLength={2} maxLength={80} disabled={busy || loading}
@@ -302,7 +354,7 @@ function OrganizerHome() {
               </label>
             </details>
             <button data-actv-command="primary" type="submit" disabled={busy || loading}>
-              <Plus size={17} aria-hidden="true" />{busy ? 'Guardando…' : 'Crear borrador'}
+              {busy ? 'Guardando…' : 'Crear borrador'} <ArrowRight size={17} aria-hidden="true" />
             </button>
           </form>
         </div>
@@ -333,6 +385,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
   const [editingLogistics, setEditingLogistics] = useState(false);
   const [editingAddress, setEditingAddress] = useState(false);
   const [registrationChange, setRegistrationChange] = useState<'open' | 'close' | null>(null);
+  const [mobileMenu, setMobileMenu] = useState(false);
   const [publicationPane, setPublicationPane] = useState<PublicationPane | null>(mercadoPagoReturn === 'conectado' || shouldResume ? 'stripe' : null);
   const paneButtons = useRef<Partial<Record<PublicationPane, HTMLButtonElement | null>>>({});
   const paneBack = useRef<HTMLButtonElement>(null);
@@ -550,23 +603,21 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
   const logisticsReady = Boolean(publicDetails?.venue && publicDetails.start_time && publicDetails.pickup_details);
   const openingBlocker = cancelled ? 'La carrera está cancelada.' : paused ? 'Las ventas se pausaron en Operaciones.'
     : !ready ? `Completa la conexión con ${providerName} para abrir las inscripciones.` : null;
-  const nextStep = cancelled || paused ? null : !ready ? 'stripe' : !listed ? 'publish' : !logisticsReady ? 'details' : null;
   const registrationStatus = cancelled ? 'Carrera cancelada' : paused ? 'Ventas pausadas'
     : listed && ready ? (detail?.live_mode ? 'Inscripciones abiertas' : 'Inscripciones de prueba abiertas')
     : listed ? `Cobros bloqueados por ${providerName}` : 'Inscripciones cerradas';
   const savedAddress = connection?.slug || eventId;
   const registrationLabel = listed ? 'Cerrar inscripciones' : detail?.live_mode ? 'Abrir inscripciones' : 'Abrir inscripciones de prueba';
-  const nextAction = nextStep === 'stripe' ? (usesMercadoPago ? 'Conectar Mercado Pago' : connection?.accountId ? 'Continuar en Stripe' : 'Conectar Stripe')
-    : nextStep === 'publish' ? registrationLabel : 'Completar datos para participantes';
-  const activePane = publicationPane ?? 'stripe';
+  const activePane = publicationPane;
   const panes = [
-    { id: 'stripe', title: 'Cobros', status: ready ? 'Conectado' : 'Conexión pendiente', tone: ready ? 'good' : 'pending', icon: WalletCards },
-    { id: 'publish', title: 'Inscripción en línea', status: cancelled ? 'Cancelada' : paused ? 'Pausada' : listed && ready ? 'Abierta' : listed ? 'Cobros bloqueados' : 'Cerrada', tone: listed && ready && !cancelled && !paused ? 'good' : 'pending', icon: Globe2 },
-    { id: 'details', title: 'Datos para participantes', status: logisticsReady ? 'Completo' : 'Datos pendientes', tone: logisticsReady ? 'good' : 'pending', icon: MapPin },
+    { id: 'details', title: 'Datos para participantes', status: logisticsReady ? 'Completo' : 'Datos pendientes', tone: logisticsReady ? 'good' : 'pending', icon: CalendarDays },
+    { id: 'publish', title: 'Inscripción en línea', status: cancelled ? 'Cancelada' : paused ? 'Pausada' : listed && ready ? 'Abierta' : listed ? 'Cobros bloqueados' : 'Cerrada', tone: listed && ready && !cancelled && !paused ? 'good' : 'pending', icon: ClipboardList },
+    { id: 'stripe', title: 'Cobros', status: ready ? 'Conectado' : 'Sin conectar', tone: ready ? 'good' : 'pending', icon: WalletCards },
   ] as const;
 
   function openPane(pane: PublicationPane) {
     setPublicationPane(pane);
+    setMobileMenu(false);
     requestAnimationFrame(() => {
       if (window.matchMedia('(max-width: 700px)').matches) paneBack.current?.focus();
     });
@@ -575,15 +626,8 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
   function closePane() {
     if (!publicationPane) return;
     setPublicationPane(null);
+    setMobileMenu(false);
     requestAnimationFrame(() => paneButtons.current[publicationPane]?.focus());
-  }
-
-  function nextLaunchAction() {
-    setFeedback(null);
-    if (nextStep) setPublicationPane(nextStep);
-    if (nextStep === 'stripe') void (usesMercadoPago ? connectMercadoPago() : stripeAction('onboard'));
-    if (nextStep === 'publish') setRegistrationChange('open');
-    if (nextStep === 'details') setEditingLogistics(true);
   }
 
   function showFeedback(target: NonNullable<typeof feedback>['target']) {
@@ -596,30 +640,68 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
   if (session === null) return <AccountEntry audience="organizer" returnPath={returnPath} linkFailed={linkFailed} />;
 
   return (
-    <PublicSite active="/organizadores">
-      <div className={styles.page}>
-        {session === undefined && <p role="status">Cargando tu sesión…</p>}
+    <div className={actvDisplay.variable} data-actv-page-shell data-actv-december data-actv-motion data-actv-console="organizer">
+      <ActvMasthead suite="Organizadores" href="/organizadores" skipTo="contenido-organizadores" actions={session ?
+      <button data-actv-command="text" type="button" className={styles.signOut} onClick={() => void signOut()} disabled={busy || signingOut}>
+        <LogOut size={15} aria-hidden /> {signingOut ? 'Cerrando…' : 'Cerrar sesión'}
+      </button> : undefined} />
+      <main id="contenido-organizadores" tabIndex={-1} data-actv-entry>
+      {session === undefined && <div className={styles.page}><p role="status">Cargando tu sesión…</p></div>}
         {session && (
-          <>
-            <header className={styles.header} data-window-heading>
-              <div className={styles.topline}>
-                {viewingEvent
-                  ? <Link href="/organizadores" data-actv-nav-item="tabs"><ArrowLeft size={15} aria-hidden /> Mis carreras</Link>
-                  : <span>{session.user.email}</span>}
-                <button data-actv-command="text" type="button" className={styles.signOut} onClick={() => void signOut()} disabled={busy || signingOut}>
-                  <LogOut size={15} aria-hidden /> {signingOut ? 'Cerrando…' : 'Cerrar sesión'}
-                </button>
-              </div>
-              <div className={journey.photoContext} data-compact="true">
+          <div data-console-layout>
+            <aside data-console-sidebar data-mobile-open={mobileMenu} aria-label="Navegación de organizadores" onKeyDown={event => {
+              if (event.key === 'Escape' && mobileMenu) {
+                setMobileMenu(false);
+                event.currentTarget.querySelector<HTMLButtonElement>('[data-console-menu]')?.focus();
+              }
+            }}>
+              <div data-console-identity><span data-console-avatar><UserRound size={20} aria-hidden="true" /></span><div><strong>Organizador</strong><span>{session.user.email}</span></div></div>
+              <button data-console-menu type="button" aria-expanded={mobileMenu} onClick={() => setMobileMenu(value => !value)}><span><Menu size={20} aria-hidden="true" /> Menú de organizadores</span><ChevronDown size={18} aria-hidden="true" /></button>
+              <nav data-console-nav aria-label="Mis carreras">
+                <Link href="/organizadores" data-actv-nav-item="rail" aria-current={!viewingEvent ? 'page' : undefined}><CalendarDays size={20} aria-hidden="true" />Mis carreras</Link>
+                {!viewingEvent && <Link href="/operaciones" data-actv-nav-item="rail"><LayoutDashboard size={20} aria-hidden="true" />Operaciones</Link>}
+              </nav>
+              {viewingEvent && detail && <nav className={styles.publicationRail} data-console-nav data-console-stations aria-label="Configuración de la inscripción" onKeyDown={event => {
+                  const current = panes.findIndex(({ id }) => paneButtons.current[id] === event.target);
+                  if (current < 0) return;
+                  const positions: Record<string, number> = {
+                    ArrowDown: (current + 1) % panes.length, ArrowUp: (current + panes.length - 1) % panes.length,
+                    Home: 0, End: panes.length - 1,
+                  };
+                  const index = positions[event.key];
+                  if (index === undefined) return;
+                  event.preventDefault();
+                  paneButtons.current[panes[index].id]?.focus();
+                }}>
+                  <h2>{detail.event_name}</h2>
+                  {panes.map(({ id, title, status, tone, icon: Icon }) => (
+                    <button key={id} ref={node => { paneButtons.current[id] = node; }} type="button" data-actv-nav-item="rail"
+                      aria-label={title + ' · ' + status} aria-current={activePane === id ? 'true' : undefined} aria-controls="publication-panel" onClick={() => openPane(id)}>
+                      <Icon size={20} aria-hidden="true" />
+                      <span className={styles.paneLabel} data-console-desktop-label><strong>{title}</strong><small data-tone={tone}>{status}</small></span><span data-console-mobile-label aria-hidden="true">{id === 'stripe' ? 'Cobros' : id === 'publish' ? 'Inscripción' : 'Datos'}</span>
+                    </button>
+                  ))}
+                  <Link data-actv-nav-item="rail" className={styles.operationsLink} data-console-mobile-extra href={`/operaciones?evento=${eventId}`}><LayoutDashboard size={20} aria-hidden="true" /> Abrir Operaciones</Link>
+                </nav>}
+              <details data-console-secondary>
+                <summary><Globe size={19} aria-hidden="true" /><span>Otros accesos</span><ChevronDown size={16} data-actv-chevron aria-hidden="true" /></summary>
+                <nav data-console-nav aria-label="Otros portales">
+                <Link href="/mi-actv" data-actv-nav-item="rail"><UserRound size={20} aria-hidden="true" />Mi ACTV</Link>
+                <Link href="/inicio" data-actv-nav-item="rail"><Globe size={20} aria-hidden="true" />Sitio público</Link>
+                </nav>
+              </details>
+            </aside>
+            <div data-console-content>
+            <header className={styles.header} data-window-heading data-console-heading>
+              <div className={styles.banner}>
               <div>
-              <h1 className={styles.title}>{viewingEvent ? 'Publicar inscripciones' : 'Mis carreras'}</h1>
+              <h1 className={styles.title}>{viewingEvent ? <ClipboardList data-console-section-icon size={25} aria-hidden="true" /> : <CalendarDays data-console-section-icon size={25} aria-hidden="true" />}<span>{viewingEvent ? detail?.event_name || 'Gestionar carrera' : 'Mis carreras'}</span></h1>
               {detail && (
                 <>
                   <p className={styles.raceMeta}>
-                    <strong>{connection?.eventName || detail.event_name}</strong>
                     <time dateTime={detail.date}>{raceDateFormat.format(new Date(detail.date + 'T12:00:00Z'))}</time>
                     {detail.distance && detail.distance !== 'Por confirmar' && <span>{detail.distance}</span>}
-                    <span>Cupo {detail.capacity}</span>
+                    {activePane && <span>{detail.capacity == null ? 'Cupo por definir' : detail.capacity.toLocaleString('es-MX') + ' lugares de cupo'}</span>}
                   </p>
                   <p className={styles.statusLine}>
                     <strong>{registrationStatus}</strong>
@@ -628,10 +710,9 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                 </>
               )}
               </div>
-              <RacePhoto src={publicDetails?.image_url} fallback={actvPhotography.community}
-                className={journey.contextPhoto} sizes="(max-width: 620px) 36vw, 39vw" />
               </div>
             </header>
+            <div className={styles.page}>
             {mercadoPagoReturn === 'error' && <p className={styles.fieldError} role="alert">
               No se confirmó la vinculación con Mercado Pago. Abre la carrera y consulta Cobros antes de volver a vincular.
             </p>}
@@ -644,33 +725,45 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
               </div>
               : <p className={styles.notice} role="status">Cargando la carrera…</p>)}
             {viewingEvent && detail && (
-              <div className={`actv-reveal ${styles.publicationDesk}`} data-pane-open={Boolean(publicationPane)}>
-                <nav className={styles.publicationRail} aria-label="Configuración de la inscripción" onKeyDown={event => {
-                  const current = panes.findIndex(({ id }) => paneButtons.current[id] === event.target);
-                  if (current < 0) return;
-                  const positions: Record<string, number> = {
-                    ArrowDown: (current + 1) % panes.length, ArrowUp: (current + panes.length - 1) % panes.length,
-                    Home: 0, End: panes.length - 1,
-                  };
-                  const index = positions[event.key];
-                  if (index === undefined) return;
-                  event.preventDefault();
-                  paneButtons.current[panes[index].id]?.focus();
-                }}>
-                  {panes.map(({ id, title, status, tone, icon: Icon }) => (
-                    <button key={id} ref={node => { paneButtons.current[id] = node; }} type="button" data-actv-nav-item="rail"
-                      aria-current={activePane === id ? 'true' : undefined} aria-controls="publication-panel" onClick={() => openPane(id)}>
-                      <span className={styles.paneIcon}><Icon size={19} strokeWidth={1.65} aria-hidden="true" /></span>
-                      <span className={styles.paneLabel}><strong>{title}</strong><small data-tone={tone}>{status}</small></span>
-                      <ChevronRight className={styles.paneChevron} size={17} aria-hidden="true" />
-                    </button>
-                  ))}
-                  <Link data-actv-nav-item="rail" className={styles.operationsLink} href={`/operaciones?evento=${eventId}`}>Abrir Operaciones <ArrowUpRight size={15} aria-hidden /></Link>
-                </nav>
+              <div className={styles.publicationDesk} data-pane-open={Boolean(publicationPane)}>
                 <div id="publication-panel" className={styles.publicationPanel}>
-                  <button data-actv-nav-item="back" type="button" ref={paneBack} onClick={closePane} className={styles.paneBack}>
-                    <ArrowLeft size={17} aria-hidden="true" /> Publicación
+                  <button data-actv-nav-item="back" type="button" ref={paneBack} onClick={closePane} className={styles.paneBack} data-organizer-overview-back hidden={!publicationPane}>
+                    <ArrowLeft size={17} aria-hidden="true" /> Volver a la carrera
                   </button>
+                  <section data-organizer-overview hidden={Boolean(activePane)} aria-label="Trabajo de la carrera">
+                    <div data-organizer-operation>
+                      <div>
+                        <h2 className={styles.operationTitle}><ClipboardList aria-hidden="true" size={21} /> Inscripciones y folios</h2>
+                        <div className={styles.capacityLine}>
+                          <strong>{detail.capacity == null ? 'Por definir' : detail.capacity.toLocaleString('es-MX')}</strong>
+                          <span>{detail.capacity == null ? 'Cupo de la carrera' : 'Lugares configurados'}</span>
+                        </div>
+                        <p>Consulta participantes, folios y el estado de entrega de kits de esta carrera.</p>
+                      </div>
+                      <Link data-actv-command="primary" href={operationsStationPath(eventId)}><ClipboardList size={18} aria-hidden="true" /> Consultar folios <ArrowRight size={17} aria-hidden="true" /></Link>
+                    </div>
+                    <div data-organizer-operation>
+                      <div><h2 className={styles.operationTitle}><CalendarDays aria-hidden="true" size={21} /> Información de la carrera</h2>
+                        <dl data-organizer-logistics className={styles.logisticsList}>
+                          <div><dt>Lugar de salida</dt><dd data-missing={!publicDetails?.venue}>{publicDetails?.venue || 'Pendiente'}</dd></div>
+                          <div><dt>Hora de salida</dt><dd data-missing={!publicDetails?.start_time}>{publicDetails?.start_time?.slice(0,5) || 'Pendiente'}</dd></div>
+                          <div><dt>Entrega de kits</dt><dd data-missing={!publicDetails?.pickup_details}>{publicDetails?.pickup_details || 'Pendiente'}</dd></div>
+                        </dl>
+                      </div>
+                      <button data-actv-command="secondary" type="button" onClick={() => openPane('details')}><CalendarDays size={18} aria-hidden="true" /> {logisticsReady ? 'Editar datos' : 'Completar datos'}</button>
+                    </div>
+                    <div data-organizer-operation>
+                      <div>
+                        <h2 className={styles.operationTitle}><WalletCards aria-hidden="true" size={21} /> Inscripción en línea</h2>
+                        <p className={styles.paymentState}><strong>{registrationStatus}</strong></p>
+                        <p>{ready ? 'Cuenta de cobro conectada.' : 'Configura los cobros si contrataste la venta de folios en línea.'}</p>
+                      </div>
+                      <div data-organizer-operation-actions>
+                        <button data-actv-command="secondary" type="button" onClick={() => openPane('publish')}>Gestionar inscripción</button>
+                        <button data-actv-command="text" type="button" onClick={() => openPane('stripe')}><WalletCards size={18} aria-hidden="true" /> {ready ? 'Consultar cobros' : 'Configurar cobros'}</button>
+                      </div>
+                    </div>
+                  </section>
                   <div className={styles.paneSlot} data-actv-pane hidden={activePane !== 'stripe'}>
                   {mercadoPagoReturn === 'conectado' && mpStatus && <p className={styles.savedFeedback} role="status">
                     {mpStatus.ready ? 'Cuenta de Mercado Pago vinculada y verificada.' : 'La cuenta de Mercado Pago todavía no está lista para cobrar.'}
@@ -678,10 +771,10 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                   {mpStatus && <section className={styles.fields} aria-label="Proveedor de pago">
                     <h3>Proveedor de pago del organizador</h3>
                     <p className={styles.muted}>La selección aplica a todas tus carreras. Los pedidos existentes conservan su proveedor.</p>
-                    <div data-actv-selection role="group" aria-label="Elegir proveedor de pago">
-                      <button data-actv-select="segment" type="button" aria-pressed={mpStatus.provider === 'stripe'} disabled={busy} onClick={() => chooseProvider('stripe')}><Check aria-hidden="true" data-actv-check /> Stripe</button>
-                      <button data-actv-select="segment" type="button" aria-pressed={mpStatus.provider === 'mercadopago'} disabled={busy || mpStatus.live_mode} onClick={() => chooseProvider('mercadopago')}><Check aria-hidden="true" data-actv-check /> Mercado Pago de prueba</button>
-                    </div>
+                    <fieldset data-console-radio-group aria-label="Elegir proveedor de pago">
+                      <label><input type="radio" name="payment-provider" value="stripe" checked={mpStatus.provider === 'stripe'} disabled={busy} onChange={() => chooseProvider('stripe')} /> Stripe</label>
+                      <label><input type="radio" name="payment-provider" value="mercadopago" checked={mpStatus.provider === 'mercadopago'} disabled={busy || mpStatus.live_mode} onChange={() => chooseProvider('mercadopago')} /> Mercado Pago de prueba</label>
+                    </fieldset>
                   </section>}
                   {showFeedback('provider')}
                   {usesMercadoPago ? <section className={styles.fields} aria-labelledby="mercado-pago-title">
@@ -773,7 +866,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                     </>}
                     <div className={styles.registrationControls}>
                       {openingBlocker && <p className={styles.muted}>{openingBlocker}</p>}
-                      {!registrationChange ? <button data-actv-command={listed ? 'danger' : nextStep === 'publish' ? 'secondary' : 'primary'} ref={registrationButton} type="button"
+                      {!registrationChange ? <button data-actv-command={listed ? 'danger' : 'primary'} ref={registrationButton} type="button"
                         disabled={busy || signingOut || editingAddress || (!listed && Boolean(openingBlocker))} onClick={() => {
                           setFeedback(null); setRegistrationChange(listed ? 'close' : 'open');
                         }}>{registrationLabel}</button> : <form onSubmit={(event) => {
@@ -797,15 +890,14 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                   </section>
                   </div>
                 </div>
-                <div className={styles.publicationActions} data-pane-action={activePane === nextStep}>
-                  {nextStep && !registrationChange && !editingAddress && !editingLogistics && <button data-actv-command="primary" type="button"
-                    disabled={busy || signingOut} onClick={nextLaunchAction}>{nextAction} <ArrowRight size={16} aria-hidden="true" /></button>}
-                </div>
+
               </div>
             )}
-          </>
+            </div>
+            </div>
+          </div>
         )}
-      </div>
-    </PublicSite>
+      </main>
+    </div>
   );
 }

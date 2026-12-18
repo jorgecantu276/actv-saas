@@ -3,13 +3,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import ParticipantLinking from '@/components/ParticipantLinking';
-import { RacePhoto } from '@/app/_pagos/race-art';
-import { actvPhotography } from '@/app/_pagos/race-photography';
 import styles from './runner-space.module.css';
 
 type Inventory = {
   total: number; incoming_total: number;
-  registrations: { registration_id: string; event_name: string; folio: string; personal: boolean; can_invite: boolean }[];
+  registrations: { registration_id: string; event_name: string; folio: string; participant_name?: string; personal: boolean; can_invite: boolean }[];
   incoming: { id: string; event_name: string; folio: string; expires_at: string }[];
 };
 
@@ -56,10 +54,7 @@ export default function ParticipantLinkRedeemer({ onLinked }: { onLinked?: () =>
     onLinked?.();
   }
   return <section className={styles.invitation + ' actv-reveal'} aria-label="Aceptar invitación privada">
-    <div className={styles.invitationHeading} data-photo-header>
-      <h2>Invitación pendiente</h2>
-      <RacePhoto fallback={actvPhotography.runners} decorative className={styles.sectionPhoto} sizes="112px" />
-    </div>
+    <h2>Invitación pendiente</h2>
     <p>Usa el correo de la invitación para agregar el folio a tu historial.</p>
     <button data-actv-command="primary" type="button" className={styles.primary} disabled={busy} onClick={() => void accept()}>
       {busy ? 'Vinculando…' : 'Aceptar invitación'}
@@ -99,7 +94,7 @@ export function ParticipantInvitationInbox({ onLinked }: { onLinked?: () => void
     setBusy(true); setMessage('');
     const { error } = await supabase.rpc('actv_accept_my_participant_invitation', { p_request_id: id });
     setBusy(false);
-    if (error) setMessage('La invitación ya no está disponible para tu cuenta. Verifica el correo confirmado o solicita una nueva.');
+    if (error) setMessage('No pudimos aceptar la invitación. Revisa que hayas entrado con el correo al que fue enviada o solicita una nueva.');
     else {
       setMessage('Invitación aceptada. El folio ya está en tu historial.');
       inboxTitle.current?.focus();
@@ -109,13 +104,12 @@ export function ParticipantInvitationInbox({ onLinked }: { onLinked?: () => void
   }
   const incoming = inventory?.incoming ?? [];
 
-  return <section id="invitaciones" className={styles.historyPanel} aria-labelledby="invitaciones-title">
-    <div className={styles.sectionHeader} data-photo-header>
+  return <section id="invitaciones" className={styles.historyPanel} aria-labelledby="invitaciones-title" data-editorial-reveal>
+    <div className={styles.sectionHeader}>
       <h2 id="invitaciones-title" ref={inboxTitle} tabIndex={-1}>Invitaciones y folios de acompañantes</h2>
-      <RacePhoto fallback={actvPhotography.community} decorative className={styles.sectionPhoto} sizes="112px" />
     </div>
     {loadFailed && <div className={styles.empty}>
-      <p role="alert">No pudimos consultar la bandeja. Confirma tu correo o vuelve a intentar.</p>
+      <p role="alert">No pudimos consultar tus invitaciones. Vuelve a intentarlo.</p>
       <button data-actv-command="text" type="button" className={styles.textButton} onClick={() => setRevision(value => value + 1)}>Volver a intentar</button>
     </div>}
     {!inventory && !loadFailed && <p role="status" className={styles.loading}>Cargando invitaciones…</p>}
@@ -131,6 +125,7 @@ export function ParticipantInvitationInbox({ onLinked }: { onLinked?: () => void
       <h3>Folios de mis compras</h3>
       {inventory.registrations.map(registration => <article key={registration.registration_id} className={styles.inboxRow}>
         <div><strong>{registration.event_name} · Folio {registration.folio}</strong>
+          {registration.participant_name && <p>{registration.participant_name}</p>}
           <p>{registration.personal ? 'Vinculado a tu historial personal' : 'Folio de acompañante'}</p></div>
         {registration.can_invite && <details className={styles.inboxDetails}>
           <summary data-actv-disclosure>Invitar al participante</summary>

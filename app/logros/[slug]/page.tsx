@@ -1,11 +1,10 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { Award, ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Download } from 'lucide-react';
 import { PublicSite, raceDate } from '../../_pagos/public-site';
-import { RacePhoto } from '../../_pagos/race-art';
-import { actvPhotography } from '../../_pagos/race-photography';
-import { RacePhotoSequence } from '../../_pagos/race-photo-sequence';
+import layout from '../../_pagos/public-site.module.css';
 import styles from '../achievement.module.css';
 import { getAchievement } from './achievement-data';
 import { ShareAchievement } from './share-achievement';
@@ -13,7 +12,7 @@ import { ShareAchievement } from './share-achievement';
 export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
-  const achievement = await getAchievement((await params).slug);
+  const achievement = await getAchievement((await params).slug).catch(() => null);
   if (!achievement) return { title: 'Logro | ACTV', robots: { index: false, follow: false } };
   const title = 'Estuve en ' + achievement.event_name + ' | ACTV';
   const description = 'Asistencia registrada el ' + raceDate(achievement.event_date) + '.';
@@ -30,34 +29,50 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function AchievementPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const achievement = await getAchievement(slug);
+  let achievement;
+  try {
+    achievement = await getAchievement(slug);
+  } catch {
+    return <PublicSite editorial>
+      <section className={layout.wrap + ' ' + layout.page} aria-labelledby="logro-consulta">
+        <h1 id="logro-consulta" className={layout.title}>No pudimos consultar el logro</h1>
+        <p className={layout.note}>Intenta de nuevo para comprobar si el enlace sigue disponible.</p>
+        <div className={layout.actions}>
+          <a href={'/logros/' + encodeURIComponent(slug)} data-actv-command="primary">Volver a intentar</a>
+          <Link href="/mi-actv#pasaporte" className={layout.textLink}>Ir a Mi ACTV <ArrowUpRight size={16} aria-hidden="true" /></Link>
+        </div>
+      </section>
+    </PublicSite>;
+  }
   if (!achievement) notFound();
   return (
-    <PublicSite>
-      <div className={styles.page}>
-        <article className={styles.poster + ' actv-reveal'}>
-          <RacePhoto fallback={actvPhotography.beachRun} className={styles.photo} sizes="(max-width: 700px) 94vw, 610px" />
-          <div className={styles.copy}>
-          <Award size={39} aria-hidden="true" />
-          <p className={styles.status}>Asistencia confirmada</p>
-          <h1>Estuve en {achievement.event_name}</h1>
-          <p><time dateTime={achievement.event_date}>{raceDate(achievement.event_date)}</time></p>
+    <PublicSite editorial>
+      <div className={layout.wrap + ' ' + layout.page}>
+        <article className={styles.achievement} aria-labelledby="achievement-title">
+          <header className={styles.poster}>
+            <div className={styles.posterHeader}>
+              <Image src="/icon-public.png" width={56} height={56} alt="ACTV" />
+              <p>Asistencia confirmada</p>
+            </div>
+            <h1 id="achievement-title" className={styles.title}>
+              <span>Estuve en</span>{' '}{achievement.event_name}
+            </h1>
+            <p className={styles.date}><time dateTime={achievement.event_date}>{raceDate(achievement.event_date)}</time></p>
+            <p className={styles.posterFooter}>Mi pasaporte de carreras</p>
+          </header>
           <div className={styles.commands}>
-            <a data-actv-command="primary" href={`/logros/${slug}/opengraph-image`} download="actv-logro.png">Guardar imagen</a>
+            <a data-actv-command="primary" href={`/logros/${slug}/opengraph-image`} download="actv-logro.png">
+              <Download size={17} aria-hidden="true" /> Guardar imagen
+            </a>
             <ShareAchievement eventName={achievement.event_name} />
           </div>
-          <nav aria-label="Seguir en ACTV" className={styles.links}>
-            <Link href="/mi-actv#pasaporte" data-actv-nav-item="tabs">
-              Ir a mi pasaporte <ArrowUpRight size={17} aria-hidden="true" />
+          <nav aria-label="Seguir en ACTV" className={layout.closing + ' ' + styles.followUp}>
+            <Link href="/mi-actv#pasaporte" className={layout.textLink}>
+              Ir a mi pasaporte <ArrowUpRight size={16} aria-hidden="true" />
             </Link>
-            <Link href="/carreras" data-actv-nav-item="tabs">
-              Ver próximas carreras <ArrowUpRight size={17} aria-hidden="true" />
-            </Link>
+            <Link href="/carreras" className={layout.textLink}>Ver próximas carreras <ArrowUpRight size={16} aria-hidden="true" /></Link>
           </nav>
-          </div>
         </article>
-        <RacePhotoSequence id="achievement-photo-moments" title="Recuerdos de la comunidad ACTV"
-          order={['podium', 'community']} />
       </div>
     </PublicSite>
   );

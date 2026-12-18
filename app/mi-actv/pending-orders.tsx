@@ -3,8 +3,6 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
-import { RacePhoto } from '@/app/_pagos/race-art';
-import { actvPhotography } from '@/app/_pagos/race-photography';
 import styles from './runner-space.module.css';
 
 type PendingOrder = {
@@ -21,9 +19,8 @@ const orderDate = new Intl.DateTimeFormat('es-MX', {
 });
 const privateStatusPath = /^\/registro\/estado\?orden=[a-f0-9-]{36}#token=[a-f0-9-]{36}$/i;
 
-export function PendingOrders({ liveMode, requested, refresh }: {
+export function PendingOrders({ liveMode, refresh }: {
   liveMode: boolean;
-  requested: boolean;
   refresh: number;
 }) {
   const [page, setPage] = useState<OrderPage>();
@@ -63,15 +60,13 @@ export function PendingOrders({ liveMode, requested, refresh }: {
   }
 
   const firstPageEmpty = !page?.orders.length && !offset;
-  if (firstPageEmpty && !requested) return null;
 
-  return <section id="pedidos" className={styles.historyPanel} aria-labelledby="pending-orders-title">
-    <div className={styles.sectionHeader} data-photo-header>
+  return <section id="pedidos" className={styles.historyPanel} aria-labelledby="pending-orders-title" data-editorial-reveal>
+    <div className={styles.sectionHeader}>
       <h2 id="pending-orders-title">Mis pedidos en línea</h2>
-      <RacePhoto fallback={actvPhotography.expo} decorative className={styles.sectionPhoto} sizes="112px" />
     </div>
-    {firstPageEmpty && error && <div className={styles.empty}>
-      <p role="alert">No pudimos consultar tus pedidos. Confirma tu correo o vuelve a intentar.</p>
+    {error && <div className={styles.empty}>
+      <p role="alert">No pudimos consultar tus pedidos. Vuelve a intentarlo.</p>
       <button data-actv-command="text" type="button" className={styles.textButton} onClick={() => setRetry(value => value + 1)}>Volver a intentar</button>
     </div>}
     {page?.orders.length ? <ul className={styles.raceList} role="list">
@@ -84,7 +79,7 @@ export function PendingOrders({ liveMode, requested, refresh }: {
           <Link data-actv-nav-item="tabs" href={order.status_path} prefetch={false} className={styles.secondary}>Consultar pedido</Link>
         </div>
       </li>)}
-    </ul> : !(firstPageEmpty && error) && <p role="status" className={styles.loading}>{
+    </ul> : !error && <p role="status" className={styles.loading}>{
       error ? 'No pudimos cargar estos pedidos.'
         : !page ? 'Consultando tus pedidos…'
         : firstPageEmpty ? 'No encontramos pedidos en línea con este correo.'

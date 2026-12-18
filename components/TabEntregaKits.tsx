@@ -5,9 +5,11 @@ import { useClientReady } from '../lib/use-client-ready';
 import type { Registration, StaffScreenProps } from '../lib/legacy-types';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import station from './EventOperations.module.css';
 import { supabase } from '../lib/supabase';
+import { readExportSnapshot, spreadsheetCell } from '../lib/complete-export';
 import { handoverKit, recoverKitHandover, evidenceBlob, evidenceReference } from '../lib/kit-evidence';
-import { Package, CheckCircle, X, Camera, Upload, Eye, ChevronLeft, ChevronRight, Download, FileCode2, Calendar } from 'lucide-react';
+import { Package, CheckCircle, X, Camera, Upload, Eye, ChevronLeft, ChevronRight, Download, FileCode2, Calendar, Clock3, ShieldAlert, RefreshCw } from 'lucide-react';
 
 // ==========================================
 // COMPRESOR NATIVO DE IMÁGENES
@@ -56,13 +58,14 @@ const comprimirImagen = (file: File): Promise<File> => {
 type KitProps = Pick<StaffScreenProps, 'eventos' | 'userRole' | 'userId'> & {
   eventId?: string;
   initialSelection?: { folio: string; delivered: boolean };
+  onReviewFolio?: (folio: string) => void;
 };
 export default function TabEntregaKits(props: KitProps) {
   const [chosenEvent, setChosenEvent] = useState('');
   const selectedEvent = props.eventId || chosenEvent || props.eventos[0]?.id || '';
   return <KitEventBody key={selectedEvent} {...props} selectedEvent={selectedEvent} onSelectEvent={setChosenEvent} />;
 }
-function KitEventBody({ eventos, userRole, eventId, initialSelection, selectedEvent, onSelectEvent }: KitProps & { selectedEvent: string; onSelectEvent: (id: string) => void }) {
+function KitEventBody({ eventos, userRole, eventId, initialSelection, onReviewFolio, selectedEvent, onSelectEvent }: KitProps & { selectedEvent: string; onSelectEvent: (id: string) => void }) {
   const isMounted = useClientReady();
 
   const [inscripciones, setInscripciones] = useState<Registration[]>([]);
@@ -97,6 +100,11 @@ function KitEventBody({ eventos, userRole, eventId, initialSelection, selectedEv
 
   type CleanupStatus = { policy: { approved_days: number | null }; queue: { evidence_id: string; state: string; attempts: number; last_error: string | null }[]; unmapped_legacy: number };
   const [cleanup, setCleanup] = useState<CleanupStatus | null>(null);
+  const [policyFeedback, setPolicyFeedback] = useState("");
+  const [stationFeedback, setStationFeedback] = useState<{text: string; error: boolean} | null>(null);
+  const exportController = useRef<AbortController | null>(null);
+  const [exporting, setExporting] = useState(false);
+  useEffect(() => () => exportController.current?.abort(), []);
   const [retentionDays, setRetentionDays] = useState('');
   const [policyBusy, setPolicyBusy] = useState(false);
   const isManager = userRole === 'Administrador';
@@ -122,24 +130,24 @@ function KitEventBody({ eventos, userRole, eventId, initialSelection, selectedEv
     return () => abort.abort();
   }, [isManager]);
   const saveRetention = async (days: number | null) => {
-    if (days !== null && (!Number.isInteger(days) || days < 1 || days > 3650)) return alert('Indica entre 1 y 3650 días.');
+    if (days !== null && (!Number.isInteger(days) || days < 1 || days > 3650)) return setPolicyFeedback('Indica entre 1 y 3650 días.');
     setPolicyBusy(true);
     const { error } = await supabase.rpc('actv_evidence_policy', { p_days: days });
     setPolicyBusy(false);
-    if (error) alert(error.message); else await loadCleanup();
+    if (error) setPolicyFeedback(error.message); else { setPolicyFeedback(""); await loadCleanup(); }
   };
   const abrirEvidencia = async (registration: string) => {
     try { setModalEvidencia(await evidenceBlob(registration)); }
-    catch (error) { alert(error instanceof Error ? error.message : 'Evidencia no disponible.'); }
+    catch (error) { setStationFeedback({text: error instanceof Error ? error.message : 'Evidencia no disponible.', error: true}); }
   };
   const cambiarRetencion = async (registration: string) => {
     try {
       const evidence = await evidenceReference(registration);
       const { error } = await supabase.rpc('actv_evidence_hold', { p_evidence: evidence.id, p_hold: !evidence.legal_hold });
       if (error) throw error;
-      alert(evidence.legal_hold ? 'Retención legal retirada.' : 'Retención legal activada: esta foto no se elimina.');
+      setStationFeedback({text: evidence.legal_hold ? 'Retención legal retirada.' : 'Retención legal activada: esta foto no se elimina.', error: false});
       await loadCleanup();
-    } catch (error) { alert(error instanceof Error ? error.message : 'No se pudo cambiar la retención.'); }
+    } catch (error) { setStationFeedback({text: error instanceof Error ? error.message : 'No se pudo cambiar la retención.', error: true}); }
   };
 
   const cargarDatos = useCallback(async (signal?: AbortSignal) => {
@@ -220,90 +228,59 @@ function KitEventBody({ eventos, userRole, eventId, initialSelection, selectedEv
   const indexPrimerItem = indexUltimoItem - itemsPorPagina;
   const filtradosPaginados = inscripciones;
   const eventosDropdown = eventos;
-  const exportRows = async () => {
-    const rows: Registration[] = [];
-    let expected = -1;
-    for (let offset = 0; offset < 20000; offset += 100) {
-      const { data, error } = await supabase.rpc('actv_operations_roster', {
-        p_event_id: selectedEvent, p_query: busqueda.trim(), p_offset: offset, p_limit: 100,
-        p_filter: vistaActual === 'pendientes' ? 'pending' : 'delivered',
-      });
-      if (error || !data?.can_sell) throw new Error(error?.message || 'No se autorizó la exportación.');
-      if (expected !== -1 && expected !== data.total) throw new Error('La lista cambió durante la exportación. Actualiza y reintenta.');
-      expected = data.total; rows.push(...data.rows);
-      if (rows.length >= expected) return rows;
-      if (!data.rows.length) break;
+  const exportDeliveries = async (format: 'csv' | 'xml') => {
+    if (exportController.current) return;
+    const controller = new AbortController();
+    exportController.current = controller;
+    setExporting(true);
+    setStationFeedback({text: 'Preparando la exportación de entregas…', error: false});
+    try {
+      const exportados = await readExportSnapshot<Registration>({ p_kind: 'roster', p_event_id: selectedEvent,
+        p_query: busqueda.trim(), p_filter: vistaActual === 'pendientes' ? 'pending' : 'delivered' }, controller.signal);
+      const fields = ['Folio', 'Corredor', 'Evento', 'Talla', 'Paquete', 'Estado', 'Evidencia privada'];
+      const rows = exportados.map(i => [
+        i.folio_asignado, `${i.atletas?.nombre || ''} ${i.atletas?.apellido || ''}`, i.eventos?.nombre_carrera || '',
+        i.atletas?.talla_playera || '', i.paquete_comprado || '', i.kit_entregado ? 'Entregado' : 'Pendiente',
+        i.foto_evidencia ? 'Disponible con acceso autorizado' : 'Sin Evidencia',
+      ]);
+      const csv = [fields, ...rows].map(row => row.map(value => '"' + spreadsheetCell(value).replaceAll('"', '""') + '"').join(',')).join('\n');
+      const escapeXML = (value: unknown) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&apos;');
+      const tags = ['folio', 'corredor', 'evento', 'talla', 'paquete', 'estado', 'evidencia'];
+      const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<reporte_entregas>\n' + rows.map(row => (
+        '  <registro>\n' + row.map((value, index) => `    <${tags[index]}>${escapeXML(value)}</${tags[index]}>`).join('\n') + '\n  </registro>\n'
+      )).join('') + '</reporte_entregas>';
+      const blob = new Blob([format === 'csv' ? '\uFEFF' + csv : xml], { type: format === 'csv' ? 'text/csv;charset=utf-8;' : 'text/xml;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url; link.download = `Reporte_Entregas_ACTV.${format}`;
+      document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+      setStationFeedback({text: `${rows.length} entregas incluidas en el archivo.`, error: false});
+    } catch (error) {
+      if (!controller.signal.aborted) setStationFeedback({text: error instanceof Error ? error.message : 'No se completó la exportación.', error: true});
+    } finally {
+      exportController.current = null;
+      if (!controller.signal.aborted) setExporting(false);
     }
-    throw new Error('No se obtuvo la lista completa. Acota la búsqueda antes de exportar.');
-  };
-
-  const exportarCSV = async () => {
-    try {
-    const exportados = await exportRows();
-    const cabeceras = ['Folio', 'Corredor', 'Evento', 'Talla', 'Paquete', 'Estado', 'Evidencia privada'];
-    const filas = exportados.map(i => [
-      i.folio_asignado,
-      `${i.atletas?.nombre || ''} ${i.atletas?.apellido || ''}`,
-      i.eventos?.nombre_carrera || '',
-      i.atletas?.talla_playera || '',
-      i.paquete_comprado || '',
-      i.kit_entregado ? 'Entregado' : 'Pendiente',
-      i.foto_evidencia ? 'Disponible con acceso autorizado' : 'Sin Evidencia'
-    ]);
-    const csvContent = [cabeceras.join(','), ...filas.map(r => r.map(f => `"${String(f ?? '').replaceAll('"', '""')}"`).join(','))].join('\n');
-    const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url; link.setAttribute('download', `Reporte_Entregas_ACTV.csv`);
-    document.body.appendChild(link); link.click(); document.body.removeChild(link); URL.revokeObjectURL(url);
-    } catch (error) { alert(error instanceof Error ? error.message : 'No se completó la exportación.'); }
-  };
-
-  const exportarXML = async () => {
-    try {
-    const exportados = await exportRows();
-    const escapeXML = (value: unknown) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&apos;');
-    let xml = '<?xml version="1.0" encoding="UTF-8"?>\n<reporte_entregas>\n';
-    exportados.forEach(i => {
-      xml += `  <registro>\n`;
-      xml += `    <folio>${escapeXML(i.folio_asignado)}</folio>\n`;
-      xml += `    <corredor>${escapeXML(i.atletas?.nombre || '')} ${escapeXML(i.atletas?.apellido || '')}</corredor>\n`;
-      xml += `    <evento>${escapeXML(i.eventos?.nombre_carrera || '')}</evento>\n`;
-      xml += `    <talla>${escapeXML(i.atletas?.talla_playera || '')}</talla>\n`;
-      xml += `    <paquete>${escapeXML(i.paquete_comprado || '')}</paquete>\n`;
-      xml += `    <estado>${i.kit_entregado ? 'Entregado' : 'Pendiente'}</estado>\n`;
-      xml += `    <evidencia>${i.foto_evidencia ? 'Disponible con acceso autorizado' : 'Sin Evidencia'}</evidencia>\n`;
-      xml += `  </registro>\n`;
-    });
-    xml += '</reporte_entregas>';
-    const blob = new Blob([xml], { type: 'text/xml;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url; link.setAttribute('download', `Reporte_Entregas_ACTV.xml`);
-    document.body.appendChild(link); link.click(); document.body.removeChild(link); URL.revokeObjectURL(url);
-    } catch (error) { alert(error instanceof Error ? error.message : 'No se completó la exportación.'); }
   };
 
   return (
-    <section className="actv-reveal space-y-4">
+    <section className={station.kitWorkspace}>
+      {stationFeedback && <p role={stationFeedback.error ? "alert" : "status"} className="actv-feedback m-4" data-console-feedback={stationFeedback.error ? "error" : "success"}>{stationFeedback.text}</p>}
 
       {/* CABECERA */}
-      <div className="rounded-xl border border-[var(--actv-rule)] bg-white p-4 sm:p-5">
+      <div className={station.kitSearchPanel}>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h2 className="text-xl font-black text-slate-900 flex items-center tracking-tight">
-              Entrega de kits
-            </h2>
-            <p className="text-sm text-slate-600 mt-1">Busca el folio, verifica el kit y registra la entrega con una foto.</p>
+            <p className="text-sm text-slate-600">Busca el folio, verifica la talla y toma una foto al entregar el kit.</p>
           </div>
           <button data-actv-command="text" type="button" disabled={cargando} onClick={() => void cargarDatos()}>
-            Actualizar
+            <RefreshCw size={17} aria-hidden="true" /> Actualizar
           </button>
         </div>
 
         <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,28rem)_minmax(0,16rem)]">
-          <label className="grid gap-1 text-sm font-semibold">Folio o nombre para entrega de kit
-            <input ref={kitSearch} type="search" className="actv-control" placeholder="Ej. ACTV-042 o Ana Torres"
+          <label className="grid gap-1 text-sm font-semibold">Folio, nombre o teléfono para entrega de kit
+            <input ref={kitSearch} type="search" className="actv-control" disabled={exporting} placeholder="Ej. ACTV-042, Ana Torres o teléfono"
               maxLength={120} value={busqueda} onChange={e => { setBusqueda(e.target.value); setPaginaActual(1); setDeliveryNotice(''); }}/>
           </label>
           {!eventId && <label className="grid gap-1 text-sm font-semibold">Carrera para entrega de kits
@@ -316,7 +293,7 @@ function KitEventBody({ eventos, userRole, eventId, initialSelection, selectedEv
 
         {/* BOTONES DE VISTA (PENDIENTES VS ENTREGADOS) */}
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <fieldset className="flex flex-wrap gap-2">
+          <fieldset className="flex flex-wrap gap-2" disabled={exporting}>
             <legend className="sr-only">Estado de entrega</legend>
             <label className="actv-choice"><input type="radio" name="kit-view" value="pending" checked={vistaActual === 'pendientes'}
               onChange={() => { setVistaActual('pendientes'); setPaginaActual(1); }}/><span>Kits pendientes</span></label>
@@ -326,10 +303,10 @@ function KitEventBody({ eventos, userRole, eventId, initialSelection, selectedEv
 
           {vistaActual === 'entregados' && (userRole === 'Administrador' || userRole === 'Moderador') && (
             <div className="flex flex-wrap gap-2">
-              <button data-actv-command="secondary" type="button" onClick={exportarCSV}>
+              <button data-actv-command="secondary" type="button" disabled={exporting || cargando || Boolean(loadError)} onClick={() => void exportDeliveries('csv')}>
                 <Download size={16} aria-hidden="true"/> Exportar CSV
               </button>
-              <button data-actv-command="secondary" type="button" onClick={exportarXML}>
+              <button data-actv-command="secondary" type="button" disabled={exporting || cargando || Boolean(loadError)} onClick={() => void exportDeliveries('xml')}>
                 <FileCode2 size={16} aria-hidden="true"/> Exportar XML
               </button>
             </div>
@@ -344,56 +321,36 @@ function KitEventBody({ eventos, userRole, eventId, initialSelection, selectedEv
         <p role="status" className="px-4 py-6 text-slate-700">Consultando kits…</p>
       ) : (
         <>
-          {/* GRID DE TARJETAS */}
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-            {filtradosPaginados.map((i) => (
-              <article key={i.id} className="rounded-xl border border-[var(--actv-rule)] bg-white px-4 py-3">
-
-                <div className="flex justify-between items-start mb-4">
-                  <span className="text-2xl font-black text-slate-800 tracking-tighter">{i.folio_asignado}</span>
-                  {i.kit_entregado ? (
-                    <span className="bg-green-100 text-green-700 text-[10px] font-black uppercase px-2.5 py-1 rounded border border-green-200 flex items-center tracking-widest"><CheckCircle className="w-3 h-3 mr-1"/> Entregado</span>
-                  ) : i.entry_allowed !== true ? (
-                    <span className="bg-amber-100 text-amber-800 text-[10px] font-bold uppercase px-2.5 py-1 rounded border border-amber-200">Revisar pago</span>
-                  ) : (
-                    <span className="bg-amber-100 text-amber-700 text-[10px] font-black uppercase px-2.5 py-1 rounded border border-amber-200 tracking-widest">Pendiente</span>
-                  )}
+          <div className={station.kitQueue} aria-label="Kits de la carrera">
+            {filtradosPaginados.length > 0 && <div className={station.kitQueueHead} aria-hidden="true"><span>Folio</span><span>Participante</span><span>Kit y talla</span><span>Estado</span><span>Acción</span></div>}
+            <ul className={station.kitQueueList}>
+              {filtradosPaginados.map(i => <li key={i.id} className={station.kitQueueRow}>
+                <div className={station.kitFolio}><span>{i.folio_asignado}</span></div>
+                <div className={station.kitParticipant}>
+                  <strong>{[i.atletas?.nombre, i.atletas?.apellido].filter(Boolean).join(' ') || 'Nombre no registrado'}</strong>
+                  {!eventId && <p><Calendar size={14} aria-hidden="true" />{i.eventos?.nombre_carrera}</p>}
+                  {i.actv_eligible == null && <p>Registro histórico · pago sin validar en ACTV</p>}
                 </div>
-
-                <div className="mb-5">
-                  <h4 className="font-bold text-slate-900 leading-tight text-lg">{[i.atletas?.nombre, i.atletas?.apellido].filter(Boolean).join(' ') || 'Nombre no registrado'}</h4>
-                  <p className="text-[11px] font-medium text-slate-500 uppercase mt-1.5 line-clamp-1 flex items-center">
-                    <Calendar className="w-3 h-3 mr-1"/> {i.eventos?.nombre_carrera}
-                  </p>
-                  {i.actv_eligible == null && <p className="mt-1 text-xs text-slate-500">Registro histórico · pago sin validar en ACTV</p>}
+                <div className={station.kitPackage}><span>{i.paquete_comprado || 'Paquete no registrado'}</span><strong>Talla {i.atletas?.talla_playera ?? 'No registrada'}</strong></div>
+                <div className={station.kitQueueStatus} data-kit-state={i.kit_entregado ? 'delivered' : i.entry_allowed === true ? 'pending' : 'review'}>
+                  {i.kit_entregado ? <><CheckCircle size={17} aria-hidden="true" /> Entregado</> : i.entry_allowed !== true ? <><ShieldAlert size={17} aria-hidden="true" /> Revisar pago</> : <><Clock3 size={17} aria-hidden="true" /> Pendiente</>}
                 </div>
-
-                <div className="flex gap-2 mb-5 text-xs font-bold">
-                  <span className="bg-slate-50 text-slate-600 px-2.5 py-1.5 rounded-lg border border-slate-200">Talla: <span className="text-slate-900">{i.atletas?.talla_playera ?? 'No registrada'}</span></span>
-                  <span className="bg-slate-50 text-slate-600 px-2.5 py-1.5 rounded-lg border border-slate-200 line-clamp-1">{i.paquete_comprado}</span>
+                <div className={station.kitQueueActions}>
+                  {!i.kit_entregado && i.entry_allowed !== true && <p>Acceso no vigente. Consulta su inscripción antes de entregar.</p>}
+                  {!i.kit_entregado && i.entry_allowed !== true && onReviewFolio ? <button data-actv-command="secondary" type="button" onClick={() => onReviewFolio(i.folio_asignado)}>Consultar folio</button> : !i.kit_entregado ? <button data-actv-command="primary" type="button" disabled={i.entry_allowed !== true} onClick={() => setModalEntrega(i)}>
+                    <Package size={18} aria-hidden="true" /> Entregar Kit
+                  </button> : <button data-actv-command="secondary" type="button" disabled={!i.foto_evidencia} onClick={() => void abrirEvidencia(i.id)}>
+                    <Eye size={18} aria-hidden="true" /> {i.foto_evidencia ? 'Ver Evidencia' : 'Sin evidencia conservada'}
+                  </button>}
+                  {i.kit_entregado && onReviewFolio && <button data-actv-command="text" type="button" onClick={() => onReviewFolio(i.folio_asignado)}>Consultar folio</button>}
+                  {isManager && i.foto_evidencia && <button data-actv-command="text" type="button" onClick={() => void cambiarRetencion(i.id)}>Consultar / cambiar retención legal</button>}
                 </div>
-
-                <div className="pt-4 border-t border-slate-100">
-                  {!i.kit_entregado && i.entry_allowed !== true && <p className="mb-3 text-sm text-amber-900">El acceso de este folio no está vigente. Consulta su inscripción antes de entregar el kit.</p>}
-                  {!i.kit_entregado ? (
-                    <button data-actv-command="primary" type="button" disabled={i.entry_allowed !== true} onClick={() => setModalEntrega(i)} className="w-full">
-                      <Package className="w-4 h-4 mr-2"/> Entregar Kit
-                    </button>
-                  ) : (
-                    <button data-actv-command="secondary" disabled={!i.foto_evidencia} onClick={() => void abrirEvidencia(i.id)} className="w-full">
-                      <Eye className="w-4 h-4 mr-2"/> {i.foto_evidencia ? 'Ver Evidencia' : 'Sin evidencia conservada'}
-                    </button>
-                  )}
-                  {isManager && i.foto_evidencia && <button data-actv-command="text" onClick={() => void cambiarRetencion(i.id)} className="w-full mt-2">Consultar / cambiar retención legal</button>}
-                </div>
-              </article>
-            ))}
-
-            {filtradosGlobales.length === 0 && !loadError && (
-              <div className="col-span-full rounded-xl border border-[var(--actv-rule)] bg-white p-4">
-                <p className="text-slate-600 font-bold">{busqueda.trim() ? 'No encontramos un kit con ese folio o nombre en esta vista.' : vistaActual === 'pendientes' ? 'No hay kits pendientes.' : 'Todavía no hay entregas registradas.'}</p>
-              </div>
-            )}
+              </li>)}
+            </ul>
+            {filtradosGlobales.length === 0 && !loadError && <div className={station.kitQueueEmpty}>
+              <p>{busqueda.trim() ? 'No encontramos un kit con ese folio o nombre en esta vista.' : vistaActual === 'pendientes' ? 'No hay kits pendientes.' : 'Todavía no hay entregas registradas.'}</p>
+              {busqueda.trim() && <button data-actv-command="secondary" type="button" onClick={() => {setVistaActual(vistaActual === 'pendientes' ? 'entregados' : 'pendientes');setPaginaActual(1);}}>{vistaActual === 'pendientes' ? 'Buscar en kits entregados' : 'Buscar en kits pendientes'}</button>}
+            </div>}
           </div>
 
           {/* PAGINACIÓN */}
@@ -424,38 +381,40 @@ function KitEventBody({ eventos, userRole, eventId, initialSelection, selectedEv
         </>
       )}
 
-        {isManager && <details className="mt-5 rounded-xl border border-slate-200 p-4 text-sm">
-          <summary data-actv-disclosure className="font-bold cursor-pointer">Privacidad y conservación de evidencias</summary>
+        {isManager && <details data-console-disclosure className="mt-5">
+          <summary data-actv-disclosure><ShieldAlert size={20} aria-hidden="true" /><span data-console-disclosure-copy><strong>Privacidad y conservación de evidencias</strong><span>{cleanup ? (cleanup.policy.approved_days ? `${cleanup.policy.approved_days} días de conservación` : "Sin eliminación automática aprobada") : "Consultar política"}</span></span></summary>
+          <div data-console-disclosure-body>
+          {policyFeedback && <p role="alert" className="actv-feedback" data-console-feedback="error">{policyFeedback}</p>}
           <p className="my-3">Fotos privadas. La eliminación automática requiere una política aprobada. Las fotos históricas sin fecha conocida se conservan hasta revisión; la retención legal impide eliminarlas.</p>
-          <p>Política actual: {cleanup?.policy.approved_days ? `${cleanup.policy.approved_days} días` : 'sin eliminación automática aprobada'}.</p>
-          <div className="my-3 flex flex-wrap gap-2 items-center">
-            <label>Días de conservación <input data-actv-field aria-label="Días de conservación" type="number" min="1" max="3650" value={retentionDays} onChange={e => setRetentionDays(e.target.value)} className="border rounded p-2 w-24" /></label>
+          <h3 className="font-semibold">Política de conservación</h3>
+          <div data-console-disclosure-form>
+            <label className="text-sm font-semibold">Días de conservación <input data-actv-field aria-label="Días de conservación" type="number" min="1" max="3650" value={retentionDays} onChange={e => setRetentionDays(e.target.value)} className="border rounded p-2 w-24" /></label>
             <button data-actv-command="primary" disabled={policyBusy} onClick={() => void saveRetention(Number(retentionDays))}>Aprobar política</button>
             <button data-actv-command="danger" disabled={policyBusy} onClick={() => void saveRetention(null)}>Pausar eliminación</button>
-            <button data-actv-command="text" onClick={() => void loadCleanup()}>Actualizar estado</button>
+            </div>
+          <section data-console-disclosure-maintenance>
+            <h3 className="font-semibold">Fotos históricas y limpieza</h3>
+            <p>Referencias históricas por revisar: {cleanup?.unmapped_legacy ?? '…'}. Trabajos de limpieza: {cleanup?.queue.length ?? 0}.</p>
+            <div className="flex flex-wrap gap-2">
+            <button data-actv-command="text" onClick={() => void loadCleanup()}><RefreshCw size={16} aria-hidden="true" /> Actualizar estado</button>
             <button data-actv-command="secondary" onClick={async () => {
               const origin = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).origin;
               const { error } = await supabase.rpc('actv_evidence_adopt_legacy', { p_origin: origin });
-              if (error) alert(error.message); else await loadCleanup();
+              if (error) setPolicyFeedback(error.message); else { setPolicyFeedback(""); await loadCleanup(); }
             }}>Vincular fotos históricas de este servidor</button>
           </div>
-          <p>Referencias históricas por revisar: {cleanup?.unmapped_legacy ?? '…'}. Trabajos de limpieza: {cleanup?.queue.length ?? 0}.</p>
+          </section>
           {cleanup?.queue.filter(q => q.state !== 'done').map(q => <p key={q.evidence_id} className="mt-2 text-amber-800">{q.evidence_id}: {q.state}, intentos {q.attempts}{q.last_error ? ` · ${q.last_error}` : ''}</p>)}
+          </div>
         </details>}
 
       {/* MODAL DE CONFIRMACIÓN DE ENTREGA */}
       {isMounted && modalEntrega && createPortal(
-        <dialog ref={deliveryDialog} data-actv-december data-actv-window aria-labelledby="kit-delivery-title" onClose={cerrarModal}
+        <dialog ref={deliveryDialog} data-actv-december data-actv-window data-console-dialog="kit" aria-labelledby="kit-delivery-title" onClose={cerrarModal}
           onCancel={event => { if (procesando) event.preventDefault(); }}
           className="actv-reveal m-auto max-h-[90vh] w-[calc(100%_-_2rem)] max-w-md overflow-auto rounded-2xl bg-white backdrop:bg-slate-900/60">
-          <div className="relative p-6 sm:p-8">
-            <button data-actv-command="icon" type="button" aria-label="Cerrar entrega de kit" disabled={procesando} onClick={() => deliveryDialog.current?.close()}
-              className="absolute top-4 right-4"><X size={20}/></button>
-
-            <div className="mb-4 pr-10">
-              <h3 id="kit-delivery-title" className="text-2xl font-bold text-slate-900">Entrega de kit</h3>
-              <p className="mt-1 text-sm text-slate-700">Folio <strong className="tabular-nums text-slate-900">{modalEntrega.folio_asignado}</strong></p>
-            </div>
+          <header data-console-dialog-heading><div data-console-dialog-title><Package size={23} aria-hidden="true" /><div><h3 id="kit-delivery-title">Entrega de kit</h3><p>Folio <strong className="tabular-nums">{modalEntrega.folio_asignado}</strong></p></div></div><button data-actv-command="secondary" data-console-dialog-close type="button" aria-label="Cerrar entrega de kit" disabled={procesando} onClick={() => deliveryDialog.current?.close()}><X size={18} aria-hidden="true" /> Cerrar</button></header>
+          <div data-console-dialog-body>
 
             <div className="mb-4 rounded-xl border border-[var(--actv-rule)] bg-[var(--actv-paper)] p-4">
               <p className="text-lg font-semibold text-slate-900">{[modalEntrega.atletas?.nombre, modalEntrega.atletas?.apellido].filter(Boolean).join(' ') || 'Nombre no registrado'}</p>
@@ -474,7 +433,7 @@ function KitEventBody({ eventos, userRole, eventId, initialSelection, selectedEv
                 {fotoPreview && <img src={fotoPreview} alt="Vista previa de la evidencia" className="mb-3 h-44 w-full rounded-lg object-cover" />}
                 <input ref={photoInput} type="file" aria-label="Fotografía de evidencia" accept="image/*" capture="environment"
                   hidden onChange={handleCapturaFoto} />
-                <button data-actv-command="secondary" type="button" disabled={procesando} onClick={() => photoInput.current?.click()}
+                <button data-actv-command={fotoPreview ? "secondary" : "primary"} type="button" disabled={procesando} onClick={() => photoInput.current?.click()}
                   className="w-full">
                   {fotoPreview ? <Upload size={18} aria-hidden="true"/> : <Camera size={18} aria-hidden="true"/>}
                   {fotoPreview ? 'Cambiar foto' : 'Tomar foto'}
@@ -494,16 +453,12 @@ function KitEventBody({ eventos, userRole, eventId, initialSelection, selectedEv
 
       {/* MODAL PARA VER LA FOTO DE EVIDENCIA */}
       {isMounted && modalEvidencia && createPortal(
-        <dialog ref={evidenceDialog} data-actv-december data-actv-window aria-labelledby="kit-evidence-title" onClose={() => setModalEvidencia(null)}
-          className="actv-reveal m-auto max-h-[90vh] w-[calc(100%_-_2rem)] max-w-xl overflow-auto rounded-xl bg-white p-4 backdrop:bg-slate-900/70">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <h3 id="kit-evidence-title" className="text-lg font-semibold">Evidencia de entrega</h3>
-            <button data-actv-command="icon" type="button" aria-label="Cerrar evidencia de entrega" onClick={() => evidenceDialog.current?.close()}
-             ><X size={20} aria-hidden="true"/></button>
-          </div>
+        <dialog ref={evidenceDialog} data-actv-december data-actv-window data-console-dialog="evidence" aria-labelledby="kit-evidence-title" onClose={() => setModalEvidencia(null)}
+          className="actv-reveal m-auto max-h-[90vh] w-[calc(100%_-_2rem)] max-w-xl overflow-auto rounded-xl bg-white backdrop:bg-slate-900/70">
+          <header data-console-dialog-heading><div data-console-dialog-title><Camera size={23} aria-hidden="true" /><div><h3 id="kit-evidence-title">Evidencia de entrega</h3></div></div><button data-actv-command="secondary" data-console-dialog-close type="button" aria-label="Cerrar evidencia de entrega" onClick={() => evidenceDialog.current?.close()}><X size={18} aria-hidden="true" /> Cerrar</button></header>
           {/* An authorized private download produces a browser-local object URL. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={modalEvidencia} alt="Fotografía privada del kit entregado" className="max-h-[70vh] w-full rounded-lg object-contain"/>
+          <div data-console-dialog-body><img src={modalEvidencia} alt="Fotografía privada del kit entregado" className="max-h-[70vh] w-full rounded-lg object-contain"/></div>
         </dialog>,
         document.body
       )}

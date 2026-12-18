@@ -51,7 +51,7 @@ function CardForm({ payment, amount, verify, cancel }: {
   }
 
   return (
-    <form onSubmit={submit} className={styles.fields}>
+    <form method="post" onSubmit={submit} className={styles.fields}>
       {payment.actionRequired
         ? <p>Tu banco necesita verificar la tarjeta para continuar.</p>
         : <PaymentElement options={{ wallets: { applePay: 'never', googlePay: 'never' } }}

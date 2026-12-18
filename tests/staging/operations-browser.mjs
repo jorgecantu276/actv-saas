@@ -204,26 +204,26 @@ export async function verifyOperationsBrowser(context) {
       await page.getByLabel('Contraseña', { exact: true }).fill(user.password);
       await page.getByRole('button', { name: 'Entrar', exact: true }).click();
       await page.getByLabel('Buscar carrera', { exact: true }).fill(raceName);
-      await page.getByRole('listitem').filter({ hasText: raceName }).getByRole('button', { name: 'Operar carrera', exact: true }).click();
+      await page.getByRole('listitem').filter({ hasText: raceName }).getByRole('button', { name: 'Folios', exact: true }).click();
       await page.getByRole('heading', { name: 'Folio o participante', exact: true }).waitFor();
       await page.getByLabel('Folio o participante', { exact: true }).fill(registration.folio_asignado);
-      await page.getByRole('row').filter({ hasText: expectedName }).waitFor();
+      await page.getByRole('list', { name: 'Inscripciones encontradas' }).getByRole('listitem').filter({ hasText: expectedName }).waitFor();
       return page;
     };
     const managerPage = await open(manager, { width: 1440, height: 1080 });
-    equal(await managerPage.getByRole('button', { name: 'Usuarios y asignaciones', exact: true }).count(), 0);
-    await managerPage.locator('summary').filter({ hasText: 'Administración y reportes' }).click();
+    const adminSummary = managerPage.locator('summary').filter({ hasText: 'Administración ACTV' });
+    await adminSummary.click();
     check(await managerPage.getByRole('button', { name: 'Usuarios y asignaciones', exact: true }).isVisible());
-    await managerPage.locator('summary').filter({ hasText: 'Administración y reportes' }).click();
     check(await managerPage.getByRole('button', { name: 'Caja y recuperación', exact: true }).isVisible());
-    // Compare the menu itself with the viewport. The document scroll width
-    // stays unchanged when a right-aligned overlay is clipped on the left.
     for (const width of [320, 640, 820]) {
       await managerPage.setViewportSize({ width, height: 900 });
-      const trigger = managerPage.locator('summary').filter({ hasText: 'Administración y reportes' });
+      const trigger = managerPage.getByRole('button', { name: 'Menú de operaciones', exact: true });
       const menu = managerPage.getByRole('navigation', { name: 'Administración y reportes', exact: true });
-      await trigger.focus();
-      await managerPage.keyboard.press('Enter');
+      if (width <= 800) {
+        await trigger.focus();
+        await managerPage.keyboard.press('Enter');
+      }
+      if (!await menu.isVisible()) await adminSummary.click();
       await menu.waitFor();
       const bounds = await menu.boundingBox();
       check(bounds !== null && bounds.x >= 0 && bounds.x + bounds.width <= width + 1);
@@ -231,12 +231,14 @@ export async function verifyOperationsBrowser(context) {
         const box = await item.boundingBox();
         check(box !== null && box.x >= 0 && box.x + box.width <= width + 1);
       }
-      await managerPage.keyboard.press('Escape');
-      check(!await menu.isVisible());
-      check(await trigger.evaluate(element => element === document.activeElement));
+      if (width <= 800) {
+        await managerPage.keyboard.press('Escape');
+        check(!await menu.isVisible());
+        check(await trigger.evaluate(element => element === document.activeElement));
+      }
     }
     await managerPage.setViewportSize({ width: 1440, height: 1080 });
-    await managerPage.getByRole('row').filter({ hasText: 'Browser Original Participant' }).getByRole('button').click();
+    await managerPage.getByRole('list', { name: 'Inscripciones encontradas' }).getByRole('listitem').filter({ hasText: 'Browser Original Participant' }).getByRole('button').click();
     await managerPage.getByRole('region', { name: 'Inscripción seleccionada', exact: true }).getByRole('button', { name: 'Detalle', exact: true }).click();
     const detail = managerPage.getByRole('region', { name: 'Datos e historial de inscripción', exact: true });
     await detail.getByRole('button', { name: 'Corregir datos con motivo', exact: true }).click();
@@ -251,7 +253,7 @@ export async function verifyOperationsBrowser(context) {
     await managerPage.getByRole('button', { name: 'Cerrar detalle', exact: true }).click().catch(() => {
       throw new Error('ACTV operations browser phase failed: original manager correction detail close');
     });
-    const row = managerPage.getByRole('row').filter({ hasText: 'Browser Corrected Participant' });
+    const row = managerPage.getByRole('list', { name: 'Inscripciones encontradas' }).getByRole('listitem').filter({ hasText: 'Browser Corrected Participant' });
     await row.waitFor(); await row.getByRole('button').click();
     await managerPage.getByRole('region', { name: 'Inscripción seleccionada', exact: true }).getByRole('button', { name: 'Recibo', exact: true }).click();
     const receipt = managerPage.getByRole('dialog', { name: 'Recibo de inscripción', exact: true });
@@ -267,12 +269,12 @@ export async function verifyOperationsBrowser(context) {
     await managerPage.screenshot({ path: join(root, '.verification/operations-desktop.png'), fullPage: true });
     const staffPage = await open(cashier, { width: 800, height: 1280 }, 'Browser Corrected Participant');
     // The corrected snapshot must be visible after a real fresh browser login.
-    await staffPage.getByRole('row').filter({ hasText: 'Browser Corrected Participant' }).waitFor();
-    await staffPage.locator('summary').filter({ hasText: 'Administración y reportes' }).click();
+    await staffPage.getByRole('list', { name: 'Inscripciones encontradas' }).getByRole('listitem').filter({ hasText: 'Browser Corrected Participant' }).waitFor();
+    await staffPage.getByRole('button', { name: 'Menú de operaciones', exact: true }).click();
     equal(await staffPage.getByRole('button', { name: 'Usuarios y asignaciones', exact: true }).count(), 0);
     equal(await staffPage.getByRole('button', { name: 'Conciliación financiera', exact: true }).count(), 0);
-    await staffPage.locator('summary').filter({ hasText: 'Administración y reportes' }).click();
-    await staffPage.getByRole('row').filter({ hasText: 'Browser Corrected Participant' }).getByRole('button').click();
+    await staffPage.getByRole('button', { name: 'Menú de operaciones', exact: true }).click();
+    await staffPage.getByRole('list', { name: 'Inscripciones encontradas' }).getByRole('listitem').filter({ hasText: 'Browser Corrected Participant' }).getByRole('button').click();
     await staffPage.getByRole('region', { name: 'Inscripción seleccionada', exact: true }).getByRole('button', { name: 'Detalle', exact: true }).click();
     const staffDetail = staffPage.getByRole('region', { name: 'Datos e historial de inscripción', exact: true });
     await staffDetail.getByText('Revisión 1 · Datos conservados al aceptar la orden', { exact: true }).waitFor();
@@ -281,31 +283,35 @@ export async function verifyOperationsBrowser(context) {
     await staffPage.getByRole('button', { name: 'Cerrar detalle', exact: true }).click().catch(() => {
       throw new Error('ACTV operations browser phase failed: original cashier detail close');
     });
-    await staffPage.getByRole('button', { name: 'Caja y recuperación', exact: true }).click();
+    async function chooseStaffStation(name) {
+      const menu = staffPage.getByRole('button', { name: 'Menú de operaciones', exact: true });
+      if (await menu.isVisible() && await menu.getAttribute('aria-expanded') === 'false') await menu.click();
+      const station = staffPage.getByRole('button', { name, exact: true });
+      if (!await station.isVisible() && name === 'Alta de atleta') await staffPage.locator('summary').filter({ hasText: 'Atletas y clubes' }).click();
+      await station.click();
+    }
+    await chooseStaffStation('Caja y recuperación');
     const cashierStation = staffPage.getByRole('region', { name: 'Punto de venta', exact: true });
     await cashierStation.getByText('Turno abierto', { exact: true }).waitFor();
     console.info('ACTV browser phase: preserve Caja and athlete forms across stations');
     const cashierSearch = cashierStation.getByRole('searchbox', { name: 'Buscar y agregar participantes' });
-    const staffMenu = staffPage.locator('summary').filter({ hasText: 'Administración' });
+
     const intake = staffPage.getByLabel(/Nombre\(s\)/);
     // This browser runs the Next development server. Load the dynamic Alta
     // station once so its first compilation cannot refresh the test page.
-    await staffMenu.click();
-    await staffPage.getByRole('button', { name: 'Alta de atleta', exact: true }).click();
+    await chooseStaffStation('Alta de atleta');
     await intake.waitFor();
-    await staffPage.getByRole('button', { name: 'Caja y recuperación', exact: true }).click();
+    await chooseStaffStation('Caja y recuperación');
     await staffPage.waitForLoadState('networkidle');
     await cashierSearch.fill('Browser later profile');
     await cashierStation.getByRole('list', { name: 'Resultados de participantes' }).waitFor();
-    await staffMenu.click();
-    await staffPage.getByRole('button', { name: 'Alta de atleta', exact: true }).click();
+    await chooseStaffStation('Alta de atleta');
     await intake.fill('Synthetic draft');
-    await staffPage.getByRole('button', { name: 'Caja y recuperación', exact: true }).click();
+    await chooseStaffStation('Caja y recuperación');
     equal(await cashierSearch.inputValue(), 'Browser later profile');
-    await staffMenu.click();
-    await staffPage.getByRole('button', { name: 'Alta de atleta', exact: true }).click();
+    await chooseStaffStation('Alta de atleta');
     equal(await intake.inputValue(), 'Synthetic draft');
-    await staffPage.getByRole('button', { name: 'Caja y recuperación', exact: true }).click();
+    await chooseStaffStation('Caja y recuperación');
     await cashierSearch.fill('');
     const terminal = cashierStation.getByRole('radio', { name: 'Tarjeta · terminal', exact: true });
     await terminal.press('Space');
@@ -320,8 +326,8 @@ export async function verifyOperationsBrowser(context) {
     check((await recoveredReceipt.innerText()).includes(registration.folio_asignado));
     await recoveredReceipt.getByRole('button', { name: 'Cerrar', exact: true }).click();
     equal((await db.query('select count(*)::integer as n from actv_payments.captures where order_id=$1', [order.order_id])).rows[0].n, 1);
-    await staffPage.getByRole('button', { name: 'Entrega de kits', exact: true }).click();
-    await staffPage.getByRole('searchbox', { name: 'Folio o nombre para entrega de kit' }).fill(registration.folio_asignado);
+    await chooseStaffStation('Entrega de kits');
+    await staffPage.getByRole('searchbox', { name: 'Folio, nombre o teléfono para entrega de kit' }).fill(registration.folio_asignado);
     await staffPage.getByRole('button', { name: 'Entregar Kit', exact: true }).click();
     const kitDialog = staffPage.getByRole('dialog', { name: 'Entrega de kit', exact: true });
     const photo = kitDialog.getByRole('button', { name: 'Tomar foto', exact: true });
@@ -333,15 +339,22 @@ export async function verifyOperationsBrowser(context) {
     await kitDialog.waitFor({ state: 'hidden' });
     await staffPage.getByRole('button', { name: 'Inscripciones y asistencia', exact: true }).click();
     await staffPage.getByRole('searchbox', { name: 'Folio o participante' }).fill(registration.folio_asignado);
-    await staffPage.getByRole('row').filter({ hasText: 'Browser Corrected Participant' }).waitFor();
+    await staffPage.getByRole('list', { name: 'Inscripciones encontradas' }).getByRole('listitem').filter({ hasText: 'Browser Corrected Participant' }).waitFor();
     await staffPage.screenshot({ path: join(root, '.verification/operations-tablet.png'), fullPage: true });
     const organizerPage = await open(organizer, { width: 1280, height: 900 }, 'Browser Corrected Participant');
-    await organizerPage.getByRole('row').filter({ hasText: 'Browser Corrected Participant' }).waitFor();
+    await organizerPage.getByRole('button', { name: /Browser Corrected Participant/ }).click();
+    const organizerSelection = organizerPage.getByRole('region', { name: 'Inscripción seleccionada', exact: true });
+    await organizerSelection.getByText('Paquete', { exact: true }).waitFor();
+    await organizerSelection.getByText('Talla de playera', { exact: true }).waitFor();
+    equal(await organizerSelection.getByText('Acceso', { exact: true }).count(), 0);
+    equal(await organizerSelection.getByText('Kit', { exact: true }).count(), 0);
+    equal(await organizerSelection.getByText('Teléfono', { exact: true }).count(), 0);
+    equal(await organizerSelection.getByRole('button', { name: 'Detalle', exact: true }).count(), 0);
     equal(await organizerPage.getByRole('button', { name: 'Caja y recuperación', exact: true }).count(), 0);
     equal(await organizerPage.getByRole('button', { name: 'Entrega de kits', exact: true }).count(), 0);
     equal(await organizerPage.getByRole('button', { name: 'Recibo', exact: true }).count(), 0);
-    await organizerPage.locator('summary').filter({ hasText: 'Administración y reportes' }).click();
     equal(await organizerPage.getByRole('button', { name: 'Clubes', exact: true }).count(), 0);
+    await organizerPage.locator('summary').filter({ hasText: 'Administrar carrera' }).click();
     check(await organizerPage.getByRole('button', { name: 'Configuración', exact: true }).isVisible());
     console.info('ACTV browser phase: linking helper start');
     const linking = await verifyLinkingBrowser({ managerPage, browser, appOrigin, apiUrl, manager, recipient, db, rpc });

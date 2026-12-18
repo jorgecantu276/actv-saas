@@ -1,0 +1,39 @@
+.layers, .layer, .layer > .photo { position: absolute; inset: 0; }
+.layers { pointer-events: none; }
+.layer { opacity: 0; }
+.layer[data-current="true"] { opacity: 1; }
+.photo img { object-position: var(--photo-position, center 45%); }
+.controls { display: flex; align-items: center; gap: clamp(.26rem, 1vw, .75rem); width: 100%; }
+.controls button { display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer; }
+.controls > button { flex: 0 0 44px; border: 1px solid #ffffff91; border-radius: 50%; }
+.controls > button:hover { background: #ffffff1c; }
+.controls button:focus-visible { outline-color: var(--actv-highlight); }
+.indicators { display: flex; flex: 1; gap: clamp(.32rem, 1.2vw, 1.1rem); }
+.indicators button { flex: 1; min-width: 0; }
+.indicator { position: relative; overflow: hidden; width: 100%; height: 3px; background: #ffffff73; }
+.indicators button:hover .indicator { background: white; }
+button[aria-pressed="true"] .indicator { background: var(--actv-highlight); }
+.timer { position: absolute; inset: 0; background: var(--actv-highlight); transform-origin: left; }
+@media (max-width: 700px) {
+  .photo img { object-position: var(--photo-mobile-position, var(--photo-position, 44% center)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .playback { display: none !important; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .layer { transition: opacity .65s cubic-bezier(.25,.65,.3,1); }
+  .layer[data-current="true"] img { animation: photoEnter 2.4s cubic-bezier(.15,.65,.3,1) both; }
+  .indicator:has(.timer) { background: #ffffff73; }
+  .timer { animation: photoProgress 6s linear both; }
+  @media (hover: hover) {
+    [aria-roledescription="carrusel"]:hover .timer { animation-play-state: paused; }
+  }
+}
+@keyframes photoEnter {
+  from { scale: 1.07; }
+  to { scale: 1; }
+}
+@keyframes photoProgress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}

@@ -7,6 +7,11 @@ import { argsToObject } from './package.mjs';
 import { observeDeployment } from './probe.mjs';
 import { verifyPayload } from './payload.mjs';
 
+export function parseAppEnvironment(input) {
+  try { return JSON.parse(input ?? 'null'); }
+  catch { throw Error('ACTV_APP_ENV_JSON must contain valid JSON'); }
+}
+
 export function validateAppEnvironment(values, target) {
   const permitted = ['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY',
     'ACTV_LEGACY_WORDPRESS_ORIGIN', 'ACTV_PUBLIC_RACE_MODE', 'ACTV_STAFF_ORIGIN', 'NEXT_TELEMETRY_DISABLED'];
@@ -40,11 +45,16 @@ export async function verifyAppEnvironment(appEnvironment, target, fetcher = fet
   validateAppEnvironment(appEnvironment, target);
   for (const [path, key] of [['/auth/v1/settings', appEnvironment.NEXT_PUBLIC_SUPABASE_ANON_KEY],
     ['/auth/v1/admin/users?page=1&per_page=1', appEnvironment.SUPABASE_SERVICE_ROLE_KEY]]) {
-    const check = await fetcher(appEnvironment.NEXT_PUBLIC_SUPABASE_URL + path, {
-      headers: { apikey: key, Authorization: 'Bearer ' + key }, redirect: 'error', signal: AbortSignal.timeout(15000),
-    });
-    if (!check.ok) throw Error('Supabase configuration failed read-only target/credential verification');
-    await check.body?.cancel();
+    try {
+      const check = await fetcher(appEnvironment.NEXT_PUBLIC_SUPABASE_URL + path, {
+        headers: { apikey: key, Authorization: 'Bearer ' + key }, redirect: 'error', signal: AbortSignal.timeout(15000),
+      });
+      await check.body?.cancel();
+      if (!check.ok) throw Error('Auth check failed');
+    } catch {
+      // Transport/provider errors may contain private endpoint or request details.
+      throw Error('Supabase configuration failed read-only target/credential verification');
+    }
   }
 }
 
@@ -127,7 +137,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     if (Object.keys(args).some(key => !allowed.includes(key)) || !args.package || !args['backend-receipt'] || !args.output) throw Error('Missing deployment inputs');
     const read = name => args[name] ? JSON.parse(readFileSync(args[name], 'utf8')) : undefined;
     const result = await deployHostinger({ packageDirectory: resolve(args.package), backendReceipt: read('backend-receipt'), output: args.output,
-      appEnvironment: JSON.parse(process.env.ACTV_APP_ENV_JSON ?? 'null'), approval: read('approval'), stagingReceipt: read('staging-receipt'),
+      appEnvironment: parseAppEnvironment(process.env.ACTV_APP_ENV_JSON), approval: read('approval'), stagingReceipt: read('staging-receipt'),
       stagingTarget: read('staging-target'), readiness: read('readiness'), executable: process.env.HOSTINGER_EXECUTABLE ?? 'hostinger' });
     writeFileSync(args.output + '.observed.json', JSON.stringify(result, null, 2) + '\n', { flag: 'wx' });
     console.log(JSON.stringify({ status: result.status, sourceSha: result.identity.sourceSha, releaseId: result.identity.releaseId, buildId: result.hosting.buildId }));

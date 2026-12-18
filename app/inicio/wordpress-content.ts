@@ -1,6 +1,9 @@
 import { wordpressOrigin as wordpressSite } from '@/lib/wordpress-origin.mjs';
 
+import { legacyStoryPaths } from '@/lib/legacy-story-paths.mjs';
+
 export { wordpressSite };
+export { storyHref, storyRouteSlug, storySlug } from '@/lib/legacy-story-paths.mjs';
 
 export const wordpressPaths = {
   archive: '/eventos/',
@@ -12,6 +15,15 @@ export const wordpressPaths = {
   accountDashboard: '/dashboard/',
   passwordReset: '/ajustes/lost-password/',
 } as const;
+
+export const eventProducts = [
+  { title: 'Inscripciones Online de tus eventos', file: 'Registro-Online-de-tus-eventos.jpg' },
+  { title: 'Playera Dry-Fit Neon Luz Negra', file: 'Whisk_87ecc8838c0b3c8be1f45abcb586b9afdr.jpeg' },
+  { title: 'Playera Dry Fit', file: 'Playera-Dry-Fit.jpeg' },
+  { title: 'Medalla para carrera', file: 'Medalla-para-carrera.jpeg' },
+  { title: 'Dorsal Deportivo', file: 'Dorsal-Deportivo.jpeg' },
+  { title: 'Arco Inflable Meta', file: 'Arco-Inflable-Meta.jpeg' },
+] as const;
 
 export const legacyRacePages = [
   { slug: 'carrera-5k-rigo-tovar', title: 'Rigo Tovar 5K' },
@@ -31,54 +43,76 @@ export const raceArchive = [
     date: '2026-05-24',
     image: '/historico/contas-5k.jpg',
     alt: 'Corredores en ruta cerca del arco azul del 5K de los Contas',
-    path: '/5k-10a-contas/',
+    path: legacyStoryPaths.contas,
   },
   {
     title: 'FACONSA 5K',
     date: '2026-05-10',
     image: '/historico/faconsa-5k.jpg',
     alt: 'Participantes de FACONSA reunidos con sus playeras de la carrera',
-    path: '/2026-faconsa/',
+    path: legacyStoryPaths.faconsa,
   },
   {
     title: '10.ª Carrera 5K YAGEO Kemet',
     date: '2026-05-09',
     image: '/historico/yageo-kemet-5k.jpg',
     alt: 'Un corredor saluda a la cámara durante el 5K de YAGEO Kemet',
-    path: '/%F0%9F%8F%81-exito-total-en-la-decima-carrera-5k-yageo-kemet-2026-en-matamoros/',
+    path: legacyStoryPaths.yageo,
   },
   {
     title: 'Rigo Tovar 5K',
     date: '2026-03-29',
     image: '/historico/rigo-tovar-5k.jpg',
     alt: 'Atletas reunidos antes de la salida del Rigo Tovar 5K',
-    path: '/carrera-rigo-tovar-5k/',
+    path: legacyStoryPaths.rigo,
   },
   {
     title: '5.ª edición RoadRunners 10K',
     date: '2026-03-22',
     image: '/historico/roadrunners-salida.jpg',
     alt: 'Corredores en la línea de salida del RoadRunners 10K',
-    path: '/carrera-roadrunners-10k/',
+    path: legacyStoryPaths.roadrunners,
   },
   {
     title: 'Bennigans 5K',
     date: '2026-03-15',
     image: '/historico/bennigans-5k.jpg',
     alt: 'Grupo de participantes con sus dorsales antes del Bennigans 5K',
-    path: '/carrera-bennigans-5k/',
+    path: legacyStoryPaths.bennigans,
   },
 ] as const;
 
+const nortenoArticle = { title: 'CTS 5K Norteño Run', date: '2026-04-18', path: legacyStoryPaths.norteno };
+const atletaPlayeroArticle = { title: 'Atleta Playero 5K', date: '2026-04-08', path: legacyStoryPaths.atletaPlayero };
+
 export const additionalRaceArticles = [
-  { title: 'CTS 5K Norteño Run', date: '2026-04-18', path: '/carrera-cts-5k-norteno-run/' },
-  { title: 'Atleta Playero 5K', date: '2026-04-08', path: '/carrera-atleta-playero-2026-5k/' },
+  nortenoArticle,
+  atletaPlayeroArticle,
   {
     title: '1.ª Expo Carreras y Runners Matamoros',
     date: '2026-03-28',
-    path: '/1er-expo-carreras-y-runners-matamoros-2026-active-tu-aliado-para-la-carrera-perfecta/',
+    path: legacyStoryPaths.expo,
   },
 ] as const;
+
+// Match the archived registration route to coverage of the same event.
+export const legacyRaceCoverage: Partial<Record<(typeof legacyRacePages)[number]['slug'], {
+  title: string; path: string; image: string; alt: string; date: string;
+}>> = {
+  'carrera-5k-rigo-tovar': raceArchive.find(story => story.path === legacyStoryPaths.rigo),
+  'carrera-10k-roadrunners-5ta-edicion': raceArchive.find(story => story.path === legacyStoryPaths.roadrunners),
+  'carrera-5k-bennigans-8va-edicion': raceArchive.find(story => story.path === legacyStoryPaths.bennigans),
+  'atleta-playero-5k': {
+    ...atletaPlayeroArticle,
+    image: '/historico/atleta-playero-podio-varonil.jpg',
+    alt: 'Corredores celebran en el podio del 5K Atleta Playero',
+  },
+  'carrera-5k-cts-norteno-run': {
+    ...nortenoArticle,
+    image: '/historico/cts-norteno-ruta.jpg',
+    alt: 'Corredores se preparan para la salida del CTS 5K Norteño Run',
+  },
+};
 
 export const wordpressResources = [
   {

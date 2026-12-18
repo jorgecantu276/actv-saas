@@ -8,6 +8,9 @@ type Registration = {
   folio: string;
   name: string;
   attended: boolean;
+  package: string | null;
+  shirt_size: string | null;
+  can_mark_attendance: boolean;
 };
 
 type Attendance = {
@@ -75,7 +78,7 @@ export default function EventPanel({ eventId }: { eventId: string }) {
   }
 
   async function recordAttendance(registration: Registration) {
-    if (!canRecord || mutation.current || registration.attended || loading) return;
+    if (!canRecord || mutation.current || registration.attended || !registration.can_mark_attendance || loading) return;
     const controller = new AbortController();
     mutation.current = controller;
     setMarking(registration.registration_id);
@@ -135,7 +138,7 @@ export default function EventPanel({ eventId }: { eventId: string }) {
         <>
           <dl className={styles.totals}>
             <div>
-              <dt>Inscripciones pagadas</dt>
+              <dt>Inscripciones</dt>
               <dd>{numberFormat.format(attendance.sales)}</dd>
             </div>
             <div>
@@ -149,7 +152,7 @@ export default function EventPanel({ eventId }: { eventId: string }) {
           </dl>
           {!canRecord && <p className={styles.message}>Podrás registrar asistencia a partir del día del evento.</p>}
           {attendance.registrations.length === 0
-            ? <p className={styles.empty}>Todavía no hay inscripciones pagadas para este evento.</p>
+            ? <p className={styles.empty}>Todavía no hay inscripciones para este evento.</p>
             : (
               <>
                 <div className={styles.filters}>
@@ -185,7 +188,7 @@ export default function EventPanel({ eventId }: { eventId: string }) {
                     }}>Limpiar filtros</button>
                   </div>
                   : <table className={styles.roster} aria-busy={loading}>
-                    <caption className="sr-only">Participantes con inscripción pagada</caption>
+                    <caption className="sr-only">Participantes de esta carrera</caption>
                     <thead>
                       <tr>
                         <th scope="col">Folio</th>
@@ -200,6 +203,7 @@ export default function EventPanel({ eventId }: { eventId: string }) {
                           <td>
                             <div className={styles.participant}>
                               <span>{registration.name?.trim() || 'Participante sin nombre'}</span>
+                              <span>Paquete: {registration.package || 'Sin registrar'} · Talla: {registration.shirt_size || 'Sin registrar'}</span>
                             </div>
                           </td>
                           <td>
@@ -207,7 +211,7 @@ export default function EventPanel({ eventId }: { eventId: string }) {
                               <span className={registration.attended ? styles.present : styles.pending}>
                                 {registration.attended ? 'Presente' : 'Por registrar'}
                               </span>
-                              {canRecord && !registration.attended && (
+                              {canRecord && !registration.attended && registration.can_mark_attendance && (
                                 <button data-actv-command="primary"
                                   type="button"
                                   className={styles.mark}

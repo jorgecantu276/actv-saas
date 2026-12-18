@@ -8,7 +8,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import {
   ArrowDownLeft, ArrowLeft, ArrowRight, ArrowUpRight, Banknote, ChevronDown, ChevronLeft,
-  ChevronRight, CreditCard, List, Search, ShieldAlert, Wallet, X,
+  ChevronRight, CreditCard, List, Search, ShieldAlert, Wallet, X, Filter, ReceiptText,
 } from 'lucide-react';
 import { paymentFunction, PaymentsError } from '@/app/_pagos/api';
 import { operationsPath, paymentLoginPath } from '@/lib/actv-payment-paths';
@@ -204,9 +204,9 @@ export default function AdminPayments({ initialQuery, returnToReports = false }:
   }, []);
 
   if (access === 'allowed') return <PaymentsWorkspace key={account} initialQuery={initialQuery} returnToReports={returnToReports} />;
-  return <main className={actvDisplay.variable + ' ' + styles.accessPage} data-actv-december data-actv-motion>
+  return <div className={actvDisplay.variable + ' ' + styles.accessPage} data-actv-page-shell data-actv-december data-actv-motion data-actv-console="payments">
     <ActvMasthead suite="Pagos" href="/pagos" skipTo="contenido-pagos" />
-    <div id="contenido-pagos" tabIndex={-1} className={styles.accessContent} data-actv-entry>
+    <main id="contenido-pagos" tabIndex={-1} className={styles.accessContent} data-actv-entry>
     <section className={styles.accessPanel} data-window-heading aria-label="Acceso a Pagos">
       <span className={styles.accessIcon}><Wallet size={22} /></span>
       <h1>Revisar cobros</h1>
@@ -220,8 +220,8 @@ export default function AdminPayments({ initialQuery, returnToReports = false }:
         href={access === 'signed-out' ? paymentLoginPath(initialQuery && !('reference' in initialQuery) ? initialQuery : undefined, returnToReports) : '/operaciones'}>
         {access === 'signed-out' ? 'Iniciar sesión en Operaciones' : 'Volver a Operaciones'}<ArrowRight size={16} aria-hidden="true" />
       </Link>}
-    </section></div>
-  </main>;
+    </section></main>
+  </div>;
 }
 
 function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: LookupQuery; returnToReports: boolean }) {
@@ -231,13 +231,14 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
   const [applied, setApplied] = useState(filters);
   const [result, setResult] = useState<Result | null>(null);
   const [reference, setReference] = useState(initialQuery && 'orderId' in initialQuery ? initialQuery.orderId : '');
-  const [eventState, setEventState] = useState('');
-  const [appliedEventState, setAppliedEventState] = useState('');
+  const [eventState, setEventState] = useState(initialQuery && 'eventId' in initialQuery ? initialQuery.state ?? '' : '');
+  const [appliedEventState, setAppliedEventState] = useState(eventState);
   const [lookup, setLookup] = useState<{ query: LookupQuery; result: Lookup } | null>(null);
   const [outflows, setOutflows] = useState<Outflows | null>(null);
   const [view, setView] = useState<'list' | 'outflows' | 'health'>('list');
   const [offset, setOffset] = useState(0);
   const [selection, setSelection] = useState<Selection | null>(null);
+  const [detailStale, setDetailStale] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -302,7 +303,8 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
   };
 
   const changeView = (nextView: typeof view) => run(async () => {
-    if (nextView === 'list' && lookup && 'eventId' in lookup.query) {
+    setSelection(null);
+    if (nextView === 'list' && lookup) {
       const first = await paymentFunction<Lookup>('actv-admin-payments', { action: 'find', ...lookup.query });
       setLookup({ query: lookup.query, result: first });
     } else if (nextView !== 'list' || !lookup) await load(applied, 0, nextView);
@@ -312,6 +314,8 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
   });
 
   const showDetails = async (payment: Payment) => {
+    setSelection(null);
+    setDetailStale(false);
     const details = await paymentFunction<Details>('actv-admin-payments', { action: 'detail', orderId: payment.id });
     setSelection({ payment, details });
   };
@@ -331,6 +335,7 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
 
   const closePayment = () => {
     setSelection(null);
+    setDetailStale(false);
     requestAnimationFrame(() => {
       const trigger = detailTrigger.current;
       (trigger?.isConnected ? trigger : mainHeading.current)?.focus();
@@ -353,6 +358,7 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
       return;
     }
     void run(async () => {
+      setSelection(null);
       await load({ ...filters, search: view === 'list' ? reference.trim() : '' }, 0);
       if (view === 'list') setLookup(null);
       setSelection(null);
@@ -365,6 +371,7 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
     if (!value) return;
     const query = { reference: value };
     void run(async () => {
+      setSelection(null);
       const match = await paymentFunction<Lookup>('actv-admin-payments', { action: 'find', ...query });
       setLookup({ query, result: match });
       setSelection(null);
@@ -380,6 +387,7 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
   const filterEventPayments = (eventId: string, state = eventState) => {
     const query = { eventId, state: state || undefined };
     void run(async () => {
+      setSelection(null);
       const match = await paymentFunction<Lookup>('actv-admin-payments', { action: 'find', ...query });
       setLookup({ query, result: match });
       setAppliedEventState(state);
@@ -389,6 +397,7 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
   };
 
   const refreshPayment = async (payment: Payment) => {
+    setDetailStale(true);
     let refreshedPayment: Payment | undefined;
     if (view === 'list' && lookup) {
       const refreshed = await paymentFunction<Lookup>('actv-admin-payments', { action: 'find', ...lookup.query, offset });
@@ -397,13 +406,16 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
     } else if (view !== 'health') await load(applied, offset);
     if (!refreshedPayment) {
       const match = await paymentFunction<Lookup>('actv-admin-payments', { action: 'find', orderId: payment.id });
-      refreshedPayment = match.rows[0] ?? payment;
+      refreshedPayment = match.rows.find(row => row.id === payment.id);
+      if (!refreshedPayment) throw new PaymentsError(404);
     }
     const details = await paymentFunction<Details>('actv-admin-payments', { action: 'detail', orderId: payment.id });
     setSelection({ payment: refreshedPayment, details });
+    setDetailStale(false);
   };
 
   const sendRefund = (payment: Payment, reason: Reason, refundCommission: boolean) => run(async () => {
+    setDetailStale(true);
     const response = await paymentFunction<{ id: string; status: string }>('actv-admin-payments', {
       action: 'refund', orderId: payment.id, reason, refundCommission, confirmed: true,
     });
@@ -419,32 +431,37 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
   const scopedEventId = initialQuery && 'eventId' in initialQuery ? initialQuery.eventId : null;
   const periodSummary = [dateRange(applied), isList && applied.channel && channels[applied.channel],
     isList && applied.state && states[applied.state]].filter(Boolean).join(' · ');
-  const detailPanel = selection && <PaymentDetails key={selection.payment.id} selection={selection} loading={loading}
+  const detailPanel = selection && <PaymentDetails key={selection.payment.id} selection={selection} loading={loading} stale={detailStale}
     close={closePayment} sendRefund={sendRefund} refresh={() => void run(() => refreshPayment(selection.payment))} />;
-  return <main className={actvDisplay.variable + ' ' + styles.workspace} data-actv-december data-actv-motion>
+  return <div className={actvDisplay.variable + ' ' + styles.workspace} data-actv-page-shell data-actv-december data-actv-motion data-actv-console="payments">
     <ActvMasthead suite="Pagos" href="/pagos" skipTo="contenido-pagos"
-      navigation={<nav className={styles.navigation} aria-label="Operaciones de pagos">
-        <button type="button" data-actv-nav-item aria-pressed={isList} disabled={loading}
-          onClick={() => { if (!isList) void changeView('list'); }}>
-          <List size={18} strokeWidth={1.7} />Pagos
-        </button>
-        <button type="button" data-actv-nav-item aria-pressed={view === 'outflows'} disabled={loading}
-          onClick={() => { if (view !== 'outflows') void changeView('outflows'); }}>
-          <ArrowDownLeft size={18} strokeWidth={1.7} />Movimientos
-        </button>
-        <button type="button" data-actv-nav-item aria-pressed={isHealth} disabled={loading || environment === undefined}
-          onClick={() => { if (!isHealth) void changeView('health'); }}>
-          <ShieldAlert size={18} strokeWidth={1.7} />Incidencias
-        </button>
-      </nav>}
       actions={<Link data-actv-nav-item="tabs" className={styles.back} href={operationsPath(scopedEventId ?? undefined, returnToReports)}>
         <ArrowLeft size={17} strokeWidth={1.7} aria-hidden="true" /> {returnToReports && scopedEventId ? 'Volver a Reportes' : 'Volver a Operaciones' }
       </Link>} />
 
-    <section id="contenido-pagos" tabIndex={-1} className={styles.main} data-actv-entry aria-labelledby="admin-payment-title">
-      <header className={styles.header} data-window-heading>
+    <main id="contenido-pagos" tabIndex={-1} className={styles.main} data-actv-entry aria-labelledby="admin-payment-title">
+      <div data-console-layout>
+      <aside data-console-sidebar data-mobile-open="true" aria-label="Navegación financiera">
+        <div data-console-identity><strong>Conciliación financiera</strong></div>
+      <nav data-console-nav aria-label="Operaciones de pagos">
+        <button type="button" data-actv-nav-item aria-pressed={isList} disabled={loading}
+          onClick={() => { if (!isList) void changeView('list'); }}>
+          <Wallet size={20} aria-hidden="true" /> Pagos
+        </button>
+        <button type="button" data-actv-nav-item aria-pressed={view === 'outflows'} disabled={loading}
+          onClick={() => { if (view !== 'outflows') void changeView('outflows'); }}>
+          <List size={20} aria-hidden="true" /> Movimientos
+        </button>
+        <button type="button" data-actv-nav-item aria-pressed={isHealth} disabled={loading || environment === undefined}
+          onClick={() => { if (!isHealth) void changeView('health'); }}>
+          <ShieldAlert size={20} aria-hidden="true" /> Incidencias
+        </button>
+      </nav>
+      </aside>
+      <div data-console-content>
+      <header className={styles.header} data-window-heading data-console-heading>
         <div>
-          <h1 id="admin-payment-title" tabIndex={-1} ref={mainHeading}>{isHealth ? 'Incidencias' : isList ? 'Revisar cobros' : 'Movimientos'}</h1>
+          <h1 id="admin-payment-title" tabIndex={-1} ref={mainHeading}>{isHealth ? <ShieldAlert data-console-section-icon size={25} aria-hidden="true" /> : isList ? <Wallet data-console-section-icon size={25} aria-hidden="true" /> : <List data-console-section-icon size={25} aria-hidden="true" />}<span>{isHealth ? 'Incidencias' : isList ? 'Revisar cobros' : 'Movimientos'}</span></h1>
         </div>
         {environment !== undefined && <span className={styles.environment} data-test={!environment}>
           <span />{environment ? 'Producción' : 'Modo de prueba'}
@@ -459,7 +476,7 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
       </div>}
       {!isHealth && <div className={styles.desk}>
       <aside className={styles.deskSearch} aria-label="Búsqueda y filtros">
-      {isList && <form className={styles.exactLookup} onSubmit={findReference} aria-label="Buscar pago por referencia exacta">
+      {isList && <form className={styles.exactLookup} method="post" onSubmit={findReference} aria-label="Buscar pago por referencia exacta">
         <label>
           <span>Buscar pagos</span><span className={styles.controlWithIcon}><Search size={20} aria-hidden="true" />
             <input ref={referenceField} className="actv-control" type="search" maxLength={120} required placeholder="Folio, pedido o referencia exacta" value={reference}
@@ -467,14 +484,14 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
           </span>
         </label>
         <button data-actv-command="primary" type="submit" className={styles.primary} disabled={loading || !reference.trim()}>Buscar en todas las fechas</button>
+        {scopedEventId && <p className={styles.filterHint}>La referencia exacta busca en todas las carreras.</p>}
       </form>}
 
       <details className={styles.filterDisclosure} key={view}>
         <summary data-actv-disclosure>
-          <ChevronDown size={16} data-actv-chevron aria-hidden="true" />{isList && scopedEventId ? 'Filtros de la carrera' : 'Filtros por periodo'}
-          {(!isList || !lookup) && <span>{periodSummary}</span>}
+          <Filter size={19} aria-hidden="true" /><span data-console-disclosure-copy><strong>{isList && scopedEventId ? 'Filtros de la carrera' : 'Filtros por periodo'}</strong>{(!isList || !lookup) && <span>{periodSummary}</span>}</span><ChevronDown size={17} data-actv-chevron aria-hidden="true" />
         </summary>
-        {isList && scopedEventId ? <form className={styles.filter} data-view="event" onSubmit={(event) => {
+        {isList && scopedEventId ? <form className={styles.filter} method="post" data-view="event" onSubmit={(event) => {
           event.preventDefault(); filterEventPayments(scopedEventId);
         }} aria-label="Filtrar pagos de esta carrera">
           <div className={styles.filterField}><label htmlFor="event-payment-state">Estado del pago</label>
@@ -483,7 +500,7 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
           </select></div>
           <button data-actv-command="secondary" className={styles.filterButton} type="submit" disabled={loading}>Filtrar carrera</button>
           <Link data-actv-nav-item="tabs" className={styles.iconButton} href="/pagos">Salir de esta carrera</Link>
-        </form> : <form className={styles.filter} data-view={view} onSubmit={submit} aria-label="Filtrar movimientos por periodo">
+        </form> : <form className={styles.filter} method="post" data-view={view} onSubmit={submit} aria-label="Filtrar movimientos por periodo">
           <label>Desde<input className="actv-control" type="date" lang="es-MX" required value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} /></label>
           <label>Hasta<input className="actv-control" type="date" lang="es-MX" required value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} /></label>
           {isList && <>
@@ -553,8 +570,10 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
       </div>
       </div>
       </div>}
-    </section>
-  </main>;
+      </div>
+      </div>
+    </main>
+  </div>;
 }
 
 function HealthPanel({ liveMode, disabled, onInspect }: {
@@ -667,7 +686,7 @@ function PaymentTable({ rows, selected, disabled, onSelect }: {
 }) {
   const tableId = useId();
   return <>
-    <div data-actv-record-region className={styles.tableWrap}>
+    <div data-actv-record-region data-console-payment-ledger className={styles.tableWrap}>
       <table data-actv-records role="table" aria-label="Pagos encontrados" className={styles.table}>
         <thead role="rowgroup"><tr role="row">
           <th role="columnheader" scope="col">Pedido</th><th role="columnheader" scope="col" className={styles.dateColumn}>Fecha</th>
@@ -742,12 +761,14 @@ function MovementTable({ rows, disabled, onInspect }: {
   </>;
 }
 
-function DuplicateRefund({ orderId, attempt, refresh }: {
+function DuplicateRefund({ orderId, attempt, refresh, disabled }: {
   orderId: string;
   attempt: NonNullable<Details['mercadoPagoReconciliation']>[number];
   refresh: () => void;
+  disabled: boolean;
 }) {
   const [busy, setBusy] = useState(false);
+  const running = useRef(false);
   const [message, setMessage] = useState('');
   if (attempt.duplicate_refund_status === 'succeeded') {
     return <small>Devolución confirmada <code>{attempt.duplicate_refund_id}</code></small>;
@@ -756,7 +777,9 @@ function DuplicateRefund({ orderId, attempt, refresh }: {
   return <details>
     <summary data-actv-disclosure>{attempt.duplicate_refund_status ? 'Consultar devolución del cargo adicional' : 'Devolver solo el cargo adicional'}</summary>
     <p>{money(attempt.duplicate_amount ?? null, 'MXN')} · Pago <code>{attempt.payment_id}</code>. Se conservan el cargo original y sus folios.</p>
-    <button data-actv-command={attempt.duplicate_refund_status ? 'secondary' : 'confirm-danger'} type="button" className={styles.danger} disabled={busy} onClick={async () => {
+    <button data-actv-command={attempt.duplicate_refund_status ? 'secondary' : 'confirm-danger'} type="button" className={styles.danger} disabled={busy || disabled} onClick={async () => {
+      if (running.current || disabled) return;
+      running.current = true;
       setMessage('');
       setBusy(true);
       try {
@@ -767,16 +790,16 @@ function DuplicateRefund({ orderId, attempt, refresh }: {
         refresh();
       } catch {
         setMessage('La devolución requiere verificación. Consulta este mismo cargo antes de actuar.');
-      } finally { setBusy(false); }
+      } finally { running.current = false; setBusy(false); }
     }}>{busy ? 'Consultando…' : attempt.duplicate_refund_status ? 'Consultar estado' : 'Confirmar devolución'}</button>
     {message && <p role="status">{message}</p>}
     {attempt.duplicate_refund_status && <MercadoPagoRefundRecovery orderId={orderId}
-      request={{ attemptId: attempt.id }} disabled={busy} onRecovered={refresh} />}
+      request={{ attemptId: attempt.id }} disabled={busy || disabled} onRecovered={refresh} />}
   </details>;
 }
 
-function PaymentDetails({ selection, loading, close, sendRefund, refresh }: {
-  selection: Selection; loading: boolean; close: () => void;
+function PaymentDetails({ selection, loading, close, sendRefund, refresh, stale }: {
+  selection: Selection; loading: boolean; stale: boolean; close: () => void;
   sendRefund: (payment: Payment, reason: Reason, refundCommission: boolean) => Promise<void>;
   refresh: () => void;
 }) {
@@ -792,7 +815,8 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh }: {
   const canRefundCommission = !mercadoPago && Boolean(provider?.commission);
   const [commission, setCommission] = useState(refundRequest?.refund_application_fee ?? canRefundCommission);
   const [understood, setUnderstood] = useState(false);
-  const canRequest = Boolean(provider && (provider.canRefund || refundRequest) && !hasRefundId);
+  const readOnly = loading || stale || Boolean(details.providerUnavailable);
+  const canRequest = Boolean(!stale && !details.providerUnavailable && provider && (provider.canRefund || refundRequest) && !hasRefundId);
   const cardCountry = provider?.country && /^[A-Z]{2}$/.test(provider.country) ? countries.of(provider.country) : null;
   const cardDescription = [provider?.brand, provider?.last4 && `•••• ${provider.last4}`,
     provider?.funding && funding[provider.funding], cardCountry, provider?.wallet].filter(Boolean).join(' · ');
@@ -805,7 +829,7 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh }: {
   return <section ref={panel} tabIndex={-1} aria-label="Detalle del pago" className={`${styles.detail} actv-reveal`}>
     <header className={styles.detailHeader}>
       <h2>Detalle del pago</h2>
-      <button data-actv-command="icon" className={styles.iconButton} type="button" disabled={loading} onClick={close} aria-label="Cerrar detalle"><X size={18} /></button>
+      <button data-actv-command="secondary" type="button" disabled={loading} onClick={close} aria-label="Cerrar detalle"><X size={18} aria-hidden="true" /> Cerrar</button>
     </header>
     <div className={styles.detailHero}>
       <Status value={payment.state} label={states[payment.state] ?? payment.state} />
@@ -822,13 +846,13 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh }: {
       {provider && !mercadoPago && <div><dt>Importe neto del pago</dt><dd>{money(provider.organizerNet, provider.balanceCurrency ?? 'MXN')}</dd></div>}
     </dl>
     {mercadoPago && payment.captured !== null && !late && <p className={styles.audit}>
-      Consulta comisiones y haz reembolsos en Mercado Pago.
+      Consulta las comisiones en Mercado Pago. Las solicitudes compatibles con el entorno de ACTV se gestionan en las opciones de devolución.
     </p>}
-    {details.providerUnavailable && <p className={styles.audit} role="status">
-      Mostramos lo registrado en ACTV. No se pudieron verificar los datos del proveedor. Actualiza el detalle antes de actuar sobre este cobro.
-      <button data-actv-command="text" type="button" className={styles.iconButton} onClick={refresh} disabled={loading}>Volver a verificar</button>
+    {(stale || details.providerUnavailable) && <p className={styles.audit} role="status">
+      Los datos necesitan verificación antes de actuar sobre este cobro.
     </p>}
-    <details className={styles.detailId}><summary data-actv-disclosure>Ver referencia del pago</summary>
+    <button data-actv-command="text" type="button" className={styles.iconButton} onClick={refresh} disabled={loading}>{loading ? 'Actualizando…' : 'Actualizar detalle'}</button>
+    <details className={styles.detailId}><summary data-actv-disclosure><ReceiptText size={18} aria-hidden="true" /> Ver referencia del pago</summary>
       <code>{payment.provider_payment_id ?? payment.id}</code>
     </details>
     {!!details.mercadoPagoReconciliation?.length && <section aria-label="Conciliación de Mercado Pago">
@@ -841,7 +865,7 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh }: {
           <small>Intento <code>{attempt.id}</code></small>
           {attempt.payment_id && <small>Pago <code>{attempt.payment_id}</code></small>}
           {attempt.retry_after && <small>Se vuelve a consultar a partir del {formatDate(attempt.retry_after)}</small>}
-          {attempt.additional_charge && <DuplicateRefund orderId={payment.id} attempt={attempt} refresh={refresh} />}
+          {attempt.additional_charge && <DuplicateRefund orderId={payment.id} attempt={attempt} refresh={refresh} disabled={readOnly} />}
         </li>)}
       </ul>
     </section>}
@@ -860,25 +884,28 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh }: {
       {!mercadoPago && (refundRequest.refund_application_fee ? ' Incluye la devolución de la comisión de ACTV.' : ' Conserva la comisión de ACTV.')}
     </p>}
     {!late && <details className={styles.refundOptions}>
-      <summary data-actv-disclosure>Reembolsar uno o varios participantes</summary>
-      <ParticipantRefunds orderId={payment.id} onChanged={refresh} readOnly={details.providerUnavailable} />
+      <summary data-actv-disclosure><ReceiptText size={19} aria-hidden="true" /> Reembolsar uno o varios participantes</summary>
+      <ParticipantRefunds orderId={payment.id} onChanged={refresh} readOnly={readOnly} />
     </details>}
     {canRequest && !confirming && <button data-actv-command="danger" type="button" className={styles.refundAction} disabled={loading} onClick={() => setConfirming(true)}>
       <ArrowDownLeft size={17} aria-hidden="true" />{refundRequest ? 'Recuperar reembolso del pedido completo' : 'Reembolsar el pedido completo'}
     </button>}
-    {canRequest && confirming && <form className={styles.refundForm} onSubmit={(event) => {
+    {canRequest && confirming && <form className={styles.refundForm} method="post" onSubmit={(event) => {
       event.preventDefault();
-      if (understood) void sendRefund(payment, reason, commission);
+      if (!readOnly && understood) {
+        setUnderstood(false);
+        void sendRefund(payment, refundRequest?.reason ?? reason, refundRequest?.refund_application_fee ?? commission);
+      }
     }}>
       <h3>Reembolsar el pedido completo</h3>
       <p><strong>Importe total {money(payment.captured ?? payment.amount, 'MXN')}</strong></p>
       <p>Se devuelve a la tarjeta original. Al confirmarse, {payment.folios.length === 1 ? `se anulará el folio ${payment.folios[0]}.` :
         payment.folios.length > 1 ? `se anularán los folios ${payment.folios.join(', ')}.` :
           'el pedido quedará reembolsado sin folios.'}</p>
-      {late ? <p>Motivo del reembolso · Cobro con reserva vencida</p> : <label>Motivo<select className="actv-control" value={reason} disabled={loading || Boolean(refundRequest)} onChange={(e) => setReason(e.target.value as Reason)}>
+      {late ? <p>Motivo del reembolso · Cobro con reserva vencida</p> : <label>Motivo<select className="actv-control" value={refundRequest?.reason ?? reason} disabled={loading || Boolean(refundRequest)} onChange={(e) => { setReason(e.target.value as Reason); setUnderstood(false); }}>
         <option value="requested_by_customer">Solicitado por el participante</option><option value="duplicate">Cobro duplicado</option>
       </select></label>}
-      {canRefundCommission && <label className={styles.check}><input type="checkbox" checked={commission} disabled={loading || Boolean(refundRequest)} onChange={(e) => setCommission(e.target.checked)} />Devolver al organizador la comisión de ACTV{provider?.commission ? ` (${formatMoney(provider.commission)})` : ''}</label>}
+      {canRefundCommission && <label className={styles.check}><input type="checkbox" checked={refundRequest?.refund_application_fee ?? commission} disabled={loading || Boolean(refundRequest)} onChange={(e) => { setCommission(e.target.checked); setUnderstood(false); }} />Devolver al organizador la comisión de ACTV{provider?.commission ? ` (${formatMoney(provider.commission)})` : ''}</label>}
       <label className={styles.check}><input type="checkbox" checked={understood} disabled={loading} onChange={(e) => setUnderstood(e.target.checked)} />{payment.folios.length ? 'Confirmo el importe total y la anulación de todos los folios de este pedido.' : 'Confirmo el reembolso por el importe total.'}</label>
       <div className={styles.confirmActions}>
         <button data-actv-command={refundRequest ? 'secondary' : 'confirm-danger'} className={styles.danger} type="submit" disabled={loading || !understood}>{loading ? 'Procesando…' : refundRequest ? 'Recuperar reembolso completo' : 'Confirmar reembolso completo'}</button>

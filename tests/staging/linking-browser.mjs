@@ -23,8 +23,8 @@ export async function verifyLinkingBrowser({ managerPage, browser, appOrigin, ap
   mark('staff invitation navigation');
   await managerPage.goto(appOrigin + '/operaciones', { waitUntil: 'domcontentloaded' });
   await managerPage.getByLabel('Buscar carrera', { exact: true }).fill(raceName);
-  await managerPage.getByRole('listitem').filter({ hasText: raceName }).getByRole('button', { name: 'Operar carrera', exact: true }).click();
-  const row = managerPage.getByRole('row').filter({ hasText: 'Browser Linking Participant' });
+  await managerPage.getByRole('listitem').filter({ hasText: raceName }).getByRole('button', { name: 'Folios', exact: true }).click();
+  const row = managerPage.getByRole('list', { name: 'Inscripciones encontradas' }).getByRole('listitem').filter({ hasText: 'Browser Linking Participant' });
   await row.getByRole('button').click();
   await managerPage.getByRole('region', { name: 'Inscripción seleccionada', exact: true }).getByRole('button', { name: 'Detalle', exact: true }).click();
   const folioDialog = managerPage.getByRole('dialog', { name: 'Folio ' + registration.folio_asignado, exact: true });
@@ -143,8 +143,9 @@ export async function verifyLinkingBrowser({ managerPage, browser, appOrigin, ap
     mark('staff refund detail close');
     await managerPage.getByRole('button', { name: 'Cerrar detalle', exact: true }).click();
     mark('event cancellation');
-    await managerPage.locator('summary').filter({ hasText: 'Administración y reportes' }).click();
-    await managerPage.getByRole('button', { name: 'Configuración', exact: true }).click();
+    const configuration = managerPage.getByRole('button', { name: 'Configuración', exact: true });
+    if (!await configuration.isVisible()) await managerPage.locator('summary').filter({ hasText: 'Administrar carrera' }).click();
+    await configuration.click();
     await managerPage.locator('summary').filter({ hasText: 'Estado y cancelación de la carrera' }).click();
     const lifecycle = managerPage.locator('section').filter({ has: managerPage.getByRole('heading', { name: 'Estado y cancelación de la carrera', exact: true }) }).last();
     await lifecycle.getByRole('radio', { name: 'Cancelar definitivamente', exact: true }).press('Space');

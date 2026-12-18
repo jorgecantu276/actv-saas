@@ -9,6 +9,7 @@ import { prepareRelease } from '../scripts/releases/package.mjs';
 import { observeDeployment } from '../scripts/releases/probe.mjs';
 import { migrationTransaction } from '../scripts/releases/staging-backend.mjs';
 import { deployHostinger, validateAppEnvironment } from '../scripts/releases/hostinger.mjs';
+import { checkStagingHostingAccess, preflightStagingDeployment } from '../scripts/releases/hostinger-preflight.mjs';
 import { sha256 } from '../scripts/releases/contract.mjs';
 import { gitObject, sourceTreeHash, verifyPayload } from '../scripts/releases/payload.mjs';
 import { selectRelease } from '../scripts/releases/select.mjs';
@@ -156,6 +157,52 @@ test('application secrets cannot point staging at production or round-trip maske
   assert.throws(() => validateAppEnvironment({ ...values, ACTV_STAFF_ORIGIN: 'https://other.invalid' }, staging));
   assert.throws(() => validateAppEnvironment({ ...values, NEXT_PUBLIC_SUPABASE_ANON_KEY: 'sb_publishable_' + 'x'.repeat(30) }, staging));
   assert.throws(() => validateAppEnvironment({ ...values, ACTV_PUBLIC_RACE_MODE: 'test' }, production));
+});
+
+test('staging preflight requires reviewed target, hosting inventory and both read-only credentials', async () => {
+  const appEnvironment = {
+    NEXT_PUBLIC_SUPABASE_URL: `https://${staging.supabaseProjectRef}.supabase.co`,
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: syntheticKey('anon'), SUPABASE_SERVICE_ROLE_KEY: syntheticKey('service_role'),
+    ACTV_PUBLIC_RACE_MODE: 'test', ACTV_LEGACY_WORDPRESS_ORIGIN: 'https://actv.mx', ACTV_STAFF_ORIGIN: staging.origin,
+  };
+  const environment = { HOSTINGER_API_TOKEN: 'synthetic-host-token', ACTV_APP_ENV_JSON: JSON.stringify(appEnvironment) };
+  const settings = appEnvironment.NEXT_PUBLIC_SUPABASE_URL + '/auth/v1/settings';
+  const admin = appEnvironment.NEXT_PUBLIC_SUPABASE_URL + '/auth/v1/admin/users?page=1&per_page=1';
+  const reads = [];
+  const runCommand = (executable, args, options) => {
+    assert.equal(executable, 'hostinger');
+    assert.deepEqual(args, ['hosting', 'nodejs', 'list-builds', 'staging-pdv.actv.mx', '--per-page', '1', '--format', 'json', '--no-input']);
+    assert.deepEqual(options.env, { HOSTINGER_API_TOKEN: environment.HOSTINGER_API_TOKEN });
+    return '{"data":[]}';
+  };
+  const fetcher = async (requestUrl, options) => {
+    assert([settings, admin].includes(requestUrl));
+    const key = requestUrl === settings ? appEnvironment.NEXT_PUBLIC_SUPABASE_ANON_KEY : appEnvironment.SUPABASE_SERVICE_ROLE_KEY;
+    assert.deepEqual(options.headers, { apikey: key, Authorization: 'Bearer ' + key });
+    assert.equal(options.redirect, 'error');
+    assert.equal(options.method ?? 'GET', 'GET');
+    reads.push(requestUrl);
+    return new Response(null, { status: 204 });
+  };
+  assert.throws(() => checkStagingHostingAccess(production, { environment, runCommand }), /reviewed staging target/);
+  assert.throws(() => checkStagingHostingAccess(staging, { environment: {}, runCommand }), /actv-staging/);
+  await assert.rejects(preflightStagingDeployment(staging, { environment, runCommand: () => { throw Error('private provider response'); }, fetcher }),
+    { message: 'Cannot read the staging Hostinger build inventory. Verify the GitHub staging credential and site access.' });
+  await assert.rejects(preflightStagingDeployment(staging, { environment, runCommand: () => '{}', fetcher }), /unexpected staging build inventory/);
+  await assert.rejects(preflightStagingDeployment(staging, { environment: { ...environment, ACTV_APP_ENV_JSON: '{"private"' }, runCommand, fetcher }),
+    { message: 'ACTV_APP_ENV_JSON must contain valid JSON' });
+  await assert.rejects(preflightStagingDeployment(staging, {
+    environment: { ...environment, ACTV_APP_ENV_JSON: JSON.stringify({ ...appEnvironment, SUPABASE_SERVICE_ROLE_KEY: '********' }) }, runCommand, fetcher,
+  }), /Full, real target-bound application configuration/);
+  assert.deepEqual(reads, []);
+  await preflightStagingDeployment(staging, { environment, runCommand, fetcher });
+  assert.deepEqual(reads, [settings, admin]);
+  await assert.rejects(preflightStagingDeployment(staging, { environment, runCommand,
+    fetcher: async requestUrl => new Response(null, { status: requestUrl === admin ? 403 : 204 }),
+  }), { message: 'Supabase configuration failed read-only target/credential verification' });
+  await assert.rejects(preflightStagingDeployment(staging, { environment, runCommand,
+    fetcher: async () => { throw Error('private response'); },
+  }), { message: 'Supabase configuration failed read-only target/credential verification' });
 });
 
 test('hosting uses exact prepared payload, secrets on stdin and saved intent; lost acknowledgment is not retried', async () => {

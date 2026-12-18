@@ -46,6 +46,8 @@ export async function seedLegacyState(context) {
   const athlete = randomUUID(), race = randomUUID(), otherRace = randomUUID(), registration = randomUUID();
   const evidenceAthlete = randomUUID(), evidenceRegistration = randomUUID(), evidenceReferenceRegistration = randomUUID();
   const orphanRegistration = randomUUID();
+  const ambiguousEvidenceRaceA = randomUUID(), ambiguousEvidenceRaceB = randomUUID();
+  const ambiguousEvidenceRegistrationA = randomUUID(), ambiguousEvidenceRegistrationB = randomUUID(), unscopedEvidenceRegistration = randomUUID();
   const linkingLegacyRegistration = randomUUID(), linkingLegacyRace = randomUUID();
   const linkingUnpaidRegistration = randomUUID();
   await db.query(`insert into public.eventos(id,nombre_carrera,fecha,organizador,distancia,precio_1,cupo_maximo)
@@ -74,6 +76,13 @@ export async function seedLegacyState(context) {
           ($4,$2,$3,'EVIDENCE-REFERENCE',500,'efectivo')`, [evidenceRegistration, evidenceAthlete, race, evidenceReferenceRegistration]);
   await db.query(`insert into public.inscripciones(id,atleta_id,evento_id,folio_asignado,monto_pagado,metodo_pago)
     values($1,null,$2,'RETAINED-UNKNOWN',500,'efectivo')`, [orphanRegistration, race]);
+  await db.query(`insert into public.eventos(id,nombre_carrera,fecha,organizador,distancia,precio_1,cupo_maximo)
+    values($1,'Synthetic ambiguous evidence race A',current_date-7,'ACTV','5K',500,10),
+          ($2,'Synthetic ambiguous evidence race B',current_date-7,'ACTV','10K',500,10)`, [ambiguousEvidenceRaceA, ambiguousEvidenceRaceB]);
+  await db.query(`insert into public.inscripciones(id,evento_id,folio_asignado,monto_pagado,metodo_pago,kit_entregado)
+    values($1,$2,'AMBIGUOUS-A',500,'efectivo',true),($3,$4,'AMBIGUOUS-B',500,'efectivo',true),
+          ($5,null,'UNSCOPED-EVIDENCE',500,'efectivo',true)`, [ambiguousEvidenceRegistrationA, ambiguousEvidenceRaceA,
+            ambiguousEvidenceRegistrationB, ambiguousEvidenceRaceB, unscopedEvidenceRegistration]);
   const objectPath = 'synthetic-staging-' + randomUUID() + '.txt';
   const objectBytes = Buffer.from('ACTV synthetic retained kit evidence. No participant data.');
   const uploaded = await admin.storage.from('evidencias_kits').upload(objectPath, objectBytes, { contentType: 'text/plain' });
@@ -87,7 +96,9 @@ export async function seedLegacyState(context) {
   const club = (await db.query("insert into public.clubes(nombre) values('Synthetic retained club') returning id")).rows[0].id;
   const snapshot = (await db.query(`select id,atleta_id,evento_id,folio_asignado,monto_pagado,metodo_pago,usuario_id,foto_evidencia
     from public.inscripciones where id=$1`, [registration])).rows[0];
-  return { manager, legacyStaff, race, otherRace, athlete, registration, evidenceRegistration, evidenceReferenceRegistration, orphanRegistration, linkingLegacyRegistration, linkingLegacyRace, linkingUnpaidRegistration, client, service, quote, club, snapshot, objectPath, objectBytes };
+  return { manager, legacyStaff, race, otherRace, athlete, registration, evidenceRegistration, evidenceReferenceRegistration, orphanRegistration,
+    ambiguousEvidenceRegistrationA, ambiguousEvidenceRegistrationB, unscopedEvidenceRegistration,
+    linkingLegacyRegistration, linkingLegacyRace, linkingUnpaidRegistration, client, service, quote, club, snapshot, objectPath, objectBytes };
 }
 
 export async function verifyStaffLifecycle(context, retained) {
@@ -139,7 +150,13 @@ export async function verifyStaffLifecycle(context, retained) {
   equal(await rpc(pendingClient, 'actv_is_payment_manager'), false);
   for (const table of ['clientes', 'clubes', 'cotizaciones', 'servicios']) {
     const permitted = await pendingClient.from(table).select('id');
-    equal(permitted.error, null); check(permitted.data.length > 0);
+    equal(permitted.error, null);
+    if (table === 'clubes') check(permitted.data.length > 0);
+    else {
+      equal(permitted.data, []);
+      const managed = await manager.from(table).select('id');
+      equal(managed.error, null); check(managed.data.length > 0);
+    }
   }
   await denied(pendingClient, 'actv_set_staff_access', access(pending, 'Administrador')); assertions++;
   const eventRead = await pendingClient.from('eventos').select('id').in('id', [retained.race, retained.otherRace]);
@@ -232,7 +249,7 @@ export async function verifyStaffLifecycle(context, retained) {
   const runner = await session(factory, { email: forgedEmail, password });
   equal(await rpc(runner, 'actv_is_payment_staff'), false);
   for (const table of ['clientes', 'clubes', 'cotizaciones', 'servicios']) equal((await runner.from(table).select('id')).data, []);
-  equal((await runner.from('perfiles').select('rol').eq('id', signup.data.user.id).single()).data.rol, 'Cajero');
+  equal((await runner.from('perfiles').select('rol').eq('id', signup.data.user.id).single()).data.rol, 'Sin acceso');
   await denied(manager, 'actv_set_staff_access', access(signup.data.user, 'Administrador')); assertions++;
   await denied(manager, 'actv_staff_password_target', { p_user: signup.data.user.id }); assertions++;
 

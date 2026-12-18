@@ -9,16 +9,17 @@ import { supabase } from '../lib/supabase';
 import { createStaffRecord, type StaffCreation } from '../lib/staff-record-create';
 import SaleReceipt from './SaleReceipt';
 import { loadSaleReceipt, type SaleReceipt as SaleReceiptData } from '../lib/sale-receipt';
-import { PlusCircle, X, UserPlus, Printer } from 'lucide-react';
+import { PlusCircle, X, UserPlus, Printer, Check } from 'lucide-react';
 import CajaCobros, { formatMoney, type Cart, type StaffOrder } from './CajaCobros';
 
 
 
-export default function TabCaja({ event, recargarDatos, userRole, userId }: {
+export default function TabCaja({ event, recargarDatos, userId, onSelectionPending }: {
   event: RaceEvent;
   recargarDatos: () => void;
   userRole: string | null;
   userId: string;
+  onSelectionPending?: (pending: boolean) => void;
 }) {
 
   const athleteCreation = useRef<StaffCreation | null>(null);
@@ -36,6 +37,9 @@ export default function TabCaja({ event, recargarDatos, userRole, userId }: {
   const [ticketReciente, setTicketReciente] = useState<SaleReceiptData | null>(null);
 
   const [cobroEnCurso, setCobroEnCurso] = useState(false);
+  useEffect(() => {
+    onSelectionPending?.(atletasSeleccionados.length > 0 && !cobroEnCurso);
+  }, [atletasSeleccionados.length, cobroEnCurso, onSelectionPending]);
   const [usedCapacity, setUsedCapacity] = useState<number | null>(null);
   const [quickRegistrationError, setQuickRegistrationError] = useState('');
   const quickDialog = useRef<HTMLDialogElement>(null);
@@ -60,6 +64,8 @@ export default function TabCaja({ event, recargarDatos, userRole, userId }: {
   });
 
   const athleteQuery = busquedaAtleta.trim();
+  const phoneQuery = /^[\d+() .-]+$/.test(athleteQuery) && athleteQuery.replace(/\D/g,'').length >= 7;
+  const sharedContactResults = phoneQuery && searchResult?.query === athleteQuery && searchResult.rows.length > 1;
   useEffect(() => {
     if (athleteQuery.length < 2) return;
     const request = new AbortController();
@@ -98,14 +104,30 @@ export default function TabCaja({ event, recargarDatos, userRole, userId }: {
   }, [showQuickRegister]);
 
   const agregarAtletaLista = (atleta: Athlete) => {
-    if (!atletasSeleccionados.some(a => a.id === atleta.id)) {
-      setAtletasSeleccionados([...atletasSeleccionados, atleta]);
-    }
-    setBusquedaAtleta('');
+    setAtletasSeleccionados(rows => rows.some(row => row.id === atleta.id) ? rows : [...rows, atleta]);
+    // Keep shared-contact results available when a family or team buys several folios.
+    if (!sharedContactResults) setBusquedaAtleta('');
     participantSearch.current?.focus();
   };
 
 
+
+  function openQuickRegistration() {
+    setLadaTelefono('+52');
+    setLadaEmergencia('+52');
+    setQuickRegistrationError('');
+    // A complete typed local telephone can be reused when the lookup has no existing profile.
+    const digits = athleteQuery.replace(/\D/g, '');
+    if (!formQuickAtleta.telefono && /^[\d+() .-]+$/.test(athleteQuery)) {
+      if (digits.length === 10) setFormQuickAtleta(previous => ({ ...previous, telefono: digits }));
+      else if (digits.length === 12 && digits.startsWith('52')) setFormQuickAtleta(previous => ({ ...previous, telefono: digits.slice(2) }));
+      else if (digits.length === 11 && digits.startsWith('1')) {
+        setLadaTelefono('+1');
+        setFormQuickAtleta(previous => ({ ...previous, telefono: digits.slice(1) }));
+      }
+    }
+    setShowQuickRegister(true);
+  }
 
   const handleReimprimir = async (submission: React.FormEvent) => {
     submission.preventDefault();
@@ -149,7 +171,6 @@ export default function TabCaja({ event, recargarDatos, userRole, userId }: {
       quickDialog.current?.close();
       setAceptoTerminos(false);
       setFormQuickAtleta({ nombre: '', apellido: '', genero: 'Hombre', telefono: '', email: '', talla_playera: '', ciudad: 'Matamoros', telefono_emergencia: '', fecha_nacimiento: '', club: '' });
-      setPaquetesAtletas({});
       if (recargarDatos) recargarDatos();
     }
     setEnviando(false);
@@ -184,16 +205,13 @@ export default function TabCaja({ event, recargarDatos, userRole, userId }: {
 
   return (
     <section className={`actv-reveal ${station.workspace}`} aria-labelledby="sale-title">
-      <div className={station.header}>
-        <div>
-          <h2 id="sale-title" className={station.title}>Punto de venta</h2>
-          <p className={station.context}>{[userRole, remainingCapacity === null ? null : remainingCapacity === 1 ? '1 lugar disponible' : `${remainingCapacity} lugares disponibles`].filter(Boolean).join(' · ')}</p>
-          {soldOut && <p className="mt-2 text-sm font-semibold text-amber-900">Cupo agotado. Consulta órdenes existentes y recibos sin iniciar otra venta.</p>}
-        </div>
-        <details className={station.receiptLookup}>
-          <summary data-actv-disclosure><Printer size={16} aria-hidden="true" /> Buscar recibo por folio</summary>
-          <form onSubmit={handleReimprimir} className="mt-3 flex flex-wrap items-end gap-2">
-            <label className="grid gap-1 text-sm font-semibold text-slate-800">Folio original
+      <h2 id="sale-title" className="sr-only">Punto de venta</h2>
+      <CajaCobros eventId={event.id} userId={userId} cart={soldOut ? null : carrito} estimate={totalEstimado} remainingCapacity={remainingCapacity} onLock={setCobroEnCurso} onReceipt={mostrarRecibo}
+        saleBlock={soldOut ? 'No hay lugares disponibles para una nueva orden.' : undefined}
+        receiptLookup={
+        <div className={station.receiptLookup}>
+          <form onSubmit={handleReimprimir} className={station.receiptLookupForm}>
+            <label className="grid gap-1 text-sm font-semibold text-slate-800">Reimprimir recibo por folio
               <input type="search" required className="actv-control"
                 placeholder="Ej. ACTV-042" value={idReimpresion} onChange={e => setIdReimpresion(e.target.value)}/>
             </label>
@@ -202,18 +220,16 @@ export default function TabCaja({ event, recargarDatos, userRole, userId }: {
             </button>
           </form>
           {receiptError && <p className="mt-2 text-sm text-red-900" role="alert">{receiptError}</p>}
-        </details>
-      </div>
-      <CajaCobros eventId={event.id} userId={userId} cart={soldOut ? null : carrito} estimate={totalEstimado} onLock={setCobroEnCurso} onReceipt={mostrarRecibo}
-        saleBlock={soldOut ? 'No hay lugares disponibles para una nueva orden.' : undefined}>
-        <fieldset disabled={cobroEnCurso} inert={cobroEnCurso} className={`min-w-0 space-y-4 disabled:opacity-60 ${station.participants}`}>
-          <div>
+        </div>
+        }>
+        <fieldset disabled={cobroEnCurso} className={`min-w-0 space-y-4 ${station.participants}`}>
+          <div hidden={cobroEnCurso}>
             <div className="flex flex-wrap items-end gap-2">
               <label className="grid min-w-0 flex-[1_1_13rem] gap-1 text-sm font-semibold text-slate-900">Buscar y agregar participantes
                 <input ref={participantSearch} type="search" maxLength={120} placeholder="Nombre, teléfono o club" value={busquedaAtleta}
                   onChange={e => setBusquedaAtleta(e.target.value)} className="actv-control"/>
               </label>
-              <button data-actv-command="secondary" type="button" onClick={() => { setLadaTelefono('+52'); setLadaEmergencia('+52'); setQuickRegistrationError(''); setShowQuickRegister(true); }}
+              <button data-actv-command="secondary" type="button" onClick={openQuickRegistration}
                >
                 <UserPlus size={17} aria-hidden="true"/> Nuevo atleta
               </button>
@@ -226,15 +242,20 @@ export default function TabCaja({ event, recargarDatos, userRole, userId }: {
             ) : searchResult.rows.length === 0 ? (
               <p role="status" className="mt-2 text-sm text-slate-600">Prueba otro nombre o teléfono. Si no existe una ficha, selecciona Nuevo atleta.</p>
             ) : (
-              <ul aria-label="Resultados de participantes" className="mt-2 max-h-60 divide-y divide-slate-100 overflow-auto rounded-lg border border-slate-200">
-                {searchResult.rows.map(athlete => <li key={athlete.id}>
-                  <button data-actv-command="row" type="button" onClick={() => agregarAtletaLista(athlete)}
-                    className="w-full">
-                    <span><strong>{athlete.nombre} {athlete.apellido}</strong><small className="block text-slate-600">{athlete.telefono}</small></span>
-                    <PlusCircle size={19} aria-hidden="true"/>
-                  </button>
-                </li>)}
+              <div className="mt-2">
+                {sharedContactResults && <p data-console-shared-contact role="status"><strong>{searchResult.rows.length} perfiles encontrados con ese teléfono</strong><span>Comprueba el nombre y la talla de cada participante. Puedes agregar varios a la orden.</span></p>}
+              <ul aria-label="Resultados de participantes" className="max-h-60 divide-y divide-slate-100 overflow-auto rounded-lg border border-slate-200">
+                {searchResult.rows.map(athlete => {
+                  const added = atletasSeleccionados.some(selected => selected.id === athlete.id);
+                  return <li key={athlete.id}>
+                    <button data-actv-command="row" type="button" disabled={added} onClick={() => agregarAtletaLista(athlete)} className="w-full">
+                      <span><strong>{athlete.nombre} {athlete.apellido}</strong><small className="block text-slate-600">{[athlete.telefono, athlete.talla_playera && 'Talla ' + athlete.talla_playera, athlete.club].filter(Boolean).join(' · ')}</small>{sharedContactResults && searchResult.rows.some(other => other.id !== athlete.id && other.nombre.trim().toLowerCase() === athlete.nombre.trim().toLowerCase() && other.apellido.trim().toLowerCase() === athlete.apellido.trim().toLowerCase()) && athlete.fecha_nacimiento && <small className="block text-slate-600">Nacimiento {athlete.fecha_nacimiento}</small>}</span>
+                      {added ? <span className="flex items-center gap-1"><Check size={18} aria-hidden="true"/>Agregado</span> : <span className="flex items-center gap-1"><PlusCircle size={19} aria-hidden="true"/>Agregar</span>}
+                    </button>
+                  </li>;
+                })}
               </ul>
+              </div>
             ))}
             {atletasSeleccionados.length > 1 && (
               <label className="actv-choice mt-3">
@@ -251,33 +272,34 @@ export default function TabCaja({ event, recargarDatos, userRole, userId }: {
             )}
           </div>
 
+          {cobroEnCurso && atletasSeleccionados.length === 0 && <div className="py-3"><h3 className="font-semibold">Orden recuperada</h3><p className="text-sm text-slate-600 mt-1">Consulta o confirma el cobro original. Los folios se muestran en su recibo.</p></div>}
           {atletasSeleccionados.length > 0 && (
             <div className="actv-reveal">
-              <h3 className="mb-2 font-semibold text-slate-900" aria-live="polite">{atletasSeleccionados.length} {atletasSeleccionados.length === 1 ? 'participante seleccionado' : 'participantes seleccionados'}</h3>
+              <h3 className="mb-2 font-semibold text-slate-900" aria-live="polite">{cobroEnCurso ? 'Participantes de la orden' : `${atletasSeleccionados.length} ${atletasSeleccionados.length === 1 ? 'participante seleccionado' : 'participantes seleccionados'}`}</h3>
 
-              <div className="space-y-2.5">
+              <div className={station.participantList}>
                 {atletasSeleccionados.map((a, index) => {
                   const currentPkg = paquete(a.id, index);
                   const labelRelevo = index === 0 ? 'Capitán / Titular (Costo Base)' : `Corredor ${index + 1} (Relevo Adicional)`;
 
                   return (
-                    <div key={a.id} className="rounded-xl border border-[var(--actv-rule)] px-3 py-2">
+                    <div key={a.id} className={station.participantRow}>
                       <div className="flex items-center justify-between gap-2">
-                        <div><p className="font-semibold text-slate-900">{a.nombre} {a.apellido}</p>
+                        <div><p className="font-semibold text-slate-900">{a.nombre} {a.apellido}</p><p className="text-sm text-slate-600">{[a.talla_playera && "Talla " + a.talla_playera,a.telefono].filter(Boolean).join(" · ")}</p>
                           {esRelevo && <p className="mt-1 text-xs text-slate-600">{labelRelevo}</p>}
                         </div>
-                        <button data-actv-command="danger" data-actv-icon type="button" aria-label={`Quitar a ${a.nombre} ${a.apellido}`} onClick={() => {
+                        {!cobroEnCurso && <button data-actv-command="danger" data-actv-icon type="button" aria-label={`Quitar a ${a.nombre} ${a.apellido}`} onClick={() => {
                           setAtletasSeleccionados(rows => rows.filter(row => row.id !== a.id));
                           participantSearch.current?.focus();
-                        }}><X size={18} aria-hidden="true"/></button>
+                        }}><X size={18} aria-hidden="true"/></button>}
                       </div>
-                      {event.precio_2 ? <fieldset className="mt-2 flex flex-wrap gap-2">
+                      {event.precio_2 && !cobroEnCurso ? <fieldset className="mt-2 flex flex-wrap gap-2">
                         <legend className="sr-only">Paquete de {a.nombre} {a.apellido}</legend>
                         <label className="actv-choice"><input type="radio" name={`pack-${a.id}`} checked={currentPkg === 1} onChange={() => setPaquetesAtletas(previous => ({ ...previous, [a.id]: 1 }))}/>
                           <span>{event.nombre_precio_1} · {formatMoney(Math.round(Number(event.precio_1) * 100))}</span></label>
                         <label className="actv-choice"><input type="radio" name={`pack-${a.id}`} checked={currentPkg === 2} onChange={() => setPaquetesAtletas(previous => ({ ...previous, [a.id]: 2 }))}/>
                           <span>{event.nombre_precio_2} · {formatMoney(Math.round(Number(event.precio_2) * 100))}</span></label>
-                      </fieldset> : <p className="mt-2 text-sm tabular-nums text-slate-600">{event.nombre_precio_1} · {formatMoney(Math.round(Number(event.precio_1) * 100))}</p>}
+                      </fieldset> : <p className="mt-2 text-sm tabular-nums text-slate-600">{currentPkg === 2 ? event.nombre_precio_2 : event.nombre_precio_1} · {formatMoney(Math.round(Number(currentPkg === 2 ? event.precio_2 : event.precio_1) * 100))}</p>}
                     </div>
                   );
                 })}
@@ -289,17 +311,11 @@ export default function TabCaja({ event, recargarDatos, userRole, userId }: {
       </CajaCobros>
 
       {showQuickRegister && (
-        <dialog data-actv-window ref={quickDialog} aria-labelledby="quick-registration-title" onClose={() => setShowQuickRegister(false)}
+        <dialog data-actv-window data-console-dialog="quick" ref={quickDialog} aria-labelledby="quick-registration-title" onClose={() => setShowQuickRegister(false)}
           onCancel={cancel => { if (enviando) cancel.preventDefault(); }}
           className="actv-reveal m-auto max-h-[90vh] w-[calc(100%_-_2rem)] max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white backdrop:bg-slate-900/60">
-          <div className="relative p-6 sm:p-8">
-            <button data-actv-command="icon" type="button" disabled={enviando} aria-label="Cerrar registro rápido" onClick={() => quickDialog.current?.close()}
-              className="absolute top-4 right-4"><X size={18}/></button>
-
-            <header className="mb-5 pr-10">
-              <h3 id="quick-registration-title" className="text-xl font-bold text-slate-900">Registro rápido de atleta</h3>
-              <p className="mt-1 text-sm text-slate-600">Guarda la ficha y agrega al participante a esta orden.</p>
-            </header>
+          <header data-console-dialog-heading><div data-console-dialog-title><UserPlus size={23} aria-hidden="true" /><div><h3 id="quick-registration-title">Registro rápido de atleta</h3><p>Guarda la ficha y agrega al participante a esta orden.</p></div></div><button data-actv-command="secondary" data-console-dialog-close type="button" disabled={enviando} aria-label="Cerrar registro rápido" onClick={() => quickDialog.current?.close()}><X size={18} aria-hidden="true" /> Cerrar</button></header>
+          <div data-console-dialog-body>
 
             <form onSubmit={handleSubmitQuickAtleta} className="space-y-5" aria-busy={enviando}>
               <fieldset className="space-y-3" disabled={enviando}>
@@ -361,9 +377,9 @@ export default function TabCaja({ event, recargarDatos, userRole, userId }: {
                     </div>
                   </div>
                 </div>
-                <details className="rounded-lg border border-[var(--actv-rule)] p-3">
-                  <summary data-actv-disclosure className="cursor-pointer text-sm font-semibold">Club o equipo (opcional)</summary>
-                  <label className="mt-2 grid gap-1 text-sm font-semibold">Club o equipo
+                <details data-console-disclosure>
+                  <summary data-actv-disclosure>Club o equipo (opcional)</summary>
+                  <label data-console-disclosure-body className="grid gap-1 text-sm font-semibold">Club o equipo
                     <select className="actv-control" value={formQuickAtleta.club} onChange={e => setFormQuickAtleta({ ...formQuickAtleta, club: e.target.value })}>
                       <option value="">Sin club</option>
                       {clubesDB.map((club, index) => <option key={index} value={club}>{club}</option>)}

@@ -1,9 +1,13 @@
 'use client';
 
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useId, useState, type ReactNode } from 'react';
+import { X, ShieldAlert, type LucideIcon } from 'lucide-react';
 
-export default function OperationsDialog({ label, busy, wide, error, onDismiss, children }: {
+export default function OperationsDialog({ label, subtitle, icon: Icon, closeLabel, busy, wide, error, onDismiss, children }: {
   label: string;
+  subtitle?: ReactNode;
+  icon?: LucideIcon;
+  closeLabel?: string;
   busy?: boolean;
   wide?: boolean;
   error?: string;
@@ -11,6 +15,7 @@ export default function OperationsDialog({ label, busy, wide, error, onDismiss, 
   children: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const headingId = useId();
   useEffect(() => {
     const element = dialog.current;
     if (!element) return;
@@ -25,10 +30,50 @@ export default function OperationsDialog({ label, busy, wide, error, onDismiss, 
     };
   }, []);
 
-  return <dialog ref={dialog} data-actv-december data-actv-motion data-actv-window data-actv-task-window
-    aria-label={label} aria-busy={busy} className={wide ? 'no-print' : 'no-print max-w-sm'}
+  return <dialog ref={dialog} data-actv-december data-actv-motion data-actv-window data-actv-task-window data-console-dialog data-console-modal
+    aria-labelledby={headingId} aria-busy={busy} className={wide ? 'no-print' : 'no-print max-w-sm'}
     onCancel={event => { event.preventDefault(); if (!busy) onDismiss(); }}>
-    {error && <p role="alert" className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
-    {children}
+    <header data-console-dialog-heading>
+      <div data-console-dialog-title>
+        {Icon && <Icon size={23} aria-hidden="true" />}
+        <div><h2 id={headingId}>{label}</h2>{subtitle && <p>{subtitle}</p>}</div>
+      </div>
+      <button data-actv-command="secondary" data-console-dialog-close type="button" disabled={busy} aria-label={closeLabel ?? 'Cerrar'} onClick={onDismiss}><X size={18} aria-hidden="true" /> Cerrar</button>
+    </header>
+    <div data-console-dialog-body>
+      {error && <p role="alert" className="mb-3 actv-feedback">{error}</p>}
+      {children}
+    </div>
   </dialog>;
+}
+
+/** Keep irreversible actions in an explicit, cancellable task window. */
+export function OperationsConfirm({ label, description, action, onDismiss, onConfirm }: {
+  label: string;
+  description: string;
+  action: string;
+  onDismiss: () => void;
+  onConfirm: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function confirm() {
+    setBusy(true);
+    setError('');
+    try {
+      await onConfirm();
+      onDismiss();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'No se pudo completar la operación.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <OperationsDialog label={label} icon={ShieldAlert} busy={busy} error={error} onDismiss={onDismiss}>
+    <p>{description}</p>
+    <div data-console-dialog-actions className="mt-5">
+      <button data-actv-command="secondary" type="button" disabled={busy} onClick={onDismiss}>Cancelar</button>
+      <button data-actv-command="confirm-danger" type="button" disabled={busy} onClick={() => void confirm()}>{busy ? 'Procesando…' : action}</button>
+    </div>
+  </OperationsDialog>;
 }

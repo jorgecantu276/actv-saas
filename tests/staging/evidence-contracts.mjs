@@ -147,6 +147,38 @@ export async function verifyEvidenceContracts(context, retained) {
   await rpc(admin, 'actv_evidence_finish_cleanup', { p_evidence: exactClaim.id, p_lease: exactClaim.lease, p_error: null });
   equal((await db.query('select foto_evidencia from public.inscripciones where id=$1', [referenceRegistration])).rows[0].foto_evidencia, changedReference);
   await db.query('update public.inscripciones set foto_evidencia=null where id=$1', [referenceRegistration]);
+
+  // Two exact references in different races must not be resolved by arbitrary
+  // insert ordering, and a reference without an event must not abort adoption.
+  // All three stay available for manager review but confer no media authority.
+  const ambiguousPath = 'synthetic-ambiguous-' + randomUUID() + '.jpg';
+  const unscopedPath = 'synthetic-unscoped-' + randomUUID() + '.jpg';
+  const ambiguousIds = [retained.ambiguousEvidenceRegistrationA, retained.ambiguousEvidenceRegistrationB];
+  const unscopedId = retained.unscopedEvidenceRegistration;
+  check(ambiguousIds.every(id => typeof id === 'string') && typeof unscopedId === 'string');
+  for (const path of [ambiguousPath, unscopedPath]) {
+    equal((await admin.storage.from('evidencias_kits').upload(path, image, { contentType: 'image/jpeg' })).error, null);
+  }
+  const approvedOrigin = new URL(context.apiUrl).origin;
+  const ambiguousReference = approvedOrigin + '/storage/v1/object/public/evidencias_kits/' + ambiguousPath;
+  const unscopedReference = approvedOrigin + '/storage/v1/object/public/evidencias_kits/' + unscopedPath;
+  const beforeUnmapped = Number((await rpc(manager.client, 'actv_evidence_cleanup_status')).unmapped_legacy);
+  await db.query('update public.inscripciones set foto_evidencia=$1 where id=any($2::uuid[])', [ambiguousReference, ambiguousIds]);
+  await db.query('update public.inscripciones set foto_evidencia=$1 where id=$2', [unscopedReference, unscopedId]);
+  equal(await rpc(manager.client, 'actv_evidence_adopt_legacy', { p_origin: approvedOrigin }), 0);
+  equal(Number((await rpc(manager.client, 'actv_evidence_cleanup_status')).unmapped_legacy), beforeUnmapped + 3);
+  for (const [id, expectedReference] of [...ambiguousIds.map(id => [id, ambiguousReference]), [unscopedId, unscopedReference]]) {
+    check((await admin.rpc('actv_kit_evidence', { p_operator: manager.id, p_registration: id, p_request: null, p_action: 'view' })).error);
+    equal((await db.query('select foto_evidencia,kit_entregado from public.inscripciones where id=$1', [id])).rows[0],
+      { foto_evidencia: expectedReference, kit_entregado: true });
+  }
+  equal(await rpc(admin, 'actv_evidence_claim_cleanup'), null);
+  for (const path of [ambiguousPath, unscopedPath]) {
+    check((await manager.client.storage.from('evidencias_kits').download(path)).error);
+    const stored = await admin.storage.from('evidencias_kits').download(path);
+    equal(stored.error, null);
+    equal(Buffer.from(await stored.data.arrayBuffer()), image);
+  }
   await rpc(manager.client, 'actv_evidence_policy', { p_days: null });
   await db.query('update actv_payments.staff set active=false where user_id=any($1::uuid[])', [[manager.id, unrelated.id]]);
   return { assertions, privateBucket: true, authenticatedStorage: true, idempotentHandover: true,

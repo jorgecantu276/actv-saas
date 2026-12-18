@@ -1,0 +1,30 @@
+# Acceso a la plataforma ACTV
+
+Supabase Auth identifica a la persona. La tabla de personal activa y sus asignaciones en `actv_payments.staff_events` autorizan la operación del PDV. `perfiles.rol` refleja el estado de la cuenta. El alta pública crea el perfil con «Sin acceso» al personal.
+
+| Cuenta | Acceso |
+| --- | --- |
+| Visitante | Catálogo, agenda y carreras públicas, fichas publicadas y sus flyers. Inscripción pública y consulta de una compra mediante las credenciales de recuperación correspondientes. |
+| Corredor | Perfil propio y compras o inscripciones vinculadas según las comprobaciones de identidad del portal Mi ACTV. |
+| Organizador | Carreras de su organización mediante la membresía, incluyendo la configuración de sus carreras. Decisión de ACTV del 18 de diciembre de 2026: el padrón de cada carrera propia muestra nombre, folio, paquete, talla y asistencia. La membresía no otorga acceso a los contactos, datos de identidad adicionales, evidencia de entrega, detalles financieros ni historial privado de correcciones de los participantes. Las acciones de asistencia permanecen bajo su autoridad de carrera. Las cuentas con una asignación explícita de personal tienen la autoridad independiente que les corresponde. |
+| Moderador o cajero | Operación de carreras asignadas, que incluye caja, consulta de folios y entrega de kits. Padrón y directorio de clubes compartidos para el trabajo de personal. |
+| PDV ACTV | Capacidad de caja para todas las carreras. |
+| Administrador | Operación general, gestión de personal en **Usuarios y asignaciones**, conciliación, clientes, servicios y cotizaciones. Puede editar, publicar y vincular al PDV fichas del calendario y gestionar sus flyers. |
+
+Las RPC de operaciones usan `actv_operations_context`, la asignación activa y la membresía del organizador. El padrón de corredores y el historial de compras tienen fronteras distintas. El padrón de personal es compartido y el historial de inscripciones se filtra por carrera. Las compras del corredor se resuelven mediante RPC con control de titularidad o pruebas de recuperación.
+
+Las tablas públicas heredadas tienen privilegios explícitos y RLS. El esquema privado `actv_payments` incluye pagos, webhooks, turnos, membresías, evidencia, reembolsos y auditorías. Las tablas de ese esquema tienen RLS y las cuentas del navegador entran por las RPC públicas autorizadas. Las Edge Functions de pago, conexión, conciliación y evidencias operan con los controles existentes de sesión, credenciales de proveedor o identidad de servicio según la entrada. La entrega de kits escribe mediante el flujo de reserva y confirmación de evidencias.
+
+Storage mantiene privados los buckets `calendar-flyers` y `evidencias_kits`. Los visitantes pueden obtener URLs firmadas de flyers vinculados a fichas publicadas. El acceso a evidencias de kit requiere autoridad de personal sobre la carrera.
+
+El contrato `tests/staging/platform-access.sql` se ejecuta con el esquema de referencia en `npm run test:staging:full`. Comprueba permisos directos, autorización en RPC y políticas de Storage con cuentas y carreras sintéticas. Los contratos de pagos, portal, conciliación, caja y entrega de kits cubren sus respectivos flujos.
+
+## Decisión de acceso del organizador
+
+El 18 de diciembre ACTV eligió el alcance mínimo de datos por participante: nombre, folio, paquete, talla y asistencia, exclusivamente en carreras de su organización. La proyección debe aplicarse en las RPC y permisos del servidor, además de los controles visibles. El candidato de acceso se califica con cuentas sintéticas propias, ajenas, revocadas y de personal asignado. La decisión operativa no cierra por sí sola los restantes requisitos de privacidad y aceptación de lanzamiento.
+
+## Cierre de permisos residuales del candidato
+
+Las migraciones 159 y 160 protegen las secuencias heredadas y la configuración de los buckets privados. El folio de cotización se conserva mediante su secuencia original y un valor por defecto autorizado para administración. Las escrituras de carreras pasan por las RPC de configuración y ciclo de vida, las altas de atletas registran al actor autenticado y las correcciones se limitan a las columnas utilizadas por el padrón. La eliminación de un perfil de atleta requiere administración y conserva las restricciones de referencias históricas. El personal autorizado sigue consultando y editando el directorio compartido.
+
+Los contratos `legacy-access-acl.sql` y `scoped-operational-writes.sql` comprueban las denegaciones y las operaciones permitidas en SQL. La contención temporal del PDV anterior es una alternativa independiente, descrita en [contención del sistema legado](legacy-interim-containment.md), con una cohorte de personal revisada y las acciones privilegiadas antiguas suspendidas. La calificación hospedada de cada frontera y la autorización para producción permanecen pendientes.

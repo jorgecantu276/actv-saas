@@ -3,12 +3,14 @@
 
 import { useClientReady } from '../lib/use-client-ready';
 import type { Client, Service, Quote, StaffScreenProps } from '../lib/legacy-types';
+import type { QuoteRequest } from '../lib/quote-request';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import OperationsDialog from './OperationsDialog';
+import OperationsDialog, { OperationsConfirm } from './OperationsDialog';
 import { supabase } from '../lib/supabase';
 import { createStaffRecord, type StaffCreation } from '../lib/staff-record-create';
-import { FileText, Users, Briefcase, PlusCircle, X, Calculator, Percent, Printer, Mail, Phone, Calendar, Edit, Trash2, Search, MessageCircle, ChevronLeft, ChevronRight, ChevronDown, ArrowUpDown } from 'lucide-react';
+import { whatsappNumber } from '../lib/actv-whatsapp-number';
+import { FileText, Users, Briefcase, PlusCircle, Calculator, Percent, Printer, Mail, Phone, Calendar, Edit, Trash2, Search, MessageCircle, ChevronLeft, ChevronRight, ChevronDown, ArrowUpDown } from 'lucide-react';
 
 function describeQuoteDiscount(quote: Quote) {
   const amount = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', currencyDisplay: 'code' }).format(Number(quote.descuento));
@@ -25,8 +27,14 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
   const [clientes, setClientes] = useState<Client[]>([]);
   const [servicios, setServicios] = useState<Service[]>([]);
   const [cotizaciones, setCotizaciones] = useState<Quote[]>([]);
+  const [quoteRequests, setQuoteRequests] = useState<QuoteRequest[]>([]);
+  const [quoteRequestTotal, setQuoteRequestTotal] = useState(0);
+  const [quoteRequestsError, setQuoteRequestsError] = useState(false);
+  const [selectedRequest, setSelectedRequest] = useState<QuoteRequest | null>(null);
+  const [requestClientId, setRequestClientId] = useState('');
   const [loadError, setLoadError] = useState(false);
   const clientCreation = useRef<StaffCreation | null>(null);
+  const [clientPending, setClientPending] = useState(false);
   const serviceCreation = useRef<StaffCreation | null>(null);
   const quoteCreation = useRef<StaffCreation | null>(null);
 
@@ -65,12 +73,18 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
     supabase.from('clientes').select('*').order('created_at', { ascending: false }),
     supabase.from('servicios').select('*').order('nombre', { ascending: true }),
     supabase.from('cotizaciones').select('*, clientes(*)').order('created_at', { ascending: false }),
+    supabase.rpc('actv_pending_quote_requests', { p_limit: 50 }),
   ]), []);
-  const aplicarDatosB2B = useCallback(([resClientes, resServicios, resCotizaciones]: Awaited<ReturnType<typeof consultarDatosB2B>>) => {
+  const aplicarDatosB2B = useCallback(([resClientes, resServicios, resCotizaciones, resRequests]: Awaited<ReturnType<typeof consultarDatosB2B>>) => {
     setLoadError(Boolean(resClientes.error || resServicios.error || resCotizaciones.error));
     if (resClientes.data) setClientes(resClientes.data);
     if (resServicios.data) setServicios(resServicios.data);
     if (resCotizaciones.data) setCotizaciones(resCotizaciones.data);
+    setQuoteRequestsError(Boolean(resRequests.error));
+    if (!resRequests.error && Array.isArray(resRequests.data?.rows)) {
+      setQuoteRequests(resRequests.data.rows);
+      setQuoteRequestTotal(resRequests.data.total);
+    }
   }, []);
   const cargarDatosB2B = async () => aplicarDatosB2B(await consultarDatosB2B());
 
@@ -122,25 +136,80 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
 
   const enviarWhatsApp = (cot: Quote) => {
     const telefonoOriginal = cot.clientes?.telefono || '';
-    const telefonoLimpio = telefonoOriginal.replace(/\D/g, '');
+    const telefonoLimpio = whatsappNumber(telefonoOriginal);
+    if (!telefonoLimpio) {
+      setNotice('El cliente no tiene un número de WhatsApp válido. Verifica sus datos de contacto.');
+      return;
+    }
 
     const txtDesc = Number(cot.descuento) > 0 ? `\nDescuento: ${describeQuoteDiscount(cot)}` : '';
 
     const msj = `Hola ${cot.clientes?.nombre_completo || 'Cliente'}, le compartimos el resumen de su cotización de ACTV:\n\n*COT-${String(cot.folio).padStart(4, '0')}*\nEvento: ${cot.nombre_evento}\nAtletas Proyectados: ${cot.asistentes_esperados}\n${txtDesc}\n*Total Neto: $${parseFloat(String(cot.total)).toLocaleString('es-MX')} MXN*\n\nSi desea ver el documento completo en PDF, háganoslo saber. ¡Estamos a sus órdenes!\n\nactv.mx`;
-    window.open(`https://wa.me/${telefonoLimpio}?text=${encodeURIComponent(msj)}`, '_blank');
+    window.open(`https://wa.me/${telefonoLimpio}?text=${encodeURIComponent(msj)}`, '_blank', 'noopener,noreferrer');
   };
+
+  function openRequestQuote(request: QuoteRequest, clientId: string) {
+    setFormCotizacion({ cliente_id: clientId, nombre_evento: request.event_name, fecha_evento: request.event_date ?? '',
+      asistentes_esperados: request.attendees, descuento: 0, tipo_descuento: 'Fijo' });
+    setServiciosSeleccionados([]); setPreciosCustom({});
+    setShowModalCotizacion(true);
+  }
+
+  function resumePendingCreation() {
+    if (clientCreation.current) {
+      setFormError('Confirma el guardado pendiente del cliente antes de iniciar otra solicitud.');
+      setShowModalCliente(true);
+      return true;
+    }
+    if (quoteCreation.current) {
+      setFormError('Confirma el guardado pendiente de la cotización antes de preparar otra.');
+      setShowModalCotizacion(true);
+      return true;
+    }
+    return false;
+  }
+
+  function prepareRequest(request: QuoteRequest) {
+    if (resumePendingCreation()) return;
+    setFormError('');
+    setSelectedRequest(request);
+    setRequestClientId('');
+    setFormCliente({ nombre_completo: request.name, empresa_o_club: request.company, telefono: request.phone, email: request.email });
+    setShowModalCliente(true);
+  }
+
+  const contactMatches = selectedRequest ? clientes.filter(client => {
+    const requestPhone = whatsappNumber(selectedRequest.phone);
+    const clientPhone = whatsappNumber(client.telefono ?? '');
+    const requestEmail = selectedRequest.email.trim().toLowerCase();
+    return (requestPhone && clientPhone === requestPhone) || (requestEmail && client.email?.trim().toLowerCase() === requestEmail);
+  }) : [];
+  const matchingClientIds = new Set(contactMatches.map(client => client.id));
+  function clientOption(client: Client) {
+    return [client.nombre_completo, client.empresa_o_club, client.telefono, client.email].filter(Boolean).join(' · ');
+  }
+
+  function useRequestClient() {
+    if (!selectedRequest || clientCreation.current || !clientes.some(client => client.id === requestClientId)) return;
+    setShowModalCliente(false);
+    setFormCliente({ nombre_completo: '', empresa_o_club: '', telefono: '', email: '' });
+    setFormError('');
+    openRequestQuote(selectedRequest, requestClientId);
+  }
 
   const handleGuardarCliente = async (e: React.FormEvent) => {
     e.preventDefault();
     setGuardando(true);
     setFormError('');
-    const { error } = await createStaffRecord('clientes', clientCreation, formCliente);
+    const { data, error } = await createStaffRecord<Client>('clientes', clientCreation, formCliente);
+    setClientPending(Boolean(clientCreation.current));
     if (error) setFormError(error);
     else {
       setShowModalCliente(false);
       setFormCliente({ nombre_completo: '', empresa_o_club: '', telefono: '', email: '' });
       await cargarDatosB2B();
       setNotice('El cliente ya está disponible para una cotización.');
+      if (selectedRequest && data) openRequestQuote(selectedRequest, data.id);
     }
     setGuardando(false);
   };
@@ -181,12 +250,11 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
     setGuardando(false);
   };
 
-  const handleEliminarServicio = async (id: string, nombre: string) => {
-    if (window.confirm(`¿Estás seguro de eliminar el servicio "${nombre}" del catálogo general?`)) {
-      const { error } = await supabase.from('servicios').delete().eq('id', id);
-      if (!error) cargarDatosB2B();
-      else alert("No se pudo eliminar: " + error.message);
-    }
+  const [deleteService, setDeleteService] = useState<{id: string; nombre: string} | null>(null);
+  const handleEliminarServicio = async (id: string) => {
+    const { error } = await supabase.from('servicios').delete().eq('id', id);
+    if (error) throw new Error('No se pudo eliminar: ' + error.message);
+    await cargarDatosB2B();
   };
 
   const handleGuardarCotizacion = async (e: React.FormEvent) => {
@@ -233,12 +301,14 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
     const { error } = await createStaffRecord('cotizaciones', quoteCreation, {
       ...nuevaCotizacion, tipo_descuento: formCotizacion.tipo_descuento,
       descuento_valor: formCotizacion.descuento,
-    }, nuevaCotizacion);
+      ...(selectedRequest ? { quote_request_id: selectedRequest.id } : {}),
+    }, selectedRequest ? undefined : nuevaCotizacion);
     if (!error) {
       setShowModalCotizacion(false);
       setFormCotizacion({ cliente_id: '', nombre_evento: '', fecha_evento: '', asistentes_esperados: 0, descuento: 0, tipo_descuento: 'Fijo' });
       setServiciosSeleccionados([]);
       setPreciosCustom({});
+      setSelectedRequest(null);
       await cargarDatosB2B();
       setNotice('Cotización guardada.');
     } else {
@@ -257,6 +327,20 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
 
   const cerrarModalCotizacion = () => {
     setShowModalCotizacion(false);
+    if (quoteCreation.current) return;
+    if (selectedRequest) {
+      setFormCotizacion({ cliente_id: '', nombre_evento: '', fecha_evento: '', asistentes_esperados: 0, descuento: 0, tipo_descuento: 'Fijo' });
+      setServiciosSeleccionados([]);
+      setPreciosCustom({});
+    }
+    setSelectedRequest(null);
+  };
+
+  const cerrarModalCliente = () => {
+    setShowModalCliente(false);
+    if (clientCreation.current) return;
+    setSelectedRequest(null);
+    setFormCliente({ nombre_completo: '', empresa_o_club: '', telefono: '', email: '' });
   };
 
   const cotizacionesVisibles = cotizaciones
@@ -306,20 +390,46 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
         </div>}
         {notice && <p role="status" className="actv-feedback rounded-lg bg-[var(--actv-wash)] p-3 text-sm">{notice}</p>}
 
+        <div data-console-quote-heading><div><h2>Cotizaciones</h2><p>Prepara un presupuesto o consulta uno guardado.</p></div>
+            <div data-console-quote-toolbar>
+              <button data-actv-command="secondary" onClick={event => { event.currentTarget.focus({ preventScroll: true }); if (resumePendingCreation()) return; setFormError(''); setSelectedRequest(null); setShowModalCliente(true); }} className="flex-1 md:flex-none"><Users className="w-4 h-4 mr-2 text-slate-400" /> Nuevo Cliente</button>
+              <button data-actv-command="secondary" onClick={event => { event.currentTarget.focus({ preventScroll: true }); setFormError(''); setShowModalServicio(true); }} className="flex-1 md:flex-none"><Briefcase className="w-4 h-4 mr-2 text-slate-400" /> Nuevo Servicio</button>
+              <button data-actv-command="primary" onClick={event => { event.currentTarget.focus({ preventScroll: true }); if (resumePendingCreation()) return; setFormError(''); setSelectedRequest(null); setShowModalCotizacion(true); }} className="w-full md:w-auto"><PlusCircle className="w-4 h-4 mr-2" /> Nueva Cotización</button>
+            </div>
+        </div>
+        <section aria-labelledby="quote-requests-title" className="border-b border-[var(--actv-rule)] pb-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
+            <h2 id="quote-requests-title" className="font-semibold">Solicitudes web{!quoteRequestsError ? " · " + quoteRequestTotal + " pendientes" : ""}</h2>
+            <button type="button" data-actv-command="text" onClick={() => void cargarDatosB2B()}>Actualizar solicitudes</button>
+          </div>
+          {quoteRequestsError ? <p role="alert">No se pudieron consultar las solicitudes web.</p> : quoteRequests.length ? (
+            <>
+              <ul className="divide-y divide-[var(--actv-rule)]">
+                {quoteRequests.map(request => <li key={request.id} className="flex flex-wrap items-start justify-between gap-3 py-3">
+                  <div className="min-w-0 flex-1 break-words">
+                    <h3 className="font-bold">{request.event_name}</h3>
+                    <p className="text-sm">{request.name}{request.company && ' · ' + request.company} · {request.email}{request.phone && ' · ' + request.phone}</p>
+                    <p className="text-sm">{request.attendees} participantes{request.event_date && ' · ' + request.event_date}</p>
+                    {request.details && <p className="text-sm whitespace-pre-wrap mt-1">{request.details}</p>}
+                  </div>
+                  <button type="button" data-actv-command="secondary" onClick={() => prepareRequest(request)}>Preparar cotización</button>
+                </li>)}
+              </ul>
+              {quoteRequestTotal > quoteRequests.length && <p className="text-sm mt-2">{quoteRequestTotal} solicitudes pendientes. Mostrando las primeras {quoteRequests.length}.</p>}
+            </>
+          ) : <p className="text-sm text-slate-600">No hay solicitudes web pendientes.</p>}
+        </section>
+
         {/* CABECERA */}
         <div className="bg-white p-6 md:p-8 rounded-3xl shadow-sm ring-1 ring-slate-200">
           <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center border-b border-slate-100 pb-5 gap-4">
             <div>
               <h2 className="text-xl font-black text-slate-900 tracking-tight flex items-center">
-                <FileText className="mr-2.5 text-slate-900 w-6 h-6" /> Cotizaciones Realizadas
+                <FileText className="mr-2.5 text-slate-900 w-6 h-6" /> Cotizaciones guardadas
               </h2>
-              <p className="text-xs font-medium text-slate-500 mt-1">Historial y control de presupuestos B2B emitidos.</p>
+              <p className="text-xs font-medium text-slate-500 mt-1">Busca por cliente, carrera o folio.</p>
             </div>
-            <div className="flex flex-wrap gap-2.5 w-full xl:w-auto justify-end">
-              <button data-actv-command="secondary" onClick={event => { event.currentTarget.focus({ preventScroll: true }); setFormError(''); setShowModalCliente(true); }} className="flex-1 md:flex-none"><Users className="w-4 h-4 mr-2 text-slate-400" /> Nuevo Cliente</button>
-              <button data-actv-command="secondary" onClick={event => { event.currentTarget.focus({ preventScroll: true }); setFormError(''); setShowModalServicio(true); }} className="flex-1 md:flex-none"><Briefcase className="w-4 h-4 mr-2 text-slate-400" /> Nuevo Servicio</button>
-              <button data-actv-command="primary" onClick={event => { event.currentTarget.focus({ preventScroll: true }); setFormError(''); setShowModalCotizacion(true); }} className="w-full md:w-auto"><PlusCircle className="w-4 h-4 mr-2" /> Nueva Cotización</button>
-            </div>
+
           </div>
 
           {/* BARRA DE BÚSQUEDA Y FILTROS */}
@@ -382,15 +492,15 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
                     <td role="cell" className="px-6 py-4 text-center font-bold text-slate-600 text-base"><span data-record-label aria-hidden="true">Asistentes</span>{c.asistentes_esperados.toLocaleString()}</td>
                     <td role="cell" className="px-6 py-4 text-right font-black text-slate-900 text-base"><span data-record-label aria-hidden="true">Total neto</span>${parseFloat(String(c.total || 0)).toLocaleString('es-MX')}</td>
                     <td data-record-cell="actions" role="cell" className="px-6 py-4 text-right">
-                      <div className="flex justify-end gap-2">
-                        <button data-actv-command="icon" onClick={() => enviarWhatsApp(c)} title="Enviar Resumen WhatsApp">
-                          <MessageCircle size={16} />
+                      <div data-console-quote-actions>
+                        <button data-actv-command="secondary" onClick={() => enviarWhatsApp(c)} title="Enviar Resumen WhatsApp">
+                          <MessageCircle size={16} aria-hidden="true" /> WhatsApp
                         </button>
-                        <button data-actv-command="icon" onClick={() => manejarImpresion(c, 'ticket')} title="Imprimir Ticket 58mm">
-                          <FileText size={16} />
+                        <button data-actv-command="text" onClick={() => manejarImpresion(c, 'ticket')} title="Imprimir Ticket 58mm">
+                          <FileText size={16} aria-hidden="true" /> Ticket 58 mm
                         </button>
-                        <button data-actv-command="icon" onClick={() => manejarImpresion(c, 'carta')} title="Imprimir Propuesta Carta">
-                          <Printer size={16} />
+                        <button data-actv-command="text" onClick={() => manejarImpresion(c, 'carta')} title="Imprimir Propuesta Carta">
+                          <Printer size={16} aria-hidden="true" /> Carta
                         </button>
                       </div>
                     </td>
@@ -411,7 +521,7 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
         {cotizacionesVisibles.length > 0 && (
           <div className="flex flex-col sm:flex-row justify-between items-center bg-white p-5 rounded-3xl ring-1 ring-slate-200 shadow-sm gap-4">
             <p className="text-xs text-slate-500 font-bold">
-              Mostrando <span className="text-slate-900">{indexPrimeraCot + 1}</span> a <span className="text-slate-900">{Math.min(indexUltimaCot, cotizacionesVisibles.length)}</span> de <span className="text-slate-900">{cotizacionesVisibles.length}</span> cotizaciones emitidas
+              Mostrando <span className="text-slate-900">{indexPrimeraCot + 1}</span> a <span className="text-slate-900">{Math.min(indexUltimaCot, cotizacionesVisibles.length)}</span> de <span className="text-slate-900">{cotizacionesVisibles.length}</span> cotizaciones
             </p>
             <div className="flex gap-2">
               <button data-actv-command="icon" aria-label="Página anterior"
@@ -464,7 +574,7 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
                       <button data-actv-command="icon" aria-label="Editar servicio" onClick={event => { event.currentTarget.focus({ preventScroll: true }); abrirEdicionServicio(s); }}>
                         <Edit size={15} />
                       </button>
-                      <button data-actv-command="danger" data-actv-icon aria-label="Eliminar servicio" onClick={() => handleEliminarServicio(s.id, s.nombre)}>
+                      <button data-actv-command="danger" data-actv-icon aria-label="Eliminar servicio" onClick={() => setDeleteService({id: s.id, nombre: s.nombre})}>
                         <Trash2 size={15} />
                       </button>
                     </div>
@@ -476,14 +586,11 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
         </div>
       </div>
 
+      {deleteService && <OperationsConfirm label="Eliminar servicio" description={`¿Eliminar "${deleteService.nombre}" del catálogo general?`} action="Eliminar servicio" onDismiss={() => setDeleteService(null)} onConfirm={() => handleEliminarServicio(deleteService.id)} />}
       {/* MODAL: EDITAR SERVICIO BASE */}
       {isMounted && editandoServicio && createPortal(
-        <OperationsDialog label="Editar servicio" busy={guardando} error={formError} onDismiss={() => setEditandoServicio(null)}>
+        <OperationsDialog label="Editar servicio" icon={Edit} closeLabel="Cerrar edición" busy={guardando} error={formError} onDismiss={() => setEditandoServicio(null)}>
           <div>
-            <button data-actv-command="icon" aria-label="Cerrar edición" type="button" disabled={guardando} onClick={() => setEditandoServicio(null)} className="absolute top-5 right-5"><X size={16}/></button>
-            <div className="mb-6 pb-3 border-b border-slate-100">
-              <h3 className="text-lg font-black text-slate-900 flex items-center"><Edit className="mr-2 text-blue-500 w-5 h-5"/> Editar Servicio Base</h3>
-            </div>
             <form onSubmit={handleActualizarServicio} className="space-y-4">
               <div className="space-y-1.5">
                 <label className="text-[10px] font-bold text-slate-700 uppercase tracking-wider pl-1">Nombre</label>
@@ -512,15 +619,15 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
 
       {/* ✅ CORRECCIÓN RESPONSIVA: MODAL COMPLETO DE NUEVA COTIZACIÓN BLINDADO CONTRA EL SALTO SUPERIOR */}
       {isMounted && showModalCotizacion && createPortal(
-        <OperationsDialog label="Nueva cotización" wide busy={guardando} error={formError} onDismiss={cerrarModalCotizacion}>
+        <OperationsDialog label="Nueva cotización" icon={Calculator} closeLabel="Cerrar cotización" wide busy={guardando} error={formError} onDismiss={cerrarModalCotizacion}>
           <div className="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-5">
-            <button data-actv-command="icon" aria-label="Cerrar cotización" type="button" disabled={guardando} onClick={cerrarModalCotizacion} className="absolute top-6 right-6 z-20"><X size={18}/></button>
 
             {/* LADO IZQUIERDO: FORMULARIO */}
             <div className="lg:col-span-3">
-              <div className="border-b pb-4 mb-6">
-                <h3 className="text-xl font-black text-slate-900 tracking-tight flex items-center"><Calculator className="mr-2 text-slate-900 w-5 h-5"/> Generar Cotización</h3>
-              </div>
+              {selectedRequest && <div className="border-b pb-4 mb-5 text-sm break-words">
+                  <p>{selectedRequest.name} · {selectedRequest.email} · {selectedRequest.phone}</p>
+                  {selectedRequest.details && <p className="whitespace-pre-wrap mt-1">{selectedRequest.details}</p>}
+                </div>}
               <form id="formCot" onSubmit={handleGuardarCotizacion} className="space-y-4">
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-bold text-slate-700 uppercase tracking-wider pl-1">Cliente Corporativo *</label>
@@ -556,7 +663,7 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
 
                       return (
                         <div key={s.id} className={`p-4 rounded-xl border flex flex-col sm:flex-row justify-between sm:items-center gap-3 transition-colors ${isSelected ? 'bg-slate-50 border-slate-900' : 'bg-white border-slate-200 hover:border-slate-300'}`}>
-                          <label className="actv-choice flex-1">
+                          <label className="actv-choice flex-1" data-console-service-choice>
                             <input type="checkbox" checked={isSelected} onChange={() => toggleServicio(s.id)} />
                             <span className="w-full justify-start"><strong>{s.nombre}</strong><small>{s.tipo_cobro}</small></span>
                           </label>
@@ -583,15 +690,16 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
             </div>
 
             {/* LADO DERECHO: RESUMEN */}
-            <div className="lg:col-span-2 bg-[var(--actv-panel)] rounded-[24px] p-6 md:p-8 flex flex-col text-[var(--actv-ink)]  relative overflow-hidden h-fit lg:h-full justify-between">
-              <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-500 opacity-10 rounded-full blur-3xl -mr-20 -mt-20"></div>
+            <div className="lg:col-span-2 bg-[var(--actv-panel)] rounded-md border border-[var(--actv-rule)] p-4 md:p-5 flex flex-col text-[var(--actv-ink)] h-fit justify-between">
               <div>
-                <h3 className="text-xs font-black uppercase tracking-widest text-[var(--actv-neutral)] mb-6 border-b border-[var(--actv-rule)] pb-3">Resumen Comercial</h3>
+                <h3 className="text-base font-semibold mb-4 border-b border-[var(--actv-rule)] pb-3">Resumen de la cotización</h3>
                 <div className="space-y-4 relative z-10">
                   <div className="flex justify-between text-[var(--actv-neutral)] text-sm"><span>Subtotal</span><span className="font-bold text-[var(--actv-ink)]">${subtotal.toLocaleString('es-MX')}</span></div>
 
-                  <div className="bg-[var(--actv-surface)] p-4 rounded-xl border border-[var(--actv-rule)] space-y-3">
-                    <div className="flex justify-between items-center">
+                  <details data-console-disclosure>
+                    <summary data-actv-disclosure><Percent size={19} aria-hidden="true" /><span data-console-disclosure-copy><strong>Descuento (opcional)</strong><span>{montoDescuentoCalculado > 0 ? `-$${montoDescuentoCalculado.toLocaleString("es-MX")}` : "Sin descuento"}</span></span></summary>
+                    <div data-console-disclosure-body className="space-y-3">
+                    <div className="flex flex-wrap justify-between items-center gap-2">
                       <span className="text-xs font-bold text-[var(--actv-neutral)] flex items-center"><Percent className="w-3 h-3 mr-1"/> Tipo Descuento</span>
                       <div className="relative">
                         <select data-actv-field aria-label="Tipo de descuento"
@@ -613,7 +721,8 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
                     {montoDescuentoCalculado > 0 && (
                       <div className="text-right text-[10px] text-red-400 font-bold pt-1 border-t border-slate-900">- ${montoDescuentoCalculado.toLocaleString('es-MX')} Aplicados</div>
                     )}
-                  </div>
+                    </div>
+                  </details>
 
                   <div className="flex justify-between text-[var(--actv-neutral)] text-sm"><span>I.V.A. (16%)</span><span className="font-bold text-[var(--actv-ink)]">${iva.toLocaleString('es-MX')}</span></div>
                 </div>
@@ -632,16 +741,27 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
 
       {/* MODAL: NUEVO CLIENTE */}
       {isMounted && showModalCliente && createPortal(
-        <OperationsDialog label="Alta de cliente" busy={guardando} error={formError} onDismiss={() => setShowModalCliente(false)}>
-          <div >
-            <button data-actv-command="icon" aria-label="Cerrar alta de cliente" type="button" disabled={guardando} onClick={() => setShowModalCliente(false)} className="absolute top-5 right-5"><X size={16}/></button>
-            <div className="mb-6 pb-3 border-b border-slate-100"><h3 className="text-lg font-black text-slate-900 flex items-center"><Users className="w-5 h-5 mr-2 text-blue-500"/> Alta de Cliente</h3></div>
+        <OperationsDialog label={selectedRequest ? 'Cliente de la solicitud' : 'Alta de cliente'} icon={Users} closeLabel="Cerrar alta de cliente" busy={guardando} error={formError} onDismiss={cerrarModalCliente}>
+          <div>
+            {selectedRequest && <section className="space-y-3 border-b border-[var(--actv-rule)] pb-4 mb-4" aria-label="Elegir cliente existente">
+              <h3 className="font-semibold">¿Ya está registrado?</h3>
+              <p className="text-sm">{contactMatches.length ? `${contactMatches.length} ${contactMatches.length === 1 ? 'cliente coincide' : 'clientes coinciden'} con el teléfono o correo de la solicitud. Confirma a quién corresponde antes de continuar.` : 'Si reconoces al cliente en el directorio, puedes reutilizarlo.'}</p>
+              <label className="grid gap-1 text-sm font-medium">Cliente existente
+                <select data-actv-field value={requestClientId} onChange={event => setRequestClientId(event.target.value)} disabled={guardando}>
+                  <option value="">Selecciona un cliente</option>
+                  {contactMatches.length > 0 && <optgroup label="Coincidencias de contacto">{contactMatches.map(client => <option key={client.id} value={client.id}>{clientOption(client)}</option>)}</optgroup>}
+                  {clientes.some(client => !matchingClientIds.has(client.id)) && <optgroup label="Otros clientes">{clientes.filter(client => !matchingClientIds.has(client.id)).map(client => <option key={client.id} value={client.id}>{clientOption(client)}</option>)}</optgroup>}
+                </select>
+              </label>
+              <button data-actv-command="secondary" type="button" disabled={!requestClientId || guardando || clientPending} onClick={useRequestClient}>Usar cliente seleccionado</button>
+            </section>}
             <form onSubmit={handleGuardarCliente} className="space-y-4">
-              <input data-actv-field aria-label="Nombre del cliente" required placeholder="Nombre Completo *" className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-sm text-slate-900 font-medium focus:border-slate-400" value={formCliente.nombre_completo} onChange={e => setFormCliente({...formCliente, nombre_completo: e.target.value})} />
-              <input data-actv-field aria-label="Empresa o club" placeholder="Empresa o Club" className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-sm text-slate-900 font-medium focus:border-slate-400" value={formCliente.empresa_o_club} onChange={e => setFormCliente({...formCliente, empresa_o_club: e.target.value})} />
-              <input data-actv-field aria-label="Teléfono" required type="tel" placeholder="Teléfono *" className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-sm text-slate-900 font-black focus:border-slate-400" value={formCliente.telefono} onChange={e => setFormCliente({...formCliente, telefono: e.target.value})} />
-              <input data-actv-field aria-label="Correo electrónico" type="email" placeholder="Correo Electrónico" className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-sm text-slate-900 font-medium focus:border-slate-400" value={formCliente.email} onChange={e => setFormCliente({...formCliente, email: e.target.value})} />
-              <button data-actv-command="primary" type="submit" disabled={guardando} className="w-full mt-2">Guardar Cliente</button>
+              {selectedRequest && <h3 className="font-semibold">Registrar un cliente nuevo</h3>}
+              <label className="grid gap-1">Nombre del cliente * <input data-actv-field aria-label="Nombre del cliente" required placeholder="Nombre Completo *" className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-sm text-slate-900 font-medium focus:border-slate-400" value={formCliente.nombre_completo} onChange={e => setFormCliente({...formCliente, nombre_completo: e.target.value})} /></label>
+              <label className="grid gap-1">Empresa o club <input data-actv-field aria-label="Empresa o club" placeholder="Empresa o Club" className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-sm text-slate-900 font-medium focus:border-slate-400" value={formCliente.empresa_o_club} onChange={e => setFormCliente({...formCliente, empresa_o_club: e.target.value})} /></label>
+              <label className="grid gap-1">Teléfono * <input data-actv-field aria-label="Teléfono" required type="tel" placeholder="Teléfono *" className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-sm text-slate-900 font-black focus:border-slate-400" value={formCliente.telefono} onChange={e => setFormCliente({...formCliente, telefono: e.target.value})} /></label>
+              <label className="grid gap-1">Correo electrónico <input data-actv-field aria-label="Correo electrónico" type="email" placeholder="Correo Electrónico" className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-sm text-slate-900 font-medium focus:border-slate-400" value={formCliente.email} onChange={e => setFormCliente({...formCliente, email: e.target.value})} /></label>
+              <button data-actv-command="primary" type="submit" disabled={guardando} className="w-full mt-2">{selectedRequest ? 'Registrar cliente y preparar cotización' : 'Guardar Cliente'}</button>
             </form>
           </div>
         </OperationsDialog>,
@@ -650,13 +770,11 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
 
       {/* MODAL: NUEVO SERVICIO */}
       {isMounted && showModalServicio && createPortal(
-        <OperationsDialog label="Alta de servicio" busy={guardando} error={formError} onDismiss={() => setShowModalServicio(false)}>
+        <OperationsDialog label="Alta de servicio" icon={Briefcase} closeLabel="Cerrar alta de servicio" busy={guardando} error={formError} onDismiss={() => setShowModalServicio(false)}>
           <div >
-            <button data-actv-command="icon" aria-label="Cerrar alta de servicio" type="button" disabled={guardando} onClick={() => setShowModalServicio(false)} className="absolute top-5 right-5"><X size={16}/></button>
-            <div className="mb-6 pb-3 border-b border-slate-100"><h3 className="text-lg font-black text-slate-900 flex items-center"><Briefcase className="w-5 h-5 mr-2 text-emerald-500"/> Alta de Servicio</h3></div>
             <form onSubmit={handleGuardarServicio} className="space-y-4">
-              <input data-actv-field aria-label="Nombre del servicio" required placeholder="Nombre Servicio *" className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-sm text-slate-900 font-medium focus:border-slate-400" value={formServicio.nombre} onChange={e => setFormServicio({...formServicio, nombre: e.target.value})} />
-              <input data-actv-field aria-label="Precio unitario" required type="number" step="0.01" placeholder="Precio Unitario *" className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-sm text-slate-900 font-black focus:border-slate-400" value={formServicio.precio_unitario} onChange={e => setFormServicio({...formServicio, precio_unitario: e.target.value})} />
+              <label className="grid gap-1">Nombre del servicio * <input data-actv-field aria-label="Nombre del servicio" required placeholder="Nombre Servicio *" className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-sm text-slate-900 font-medium focus:border-slate-400" value={formServicio.nombre} onChange={e => setFormServicio({...formServicio, nombre: e.target.value})} /></label>
+              <label className="grid gap-1">Precio unitario * <input data-actv-field aria-label="Precio unitario" required type="number" step="0.01" placeholder="Precio Unitario *" className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-sm text-slate-900 font-black focus:border-slate-400" value={formServicio.precio_unitario} onChange={e => setFormServicio({...formServicio, precio_unitario: e.target.value})} /></label>
               <div className="relative">
                 <select data-actv-field aria-label="Tipo de cobro" className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400" value={formServicio.tipo_cobro} onChange={e => setFormServicio({...formServicio, tipo_cobro: e.target.value})}>
                   <option value="Fijo">Precio Fijo</option>

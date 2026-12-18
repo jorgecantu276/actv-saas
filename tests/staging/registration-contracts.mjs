@@ -104,7 +104,10 @@ export async function verifyRegistrationContracts(context, retained) {
     equal(receipt.event_name, accepted.event.name); equal(receipt.event_date, accepted.event.date);
     equal(receipt.participants[0].name, 'Original'); equal(receipt.participants[0].shirt_size, 'M');
     equal(receipt.participants[0].revision, 0);
-    equal((await rpc(organizer.client, 'actv_registration_record', recordInput)).effective, accepted);
+    const organizerParticipant = await rpc(organizer.client, 'actv_registration_record', recordInput);
+    equal(Object.keys(organizerParticipant).sort(), ['attended','can_correct','effective','event_id','folio','registration_id']);
+    equal(organizerParticipant.effective, {participant: { nombre: accepted.participant.nombre, apellido: accepted.participant.apellido, talla_playera: accepted.participant.talla_playera }, package: { name: accepted.package.name }});
+    equal(organizerParticipant.can_correct, false);
     await denied(outsider.client, 'actv_registration_record', recordInput);
     await denied(anonymous, 'actv_registration_record', recordInput);
     const corrections = { p_registration_id: registration, p_expected_revision: 0, p_request_id: randomUUID(),

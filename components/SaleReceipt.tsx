@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import QRCode from 'react-qr-code';
 import { MessageCircle, Printer, X } from 'lucide-react';
+import { raceDate } from '@/app/_pagos/race-date';
 import station from './SaleStation.module.css';
 import { loadSaleReceipt, receiptAmount, type SaleReceipt as Receipt } from '../lib/sale-receipt';
 
@@ -52,18 +53,15 @@ export default function SaleReceipt({ receipt, reprint = true, onClose }: {
         #actv-sale-paper article { break-inside:avoid; }
       }
     `}</style>
-    <dialog data-actv-december ref={dialog} aria-label="Recibo de inscripción" onClose={onClose}
+    <dialog data-actv-december data-console-dialog="receipt" data-console-receipt ref={dialog} aria-label="Recibo de inscripción" onClose={onClose}
       className={`actv-reveal no-print ${station.receiptDialog}`}>
-      <header className={station.receiptHeader}>
-        <div>
-          <h2>Recibo de inscripción</h2>
-          <p>{receipt.event_name} · {receipt.event_date ?? 'Fecha desconocida'}</p>
-        </div>
-        <button data-actv-command="icon" type="button" aria-label="Cerrar" onClick={() => dialog.current?.close()}>
-          <X size={18} aria-hidden="true" />
+      <header className={station.receiptHeader} data-console-dialog-heading>
+        <div data-console-dialog-title><Printer size={23} aria-hidden="true" /><div><h2>Recibo de inscripción</h2><p>{receipt.event_name} · {receipt.event_date ? raceDate(receipt.event_date) : 'Fecha desconocida'}</p></div></div>
+        <button data-actv-command="secondary" data-console-dialog-close type="button" aria-label="Cerrar" onClick={() => dialog.current?.close()}>
+          <X size={18} aria-hidden="true" /> Cerrar
         </button>
       </header>
-      <div className={station.receiptTotal}>
+      <div data-console-dialog-body><div className={station.receiptTotal}>
         <strong>{title}</strong>
         <span>{receiptAmount(receipt)}</span>
       </div>
@@ -81,10 +79,11 @@ export default function SaleReceipt({ receipt, reprint = true, onClose }: {
       {historical && <p className={station.receiptNotice}>La inscripción histórica conserva su folio. ACTV no tiene una captura que confirme este pago.</p>}
       <p className={station.receiptReference}>Recibo: {receipt.receipt_id}</p>
       <div className={station.receiptActions}>
-        <button data-actv-command="primary" type="button" disabled={busy} onClick={() => void requestPrint()}><Printer size={17} aria-hidden="true" /> Solicitar impresión</button>
-        <button data-actv-command="secondary" type="button" onClick={share}><MessageCircle size={17} aria-hidden="true" /> WhatsApp</button>
+        <button data-actv-command="primary" type="button" disabled={busy} onClick={() => void requestPrint()}><Printer size={17} aria-hidden="true" /> Imprimir recibo</button>
+        <button data-actv-command="secondary" type="button" onClick={share}><MessageCircle size={17} aria-hidden="true" /> Compartir por WhatsApp</button>
       </div>
       <p role="status" className={station.receiptFeedback}>{message || 'Dos copias de 58 mm: participante y organizador. La impresión no crea otra inscripción.'}</p>
+      </div>
     </dialog>
     <div id="actv-sale-paper">
       {['PARTICIPANTE', 'ORGANIZADOR'].map(copy => <article key={copy}>

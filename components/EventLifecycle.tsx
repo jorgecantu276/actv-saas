@@ -171,7 +171,7 @@ function LifecycleBody({ eventId, onChanged, canOpenPayments }: Props) {
       {state?.can_manage && state.phase !== 'cancelled' && <form key={state.revision} className={styles.lifecycleForm} onSubmit={requestReview} hidden={!!review}>
         <fieldset ref={actionField}>
           <legend className="mb-2 text-sm font-semibold">Acción para la carrera</legend>
-          <div className="flex flex-wrap gap-2">
+          <div data-console-lifecycle-actions className="grid gap-2 sm:grid-cols-2">
             {Object.entries(actions).map(([value, copy]) => (
               <label className="actv-choice" key={value}>
                 <input type="radio" name="action" value={value} checked={action === value} required onChange={() => setAction(value as Action)}/>
@@ -189,7 +189,7 @@ function LifecycleBody({ eventId, onChanged, canOpenPayments }: Props) {
           <button data-actv-command="secondary" className={styles.button}>{actions[action].review}</button>
         </>}
       </form>}
-      {review && <form className={styles.lifecycleReview + ' actv-reveal'} onSubmit={commit} aria-busy={busy}>
+      {review && <form data-console-lifecycle-review className={styles.lifecycleReview + ' actv-reveal'} onSubmit={commit} aria-busy={busy}>
         <h4 ref={confirmation} tabIndex={-1}>{actions[review.p_action].confirm}</h4>
         <p>{actions[review.p_action].effect}</p>
         {review.p_new_date && <p>Nueva fecha · {review.p_new_date}</p>}

@@ -4,12 +4,11 @@ import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, Check, Mail, MoveUpRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { actvDisplay } from './public-type';
-import { CustomerTabs } from './customer-tabs';
+import { PublicSite } from './public-site';
 import { ActvMasthead } from './actv-masthead';
+import { actvDisplay } from './public-type';
 import { RacePhoto } from './race-art';
 import { actvPhotography } from './race-photography';
-import { RacePhotoSequence } from './race-photo-sequence';
 import { useClientReady } from '@/lib/use-client-ready';
 import styles from './account-entry.module.css';
 
@@ -52,7 +51,7 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
   const [hasInvitation] = useState(() => audience === 'runner' && new URLSearchParams(window.location.hash.slice(1)).has('vincular'));
   const [failedFragment] = useState(() => new URLSearchParams(window.location.hash.slice(1)).has('error_code'));
   const failed = linkFailed || failedFragment;
-  const [mode, setMode] = useState<Mode>(failed ? 'login' : 'signup');
+  const [mode, setMode] = useState<Mode>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [pending, setPending] = useState(false);
@@ -108,28 +107,26 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
 
   const mailbox = sentTo ? localMailbox() : '';
 
-  return (
-    <main data-actv-motion data-actv-december data-actv-customer data-actv-role={audience} className={actvDisplay.variable + ' ' + styles.surface}>
-      <ActvMasthead suite={audience === 'runner' ? 'Mi ACTV' : 'Organizadores'} skipTo="contenido-acceso"
-        actions={<nav className={styles.nav} aria-label="Accesos de ACTV">
-          <Link href="/carreras" data-actv-nav-item="tabs">Ver carreras</Link>
-          <Link href={labels.otherPath} data-actv-nav-item="tabs">{labels.otherLabel} <MoveUpRight size={13} aria-hidden /></Link>
-        </nav>} />
-      <div id="contenido-acceso" tabIndex={-1} className={styles.layout} data-actv-entry data-window-heading>
-        <h1 className={styles.accessTitle}>{audience === 'runner' ? 'Entra a tu espacio.' : 'Organiza tu carrera.'}</h1>
-        <RacePhoto fallback={audience === 'runner' ? actvPhotography.runners : actvPhotography.expo}
-          className={styles.imagePanel} sizes="(max-width: 760px) 95vw, 39vw" />
+  const otherAccess = <nav className={styles.nav} aria-label="Accesos de ACTV">
+    <Link href={labels.otherPath} data-actv-nav-item="tabs">{labels.otherLabel} <MoveUpRight size={13} aria-hidden /></Link>
+  </nav>;
+
+  const EntryHeading = audience === 'organizer' ? 'h1' : 'h2';
+  const content = (
+      <div className={styles.layout} data-window-heading>
+        {audience === 'runner' && <RacePhoto fallback={actvPhotography.runners} editorialMotion
+          className={styles.imagePanel} sizes="(max-width: 760px) 92vw, (max-width: 1450px) 44vw, 670px" />}
         <section className={styles.formPanel} aria-labelledby="account-entry-title">
           <div className={styles.formInner}>
-            <div className={styles.switcher} data-actv-selection role="group" aria-label="Acceso a tu cuenta">
+            {audience === 'runner' && <div className={styles.switcher} data-actv-selection role="group" aria-label="Acceso a tu cuenta">
               <button data-actv-select="segment" type="button" aria-pressed={mode === 'signup'} onClick={() => select('signup')} disabled={pending}><Check aria-hidden="true" data-actv-check /> Crear cuenta</button>
               <button data-actv-select="segment" type="button" aria-pressed={mode !== 'signup'} onClick={() => select('login')} disabled={pending}><Check aria-hidden="true" data-actv-check /> Iniciar sesión</button>
-            </div>
+            </div>}
             {sentTo ? (
               <div className={styles.sent}>
                 <div className={styles.mailIcon}><Mail size={24} aria-hidden /></div>
                 <div role="status">
-                  <h2 id="account-entry-title">Revisa tu correo</h2>
+                  <EntryHeading id="account-entry-title">Revisa tu correo</EntryHeading>
                   {mode === 'signup'
                     ? <p>Enviamos un enlace a <strong>{sentTo}</strong>. Ábrelo para confirmar tu correo y entrar.</p>
                     : <p>Si hay una cuenta con el correo <strong>{sentTo}</strong>, recibirás un enlace para entrar.</p>}
@@ -139,12 +136,12 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
               </div>
             ) : (
               <>
-                <h2 id="account-entry-title">{mode === 'signup' ? labels.signupTitle : labels.loginTitle}</h2>
-                <p>{mode === 'password' ? 'Usa el correo y la contraseña de tu cuenta de ACTV.' : 'Te enviamos un enlace para confirmar tu correo y entrar.'}</p>
+                <EntryHeading id="account-entry-title">{mode === 'signup' ? labels.signupTitle : labels.loginTitle}</EntryHeading>
+                <p>{mode === 'password' ? 'Usa el correo y la contraseña de tu cuenta de ACTV.' : mode === 'signup' ? 'Te enviaremos un enlace para confirmar tu correo y crear tu cuenta.' : 'Te enviaremos un enlace de acceso al correo de tu cuenta.'}</p>
                 {audience === 'runner' && <p>{hasInvitation
                   ? 'Entra con el correo de la invitación. Encontrarás el folio en Invitaciones.'
                   : 'Para recuperar un folio, usa el correo de tu pedido.'}</p>}
-                <form onSubmit={submit}>
+                <form method="post" onSubmit={submit}>
                   <label htmlFor="account-email">Correo electrónico</label>
                   <input data-actv-field id="account-email" type="email" autoComplete="email" placeholder="tucorreo@ejemplo.com" required maxLength={254} value={email} onChange={event => setEmail(event.target.value)} />
                   {mode === 'password' && (
@@ -155,7 +152,7 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
                   )}
                   {error && <p className={styles.error} role="alert">{error}</p>}
                   <button data-actv-command="primary" className={styles.submit} type="submit" disabled={pending}>
-                    {pending ? 'Un momento…' : mode === 'password' ? 'Entrar' : 'Enviar enlace'} <ArrowRight size={18} aria-hidden />
+                    {pending ? 'Un momento…' : mode === 'password' ? 'Entrar' : mode === 'signup' ? 'Enviar enlace de confirmación' : 'Enviar enlace de acceso'} <ArrowRight size={18} aria-hidden />
                   </button>
                 </form>
                 {audience === 'organizer' && mode !== 'signup' && (
@@ -165,14 +162,29 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
                 )}
               </>
             )}
+            {audience === 'organizer' && <div className={styles.accountAlternative}>
+              <span>{mode === 'signup' ? '¿Ya tienes una cuenta?' : '¿Todavía no tienes cuenta?'}</span>
+              <button type="button" disabled={pending} onClick={() => select(mode === 'signup' ? 'login' : 'signup')}>
+                {mode === 'signup' ? 'Iniciar sesión' : 'Crear cuenta'} <ArrowRight size={14} aria-hidden="true" />
+              </button>
+            </div>}
           </div>
         </section>
       </div>
-      <div className={styles.community}>
-        <RacePhotoSequence id="entry-photo-moments" title="Comunidad ACTV"
-          order={audience === 'runner' ? ['start', 'course'] : ['start', 'community']} />
-      </div>
-      <CustomerTabs active={audience === 'runner' ? returnPath : '/organizadores'} placement="dock" />
-    </main>
   );
+
+  if (audience === 'organizer') return <div data-actv-page-shell data-actv-december data-actv-motion data-actv-console="organizer" className={actvDisplay.variable}>
+    <ActvMasthead suite="Organizadores" href="/organizadores" skipTo="contenido-acceso" actions={otherAccess} />
+    <main id="contenido-acceso" tabIndex={-1} data-actv-entry data-console-auth className={styles.consoleAuth}>
+      <div className={styles.consoleAccess}>{content}</div>
+    </main>
+  </div>;
+
+  return <PublicSite editorial compact runner
+    active={returnPath} actions={otherAccess}>
+    <div data-actv-role={audience} className={styles.surface + ' ' + styles.accountEntry}>
+      <header className={styles.accountEntryHeading}><h1>{returnPath.includes('pedidos=1') ? 'Mis folios' : 'Mi ACTV'}</h1></header>
+      {content}
+    </div>
+  </PublicSite>;
 }

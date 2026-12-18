@@ -86,7 +86,8 @@ async function waitForRestSchema(context) {
   // PGRST202 as an authorization denial.
   const required = ['actv_evidence_adopt_legacy', 'actv_sale_receipt', 'actv_staff_recent_orders',
     'actv_registration_record', 'actv_correct_registration', 'actv_operations_roster', 'actv_operations_clubs',
-    'actv_my_participant_links','actv_participant_refund_detail','actv_transition_event','actv_correct_attendance'];
+    'actv_my_participant_links','actv_participant_refund_detail','actv_transition_event','actv_correct_attendance',
+    'actv_operations_athletes_page','actv_public_community_calendar','actv_pending_quote_requests','actv_save_community_event','actv_operations_export'];
   const deadline = Date.now() + 30000;
   while (Date.now() < deadline) {
     const response = await fetch(context.apiUrl + '/rest/v1/', { headers: {
@@ -318,10 +319,27 @@ export async function runFullStaging() {
       const result = await suite[entry](context, retained);
       evidence.phases.push({ name, status: 'passed', contracts: result });
     }
+    for (const [name, file] of [
+      ['platform_access','platform-access.sql'],
+      ['staff_directory_pages','directory-pages.sql'],
+      ['organizer_participant_scope','organizer-participant-scope.sql'],
+      ['community_registration_options','community-options.sql'],
+      ['legacy_access_acl','legacy-access-acl.sql'],
+      ['scoped_operational_writes','scoped-operational-writes.sql'],
+      ['consistent_operational_exports','consistent-operational-exports.sql'],
+    ]) {
+      console.log('[full-staging] ' + name);
+      await applySql(db, readFileSync(join(root, 'tests/staging', file), 'utf8'));
+      evidence.phases.push({ name, status: 'passed' });
+    }
     const contracts = await verifyStaffLifecycle(context, retained);
     evidence.phases.push({ name: 'retained_state_adoption_and_staff', status: 'passed', schemaFingerprintSha256: adoptionFingerprint, contracts });
-    evidence.inputs = ['tests/staging/legacy-baseline.sql', 'tests/staging/baseline-catalog.json',
-      ...migrations.map(name => 'supabase/migrations/' + name)].map(path => ({ path, sha256: hash(readFileSync(join(root, path))) }));
+    const stagingContracts = readdirSync(join(root, 'tests/staging'), { withFileTypes: true })
+      .filter(entry => entry.isFile() && /\.(?:mjs|ts|sql|json|toml)$/.test(entry.name))
+      .map(entry => `tests/staging/${entry.name}`).sort();
+    evidence.inputs = ['scripts/full-staging.mjs', 'scripts/staging-bindings.mjs', 'package.json', 'package-lock.json',
+      ...stagingContracts, ...migrations.map(name => 'supabase/migrations/' + name)]
+      .map(path => ({ path, sha256: hash(readFileSync(join(root, path))) }));
     evidence.status = 'passed';
   } catch (error) {
     evidence.status = 'failed'; evidence.failure = String(error.message);

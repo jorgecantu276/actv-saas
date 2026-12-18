@@ -1,21 +1,19 @@
 import Link from 'next/link';
-import { CalendarDays, House, Ticket, UserRound } from 'lucide-react';
 import styles from './customer-tabs.module.css';
 
 const destinations = [
-  { href: '/inicio', label: 'Inicio', icon: House },
-  { href: '/carreras', label: 'Carreras', icon: CalendarDays },
-  { href: '/mi-actv?pedidos=1', label: 'Mis folios', icon: Ticket },
-  { href: '/mi-actv', label: 'Mi ACTV', icon: UserRound },
+  { href: '/inicio', label: 'Inicio' },
+  { href: '/carreras', label: 'Calendario' },
+  { href: '/mi-actv?pedidos=1', label: 'Mis folios' },
+  { href: '/mi-actv', label: 'Mi ACTV' },
 ] as const;
 
-export function CustomerTabs({ active, placement }: { active?: string; placement: 'toolbar' | 'dock' }) {
+export function CustomerTabs({ active, accountOnly = false }: { active?: string; accountOnly?: boolean }) {
   return (
-    <nav className={styles[placement]} aria-label="Navegación ACTV">
-      {destinations.map(({ href, label, icon: Icon }) => (
-        <Link key={href} href={href} prefetch={placement === 'dock' ? false : undefined} data-actv-nav-item="tabs" aria-current={href === active ? 'page' : undefined}>
-          <Icon size={20} strokeWidth={1.65} aria-hidden="true" />
-          <span>{label}</span>
+    <nav className={styles.toolbar} data-account-only={accountOnly || undefined} aria-label={accountOnly ? "Cuenta ACTV" : "Navegación ACTV"}>
+      {(accountOnly ? destinations.slice(2) : destinations).map(({ href, label }) => (
+        <Link key={href} href={href} data-actv-nav-item="tabs" aria-current={href === active ? 'page' : undefined}>
+          {label}
         </Link>
       ))}
     </nav>

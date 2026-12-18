@@ -1,21 +1,21 @@
 'use client';
 
 
-import type { Athlete, Club, StaffScreenProps } from '../lib/legacy-types';
-import React, { useState, useEffect, useRef } from 'react';
+import type { Athlete, StaffScreenProps } from '../lib/legacy-types';
+import React, { useState, useRef } from 'react';
 import { supabase } from '../lib/supabase';
 import { createStaffRecord, type StaffCreation } from '../lib/staff-record-create';
-import { User, Calendar, MapPin, Phone, Mail, ShieldCheck, Timer, Award } from 'lucide-react';
+import { Calendar, MapPin, Phone, Mail, ShieldCheck, Timer, Award, Search } from 'lucide-react';
 
-export default function TabAtletas({ recargarDatos, clubes = [], userId }: Pick<StaffScreenProps, 'recargarDatos' | 'clubes' | 'userId'>) {
+export default function TabAtletas({ recargarDatos, clubes = [], userId, onBackToDirectory }: Pick<StaffScreenProps, 'recargarDatos' | 'clubes' | 'userId'> & { onBackToDirectory?: () => void }) {
   const athleteCreation = useRef<StaffCreation | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [feedback, setFeedback] = useState<{text: string; error: boolean} | null>(null);
   const [codigoPaisTel, setCodigoPaisTel] = useState('+52');
   const [codigoPaisEme, setCodigoPaisEme] = useState('+52');
   const [aceptoTerminos, setAceptoTerminos] = useState(false);
 
-  // Nuevo estado para la lista completa de clubes directos de Supabase
-  const [clubesDB, setClubesDB] = useState<Pick<Club, 'id' | 'nombre'>[]>([]);
+  const [duplicateCheck, setDuplicateCheck] = useState<{ key: string; state: 'checking' | 'match' | 'clear' | 'error' } | null>(null);
 
   const [form, setForm] = useState({
     nombre: '',
@@ -34,39 +34,50 @@ export default function TabAtletas({ recargarDatos, clubes = [], userId }: Pick<
     pr_42k: ''
   });
 
-  // Efecto para asegurar que SIEMPRE tengamos todos los clubes (los 73+)
-  useEffect(() => {
-    const fetchClubes = async () => {
-      const { data } = await supabase.from('clubes').select('id, nombre').order('nombre', { ascending: true });
-      if (data) {
-        setClubesDB(data);
-      } else {
-        setClubesDB(clubes); // Fallback por si acaso
-      }
-    };
-    fetchClubes();
-  }, [clubes]);
+  const phoneDigits = form.telefono.replace(/\D/g, '');
+  const duplicateKey = JSON.stringify([form.nombre.trim(), form.apellido.trim(), phoneDigits]);
+  const canCheck = form.nombre.trim().length > 0 && form.apellido.trim().length > 0 && phoneDigits.length === 10;
+  const currentCheck = duplicateCheck?.key === duplicateKey ? duplicateCheck.state : null;
+
+  async function checkExistingAthlete() {
+    setDuplicateCheck({ key: duplicateKey, state: 'checking' });
+    try {
+      const { data, error } = await supabase.rpc('actv_operations_athlete_duplicate', {
+        p_name: form.nombre.trim(), p_surname: form.apellido.trim(), p_phone_last4: phoneDigits.slice(-4),
+      });
+      setDuplicateCheck({ key: duplicateKey, state: error ? 'error' : data === true ? 'match' : 'clear' });
+    } catch {
+      setDuplicateCheck({ key: duplicateKey, state: 'error' });
+    }
+  }
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    setForm(current => ({ ...current, [name]: value }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFeedback(null);
 
     if (!aceptoTerminos) {
-      alert("Por favor, acepta los términos y condiciones para continuar.");
+      setFeedback({text: "Por favor, acepta los términos y condiciones para continuar.", error: true});
       return;
     }
 
+    const emergencyDigits = form.telefono_emergencia.replace(/\D/g, '');
+    if (phoneDigits.length !== 10 || emergencyDigits.length !== 10) {
+      setFeedback({ text: 'El celular y el número de emergencia deben tener 10 dígitos, además de la clave de país.', error: true });
+      return;
+    }
     setEnviando(true);
 
-    const telCompleto = `${codigoPaisTel}${form.telefono}`;
+    const telCompleto = `${codigoPaisTel}${phoneDigits}`;
 
     const datosParaEnviar: Record<keyof typeof form, string | null> & { usuario_id: string | null } = {
       ...form,
       telefono: telCompleto,
-      telefono_emergencia: `${codigoPaisEme}${form.telefono_emergencia}`,
+      telefono_emergencia: `${codigoPaisEme}${emergencyDigits}`,
       usuario_id: userId
     };
 
@@ -80,9 +91,9 @@ export default function TabAtletas({ recargarDatos, clubes = [], userId }: Pick<
     const { error } = await createStaffRecord<Athlete>('atletas', athleteCreation, datosParaEnviar);
 
     if (error) {
-      alert(error);
+      setFeedback({text: error, error: true});
     } else {
-      alert("¡Atleta registrado con éxito!");
+      setFeedback({text: "Atleta registrado con éxito.", error: false});
       setForm({
         nombre: '',
         apellido: '',
@@ -100,6 +111,7 @@ export default function TabAtletas({ recargarDatos, clubes = [], userId }: Pick<
         pr_42k: ''
       });
       setAceptoTerminos(false);
+      setDuplicateCheck(null);
       if (recargarDatos) recargarDatos();
     }
     setEnviando(false);
@@ -108,24 +120,21 @@ export default function TabAtletas({ recargarDatos, clubes = [], userId }: Pick<
   // =========================================================================
   // FIX BLINDADO: Ordenamiento inteligente de la A a la Z incluyendo números
   // =========================================================================
-  const listaClubesFinal = [...(clubesDB.length > 0 ? clubesDB : clubes)].sort((a, b) => {
+  const listaClubesFinal = [...clubes].sort((a, b) => {
     const nombreA = String(a?.nombre || '').trim();
     const nombreB = String(b?.nombre || '').trim();
     return nombreA.localeCompare(nombreB, 'es', { numeric: true, sensitivity: 'base' });
   });
 
   return (
-    <section className="animate-in fade-in slide-in-from-bottom-2 duration-500 space-y-10">
+    <section data-actv-directory="intake" className="space-y-5" aria-label="Registro de atleta">
+      <div className="max-w-5xl">
 
-      <div className="bg-white p-6 md:p-8 rounded-3xl shadow-sm ring-1 ring-slate-200">
-
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 border-b border-slate-100 pb-5 gap-4">
-          <h2 className="text-xl font-black text-slate-900 tracking-tight flex items-center">
-            <User className="mr-2.5 text-slate-900 w-6 h-6" /> Registro de Atleta
-          </h2>
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <p className="max-w-xl text-sm text-slate-700">Si el corredor ya participó, consulta su perfil en el padrón antes de registrar uno nuevo.</p>
+          {onBackToDirectory && <button data-actv-command="secondary" type="button" onClick={onBackToDirectory}>Volver a atletas</button>}
         </div>
-
-        <form onSubmit={handleSubmit} className="space-y-8">
+        <form onSubmit={handleSubmit} className="space-y-6">
           {/* ==========================================
               DATOS PRINCIPALES
           ========================================== */}
@@ -138,6 +147,30 @@ export default function TabAtletas({ recargarDatos, clubes = [], userId }: Pick<
             <div className="space-y-1.5">
               <label htmlFor="intake-apellido" className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider pl-1">Apellido(s) *</label>
               <input data-actv-field type="text" name="apellido" id="intake-apellido" required value={form.apellido} onChange={handleChange} placeholder="Ej. Pérez Gómez" className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-slate-900 focus:border-slate-400 text-sm font-medium placeholder:text-slate-400" />
+            </div>
+
+            {/* CASILLA DE TELÉFONO CON LADA */}
+            <div className="space-y-1.5">
+              <label htmlFor="intake-telefono" className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider pl-1 flex items-center"><Phone className="w-3.5 h-3.5 mr-1.5"/> Celular *</label>
+              <div className="flex bg-slate-50 border border-slate-200 rounded-xl overflow-hidden focus-within:border-slate-400 focus-within:ring-4 focus-within:ring-slate-900/5 transition-all">
+                <select data-actv-field aria-label="Lada de celular" value={codigoPaisTel} onChange={(e) => setCodigoPaisTel(e.target.value)} className="bg-slate-100 border-r border-slate-200 text-xs font-bold px-3 py-3.5 text-slate-700 cursor-pointer appearance-none">
+                  <option value="+52">🇲🇽 +52</option>
+                  <option value="+1">🇺🇸 +1</option>
+                </select>
+                <input data-actv-field type="tel" name="telefono" id="intake-telefono" required value={form.telefono} onChange={handleChange} inputMode="tel" autoComplete="tel-national" placeholder="10 dígitos" className="w-full bg-transparent p-3.5 text-slate-900 text-sm font-medium placeholder:text-slate-400" />
+              </div>
+            </div>
+
+            <div className="md:col-span-2 lg:col-span-3 flex flex-col items-start sm:flex-row sm:flex-wrap sm:items-center gap-3 border-b border-slate-200 pb-4">
+              <button type="button" data-actv-command="secondary" disabled={!canCheck || currentCheck === 'checking' || enviando} onClick={() => void checkExistingAthlete()}>
+                <Search size={16} aria-hidden="true" /> {currentCheck === 'checking' ? 'Verificando…' : 'Verificar si ya existe'}
+              </button>
+              <div role="status" className="text-sm sm:flex-1 sm:min-w-28">
+                {currentCheck === 'match' && 'Hay un perfil con ese nombre y terminación de teléfono. Revisa el padrón.'}
+                {currentCheck === 'clear' && 'No se encontró una coincidencia con esos datos.'}
+                {currentCheck === 'error' && 'No se pudo verificar. Puedes consultar el padrón directamente.'}
+              </div>
+              {currentCheck === 'match' && onBackToDirectory && <button type="button" data-actv-command="text" onClick={onBackToDirectory}>Ir al padrón</button>}
             </div>
 
             <div className="space-y-1.5">
@@ -177,18 +210,6 @@ export default function TabAtletas({ recargarDatos, clubes = [], userId }: Pick<
               </select>
             </div>
 
-            {/* CASILLA DE TELÉFONO CON LADA */}
-            <div className="space-y-1.5">
-              <label htmlFor="intake-telefono" className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider pl-1 flex items-center"><Phone className="w-3.5 h-3.5 mr-1.5"/> Celular *</label>
-              <div className="flex bg-slate-50 border border-slate-200 rounded-xl overflow-hidden focus-within:border-slate-400 focus-within:ring-4 focus-within:ring-slate-900/5 transition-all">
-                <select data-actv-field aria-label="Lada de celular" value={codigoPaisTel} onChange={(e) => setCodigoPaisTel(e.target.value)} className="bg-slate-100 border-r border-slate-200 text-xs font-bold px-3 py-3.5 text-slate-700 cursor-pointer appearance-none">
-                  <option value="+52">🇲🇽 +52</option>
-                  <option value="+1">🇺🇸 +1</option>
-                </select>
-                <input data-actv-field type="tel" name="telefono" id="intake-telefono" required value={form.telefono} onChange={handleChange} placeholder="10 dígitos" className="w-full bg-transparent p-3.5 text-slate-900 text-sm font-medium placeholder:text-slate-400" />
-              </div>
-            </div>
-
             {/* CASILLA DE EMERGENCIA CON LADA */}
             <div className="space-y-1.5">
               <label htmlFor="intake-telefono_emergencia" className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider pl-1 flex items-center text-red-500"><Phone className="w-3.5 h-3.5 mr-1.5"/> Emergencia *</label>
@@ -197,7 +218,7 @@ export default function TabAtletas({ recargarDatos, clubes = [], userId }: Pick<
                   <option value="+52">🇲🇽 +52</option>
                   <option value="+1">🇺🇸 +1</option>
                 </select>
-                <input data-actv-field type="tel" name="telefono_emergencia" id="intake-telefono_emergencia" required value={form.telefono_emergencia} onChange={handleChange} placeholder="Contacto" className="w-full bg-transparent p-3.5 text-slate-900 text-sm font-medium placeholder:text-red-400" />
+                <input data-actv-field type="tel" name="telefono_emergencia" id="intake-telefono_emergencia" required value={form.telefono_emergencia} onChange={handleChange} inputMode="tel" placeholder="10 dígitos" className="w-full bg-transparent p-3.5 text-slate-900 text-sm font-medium placeholder:text-red-400" />
               </div>
             </div>
 
@@ -257,17 +278,18 @@ export default function TabAtletas({ recargarDatos, clubes = [], userId }: Pick<
                 <label htmlFor="terminos" className="font-bold text-slate-800 flex items-center cursor-pointer select-none">
                   <ShieldCheck className="w-4 h-4 mr-1.5 text-slate-700"/> Acepto los Términos y Condiciones *
                 </label>
-                <p className="text-[10px] text-slate-500 mt-1 leading-relaxed font-medium">
+                <p className="text-sm text-slate-600 mt-1 leading-relaxed">
                   Declaro que el corredor se encuentra en condiciones físicas óptimas y libero a ACTV y organizadores de cualquier responsabilidad por accidentes durante el evento. Autorizo el uso de imagen para fines publicitarios. Mis datos están protegidos por ley.
                 </p>
               </div>
             </div>
           </div>
 
+          {feedback && <p role={feedback.error ? "alert" : "status"} className="actv-feedback" data-console-feedback={feedback.error ? "error" : "success"}>{feedback.text}</p>}
           <button data-actv-command="primary"
             type="submit"
             disabled={enviando || !aceptoTerminos}
-            className="w-full mt-6"
+            className="w-full sm:w-auto"
           >
             {aceptoTerminos ? (enviando ? 'Guardando...' : 'Confirmar y Registrar Atleta') : 'Acepta los términos para registrar'}
           </button>

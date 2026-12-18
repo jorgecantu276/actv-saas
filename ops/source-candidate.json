@@ -84,7 +84,20 @@
     "20261216014700_actv_payment_lifecycle_receipts.sql",
     "20261216014800_actv_directory_quote_integrity.sql",
     "20261216014900_actv_mp_health.sql",
-    "20261216015000_actv_mp_refund_recovery.sql"
+    "20261216015000_actv_mp_refund_recovery.sql",
+    "20261217015100_actv_community_calendar.sql",
+    "20261217015200_actv_platform_access.sql",
+    "20261217015300_actv_public_quote_requests.sql",
+    "20261218015400_actv_staff_phone_lookup.sql",
+    "20261218015500_actv_effective_public_sales_pause.sql",
+    "20261218015600_actv_staff_directory_pages.sql",
+    "20261218015700_actv_organizer_participant_scope.sql",
+    "20261218015800_actv_community_registration_options.sql",
+    "20261218015900_actv_legacy_access_acl.sql",
+    "20261218016000_actv_scoped_operational_writes.sql",
+    "20261218016100_actv_unambiguous_legacy_evidence.sql",
+    "20261218016200_actv_incomplete_legacy_entry_guard.sql",
+    "20261218016300_actv_consistent_operational_exports.sql"
   ],
   "functions": [
     "actv-checkout",

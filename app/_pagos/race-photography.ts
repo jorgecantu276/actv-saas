@@ -47,3 +47,27 @@ export const actvPhotography = {
     caption: 'Ruta del 5K de los Contas · Archivo ACTV',
   },
 } satisfies Record<string, EditorialPhoto>;
+
+export const calendarPhotos = [
+  { ...actvPhotography.startingLine, position: '49% 52%', mobilePosition: '44% 48%' },
+  { ...actvPhotography.runners, position: '61% 52%' },
+  { ...actvPhotography.podium, position: '60% 44%' },
+] as const;
+
+export const eventPhotos = [
+  { src: '/historico/contas-meta.jpg', alt: 'Corredores reunidos bajo el arco de meta del 5K de los Contas', caption: 'Meta del 5K de los Contas · Archivo ACTV', position: '60% 58%' },
+  { ...actvPhotography.roadRunners, position: '56% 62%' },
+  { ...actvPhotography.podium, position: '60% 50%' },
+] as const;
+
+export const clubPhotos = [
+  { ...actvPhotography.community, position: '63% 58%' },
+  { ...actvPhotography.norteno, position: '54% 54%' },
+  { src: '/historico/rigo-tovar-5k.jpg', alt: 'Atletas reunidos antes de la salida del Rigo Tovar 5K', caption: 'Rigo Tovar 5K · Archivo ACTV', position: '63% 56%' },
+] as const;
+
+export const aboutPhotos = [
+  { ...actvPhotography.expo, position: '67% 48%' },
+  { ...actvPhotography.startingLine, position: '53% 56%' },
+  eventPhotos[0],
+] as const;

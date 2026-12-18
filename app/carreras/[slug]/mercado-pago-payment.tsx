@@ -101,7 +101,7 @@ export default function MercadoPagoPayment({ publicKey, amount, total, onPay }: 
     return () => { active = false; cardForm?.unmount(); };
   }, [amount, id, publicKey, reload]);
 
-  return <form id={id} className={styles.fields}>
+  return <form id={id} method="post" className={styles.fields} onSubmit={event => event.preventDefault()}>
     <h2>Tarjeta con Mercado Pago</h2>
     <div id={`${id}-number`} aria-label="Número de tarjeta" className={`${styles.input} min-h-11`} />
     <div className={styles.fieldGrid}>

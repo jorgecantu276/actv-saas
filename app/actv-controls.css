@@ -10,6 +10,7 @@
   --actv-danger: #7b2d3c;
   --actv-danger-hover: #692332;
   --actv-danger-wash: #efdee4;
+  --actv-on-danger: #fff;
 }
 
 [data-actv-december] :is(button, a, summary)[data-actv-command] {
@@ -26,6 +27,7 @@
   background: transparent;
   box-shadow: none;
   color: var(--actv-ink);
+  font-family: var(--actv-ui);
   font-size: var(--actv-command-size, .875rem);
   font-weight: var(--actv-control-weight);
   letter-spacing: normal;
@@ -40,13 +42,13 @@
 [data-actv-december] [data-actv-command] > svg { flex: none; margin: 0; color: inherit; }
 [data-actv-december] :is(button, a)[data-actv-command]:not(:disabled):hover { background: var(--actv-control-hover); color: var(--actv-ink); }
 [data-actv-december] :is(button, a)[data-actv-command="primary"] {
-  background: var(--actv-violet);
-  border-color: var(--actv-violet);
+  background: var(--actv-action);
+  border-color: var(--actv-action);
   color: var(--actv-on-action);
   padding-inline: clamp(13px, 2vw, 22px);
 }
 [data-actv-december] :is(button, a)[data-actv-command="primary"]:not(:disabled):hover {
-  background: var(--actv-violet-hover);
+  background: var(--actv-action-hover);
   color: var(--actv-on-action);
 }
 
@@ -65,10 +67,10 @@
 [data-actv-december] :is(button, a)[data-actv-command="confirm-danger"] {
   border-color: var(--actv-danger);
   background: var(--actv-danger);
-  color: var(--actv-on-action);
+  color: var(--actv-on-danger);
 }
 [data-actv-december] :is(button, a)[data-actv-command="confirm-danger"]:not(:disabled):hover {
-  background: var(--actv-danger-hover); color: var(--actv-on-action);
+  background: var(--actv-danger-hover); color: var(--actv-on-danger);
 }
 
 [data-actv-december] :is(button, a)[data-actv-command="icon"],
@@ -100,7 +102,7 @@
 }
 [data-actv-december] :is(a, button, summary)[data-actv-nav-item]:hover { background-color: var(--actv-nav-hover, var(--actv-control-hover)); }
 [data-actv-december] :is(a, button, summary)[data-actv-nav-item]:is([aria-current]:not([aria-current="false"]), [aria-pressed="true"], [data-active="true"]) {
-  background: linear-gradient(var(--actv-nav-mark, var(--actv-violet)), var(--actv-nav-mark, var(--actv-violet)))
+  background: linear-gradient(var(--actv-nav-mark, var(--actv-action)), var(--actv-nav-mark, var(--actv-action)))
     var(--actv-nav-mark-position, center bottom) / var(--actv-nav-mark-size, calc(100% - 16px) 3px) no-repeat var(--actv-nav-current, var(--actv-wash));
   color: var(--actv-nav-ink, var(--actv-focus));
 }
@@ -123,7 +125,7 @@
 }
 
 [data-actv-masthead] {
-  --actv-nav-mark: #623d86;
+  --actv-nav-mark: var(--actv-focus);
   --actv-nav-current: var(--actv-wash);
   --actv-nav-hover: var(--actv-chrome-hover);
   --actv-nav-ink: var(--actv-focus);
@@ -158,6 +160,7 @@
   border-radius: var(--actv-control-radius);
   background: transparent;
   color: var(--actv-ink);
+  font-family: var(--actv-ui);
   font-size: .875rem;
   font-weight: var(--actv-control-weight);
   line-height: 1.25;
@@ -215,15 +218,15 @@
   color: var(--actv-focus);
 }
 [data-actv-december] .actv-choice > input[type="radio"]:checked + span::before {
-  background: var(--actv-violet);
-  border-color: var(--actv-violet);
+  background: var(--actv-ink);
+  border-color: var(--actv-ink);
   box-shadow: inset 0 0 0 3px var(--actv-control-paper);
 }
 
 [data-actv-december] .actv-choice > input[type="checkbox"]:checked + span::before {
-  background: linear-gradient(45deg, transparent 43%, var(--actv-control-paper) 44% 62%, transparent 63%) 2px 5px / 4px 5px no-repeat,
-    linear-gradient(-47deg, transparent 41%, var(--actv-control-paper) 42% 60%, transparent 61%) 4px 1px / 7px 10px no-repeat var(--actv-violet);
-  border-color: var(--actv-violet);
+  background: linear-gradient(45deg, transparent 43%, var(--actv-ink) 44% 62%, transparent 63%) 2px 5px / 4px 5px no-repeat,
+    linear-gradient(-47deg, transparent 41%, var(--actv-ink) 42% 60%, transparent 61%) 4px 1px / 7px 10px no-repeat var(--actv-action);
+  border-color: var(--actv-ink);
 }
 
 [data-actv-december] [data-actv-window] {
@@ -234,18 +237,24 @@
 [data-actv-december][data-actv-window] { background: var(--actv-surface); }
 
 [data-actv-december] :is(input, textarea, select).actv-control {
+  min-width: 0;
+  max-width: 100%;
   border-radius: var(--actv-control-radius);
   border-color: var(--actv-command-edge);
   background-color: var(--actv-control-paper);
+  font-family: var(--actv-ui);
 }
 [data-actv-december] :is(input, select, textarea)[data-actv-field] {
+  min-width: 0;
+  max-width: 100%;
   min-height: var(--actv-control-height);
   border: 1px solid var(--actv-command-edge);
   border-radius: var(--actv-control-radius);
   background-color: var(--actv-control-paper);
   color: var(--actv-ink);
+  font-family: var(--actv-ui);
 }
-[data-actv-december] :is(input[type="checkbox"], input[type="radio"]) { accent-color: var(--actv-violet); }
+[data-actv-december] :is(input[type="checkbox"], input[type="radio"]) { accent-color: var(--actv-action); }
 
 [data-actv-december] summary[data-actv-disclosure] {
   min-height: var(--actv-control-height);
@@ -260,6 +269,9 @@
 }
 [data-actv-december] button[data-actv-disclosure][aria-expanded="true"] [data-actv-chevron] { rotate: 180deg; }
 
+@media (max-width: 720px) {
+  [data-actv-december] :is(input, select, textarea):is(.actv-control, [data-actv-field]):not([type="checkbox"], [type="radio"]) { font-size: 1rem; }
+}
 @media (max-width: 540px) {
   [data-actv-december] [data-actv-selection] > button { flex: 1 1 auto; }
 }

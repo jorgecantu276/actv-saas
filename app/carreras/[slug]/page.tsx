@@ -1,12 +1,16 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
-import { PublicSite } from '../../_pagos/public-site';
-import { legacyRacePages, wordpressSite } from '../../inicio/wordpress-content';
-import { RacePhoto } from '../../_pagos/race-art';
+import { ArrowLeft, ArrowRight, ArrowUpRight } from 'lucide-react';
+import { PublicSite, raceDate } from '../../_pagos/public-site';
+import { legacyRaceCoverage, legacyRacePages, storyHref, wordpressSite } from '../../inicio/wordpress-content';
+import { loadEditorial } from '../../inicio/load-editorial';
+import { PublishedCopy } from '../../_pagos/published-copy';
+import { EditorialClose } from '../../_pagos/editorial-passage';
 import { actvPhotography } from '../../_pagos/race-photography';
-import { RacePhotoSequence } from '../../_pagos/race-photo-sequence';
-import journey from '../../_pagos/race-journey.module.css';
+import { RaceDetailPhoto, RaceHeading } from './race-heading';
+import layout from '../../_pagos/public-site.module.css';
+import styles from '../../_pagos/race-journey.module.css';
 import Checkout from './checkout';
 
 export const metadata: Metadata = { title: 'Inscripciones en línea | ACTV', referrer: 'no-referrer' };
@@ -47,30 +51,43 @@ export default async function RaceCheckoutPage({ params, searchParams }: {
   const requestHost = (requestHeaders.get('x-forwarded-host') || requestHeaders.get('host'))?.split(',')[0].trim();
   const requestedHostname = requestHost && URL.parse(`https://${requestHost}`)?.hostname.replace(/^www\./, '');
   const racePath = `/carreras/${legacyRace.slug}/`;
+  const coverage = legacyRaceCoverage[legacyRace.slug];
   const previousPage = new URL(racePath, wordpressSite);
   const legacyLink = requestedHostname && previousPage.hostname.replace(/^www\./, '') !== requestedHostname
     ? previousPage.href : null;
+  const article = await loadEditorial(racePath, 'carreras');
 
   return (
-    <PublicSite active="/carreras">
-      <section className="mx-auto max-w-4xl px-6 pt-10 pb-20 sm:px-10">
-        <header className={journey.photoContext}>
-          <h1 className="text-4xl font-black tracking-tight sm:text-6xl">{legacyRace.title}</h1>
-          <RacePhoto fallback={slug === 'atleta-playero-5k' ? actvPhotography.beachRun : actvPhotography.roadRunners}
-            className={journey.contextPhoto} sizes="(max-width: 620px) 95vw, 40vw" />
-        </header>
-        {availability === 'missing'
-          ? <p className="mt-5 text-lg">Esta carrera forma parte del archivo de ACTV.</p>
-          : <p className="mt-5 text-lg" role="alert">No pudimos comprobar si las inscripciones están abiertas. Intenta de nuevo.</p>}
-        <div className="mt-7 flex flex-wrap gap-4">
-          <Link href={`${racePath}?pago=retomar`} className="font-semibold underline underline-offset-4">Consultar un pedido</Link>
-          {availability === 'unavailable' && <a data-actv-nav-item="tabs" href={racePath}>Volver a intentar</a>}
-          {legacyLink && <a data-actv-nav-item="tabs" href={legacyLink}>Ver ficha original</a>}
-          <Link href="/inicio#race-archive-title" className="self-center font-semibold underline underline-offset-4">Comunidad ACTV</Link>
+    <PublicSite editorial compact active="/carreras">
+      <RaceHeading title={article?.title ?? legacyRace.title} eyebrow={availability === 'missing' ? 'Archivo de carreras ACTV' : undefined}
+        meta={coverage && <time dateTime={coverage.date}>{raceDate(coverage.date)}</time>}>
+        <Link className={layout.textLink} href="/carreras"><ArrowLeft size={16} aria-hidden="true" /> Calendario</Link>
+        {coverage && <Link className={layout.textLink} href={storyHref(coverage.path)}>Ver crónica <ArrowUpRight size={16} aria-hidden="true" /></Link>}
+        <Link className={layout.textLink} href="/mi-actv?pedidos=1#pedidos">Consultar un pedido</Link>
+      </RaceHeading>
+      <RaceDetailPhoto src={coverage?.image} alt={coverage?.alt} />
+      <article className={layout.wrap + ' ' + layout.page + ' ' + styles.raceDetailBody}>
+        {availability === 'unavailable' && (
+          <p className={layout.note} role="alert">No pudimos comprobar si las inscripciones están abiertas. Intenta de nuevo.</p>
+        )}
+        <div className={layout.actions} data-editorial-reveal data-editorial-enter-children>
+          {availability === 'unavailable' && <a data-actv-command="primary" href={racePath}>Volver a intentar</a>}
+          {coverage ? (
+            <Link data-actv-command={availability === 'missing' ? 'primary' : undefined}
+              className={availability === 'unavailable' ? layout.textLink : undefined} href={storyHref(coverage.path)}>
+              Ver crónica <ArrowRight size={16} aria-hidden="true" />
+            </Link>
+          ) : legacyLink && !article && (
+            <a className={layout.textLink} href={legacyLink}>Ver ficha original <ArrowUpRight size={16} aria-hidden="true" /></a>
+          )}
         </div>
-        <RacePhotoSequence id="archived-event-photo-moments" title="Más momentos del archivo ACTV"
-          order={['start', 'course', 'community']} />
-      </section>
+        {article && <div data-editorial-reveal data-editorial-enter-children><PublishedCopy article={article} /></div>}
+      </article>
+      <EditorialClose title="Más carreras" headingId="archived-races-title" photo={actvPhotography.runners}>
+        {article && legacyLink && <a className={layout.textLink} href={legacyLink}>Ver ficha original <ArrowUpRight size={16} aria-hidden="true" /></a>}
+        <Link className={layout.textLink} href="/eventos#cronicas">Más crónicas de ACTV <ArrowRight size={16} aria-hidden="true" /></Link>
+        <Link data-actv-command="primary" href="/carreras">Calendario <ArrowRight size={16} aria-hidden="true" /></Link>
+      </EditorialClose>
     </PublicSite>
   );
 }

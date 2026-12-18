@@ -35,6 +35,7 @@ type Reconciliation = {
   settlements: Settlement[];
 };
 type Target = { shift: Shift } | { payout: Settlement };
+type MatchIntent = { target: Target; reference: string; amount: number };
 
 const states: Record<string, string> = {
   pending: 'Pendiente', issued: 'Emitido', closed: 'Cerrado', open: 'Abierto', review: 'Por revisar',
@@ -84,6 +85,9 @@ export default function ConciliacionCobros({ from, to, live }: { from: string; t
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [stale, setStale] = useState(false);
+  const [matching, setMatching] = useState<MatchIntent | null>(null);
+  const intent = useRef<MatchIntent | null>(null);
   const busy = useRef(false);
   const referenceField = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -91,8 +95,26 @@ export default function ConciliacionCobros({ from, to, live }: { from: string; t
 
   const load = async () => {
     const { data, error } = await supabase.rpc('actv_reconciliation', { p_from: from, p_to: to });
-    if (error) throw new Error('No se pudieron consultar los depósitos de este periodo.');
-    setResult(data as Reconciliation);
+    if (error || !data) { setStale(true); throw new Error('No se pudieron consultar los depósitos de este periodo.'); }
+    const refreshed = data as Reconciliation;
+    setResult(refreshed);
+    setStale(false);
+    const pending = intent.current;
+    if (pending) {
+      const recorded = 'shift' in pending.target
+        ? refreshed.shifts?.find(row => row.id === (pending.target as { shift: Shift }).shift.id)
+        : refreshed.settlements?.find(row => row.payout_id === (pending.target as { payout: Settlement }).payout.payout_id &&
+          row.account_id === (pending.target as { payout: Settlement }).payout.account_id && row.live_mode === (pending.target as { payout: Settlement }).payout.live_mode);
+      const reference = recorded && ('deposit_reference' in recorded ? recorded.deposit_reference : recorded.bank_reference);
+      const amount = recorded && ('deposit_amount' in recorded ? recorded.deposit_amount : recorded.bank_amount);
+      if (reference && reference === pending.reference && amount === pending.amount) {
+        intent.current = null; setMatching(null); setTarget(null);
+        setNotice('El depósito ya estaba registrado con esa referencia e importe.');
+      } else if (reference) {
+        intent.current = null; setMatching(null); setTarget(null);
+        setNotice('El depósito tiene una referencia registrada distinta. Revisa el listado antes de actuar.');
+      }
+    }
   };
 
   const run = async (work: () => Promise<void>) => {
@@ -112,6 +134,7 @@ export default function ConciliacionCobros({ from, to, live }: { from: string; t
   };
 
   const editMatch = (record: Target) => {
+    if (busy.current || stale || intent.current) return;
     setTarget(record);
     const value = 'shift' in record ? record.shift.deposit_amount : record.payout.bank_amount;
     setBankAmount(value == null ? '' : (value / 100).toFixed(2));
@@ -122,24 +145,34 @@ export default function ConciliacionCobros({ from, to, live }: { from: string; t
   const recordMatch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     void run(async () => {
+      if (stale) throw new Error('Consulta los depósitos actualizados antes de registrar.');
       const parsed = centavos(bankAmount);
       if (!target || parsed === null || !reference.trim()) throw new Error('Captura la referencia y el importe exacto del movimiento bancario.');
-      const { error } = 'shift' in target
-        ? await supabase.rpc('actv_match_cash_deposit', { p_shift_id: target.shift.id, p_reference: reference.trim(), p_amount: parsed })
+      const prepared = intent.current ?? { target, reference: reference.trim(), amount: parsed };
+      intent.current = prepared;
+      setMatching(prepared);
+      setStale(true);
+      const { error } = 'shift' in prepared.target
+        ? await supabase.rpc('actv_match_cash_deposit', { p_shift_id: prepared.target.shift.id, p_reference: prepared.reference, p_amount: prepared.amount })
         : await supabase.rpc('actv_match_bank', {
-          p_account_id: target.payout.account_id,
-          p_live_mode: target.payout.live_mode,
-          p_payout_id: target.payout.payout_id,
-          p_reference: reference.trim(),
-          p_amount: parsed,
+          p_account_id: prepared.target.payout.account_id,
+          p_live_mode: prepared.target.payout.live_mode,
+          p_payout_id: prepared.target.payout.payout_id,
+          p_reference: prepared.reference,
+          p_amount: prepared.amount,
         });
       if (error) {
-        if (error.code === '23505') throw new Error('Esa referencia bancaria ya está registrada.');
-        throw new Error('No se pudo registrar el depósito. Consulta de nuevo para revisar su estado.');
+        if (error.code === '23505') {
+          intent.current = null; setMatching(null);
+          throw new Error('Esa referencia bancaria ya está registrada.');
+        }
+        setStale(true);
+        throw new Error('No se confirmó el registro. Consulta los depósitos para verificar el movimiento antes de volver a registrar la misma referencia e importe.');
       }
-      setTarget(null);
+      intent.current = null; setMatching(null); setTarget(null);
       setNotice('Depósito registrado. Revisa la diferencia en el listado.');
       requestAnimationFrame(() => heading.current?.focus());
+      setStale(true);
       await load();
     });
   };
@@ -147,7 +180,7 @@ export default function ConciliacionCobros({ from, to, live }: { from: string; t
   const matchButton = (record: Target) => (
     <button type="button" data-actv-command="secondary" aria-expanded={target !== null &&
       ('shift' in record ? 'shift' in target && target.shift === record.shift : 'payout' in target && target.payout === record.payout)}
-      onClick={event => { trigger.current = event.currentTarget; editMatch(record); }} disabled={loading}>Registrar</button>
+      onClick={event => { trigger.current = event.currentTarget; editMatch(record); }} disabled={loading || stale || matching !== null}>Registrar</button>
   );
 
   return (
@@ -156,28 +189,29 @@ export default function ConciliacionCobros({ from, to, live }: { from: string; t
       <div className={styles.reconciliationToolbar}>
         <p>Periodo consultado {from} a {to}</p>
         <button type="button" data-actv-command="secondary" disabled={loading} onClick={() => {
-          setTarget(null);
+          if (!intent.current) setTarget(null);
           void run(load);
         }}>{loading ? 'Consultando…' : 'Consultar depósitos'}</button>
       </div>
       {error && <p role="alert" className={styles.error}>{error}</p>}
       {notice && <p role="status" className={styles.notice}>{notice}</p>}
+      {stale && result && <p role="status">El listado necesita actualizarse antes de registrar otro depósito.</p>}
       {target && (
-        <form className={`${styles.reconciliationForm} actv-reveal`} onSubmit={recordMatch}>
+        <form className={`${styles.reconciliationForm} actv-reveal`} method="post" onSubmit={recordMatch}>
           <p>
             {'shift' in target ? `Depósito de caja · ${target.shift.id}` : `Depósito Stripe · ${target.payout.payout_id}${target.payout.live_mode ? '' : ' · prueba'}`}
           </p>
           <label>
             Referencia bancaria
-            <input ref={referenceField} className="actv-control" value={reference} maxLength={200} onChange={event => setReference(event.target.value)} required />
+            <input ref={referenceField} className="actv-control" value={reference} disabled={loading || Boolean(matching)} maxLength={200} onChange={event => setReference(event.target.value)} required />
           </label>
           <label>
             Importe recibido ({'shift' in target ? 'MXN' : target.payout.currency.toUpperCase()})
-            <input className="actv-control" value={bankAmount} inputMode="decimal" onChange={event => setBankAmount(event.target.value)} required />
+            <input className="actv-control" value={bankAmount} disabled={loading || Boolean(matching)} inputMode="decimal" onChange={event => setBankAmount(event.target.value)} required />
           </label>
           <div className={styles.reconciliationToolbar}>
-            <button type="submit" data-actv-command="primary" disabled={loading}>Registrar movimiento</button>
-            <button type="button" data-actv-command="secondary" disabled={loading} onClick={() => {
+            <button type="submit" data-actv-command="primary" disabled={loading || stale}>{matching ? 'Reintentar el mismo registro' : 'Registrar movimiento'}</button>
+            <button type="button" data-actv-command="secondary" disabled={loading || Boolean(matching)} onClick={() => {
               setTarget(null);
               requestAnimationFrame(() => trigger.current?.focus());
             }}>Cancelar</button>
@@ -186,6 +220,7 @@ export default function ConciliacionCobros({ from, to, live }: { from: string; t
       )}
       {result && (
         <>
+          <p className={styles.reference}>Los depósitos de Stripe corresponden al entorno seleccionado. Los turnos de caja se consultan por periodo.</p>
           <Table title="Liquidaciones Stripe y depósitos" columns={['Liquidación', 'Modo', 'Estado', 'Importe', 'Detalle', 'Diferencia', 'Cargos sin orden', 'Referencia bancaria', 'Depositado', 'Diferencia bancaria', 'Registro']} rows={(result.settlements ?? []).filter(row => row.live_mode === live).map(row => ({ id: row.payout_id, cells: [
             row.payout_id, liveMode(row.live_mode), states[row.state] ?? row.state, amount(row.amount, row.currency),
             amount(row.lines_total, row.currency), amount(row.variance, row.currency), row.unmatched_charge_lines, row.bank_reference ?? '—', amount(row.bank_amount, row.currency),

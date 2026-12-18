@@ -2,9 +2,11 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { CalendarDays, CreditCard, FileText, Globe, Package, ShieldAlert } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import type { OperationsEvent } from './EventOperations';
 import styles from './EventOperations.module.css';
+import { raceDate } from '@/app/_pagos/race-date';
 import EventLifecycle from './EventLifecycle';
 
 type Policy = {
@@ -123,14 +125,14 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
 
   return (
     <section className={styles.panel + ' actv-reveal'} aria-labelledby="race-settings-title">
-      <h2 className={styles.heading} id="race-settings-title">{event ? 'Configuración de la carrera' : 'Nueva carrera'}</h2>
+      <h2 data-actv-work-heading id="race-settings-title">{event ? 'Configuración de la carrera' : 'Nueva carrera'}</h2>
       <form className="mt-4 space-y-3" onSubmit={save} aria-label="Datos y ajustes de la carrera" aria-busy={busy === 'event'}
         onInvalid={validation => {
           const section = (validation.target as HTMLElement).closest('details');
           if (section) section.open = true;
         }}>
-        <details className={group} open={!event || undefined}>
-          <summary data-actv-disclosure className={sectionTitle}>Datos de la carrera</summary>
+        <details className={group} open>
+          <summary data-actv-disclosure className={sectionTitle}><CalendarDays size={19} aria-hidden="true" /><span data-console-setting-label><strong>Datos de la carrera</strong>{event && <small>{raceDate(event.fecha)} · {event.distancia} · {event.cupo_maximo} lugares</small>}</span></summary>
           <div className={grid}>
             <label className={controlLabel}>Nombre<input className="actv-control" name="name" defaultValue={event?.nombre_carrera ?? ''} required minLength={3} maxLength={100}/></label>
             <label className={controlLabel}>Fecha<input className="actv-control" name="date" type="date" defaultValue={event?.fecha ?? ''} required/></label>
@@ -140,7 +142,7 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
           </div>
         </details>
         <details className={group} open={!event || undefined}>
-          <summary data-actv-disclosure className={sectionTitle}>Paquetes y precios</summary>
+          <summary data-actv-disclosure className={sectionTitle}><Package size={19} aria-hidden="true" /><span data-console-setting-label><strong>Paquetes y precios</strong>{event && <small>{event.nombre_precio_1} · ${event.precio_1} MXN{event.nombre_precio_2 && event.precio_2 ? ` / ${event.nombre_precio_2} · $${event.precio_2} MXN` : ""}</small>}</span></summary>
           <div className={grid}>
             <label className={controlLabel}>Paquete 1<input className="actv-control" name="package_name" defaultValue={event?.nombre_precio_1 ?? 'Individual'} required maxLength={100}/></label>
             <label className={controlLabel}>Precio 1 (MXN)<input className="actv-control" name="price" type="number" min="0.01" step="0.01" defaultValue={event?.precio_1 ?? ''} required/></label>
@@ -149,7 +151,7 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
           </div>
         </details>
         <details className={group} open={!event || undefined}>
-          <summary data-actv-disclosure className={sectionTitle}>Entorno de cobro y publicación</summary>
+          <summary data-actv-disclosure className={sectionTitle}><CreditCard size={19} aria-hidden="true" /><span data-console-setting-label><strong>Entorno de cobro y publicación</strong>{event && <small>{event.live_mode ? "Producción" : "Pruebas"} · Inscripción online {event.online_enabled ? "habilitada" : "deshabilitada"}</small>}</span></summary>
           <div className={grid}>
             <fieldset className="sm:col-span-2">
               <legend className="mb-2 text-sm font-semibold">Entorno de cobro</legend>
@@ -169,7 +171,7 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
           </div>
         </details>
         <details className={group}>
-          <summary data-actv-disclosure className={sectionTitle}>Contenido de la página pública</summary>
+          <summary data-actv-disclosure className={sectionTitle}><Globe size={19} aria-hidden="true" /><span data-console-setting-label><strong>Contenido de la página pública</strong>{event && <small>{event.descripcion ? "Descripción registrada" : "Sin descripción"} · {event.imagen_evento ? "Foto registrada" : "Sin foto"}</small>}</span></summary>
           <div className="mt-3 grid gap-3">
             <label className={controlLabel}>Descripción<textarea className="actv-control" name="description" defaultValue={event?.descripcion ?? ''} maxLength={10000} rows={3}/></label>
             <label className={controlLabel}>Imagen pública de la carrera
@@ -183,11 +185,11 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
         <button data-actv-command="primary" className={styles.button} disabled={Boolean(busy)}>{busy === 'event' ? 'Guardando…' : 'Guardar carrera'}</button>
       </form>
       {event && <details data-actv-task>
-        <summary data-actv-disclosure>Estado y cancelación de la carrera</summary>
+        <summary data-actv-disclosure><ShieldAlert size={19} aria-hidden="true" /> Estado y cancelación de la carrera</summary>
         <EventLifecycle eventId={event.id} canOpenPayments={manager} onChanged={() => onSaved(event.id)}/>
       </details>}
       {eventId && manager && <details className={group + ' mt-4'}>
-        <summary data-actv-disclosure className={sectionTitle}>Campos y documentos de inscripción</summary>
+        <summary data-actv-disclosure className={sectionTitle}><FileText size={19} aria-hidden="true" /> Campos y documentos de inscripción</summary>
         <p className="mt-2 text-sm text-slate-600">Registra la política aprobada por ACTV. El aviso de privacidad y la exención deportiva se registran por separado.</p>
         {policyError && <p className={styles.error} role="alert">{policyError}</p>}
         {!policy && (policyError ? <button data-actv-command="text" className={styles.button} type="button" onClick={() => {

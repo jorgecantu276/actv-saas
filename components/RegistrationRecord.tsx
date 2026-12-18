@@ -1,5 +1,6 @@
 'use client';
 
+import { History, FileText } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { participantFields, type ParticipantData, type RegistrationRecordData } from '../lib/registration-contract';
@@ -131,15 +132,15 @@ function RegistrationRecordBody({ registrationId, onChanged }: {
           <button data-actv-command="text" type="button" disabled={busy || pendingVisible} className={styles.rosterAction} onClick={() => { setEditing(false); setStale(false); setForm(record.effective.participant); setReason(''); setMessage(''); }}>Cancelar</button>
         </div>
       </form>}
-      <details><summary data-actv-disclosure className="cursor-pointer font-semibold">Valores aceptados originalmente</summary>{record.original ? <div className="mt-3 space-y-3">
+      <details data-console-disclosure><summary data-actv-disclosure><FileText size={19} aria-hidden="true" /> Valores aceptados originalmente</summary>{record.original ? <div data-console-disclosure-body className="space-y-3">
         <dl className="grid gap-2 sm:grid-cols-2">{participantFields.map(([key, label]) => <div key={key}><dt className="text-xs text-slate-500">{label}</dt><dd className="text-sm">{record.original?.participant?.[key] || 'Desconocido'}</dd></div>)}</dl>
         <p className="text-sm">Paquete: {record.original.package?.name ?? 'Desconocido'} · Fecha del evento: {record.original.event?.date ?? 'Desconocida'}</p>
         <p className="text-sm">Aceptación registrada: {record.original.accepted_at ? new Date(record.original.accepted_at).toLocaleString('es-MX') : 'Sin fecha conocida'}</p>
         <p className="text-sm">Aviso: {record.original.consent?.notice_version ?? 'Sin versión aceptada conocida'} · Condiciones: {record.original.consent?.waiver_version ?? 'Sin versión aceptada conocida'}</p>
-      </div> : <p className="text-sm">Desconocidos. Los datos observados al incorporar el registro no prueban una aceptación anterior.</p>}</details>
-      <details><summary data-actv-disclosure className="cursor-pointer font-semibold">Historial de correcciones ({record.corrections.length})</summary>{record.corrections.map(change => <article key={change.request_id} className="mt-3 border-t py-3 text-sm"><p>Revisión {change.revision} · {change.reason}</p><p className="break-all text-xs">{new Date(change.happened_at).toLocaleString('es-MX')} · Responsable: {change.actor}</p>
+      </div> : <p data-console-disclosure-body className="text-sm">Desconocidos. Los datos observados al incorporar el registro no prueban una aceptación anterior.</p>}</details>
+      <details data-console-disclosure><summary data-actv-disclosure><History size={19} aria-hidden="true" /> Historial de correcciones ({record.corrections.length})</summary><div data-console-disclosure-body>{record.corrections.length === 0 && <p>Sin correcciones registradas.</p>}{record.corrections.map(change => <article key={change.request_id} className="mt-3 border-t py-3 text-sm"><p>Revisión {change.revision} · {change.reason}</p><p className="break-all text-xs">{new Date(change.happened_at).toLocaleString('es-MX')} · Responsable: {change.actor}</p>
         <dl className="mt-2 space-y-2">{participantFields.filter(([key]) => change.before.participant[key] !== change.after.participant[key]).map(([key, label]) => <div key={key}><dt className="font-semibold">{label}</dt><dd>{change.before.participant[key] || 'No registrado'} → {change.after.participant[key] || 'No registrado'}</dd></div>)}</dl>
-      </article>)}</details>
+      </article>)}</div></details>
     </>}
   </section>;
 }

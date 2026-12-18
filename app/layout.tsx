@@ -5,6 +5,7 @@ import "./december.css";
 import "./actv-controls.css";
 import "./actv-records.css";
 import "./actv-motion.css";
+import "./admin-console.css";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -17,7 +18,7 @@ const geistMono = Geist_Mono({
 });
 
 export const viewport: Viewport = {
-  themeColor: "#423b46",
+  themeColor: "#10172d",
   width: "device-width",
   initialScale: 1,
 };

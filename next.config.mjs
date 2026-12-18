@@ -1,5 +1,6 @@
 // @ts-check
 import { wordpressOrigin } from './lib/wordpress-origin.mjs';
+import { legacyStoryPaths, storyHref } from './lib/legacy-story-paths.mjs';
 
 const verificationBrowserId = process.env.ACTV_VERIFY_BROWSER_ID;
 if (verificationBrowserId && !/^[a-f0-9]{32}$/.test(verificationBrowserId)) {
@@ -14,6 +15,13 @@ const nextConfig = {
   } : {}),
   async redirects() {
     return [
+      ...Object.values(legacyStoryPaths).map(path => ({
+        source: path.slice(0, -1),
+        destination: storyHref(path),
+        permanent: true,
+      })),
+      { source: '/calendario', destination: '/carreras', permanent: false },
+      { source: '/registro-actv', destination: '/mi-actv', permanent: false },
       { source: '/tienda/cuenta', destination: wordpressOrigin + '/ajustes/orders/', permanent: false },
       { source: '/tienda/:path*', destination: wordpressOrigin + '/tienda/', permanent: false },
       { source: '/producto/:path*', destination: wordpressOrigin + '/producto/:path*', permanent: false },
