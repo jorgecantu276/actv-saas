@@ -52,6 +52,18 @@ export async function verifyOperationsBrowser(context) {
   const admin = createClient(apiUrl, serviceKey, options);
   const staffIds = [];
   let assertions = 0, blockedExternal = 0, externalProviderRequests = 0, browserRequests = 0;
+  let browserPhase = 'fixture setup';
+  const mark = phase => { browserPhase = phase; console.info('ACTV browser phase: ' + phase); };
+  const blockExternal = (route, context, url) => {
+    blockedExternal++;
+    if (/stripe|mercadopago|facebook|actv\.mx/i.test(url.hostname)) externalProviderRequests++;
+    // Origin drops all path, query, fragment and user information. Do not log
+    // request URLs, error objects, headers, referring pages or private payloads.
+    console.warn('ACTV blocked browser request: ' + JSON.stringify({
+      phase: browserPhase, context, origin: url.origin, resourceType: route.request().resourceType(),
+    }));
+    return route.abort('blockedbyclient');
+  };
   const equal = (actual, expected, label) => { assert.deepEqual(actual, expected, label); assertions++; };
   const check = (condition, label) => { assert(condition, label); assertions++; };
   const rpc = async (client, name, input = {}) => {
@@ -153,16 +165,14 @@ export async function verifyOperationsBrowser(context) {
     // Next dev recompiles shared client modules on the first public-route visit.
     // Finish those anonymous compilations before opening any staff draft/modal;
     // production builds serve precompiled routes and do not run this HMR path.
-    console.info('ACTV browser phase: anonymous public route warming');
+    mark('anonymous public route warming');
     const warming = await browser.newContext({ serviceWorkers: 'block' });
     try {
       await warming.route('**/*', route => {
         const url = new URL(route.request().url());
         if (['data:', 'blob:'].includes(url.protocol)) return route.continue();
         if (![appOrigin, new URL(apiUrl).origin].includes(url.origin)) {
-          blockedExternal++;
-          if (/stripe|mercadopago|facebook|actv\.mx/i.test(url.hostname)) externalProviderRequests++;
-          return route.abort('blockedbyclient');
+          return blockExternal(route, 'anonymous', url);
         }
         browserRequests++;
         return route.continue();
@@ -197,7 +207,7 @@ export async function verifyOperationsBrowser(context) {
       equal(await warmPage.evaluate(() => document.documentElement.scrollWidth), 320,
         'Mi ACTV at 320px must have no horizontal document overflow');
     } finally { await warming.close(); }
-    console.info('ACTV browser phase: checkout reconnect');
+    mark('checkout reconnect');
     const checkoutReconnect = await verifyCheckoutReconnect({ browser, appOrigin, apiUrl });
     const contexts = [];
     const open = async (user, viewport, expectedName = 'Browser Original Participant') => {
@@ -207,9 +217,7 @@ export async function verifyOperationsBrowser(context) {
         const request = route.request(), url = new URL(request.url());
         if (['data:', 'blob:'].includes(url.protocol)) return route.continue();
         if (![appOrigin, new URL(apiUrl).origin].includes(url.origin)) {
-          blockedExternal++;
-          if (/stripe|mercadopago|facebook|actv\.mx/i.test(url.hostname)) externalProviderRequests++;
-          return route.abort('blockedbyclient');
+          return blockExternal(route, user === manager ? 'manager' : user === cashier ? 'cashier' : 'organizer', url);
         }
         browserRequests++;
         return route.continue();
@@ -227,7 +235,7 @@ export async function verifyOperationsBrowser(context) {
       await page.getByRole('list', { name: 'Inscripciones encontradas' }).getByRole('listitem').filter({ hasText: expectedName }).waitFor();
       return page;
     };
-    console.info('ACTV browser phase: manager authentication and responsive navigation');
+    mark('manager authentication and responsive navigation');
     const managerPage = await open(manager, { width: 1440, height: 1080 });
     const adminSummary = managerPage.locator('summary').filter({ hasText: 'Administración ACTV' });
     await adminSummary.click();
@@ -255,7 +263,7 @@ export async function verifyOperationsBrowser(context) {
         check(await trigger.evaluate(element => element === document.activeElement), `Escape must return focus to menu trigger at ${width}px`);
       }
     }
-    console.info('ACTV browser phase: manager registration correction');
+    mark('manager registration correction');
     await managerPage.setViewportSize({ width: 1440, height: 1080 });
     await managerPage.getByRole('list', { name: 'Inscripciones encontradas' }).getByRole('listitem').filter({ hasText: 'Browser Original Participant' }).getByRole('button').click();
     await managerPage.getByRole('region', { name: 'Inscripción seleccionada', exact: true }).getByRole('button', { name: 'Detalle', exact: true }).click();
@@ -268,7 +276,7 @@ export async function verifyOperationsBrowser(context) {
     equal((await db.query('select revision from actv_payments.registration_snapshots where registration_id=$1', [registration.id])).rows[0].revision, 1);
     equal((await db.query('select original from actv_payments.registration_snapshots where registration_id=$1', [registration.id])).rows[0].original.participant.nombre, 'Browser Original');
     equal((await db.query('select effective from actv_payments.registration_snapshots where registration_id=$1', [registration.id])).rows[0].effective.participant.nombre, 'Browser Corrected');
-    console.info('ACTV browser phase: original manager correction detail close');
+    mark('original manager correction detail close');
     await managerPage.getByRole('button', { name: 'Cerrar detalle', exact: true }).click().catch(() => {
       throw new Error('ACTV operations browser phase failed: original manager correction detail close');
     });
@@ -286,7 +294,7 @@ export async function verifyOperationsBrowser(context) {
     equal((await db.query('select count(*)::integer as n from public.inscripciones where evento_id=$1', [race])).rows[0].n, 1);
     mkdirSync(join(root, '.verification'), { recursive: true });
     await managerPage.screenshot({ path: join(root, '.verification/operations-desktop.png'), fullPage: true });
-    console.info('ACTV browser phase: cashier authentication and access boundaries');
+    mark('cashier authentication and access boundaries');
     const staffPage = await open(cashier, { width: 800, height: 1280 }, 'Browser Corrected Participant');
     // The corrected snapshot must be visible after a real fresh browser login.
     await staffPage.getByRole('list', { name: 'Inscripciones encontradas' }).getByRole('listitem').filter({ hasText: 'Browser Corrected Participant' }).waitFor();
@@ -299,7 +307,7 @@ export async function verifyOperationsBrowser(context) {
     const staffDetail = staffPage.getByRole('region', { name: 'Datos e historial de inscripción', exact: true });
     await staffDetail.getByText('Revisión 1 · Datos conservados al aceptar la orden', { exact: true }).waitFor();
     equal(await staffDetail.getByRole('button', { name: 'Corregir datos con motivo', exact: true }).count(), 0);
-    console.info('ACTV browser phase: original cashier detail close');
+    mark('original cashier detail close');
     await staffPage.getByRole('button', { name: 'Cerrar detalle', exact: true }).click().catch(() => {
       throw new Error('ACTV operations browser phase failed: original cashier detail close');
     });
@@ -313,7 +321,7 @@ export async function verifyOperationsBrowser(context) {
     await chooseStaffStation('Caja y recuperación');
     const cashierStation = staffPage.getByRole('region', { name: 'Punto de venta', exact: true });
     await cashierStation.getByText('Turno abierto', { exact: true }).waitFor();
-    console.info('ACTV browser phase: preserve Caja and athlete forms across stations');
+    mark('preserve Caja and athlete forms across stations');
     const cashierSearch = cashierStation.getByRole('searchbox', { name: 'Buscar y agregar participantes' });
 
     const intake = staffPage.getByLabel(/Nombre\(s\)/);
@@ -361,7 +369,7 @@ export async function verifyOperationsBrowser(context) {
     await staffPage.getByRole('searchbox', { name: 'Folio o participante' }).fill(registration.folio_asignado);
     await staffPage.getByRole('list', { name: 'Inscripciones encontradas' }).getByRole('listitem').filter({ hasText: 'Browser Corrected Participant' }).waitFor();
     await staffPage.screenshot({ path: join(root, '.verification/operations-tablet.png'), fullPage: true });
-    console.info('ACTV browser phase: organizer participant-data access boundaries');
+    mark('organizer participant-data access boundaries');
     const organizerPage = await open(organizer, { width: 1280, height: 900 }, 'Browser Corrected Participant');
     await organizerPage.getByRole('button', { name: /Browser Corrected Participant/ }).click();
     const organizerSelection = organizerPage.getByRole('region', { name: 'Inscripción seleccionada', exact: true });
@@ -377,17 +385,18 @@ export async function verifyOperationsBrowser(context) {
     equal(await organizerPage.getByRole('button', { name: 'Clubes', exact: true }).count(), 0);
     await organizerPage.locator('summary').filter({ hasText: 'Administrar carrera' }).click();
     check(await organizerPage.getByRole('button', { name: 'Configuración', exact: true }).isVisible());
-    console.info('ACTV browser phase: linking helper start');
+    mark('linking helper start');
     const linking = await verifyLinkingBrowser({ managerPage, browser, appOrigin, apiUrl, manager, recipient, db, rpc });
+    mark('cashier access revocation');
     await db.query('update actv_payments.staff set active=false where user_id=$1', [cashier.id]);
     await staffPage.reload({ waitUntil: 'domcontentloaded' });
     await staffPage.getByRole('button', { name: 'Cerrar sesión', exact: true }).waitFor();
     await staffPage.getByText('Consulta o actualiza los permisos de la carrera.', { exact: false }).waitFor();
     equal(await staffPage.getByRole('button', { name: 'Detalle', exact: true }).count(), 0);
+    for (const isolated of contexts) await isolated.close();
     equal(externalProviderRequests, 0, 'Browser workflows must never contact payment or external providers');
     equal(blockedExternal, 0, 'Browser workflows must not attempt any off-origin requests');
     check(browserRequests > 10, 'Browser workflows must exercise the owned app/API requests');
-    for (const isolated of contexts) await isolated.close();
     await browser.close(); browser = null;
     await stopOwnedServer(server); server = null;
     restoreNextEnv();
