@@ -46,18 +46,38 @@ grant select,insert,update,delete on storage.buckets to anon,authenticated;
 create policy acl_fixture_permissive_bucket on storage.buckets for all to anon,authenticated using(true) with check(true);
 insert into storage.buckets(id,name,public) values ('acl-fixture-ordinary','acl-fixture-ordinary',false);
 
+-- Supabase Storage protects direct DELETE at statement level, before RLS can
+-- return zero rows. Independently assert the installed candidate policy for
+-- both browser roles, including when the underlying service uses its API.
+do $$ begin
+  assert exists(select from pg_policy p where p.polrelid='storage.buckets'::regclass
+    and p.polname='actv_private_bucket_delete_guard' and not p.polpermissive and p.polcmd='d'
+    and p.polroles @> array['anon'::regrole::oid,'authenticated'::regrole::oid]
+    and pg_get_expr(p.polqual,p.polrelid) = '(id <> ALL (ARRAY[''evidencias_kits''::text, ''calendar-flyers''::text]))');
+end $$;
+
 set local role anon;
 select set_config('request.jwt.claim.role','anon',true);
 select set_config('request.jwt.claim.sub','',true);
-do $$ begin
+do $$
+declare managed_delete_guard boolean := exists(select from pg_trigger t join pg_proc p on p.oid=t.tgfoid
+  where t.tgrelid='storage.buckets'::regclass and p.pronamespace='storage'::regnamespace
+    and p.proname='protect_delete' and t.tgenabled in ('O','A') and t.tgtype=10);
+begin
   begin
     perform nextval('public.cotizaciones_folio_seq');
     raise exception 'Anonymous could consume a private folio';
   exception when insufficient_privilege then null; end;
   update storage.buckets set public=true where id in ('evidencias_kits','calendar-flyers');
   assert not found;
-  delete from storage.buckets where id in ('evidencias_kits','calendar-flyers');
-  assert not found;
+  begin
+    delete from storage.buckets where id in ('evidencias_kits','calendar-flyers');
+    assert not found, 'Anonymous deleted a protected bucket';
+    assert not managed_delete_guard, 'Managed Storage should reject direct deletion';
+  exception when insufficient_privilege then
+    assert managed_delete_guard and sqlerrm='Direct deletion from storage tables is not allowed. Use the Storage API instead.',
+      'Unexpected error rejecting direct bucket deletion';
+  end;
   update storage.buckets set public=true where id='acl-fixture-ordinary';
   assert found;
 end $$;
@@ -86,6 +106,9 @@ end $$;
 select set_config('request.jwt.claim.sub','a7000000-0000-4000-8000-000000000001',true);
 do $$
 declare first_folio integer; second_folio integer; saved jsonb;
+  managed_delete_guard boolean := exists(select from pg_trigger t join pg_proc p on p.oid=t.tgfoid
+    where t.tgrelid='storage.buckets'::regclass and p.pronamespace='storage'::regnamespace
+      and p.proname='protect_delete' and t.tgenabled in ('O','A') and t.tgtype=10);
 begin
   assert public.actv_is_payment_manager();
   insert into public.cotizaciones(nombre_evento) values ('Fixture quote 1') returning folio into first_folio;
@@ -95,8 +118,14 @@ begin
   assert (saved->>'id')::bigint is not null;
   update storage.buckets set public=true where id in ('evidencias_kits','calendar-flyers');
   assert not found;
-  delete from storage.buckets where id in ('evidencias_kits','calendar-flyers');
-  assert not found;
+  begin
+    delete from storage.buckets where id in ('evidencias_kits','calendar-flyers');
+    assert not found, 'Manager deleted a protected bucket';
+    assert not managed_delete_guard, 'Managed Storage should reject direct deletion';
+  exception when insufficient_privilege then
+    assert managed_delete_guard and sqlerrm='Direct deletion from storage tables is not allowed. Use the Storage API instead.',
+      'Unexpected error rejecting direct bucket deletion';
+  end;
 end $$;
 reset role;
 do $$ begin
