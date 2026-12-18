@@ -10,6 +10,7 @@ import { actvDisplay } from './public-type';
 import { RacePhoto } from './race-art';
 import { actvPhotography } from './race-photography';
 import { useClientReady } from '@/lib/use-client-ready';
+import { publicCaptureAllowed, usePrivacyCapture } from '@/lib/use-privacy-capture';
 import styles from './account-entry.module.css';
 
 const copy = {
@@ -46,6 +47,7 @@ export function AccountEntry(props: AccountEntryProps) {
   return ready ? <AccountEntryBody key={[props.audience, props.returnPath, props.linkFailed].join(':')} {...props} /> : null;
 }
 function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountEntryProps) {
+  const privacyAllowed=usePrivacyCapture();
   const labels = copy[audience];
   const expiredMessage = 'Este enlace ya no está disponible. Pide uno nuevo.';
   const [hasInvitation] = useState(() => audience === 'runner' && new URLSearchParams(window.location.hash.slice(1)).has('vincular'));
@@ -74,7 +76,7 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || (mode==='signup' && privacyAllowed!==true)) return;
     const address = email.trim();
     setError('');
     setPending(true);
@@ -82,6 +84,10 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
       if (mode === 'password') {
         const result = await supabase.auth.signInWithPassword({ email: address, password });
         if (result.error) setError('Revisa tu correo y contraseña, o pide un enlace de acceso.');
+        return;
+      }
+      if(mode==='signup' && !await publicCaptureAllowed()){
+        setError('Por el momento no podemos crear cuentas nuevas. Puedes iniciar sesión si ya tienes una cuenta.');
         return;
       }
 
@@ -141,9 +147,12 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
                 {audience === 'runner' && <p>{hasInvitation
                   ? 'Entra con el correo de la invitación. Encontrarás el folio en Invitaciones.'
                   : 'Para recuperar un folio, usa el correo de tu pedido.'}</p>}
+                <p><Link href="/privacidad" target="_blank" rel="noopener noreferrer" className="underline">Aviso de privacidad y derechos ARCO</Link></p>
+                {mode==='signup' && privacyAllowed===false && <p className={styles.error} role="status">Por el momento no podemos crear cuentas nuevas. Si ya tienes una cuenta, puedes iniciar sesión.</p>}
+                {mode==='signup' && privacyAllowed===null && <p role="status">Comprobando disponibilidad…</p>}
                 <form method="post" onSubmit={submit}>
                   <label htmlFor="account-email">Correo electrónico</label>
-                  <input data-actv-field id="account-email" type="email" autoComplete="email" placeholder="tucorreo@ejemplo.com" required maxLength={254} value={email} onChange={event => setEmail(event.target.value)} />
+                  <input data-actv-field id="account-email" type="email" autoComplete="email" placeholder="tucorreo@ejemplo.com" required disabled={mode==='signup' && privacyAllowed!==true} maxLength={254} value={email} onChange={event => setEmail(event.target.value)} />
                   {mode === 'password' && (
                     <>
                       <label htmlFor="account-password">Contraseña</label>
@@ -151,7 +160,7 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
                     </>
                   )}
                   {error && <p className={styles.error} role="alert">{error}</p>}
-                  <button data-actv-command="primary" className={styles.submit} type="submit" disabled={pending}>
+                  <button data-actv-command="primary" className={styles.submit} type="submit" disabled={pending || (mode==='signup' && privacyAllowed!==true)}>
                     {pending ? 'Un momento…' : mode === 'password' ? 'Entrar' : mode === 'signup' ? 'Enviar enlace de confirmación' : 'Enviar enlace de acceso'} <ArrowRight size={18} aria-hidden />
                   </button>
                 </form>

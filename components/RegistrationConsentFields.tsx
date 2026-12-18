@@ -20,9 +20,9 @@ export default function RegistrationConsentFields({ policy, notice, waiver, onNo
             <input type="checkbox" required id={hint?.id}
             aria-invalid={hint?.error ? true : undefined}
             aria-describedby={errorId} checked={checked} onChange={event => change(event.target.checked)} />
-            <span>{staff ? 'Mostré este documento y registro la aceptación comunicada por el participante.'
-              : hint ? (key === 'notice' ? 'He leído y acepto el aviso de privacidad.' : 'He leído y acepto las condiciones de participación.')
-                : 'He leído este documento y registro mi aceptación para esta inscripción.'}</span></label>
+            <span>{staff ? 'Mostré este documento y registro la aceptación comunicada para esta inscripción.'
+              : key === 'notice' ? 'Como persona que registra esta inscripción, declaro que leí el aviso e informé al participante cuando corresponde.'
+                : 'Como persona que registra esta inscripción, declaro que leí las condiciones y cuento con la autorización necesaria.'}</span></label>
           {hint?.error && <p id={errorId} className="mt-1 font-semibold text-[#842917]">{hint.error}</p>}
         </section>;
       })}

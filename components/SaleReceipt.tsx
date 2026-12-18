@@ -7,6 +7,8 @@ import { MessageCircle, Printer, X } from 'lucide-react';
 import { raceDate } from '@/app/_pagos/race-date';
 import station from './SaleStation.module.css';
 import { loadSaleReceipt, receiptAmount, type SaleReceipt as Receipt } from '../lib/sale-receipt';
+import { whatsappNumber } from '../lib/actv-whatsapp-number';
+import { receiptMessage } from '../lib/receipt-message';
 
 /** The same server-issued identity is reused by every screen and every copy. */
 export default function SaleReceipt({ receipt, reprint = true, onClose }: {
@@ -14,6 +16,12 @@ export default function SaleReceipt({ receipt, reprint = true, onClose }: {
 }) {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareScope, setShareScope] = useState<'participant' | 'buyer' | ''>('');
+  const [recipientId, setRecipientId] = useState('');
+  const [recipientPhone, setRecipientPhone] = useState('');
+  const [recipientConfirmed, setRecipientConfirmed] = useState(false);
+  const [shareError, setShareError] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (dialog.current && !dialog.current.open) dialog.current.showModal();
@@ -22,24 +30,78 @@ export default function SaleReceipt({ receipt, reprint = true, onClose }: {
   const adjusted = receipt.payment_status === 'adjusted';
   const title = historical ? 'COPIA HISTÓRICA · PAGO SIN VALIDAR' : adjusted ? 'COMPROBANTE ORIGINAL · CON AJUSTES' : reprint ? 'REIMPRESIÓN' : 'PAGO CONFIRMADO';
   const adjustments = adjusted ? `Devuelto: $${((receipt.refunded_minor ?? 0) / 100).toFixed(2)} MXN · Pendiente: $${((receipt.pending_minor ?? 0) / 100).toFixed(2)} MXN · Neto: $${((receipt.net_minor ?? 0) / 100).toFixed(2)} MXN` : '';
+  const selectedParticipant = receipt.participants.find(row => row.registration_id === recipientId);
+  const parsedPhone = recipientPhone.trim().startsWith('+') && /^\+[\d\s().-]+$/.test(recipientPhone.trim())
+    ? whatsappNumber(recipientPhone) : null;
+  const phoneDigits = parsedPhone && ((parsedPhone.startsWith('52') && parsedPhone.length !== 12) ||
+    (parsedPhone.startsWith('1') && parsedPhone.length !== 11)) ? null : parsedPhone;
+  const sharedContact = phoneDigits && receipt.participants.filter(row =>
+    row.phone?.replace(/\D/g, '').slice(-10) === phoneDigits.slice(-10)).length > 1;
+  const canShare = recipientConfirmed && phoneDigits && (shareScope === 'buyer' && receipt.order_id || shareScope === 'participant' && selectedParticipant);
+
+  async function verifyReceipt() {
+    const current = await loadSaleReceipt(receipt.order_id ? { p_order_id: receipt.order_id }
+      : { p_registration_id: receipt.receipt_id });
+    if (JSON.stringify(current) !== JSON.stringify(receipt)) {
+      throw new Error('El recibo cambió. Cierra y vuelve a consultar la orden original.');
+    }
+    return current;
+  }
+
   const requestPrint = async () => {
     setBusy(true);
     try {
       // Recheck scope, payment and unchanged issued identity immediately before print.
-      const current = await loadSaleReceipt(receipt.order_id ? { p_order_id: receipt.order_id }
-        : { p_registration_id: receipt.receipt_id });
-      if (JSON.stringify(current) !== JSON.stringify(receipt)) {
-        throw new Error('El recibo cambió. Cierra y vuelve a consultar la orden original.');
-      }
+      await verifyReceipt();
       setMessage('Impresión solicitada; salida en papel sin confirmar. Puedes repetir este mismo recibo sin crear otra venta.');
       window.print();
     } catch (error) { setMessage(error instanceof Error ? error.message : 'No fue posible consultar el recibo.'); }
     finally { setBusy(false); }
   };
-  const share = () => {
-    const text = `${title}\n${receipt.event_name}\n${receipt.participants.map(p => `${[p.name, p.surname].filter(Boolean).join(' ') || 'Nombre no registrado'}: ${p.folio}${p.entry_allowed === false ? ' · ACCESO NO VIGENTE' : ''}`).join('\n')}\n${receiptAmount(receipt)}\n${adjustments}\nEvento: ${receipt.event_status ?? 'Consultar ACTV'}\nRecibo: ${receipt.receipt_id}`;
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
-  };
+  function resetRecipient(scope: typeof shareScope) {
+    setShareScope(scope);
+    setRecipientId('');
+    setRecipientPhone('');
+    setRecipientConfirmed(false);
+    setShareError('');
+    setMessage('');
+  }
+  function chooseParticipant(registrationId: string) {
+    setRecipientId(registrationId);
+    setRecipientPhone(receipt.participants.find(row => row.registration_id === registrationId)?.phone ?? '');
+    setRecipientConfirmed(false);
+    setShareError('');
+    setMessage('');
+  }
+  async function share() {
+    if (busy || !canShare || !phoneDigits) return;
+    const popup = window.open('about:blank', '_blank');
+    if (!popup) {
+      setShareError('El navegador bloqueó WhatsApp. Permite la ventana emergente y vuelve a intentar.');
+      return;
+    }
+    popup.opener = null;
+    setBusy(true);
+    setShareError('');
+    try {
+      const current = await verifyReceipt();
+      if (!shareScope) throw new Error('Selecciona un destinatario válido.');
+      const audience = shareScope === 'participant'
+        ? { kind: 'participant' as const, registrationId: recipientId }
+        : { kind: 'buyer' as const };
+      const text = receiptMessage(current, audience, title, receiptAmount(current), adjustments);
+      if (popup.closed) throw new Error('La ventana de WhatsApp se cerró. Vuelve a intentar.');
+      popup.location.replace(`https://wa.me/${phoneDigits}?text=${encodeURIComponent(text)}`);
+      setMessage('Mensaje preparado en WhatsApp. Revisa el destinatario y envíalo desde ese servicio.');
+      setRecipientConfirmed(false);
+    } catch (error) {
+      if (!popup.closed) popup.close();
+      setShareError(error instanceof Error ? error.message : 'No pudimos verificar el recibo.');
+      setRecipientConfirmed(false);
+    } finally {
+      setBusy(false);
+    }
+  }
   return createPortal(<>
     <style>{`
       #actv-sale-paper { display:none; }
@@ -78,15 +140,60 @@ export default function SaleReceipt({ receipt, reprint = true, onClose }: {
       {adjusted && <p className={station.receiptNotice}>{adjustments}<br />Evento: {receipt.event_status}. El cobro original no acredita vigencia de acceso.</p>}
       {historical && <p className={station.receiptNotice}>La inscripción histórica conserva su folio. ACTV no tiene una captura que confirme este pago.</p>}
       <p className={station.receiptReference}>Recibo: {receipt.receipt_id}</p>
+      <p className={station.receiptReference}>Comprobante operativo de inscripción. No es CFDI.</p>
       <div className={station.receiptActions}>
         <button data-actv-command="primary" type="button" disabled={busy} onClick={() => void requestPrint()}><Printer size={17} aria-hidden="true" /> Imprimir recibo</button>
-        <button data-actv-command="secondary" type="button" onClick={share}><MessageCircle size={17} aria-hidden="true" /> Compartir por WhatsApp</button>
+        <button data-actv-command="secondary" type="button" disabled={busy} aria-expanded={shareOpen} aria-controls="receipt-share" onClick={() => {
+          if (shareOpen) resetRecipient('');
+          setShareOpen(!shareOpen);
+        }}><MessageCircle size={17} aria-hidden="true" /> Compartir por WhatsApp</button>
       </div>
-      <p role="status" className={station.receiptFeedback}>{message || 'Dos copias de 58 mm: participante y organizador. La impresión no crea otra inscripción.'}</p>
+      {shareOpen && <section id="receipt-share" className={station.receiptShare} aria-labelledby="receipt-share-title">
+        <h3 id="receipt-share-title">Destinatario del mensaje</h3>
+        <fieldset disabled={busy}>
+          <legend>¿Qué deseas compartir?</legend>
+          <label className="actv-choice">
+            <input type="radio" name="receipt-share-scope" checked={shareScope === 'participant'} onChange={() => resetRecipient('participant')} /><span>Folio de un participante</span>
+          </label>
+          {receipt.order_id && <label className="actv-choice">
+            <input type="radio" name="receipt-share-scope" checked={shareScope === 'buyer'} onChange={() => resetRecipient('buyer')} /><span>Recibo completo al comprador</span>
+          </label>}
+        </fieldset>
+        {shareScope === 'participant' && <label className={station.receiptShareField}>Participante
+          <select className="actv-control" disabled={busy} value={recipientId} onChange={event => chooseParticipant(event.target.value)}>
+            <option value="">Selecciona a la persona</option>
+            {receipt.participants.map(row => <option key={row.registration_id} value={row.registration_id}>
+              {[row.name, row.surname].filter(Boolean).join(' ') || 'Nombre no registrado'} · {row.folio}
+            </option>)}
+          </select>
+        </label>}
+        {(shareScope === 'buyer' || selectedParticipant) && <>
+          <p className={station.receiptFeedback}>{shareScope === 'buyer'
+            ? 'Identifica al comprador. No hay un teléfono de comprador verificado en este recibo. El mensaje incluye todos los folios y el total.'
+            : 'El mensaje contiene únicamente el folio y paquete de la persona seleccionada.'}</p>
+          <label className={station.receiptShareField}>WhatsApp del destinatario
+            <input className="actv-control" type="tel" inputMode="tel" autoComplete="off" placeholder="+52 o +1 y el número" value={recipientPhone} disabled={busy} onChange={event => {
+              setRecipientPhone(event.target.value); setRecipientConfirmed(false); setShareError(''); setMessage('');
+            }} />
+          </label>
+          {!phoneDigits && <p className={station.receiptFeedback}>Confirma el código de país y escribe el número con +.</p>}
+          {sharedContact && <p className={station.receiptNotice}>Ese contacto aparece en varios folios. Verifica a quién corresponde antes de compartir.</p>}
+          <label className={station.receiptShareConfirm}>
+            <input type="checkbox" disabled={busy || !phoneDigits} checked={recipientConfirmed} onChange={event => { setRecipientConfirmed(event.target.checked); setShareError(''); }} />
+            <span>{shareScope === 'buyer' ? 'Confirmé que este número pertenece al comprador autorizado para recibir el recibo completo.'
+              : 'Confirmé con la persona que este número puede recibir su folio.'}</span>
+          </label>
+          <button data-actv-command="primary" type="button" disabled={busy || !canShare} onClick={() => void share()}>
+            {busy ? 'Verificando recibo…' : 'Abrir WhatsApp'}
+          </button>
+        </>}
+        {shareError && <p role="alert" className={station.receiptNotice}>{shareError}</p>}
+      </section>}
+      <p role="status" className={station.receiptFeedback}>{message || 'Dos copias de 58 mm para el comprador y la operación del evento. Entrega la copia completa solo al comprador o a personal autorizado. La impresión no crea otra inscripción.'}</p>
       </div>
     </dialog>
     <div id="actv-sale-paper">
-      {['PARTICIPANTE', 'ORGANIZADOR'].map(copy => <article key={copy}>
+      {[receipt.order_id ? 'COMPRADOR' : 'COPIA DE REGISTRO', 'ORGANIZADOR'].map(copy => <article key={copy}>
         {/* A bundled vector wordmark needs no remote image service. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/actv-wordmark.svg" width="160" height="54" alt="ACTV" style={{ margin: 'auto', display: 'block' }} />
@@ -99,13 +206,13 @@ export default function SaleReceipt({ receipt, reprint = true, onClose }: {
           {row.revision > 0 && <p>Datos corregidos · revisión {row.revision}</p>}
           {row.entry_allowed === false && <p><strong>ACCESO NO VIGENTE</strong>{row.refunded_minor ? ' · Participante reembolsado' : ' · Consulta operaciones'}</p>}
           {row.provenance !== 'accepted_order' && <p style={{ fontSize: '8pt' }}>Datos históricos observados; aceptación original incompleta.</p>}
-          <p>Talla: {row.shirt_size ?? '—'} · Club: {row.club ?? '—'}</p>
+          <p>Talla: {row.shirt_size ?? '—'}</p>
           <div style={{ textAlign: 'center' }}><QRCode value={row.folio} size={100} /></div>
         </div>)}
         <p>{historical ? 'IMPORTE HISTÓRICO:' : 'PAGO TOTAL:'} {receiptAmount(receipt)}</p>
         {adjusted && <p>{adjustments}<br />Evento: {receipt.event_status}<br />El comprobante conserva el cobro original; consulta la vigencia de cada participante.</p>}
-        <p>Método: {receipt.channel ?? 'Desconocido'}<br />Cajero: {receipt.cashier_name ?? (receipt.cashier_id ? receipt.cashier_id : 'No registrado')}</p>
-        <p style={{ fontSize: '8pt' }}>Consulta recibos fiscales y aclaraciones con ACTV. actv.mx</p>
+        <p>Método: {receipt.channel ?? 'Desconocido'}<br />Cajero: {receipt.cashier_name ?? 'Nombre no registrado'}</p>
+        <p style={{ fontSize: '8pt' }}>Comprobante operativo de inscripción. No es CFDI.</p>
         {copy === 'ORGANIZADOR' && <p style={{ marginTop: '10mm' }}>____________________<br />Firma de recepción</p>}
       </article>)}
     </div>

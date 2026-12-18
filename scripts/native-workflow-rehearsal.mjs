@@ -70,12 +70,18 @@ try {
   evidence.postgresVersion = run('postgres-version', executable('postgres'), ['--version']);
   run('init-cluster', executable('initdb'), ['-D',cluster,'-A','trust','-U','postgres','--no-locale','-E','UTF8']);
   const port = await availablePort();
-  run('start-cluster', executable('pg_ctl'), ['start','-D',cluster,'-l',join(owned,'postgres.log'),'-o',`-h 127.0.0.1 -p ${port}`,'-w'], { detachedOutput: true });
+  run('start-cluster', executable('pg_ctl'), ['start','-D',cluster,'-l',join(owned,'postgres.log'),'-o',`-h 127.0.0.1 -p ${port} -c max_wal_size=96MB -c min_wal_size=32MB`,'-w'], { detachedOutput: true });
   started = true;
   const connection = ['-h','127.0.0.1','-p',String(port),'-U','postgres','-w'];
   const databaseUrl = `postgresql://postgres@127.0.0.1:${port}/actv_payment_staging`;
   const psql = (phase, database, args) => run(phase, executable('psql'), ['-X','-q','-v','ON_ERROR_STOP=1',...connection,'-d',database,...args]);
   const createDatabase = name => run(`create-${name}`, executable('createdb'), [...connection,name]);
+  // Each fixture is a database inside the newly initialized loopback cluster.
+  // Release its data before building the next independent fixture.
+  const dropDatabase = name => {
+    run(`drop-${name}`, executable('dropdb'), [...connection,name]);
+    psql(`checkpoint-${name}`,'postgres',['-c','CHECKPOINT']);
+  };
   const manifest = JSON.parse(readFileSync(join(root,'ops/source-candidate.json'),'utf8'));
 
   createDatabase('actv_payment_staging');
@@ -85,8 +91,9 @@ try {
   run('edge-postgres', process.execPath, ['node_modules/deno/bin.cjs','run','--allow-env',`--allow-net=127.0.0.1:${port}`,
     '--config','supabase/functions/deno.json','tests/staging-edge.ts'], { extraEnvironment: stagingEnv, timeout: 240000 });
 
+  dropDatabase('actv_payment_staging');
   psql('platform-role','postgres',['-c','create role supabase_admin nologin']);
-  const platformTests = ['platform-access.sql','directory-pages.sql','organizer-participant-scope.sql','community-options.sql','legacy-access-acl.sql','scoped-operational-writes.sql','consistent-operational-exports.sql','quote-inbox.sql','kit-evidence-display.sql','manager-club-delete.sql','pilot-staff-permissions.sql'];
+  const platformTests = ['platform-access.sql','directory-pages.sql','organizer-participant-scope.sql','community-options.sql','legacy-access-acl.sql','scoped-operational-writes.sql','consistent-operational-exports.sql','quote-inbox.sql','kit-evidence-display.sql','manager-club-delete.sql','pilot-staff-permissions.sql','privacy-policy.sql','legacy-financial-summary.sql','quote-followup.sql'];
   for (const database of ['actv_native_platform','actv_native_retained']) {
     createDatabase(database);
     psql(`${database}-base`,database,['-f','tests/staging/native-platform-base.sql']);
@@ -96,6 +103,7 @@ try {
       ['-f',`supabase/migrations/${migration}`]);
     if (database === 'actv_native_retained') psql('retained-invariants',database,['-f','tests/staging/legacy-adoption-verify.sql']);
     else for (const test of platformTests) psql(test.replace('.sql',''),database,['-f',`tests/staging/${test}`]);
+    dropDatabase(database);
   }
   // The emergency legacy-compatible proposal has its own database. It is never
   // installed in the forward candidate or any shared environment.
@@ -105,6 +113,7 @@ try {
   psql('containment-legacy-schema',containment,['-f','tests/staging/legacy-baseline.sql']);
   psql('legacy-containment',containment,['-f','tests/staging/legacy-containment.sql']);
   run('legacy-action-freeze', process.execPath, ['--test','tests/staging/legacy-action-freeze.test.mjs']);
+  dropDatabase(containment);
   if (JSON.stringify(evidence.inputs) !== JSON.stringify(inputDigests())) throw Error('Rehearsal inputs changed during verification');
   evidence.status = 'passed';
 } catch (failure) {

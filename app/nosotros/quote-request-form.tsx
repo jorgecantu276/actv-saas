@@ -2,12 +2,13 @@
 
 import { useRef, useState, type FormEvent } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
 import { useClientReady } from '@/lib/use-client-ready';
+import { usePrivacyCapture } from '@/lib/use-privacy-capture';
 import styles from './about.module.css';
 
 export function QuoteRequestForm() {
   const ready = useClientReady();
+  const privacyAllowed = usePrivacyCapture();
   const attempt = useRef<{ id: string; fingerprint: string } | null>(null);
   const sending = useRef(false);
   const [pending, setPending] = useState(false);
@@ -16,7 +17,7 @@ export function QuoteRequestForm() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (sending.current) return;
+    if (sending.current || privacyAllowed!==true) return;
     const form = event.currentTarget;
     const fields = new FormData(form);
     const value = (key: string) => String(fields.get(key) ?? '').trim();
@@ -30,9 +31,12 @@ export function QuoteRequestForm() {
     setError(''); setNotice(''); setPending(true);
     sending.current = true;
     try {
-      const { data, error: failure } = await supabase.rpc('actv_submit_quote_request', { p_id: attempt.current.id, ...payload });
-      if (failure || data !== true) {
-        setError(failure?.code === '54000' ? 'Ya recibimos varias solicitudes con este correo. Intenta mañana.' : 'No pudimos confirmar el envío. Puedes volver a intentarlo con los mismos datos.');
+      const response=await fetch('/api/quote-request',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({p_id:attempt.current.id,...payload})});
+      const result=await response.json();
+      if (!response.ok || result.success!==true) {
+        setError(result.code==='privacy_unavailable'?'Por el momento no podemos recibir solicitudes de cotización.':
+          result.code==='54000'?'Ya recibimos varias solicitudes con este correo. Intenta mañana.':'No pudimos confirmar el envío. Puedes volver a intentarlo con los mismos datos.');
         return;
       }
       form.reset(); attempt.current = null;
@@ -43,7 +47,10 @@ export function QuoteRequestForm() {
   }
 
   return <form className={styles.quoteForm} onSubmit={submit} method="post" aria-busy={pending || !ready}>
-    <fieldset disabled={pending || !ready}>
+    <p><a href="/privacidad" target="_blank" rel="noopener noreferrer" className="underline">Aviso de privacidad y derechos ARCO</a></p>
+    {privacyAllowed===false && <p role="status" className={styles.quoteFeedback}>Por el momento no podemos recibir solicitudes de cotización. Consulta el aviso de privacidad.</p>}
+    {privacyAllowed===null && ready && <p role="status">Comprobando disponibilidad…</p>}
+    <fieldset disabled={pending || !ready || privacyAllowed!==true}>
       <div className={styles.quoteFields}>
         <label>Nombre completo<input name="name" autoComplete="name" required minLength={2} maxLength={120} /></label>
         <label>Empresa o club (opcional)<input name="company" autoComplete="organization" maxLength={160} /></label>

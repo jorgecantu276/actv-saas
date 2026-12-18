@@ -41,11 +41,11 @@ export function paymentLoginPath(scope?: PaymentScope, returnToReports = false) 
 }
 
 export type OperationsView = 'roster' | 'sales' | 'kits' | 'reports' | 'settings';
-export type OperationsWorkspaceView = OperationsView | 'athletes' | 'intake' | 'clubs' | 'quotes' | 'calendar' | 'users' | 'evidence' | 'create';
+export type OperationsWorkspaceView = OperationsView | 'athletes' | 'intake' | 'clubs' | 'quotes' | 'calendar' | 'users' | 'evidence' | 'privacy' | 'create';
 const operationViews: Record<OperationsWorkspaceView, string> = {
   roster: '', sales: 'caja', kits: 'kits', reports: 'reportes', settings: 'configuracion',
   athletes: 'atletas', intake: 'alta', clubs: 'clubes', quotes: 'cotizaciones', calendar: 'calendario',
-  users: 'usuarios', evidence: 'evidencias', create: 'nueva-carrera',
+  users: 'usuarios', evidence: 'evidencias', privacy: 'privacidad', create: 'nueva-carrera',
 };
 export function operationsView(value: unknown): OperationsWorkspaceView {
   return (Object.entries(operationViews).find(([, query]) => query === value)?.[0] as OperationsWorkspaceView | undefined) ?? 'roster';

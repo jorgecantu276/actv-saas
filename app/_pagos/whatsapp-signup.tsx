@@ -1,6 +1,7 @@
 'use client';
 
 import { useClientReady } from '@/lib/use-client-ready';
+import { usePrivacyCapture } from '@/lib/use-privacy-capture';
 import { useRef, useState, type FormEvent } from 'react';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import styles from './whatsapp-signup.module.css';
@@ -9,17 +10,19 @@ type SignupResponse = {
   success: boolean;
   messageHtml?: string;
   redirectUrl?: string;
+  code?: string;
 };
 
 export function WhatsAppSignup({ originalHref }: { originalHref: string }) {
   const ready = useClientReady();
+  const privacyAllowed = usePrivacyCapture();
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<SignupResponse>();
   const sending = useRef(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (sending.current) return;
+    if (sending.current || privacyAllowed!==true) return;
     const form = event.currentTarget;
     const fields = new FormData(form);
 
@@ -40,7 +43,7 @@ export function WhatsAppSignup({ originalHref }: { originalHref: string }) {
       });
       const payload: SignupResponse = await response.json();
       if (!response.ok || payload.success !== true) {
-        setResult({ success: false });
+        setResult({ success: false, code:payload.code });
         return;
       }
 
@@ -59,7 +62,10 @@ export function WhatsAppSignup({ originalHref }: { originalHref: string }) {
     <section id="novedades-whatsapp" className={styles.signup} aria-labelledby="whatsapp-signup-title">
       <h2 id="whatsapp-signup-title">Suscríbete a nuestro canal oficial de WhatsApp y recibe las últimas noticias sobre las carreras</h2>
       <form className={styles.form} onSubmit={submit} method="post" action="/api/whatsapp-signup" aria-busy={pending}>
-        <fieldset disabled={pending || !ready}>
+        <p><a href="/privacidad" target="_blank" rel="noopener noreferrer" className="underline">Aviso de privacidad y derechos ARCO</a></p>
+        {privacyAllowed===false && <p role="status" className={styles.feedback}>La suscripción no está disponible temporalmente. Consulta el aviso de privacidad.</p>}
+        {privacyAllowed===null && ready && <p role="status">Comprobando disponibilidad…</p>}
+        <fieldset disabled={pending || !ready || privacyAllowed!==true}>
         <div className={styles.fields}>
           <label>Nombre
             <input name="firstName" autoComplete="given-name" required maxLength={120} />
@@ -86,10 +92,10 @@ export function WhatsAppSignup({ originalHref }: { originalHref: string }) {
             : <p>Recibimos tu solicitud de suscripción.</p>}
         </div>}
         {result?.success === false && <div className={styles.feedback} role="alert">
-          <p>No pudimos confirmar el envío.</p>
-          <a href={originalHref}>Abrir el formulario original <ArrowUpRight size={14} aria-hidden="true" /></a>
+          <p>{result.code==='privacy_unavailable'?'La suscripción no está disponible temporalmente.':'No pudimos confirmar el envío.'}</p>
+          {result.code!=='privacy_unavailable' && privacyAllowed===true && <a href={originalHref}>Abrir el formulario original <ArrowUpRight size={14} aria-hidden="true" /></a>}
         </div>}
-        <noscript><a className={styles.fallback} href={originalHref}>Abrir el formulario original <ArrowUpRight size={14} aria-hidden="true" /></a></noscript>
+        <noscript><p>Habilita JavaScript para comprobar si la suscripción está disponible.</p></noscript>
       </form>
     </section>
   );

@@ -668,6 +668,7 @@ export default function Checkout({ slug }: { slug: string }) {
                 <h2 id={formHeadingId} className={styles.workflowTitle} tabIndex={-1}>
                   {reviewEdit === 'contact' ? 'Edita el correo de contacto' : '1. Datos de inscripción'}
                 </h2>
+                <p className={styles.notice}><Link href="/privacidad" target="_blank" rel="noopener noreferrer" className="underline">Aviso de privacidad y derechos ARCO</Link></p>
                 {visibleIssues.length > 0 && <div id={errorSummaryId} className={styles.errorSummary} tabIndex={-1}>
                   <div role="alert">
                     <h3>Revisa los campos marcados</h3>

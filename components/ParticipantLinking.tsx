@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import styles from './EventOperations.module.css';
 
-type Invitation = { id: string; recipient_email: string; expires_at: string; state: string };
+type Invitation = { id: string; recipient_email: string | null; expires_at: string; state: string; can_revoke?: boolean };
 type Status = { linked: boolean; personal: boolean; can_invite: boolean; staff_verification: boolean; payment_known: boolean; invitation: Invitation | null };
 
 export default function ParticipantLinking({ registrationId }: { registrationId: string }) {
@@ -73,8 +73,9 @@ function ParticipantLinkingForm({ registrationId }: { registrationId: string }) 
     <p>Comprar o registrar un folio no lo agrega automáticamente al historial personal. La persona debe aceptar con su correo confirmado.</p>
     {status?.linked && <p>Este folio ya tiene una persona vinculada. Una corrección de contacto no cambia su titular.</p>}
     {status && !status.payment_known && <p>Registro histórico: esta verificación identifica al participante; no confirma un pago.</p>}
-    {status?.invitation && <p>Invitación: {status.invitation.recipient_email} · {status.invitation.state} · vence {new Date(status.invitation.expires_at).toLocaleString('es-MX')}</p>}
-    {status?.can_invite && <form className={styles.recordEditor} onSubmit={event => { event.preventDefault(); void issue(); }}>
+    {status?.invitation && <p>Invitación: {status.invitation.recipient_email ?? 'Contacto reservado'} · {status.invitation.state} · vence {new Date(status.invitation.expires_at).toLocaleString('es-MX')}</p>}
+    {status?.invitation?.state === 'pending' && status.invitation.can_revoke === false && <p>Esta invitación proviene de una verificación independiente. El participante puede aceptarla con su correo confirmado; el personal responsable gestiona cualquier cambio.</p>}
+    {status?.can_invite && status.invitation?.state !== 'pending' && <form className={styles.recordEditor} onSubmit={event => { event.preventDefault(); void issue(); }}>
       <label>Correo confirmado del participante <input className="actv-control" type="email" required maxLength={250} value={email} onChange={event => setEmail(event.target.value)} disabled={busy} autoComplete="off" /></label>
       <label>Verificación <select className="actv-control" aria-label="Verificación" value={method} onChange={event => setMethod(event.target.value)} disabled={busy}>
         <option value="buyer_contact">Comprador: confirmación directa del participante</option>
@@ -83,7 +84,7 @@ function ParticipantLinkingForm({ registrationId }: { registrationId: string }) 
       <label>Motivo y referencia de verificación (sin documentos de identidad) <textarea className="actv-control" required minLength={10} maxLength={500} value={reason} onChange={event => setReason(event.target.value)} disabled={busy} /></label>
       <div><button data-actv-command="primary" className={styles.checkInAction} type="submit" disabled={busy}>{busy ? 'Procesando…' : 'Crear invitación privada'}</button></div>
     </form>}
-    {status?.invitation?.state === 'pending' && <div className={styles.recordEditor}>
+    {status?.invitation?.state === 'pending' && status.invitation.can_revoke === true && <div className={styles.recordEditor}>
       <label>Motivo para revocar <input className="actv-control" minLength={10} maxLength={500} value={revokeReason} onChange={event => setRevokeReason(event.target.value)} disabled={busy} /></label>
       <div><button data-actv-command="danger" className={styles.rosterAction} type="button" disabled={busy || revokeReason.trim().length < 10} onClick={() => void revoke()}>Revocar invitación</button></div>
     </div>}

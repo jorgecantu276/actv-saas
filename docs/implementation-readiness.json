@@ -195,6 +195,12 @@
       "scope": "2026-12-18_pilot_ui_and_staff_permission_native_rehearsal",
       "reference": "docs/actv-sprint-discoveries.md; docs/platform-access.md; migrations 164–167; tests/staging/{quote-inbox,kit-evidence-display,manager-club-delete,pilot-staff-permissions}.sql",
       "supports": "Fresh native PostgreSQL rehearsal passed financial, portal, Edge simulation, access, retained schema and legacy containment contracts. Synthetic browser reviews checked public, runner, staff and administrator journeys at mobile and desktop widths with staff up to 3840 CSS pixels. Actual hosted Auth, provider payments, equipment, cutover and policy acceptance remain unqualified."
+    },
+    {
+      "id": "E21",
+      "scope": "2026-12-18_transaction_behavior_privacy_and_management_followup",
+      "reference": "docs/platform-access.md; docs/registration-operations.md; migrations 168–172; tests/staging/{privacy-policy,legacy-financial-summary,quote-followup}.sql; receipt-message and linking/club contracts; native PostgreSQL rehearsal 6649b8da-c3ea-41a6-b85c-667eb5012290",
+      "supports": "Local isolated native financial, privacy, access, historic and quote contracts, retained schema and row preservation all passed. Synthetic UI verified creation readiness, privacy information and ARCO contact, recipient-selected group receipt, quote stale/retry/filter, and historical financial pages. ACTV confirmed organizer receives payment directly and ACTV charges commission. Source technical evidence does not establish fiscal classification, approved notice text, hosted providers, authorization configuration or physical acceptance."
     }
   ],
   "benchmark_method": {
@@ -308,7 +314,8 @@
         "E6",
         "E17",
         "E18",
-        "E19"
+        "E19",
+        "E21"
       ],
       "source_targets": [
         "components/TabCaja.tsx",
@@ -353,7 +360,8 @@
         "E6",
         "E17",
         "E18",
-        "E19"
+        "E19",
+        "E21"
       ],
       "source_targets": [
         "supabase/functions/_shared/orders.ts",
@@ -566,7 +574,8 @@
         "E6",
         "E17",
         "E18",
-        "E19"
+        "E19",
+        "E21"
       ],
       "source_targets": [
         "tests/staging-payments.mjs",
@@ -671,7 +680,8 @@
         "E15",
         "E17",
         "E18",
-        "E19"
+        "E19",
+        "E21"
       ],
       "source_targets": [
         ".github/workflows/actv-pdv.yml",
@@ -709,7 +719,8 @@
         "E14",
         "E17",
         "E18",
-        "E19"
+        "E19",
+        "E21"
       ],
       "source_targets": [
         "supabase/functions/",
@@ -871,7 +882,8 @@
         "E8",
         "E17",
         "E18",
-        "E19"
+        "E19",
+        "E21"
       ],
       "source_targets": [
         "app/carreras/[slug]/checkout.tsx",
@@ -888,7 +900,7 @@
       "decision": {
         "status": "OPEN",
         "owner_role": "actv_legal_reviewer",
-        "required": "Identify actual controller(s), purposes and data classes, consent or documented exception, privacy contact, retained-store boundary, vendor/organizer roles and cross-border treatment. Decide minor admission/representation and the 2026 decree's scope against actual features, including public sharing. No new social, biometric or age-service feature is presumed. ACTV decided 2026-12-18 that organizer membership exposes only participant name, folio, package, shirt size and attendance for owned races; assigned staff authority remains separate. Other privacy/legal decisions remain open."
+        "required": "Identify actual controller(s), purposes and data classes, consent or documented exception, privacy contact, retained-store boundary, vendor/organizer roles and cross-border treatment. Decide minor admission/representation and the 2026 decree's scope against actual features, including public sharing. No new social, biometric or age-service feature is presumed. ACTV decided 2026-12-18 that organizer membership exposes only participant name, folio, package, shirt size and attendance for owned races; assigned staff authority remains separate. Other privacy/legal decisions remain open. ACTV confirmed an approved prior notice exists; its exact text, responsible entity, domicile and contact must be recovered or supplied and verified before publication. Application capture readiness gates do not independently control direct Supabase Auth and anonymous quote RPC calls."
       },
       "invariants": [
         "Preserve private personal race history; optional public sharing starts private and is separately revocable. A sport waiver is not automatically privacy consent, guardian authority or consent to publish kit evidence.",
@@ -938,7 +950,8 @@
         "E1",
         "E2",
         "E8",
-        "E17"
+        "E17",
+        "E21"
       ],
       "source_targets": [
         "app/carreras/[slug]/checkout.tsx",
@@ -955,7 +968,7 @@
       "decision": {
         "status": "OPEN",
         "owner_role": "actv_finance",
-        "required": "Approve actual seller/contact, inclusive price and who bears ACTV/provider fees, cancellation/refund remedies, funds/account ownership, disputes, invoice issuers and existing CFDI route. Confirm whether paid recurrence exists. Legal reviewer determines actual financial perimeter; provider/device validation determines PCI scope."
+        "required": "Approve actual seller/contact, inclusive price and who bears ACTV/provider fees, cancellation/refund remedies, funds/account ownership, disputes, invoice issuers and existing CFDI route. Confirm whether paid recurrence exists. Legal reviewer determines actual financial perimeter; provider/device validation determines PCI scope. ACTV confirmed the organizer receives payment directly and ACTV charges a commission. Document the fiscal issuers, CFF 30-B / LIVA / RMF 2.9.21 intermediation classification and PSP contractual responsibilities before a live launch."
       },
       "invariants": [
         "Do not infer an extra consumer charge from ACTV's $15 commission. Advertised final MXN amount, order, payment and receipt match the approved pricing contract.",
@@ -991,6 +1004,6 @@
     "ref": "codex/actv-december-redesign-22",
     "manifest": "ops/source-candidate.json",
     "verification_command": "npm run verify",
-    "scope": "Source candidate through migration 167 with approved role boundaries, audited logistics, quote inbox and kit evidence states, retained legacy records, payment recovery and refined public, runner, staff and organizer workspaces. Hosted, policy, device, operator and cutover acceptance remain unqualified."
+    "scope": "Source candidate with migration set through 172 including privacy policy and live-sale publication gates, limited group-invitation contact, repeat athlete identity review, manager historical nominal reporting and audited quote follow-up. Hosted, legal, policy, device, operator, provider and cutover acceptance remain unqualified."
   }
 }

@@ -339,3 +339,12 @@
 .workspace[data-actv-console] .detailHero { border-bottom: 1px solid var(--actv-rule); background: #f5f5f3; }
 .workspace[data-actv-console] .detailAmount { font-size: 2.25rem; font-weight: 700; }
 .workspace[data-actv-console] .detailFacts > div { font-size: .84rem; }
+
+.legacyHistory { display: grid; gap: 16px; min-width: 0; }
+.legacyIntro { color: var(--muted); max-width: 76ch; font-size: .875rem; line-height: 1.6; }
+.legacyHistory .exactLookup { margin: 0; }
+.legacyHistory .ledger { margin-bottom: 0; }
+.legacyHistory > button { justify-self: start; }
+.legacyDate { display: block; color: var(--muted); margin-top: 4px; font-size: .78rem; }
+.legacyHistory td { font-variant-numeric: tabular-nums; }
+.legacyHistory td strong { color: var(--ink); }

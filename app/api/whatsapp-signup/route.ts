@@ -1,5 +1,6 @@
 import sanitizeHtml from 'sanitize-html';
 import { wordpressOrigin } from '@/lib/wordpress-origin.mjs';
+import { publicCaptureAllowed } from '@/lib/server-privacy-policy';
 
 type ElementorResponse = {
   success?: boolean;
@@ -20,6 +21,7 @@ export async function POST(request: Request) {
     || !request.headers.get('content-type')?.startsWith('application/json')) {
     return Response.json({ success: false }, { status: 415 });
   }
+  if (!await publicCaptureAllowed()) return Response.json({ success: false, code: 'privacy_unavailable' }, { status: 503 });
 
   let input: { firstName?: unknown; lastName?: unknown; email?: unknown; consent?: unknown } | null;
   try {

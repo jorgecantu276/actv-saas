@@ -143,6 +143,8 @@ export interface Quote {
   total: string | number;
   clientes: Client;
   desglose_servicios: QuoteLine[];
+  estado?: string | null;
+  followup_revision?: number;
 }
 
 export interface StaffScreenProps {

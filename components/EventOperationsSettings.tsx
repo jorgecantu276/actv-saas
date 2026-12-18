@@ -15,6 +15,9 @@ type Policy = {
   notice_version: string | null;
   waiver_version: string | null;
   notice_text: string | null;
+  event_notice_version?: string | null;
+  event_notice_text?: string | null;
+  inherits_global_notice?: boolean;
   waiver_text: string | null;
   revision: number;
 };
@@ -156,7 +159,7 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
     setPolicyNotice('');
     const form = new FormData(submission.currentTarget);
     try {
-      const { error } = await supabase.rpc('actv_set_registration_policy', {
+      const { data, error } = await supabase.rpc('actv_set_registration_policy', {
         p_event_id: eventId, p_required_fields: form.getAll('required'),
         p_notice_version: String(form.get('notice_version') ?? '').trim() || null,
         p_notice_text: String(form.get('notice_text') ?? '').trim() || null,
@@ -164,6 +167,7 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
         p_waiver_text: String(form.get('waiver_text') ?? '').trim() || null,
       });
       if (error) throw error;
+      setPolicy(data as Policy);
       setPolicyNotice('Política registrada para nuevas inscripciones. Los consentimientos anteriores conservan su versión.');
     } catch (failure) {
       setPolicyError((failure as { message?: string }).message ?? 'No se pudo registrar la política.');
@@ -256,9 +260,10 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
               </label>
             ))}</div>
           </fieldset>
-          <label className={controlLabel}>Versión del aviso<input className="actv-control" name="notice_version" defaultValue={policy.notice_version ?? ''} maxLength={80}/></label>
+          <p className={styles.muted+' sm:col-span-2'}>{policy.inherits_global_notice ? <>Esta carrera usa el <Link href="/privacidad" className="underline" target="_blank" rel="noopener noreferrer">aviso general {policy.notice_version}</Link>. Completa los siguientes campos únicamente si existe un aviso específico aprobado para esta carrera.</> : 'Completa los campos del aviso únicamente si existe un aviso específico aprobado para esta carrera. Si quedan vacíos, las nuevas inscripciones reales usan el aviso general vigente.'}</p>
+          <label className={controlLabel}>Versión del aviso específico<input className="actv-control" name="notice_version" defaultValue={(policy.event_notice_version === undefined ? policy.notice_version : policy.event_notice_version) ?? ''} maxLength={80}/></label>
           <label className={controlLabel}>Versión de exención<input className="actv-control" name="waiver_version" defaultValue={policy.waiver_version ?? ''} maxLength={80}/></label>
-          <label className={controlLabel}>Texto del aviso<textarea className="actv-control" name="notice_text" defaultValue={policy.notice_text ?? ''} rows={6}/></label>
+          <label className={controlLabel}>Texto del aviso específico<textarea className="actv-control" name="notice_text" defaultValue={(policy.event_notice_text === undefined ? policy.notice_text : policy.event_notice_text) ?? ''} rows={6}/></label>
           <label className={controlLabel}>Texto de exención<textarea className="actv-control" name="waiver_text" defaultValue={policy.waiver_text ?? ''} rows={6}/></label>
           <div className="sm:col-span-2">
             <button data-actv-command="primary" className={styles.button} disabled={Boolean(busy)}>{busy === 'policy' ? 'Registrando…' : 'Registrar política aprobada'}</button>

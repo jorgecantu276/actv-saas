@@ -60,6 +60,14 @@ export async function verifyClubContracts(context) {
     equal(concurrent.find(result => result.error !== null)?.error?.code, '23505');
     equal((await staff.client.from('atletas').insert({ ...intake, id: randomUUID(), telefono: '8685550100',
       fecha_nacimiento: '1997-03-01' }).select('id').single()).error, null);
+    // Shared local digits with a different explicit country or birth date do not establish identity.
+    equal((await staff.client.from('atletas').insert({ ...intake, id: randomUUID(), telefono: '+1 (868) 555-0100' }).select('id').single()).error, null);
+    equal((await staff.client.from('atletas').insert({ ...intake, id: randomUUID(), telefono: '+52 (868) 555-0100',
+      fecha_nacimiento: null }).select('id').single()).error, null);
+    const accentDuplicate = await staff.client.from('atletas').insert({ ...intake, id: randomUUID(),
+      nombre: prefix + '  íntake', telefono: '+52 (868) 555-0100' }).select('id').single();
+    equal(accentDuplicate.error?.code, '23505');
+
     const ids = [randomUUID(), randomUUID(), randomUUID()];
     for (let index = 0; index < ids.length; index++) {
       await db.query(`insert into public.atletas(id,nombre,apellido,telefono,telefono_emergencia,talla_playera,club,genero)

@@ -11,6 +11,8 @@ if (!['127.0.0.1', 'localhost'].includes(dbAddress.hostname) || dbAddress.pathna
 const db = new pg.Pool({ connectionString: dbAddress.href, max: 32 });
 const cashier = randomUUID();
 const stripeAccount = 'acct_stagingfixture';
+let livePolicyRace;
+let liveConsent;
 const buyer = {
   nombre: 'Participante',
   apellido: 'Sintético',
@@ -50,13 +52,13 @@ async function event(capacity) {
   return id;
 }
 function online(eventId, attempt = randomUUID()) {
-  return rpc('actv_create_order', [eventId, attempt, 'online', JSON.stringify([buyer]), null, false, 'buyer@example.invalid']);
+  return rpc('actv_create_order', [eventId, attempt, 'online', JSON.stringify([eventId === livePolicyRace ? { ...buyer, consent: liveConsent } : buyer]), null, false, 'buyer@example.invalid']);
 }
 function id(prefix, n) {
   return prefix + '_staging' + n;
 }
 async function staffOrder(eventId, channel, athleteId, actor = cashier) {
-  return rpc('actv_create_staff_order', [eventId, randomUUID(), channel, JSON.stringify([{ athlete_id: athleteId, package: 1 }]), false], actor);
+  return rpc('actv_create_staff_order', [eventId, randomUUID(), channel, JSON.stringify([{ athlete_id: athleteId, package: 1, ...(eventId === livePolicyRace ? { consent: liveConsent } : {}) }]), false], actor);
 }
 async function athlete() {
   return (await db.query(`insert into atletas(nombre,apellido,telefono,telefono_emergencia,talla_playera)
@@ -168,9 +170,15 @@ try {
 
   // Use local fixture accounts to exercise both modes without a live Stripe call.
   const liveRace = await event(12);
+  // The synthetic live-mode checks use a synthetic, explicitly published policy.
+  await db.query("insert into auth.users(id,email) values($1,'cashier@example.invalid')",[cashier]);
+  await rpc('actv_save_privacy_policy',[0,'publish','Responsable sintético','Domicilio sintético','privacy@example.invalid','Texto sintético para comprobación financiera local.','Fixture de pruebas aisladas'],cashier);
+  livePolicyRace = liveRace;
   await db.query("insert into actv_payments.accounts values('00000000-0000-4000-8000-000000000ac7',true,'acct_livefixture',true)");
   await db.query('update actv_payments.events set live_mode=true where event_id=$1', [liveRace]);
   await db.query('update eventos set precio_1=350, precio_2=15 where id=$1', [liveRace]);
+  const effective = await rpc('actv_registration_policy',[liveRace],cashier);
+  liveConsent = {policy_revision:effective.revision,notice_version:effective.notice_version,notice_accepted:true};
   const beforeCommissionRequest = randomUUID();
   const beforeCommission = await online(liveRace, beforeCommissionRequest);
   assert.equal(beforeCommission.application_fee_amount, 0);
@@ -184,16 +192,17 @@ try {
   assert.equal(liveSingle.amount, 35000);
   assert.equal(liveSingle.application_fee_amount, 1500);
   const liveDouble = await rpc('actv_create_order', [liveRace, randomUUID(), 'online',
-    JSON.stringify([buyer, { ...buyer, nombre: 'Segundo' }]), null, false, 'buyer@example.invalid', true]);
+    JSON.stringify([{ ...buyer, consent: liveConsent }, { ...buyer, nombre: 'Segundo', consent: liveConsent }]), null, false, 'buyer@example.invalid', true]);
   assert.equal(liveDouble.amount, 70000);
   assert.equal(liveDouble.application_fee_amount, 3000);
   const liveCatalog = await rpc('actv_catalog', [liveRace, null]);
   assert.deepEqual(liveCatalog.packages.map(option => option.id), [1]);
+  assert.equal(liveCatalog.registration_policy.notice_version,liveConsent.notice_version);
   await assert.rejects(rpc('actv_create_order', [liveRace, randomUUID(), 'online',
-    JSON.stringify([buyer, { ...buyer, package: 2 }]), null, false, 'buyer@example.invalid', true]), /mayor que la comisión/);
+    JSON.stringify([{ ...buyer, consent: liveConsent }, { ...buyer, package: 2, consent: liveConsent }]), null, false, 'buyer@example.invalid', true]), /mayor que la comisión/);
   assert.equal((await staffOrder(liveRace, 'terminal', await athlete())).application_fee_amount, 1500);
   const liveCash = await rpc('actv_create_staff_order', [liveRace, randomUUID(), 'cash',
-    JSON.stringify([{ athlete_id: await athlete(), package: 2 }]), false], cashier);
+    JSON.stringify([{ athlete_id: await athlete(), package: 2, consent: liveConsent }]), false], cashier);
   assert.equal(liveCash.amount, 1500);
   assert.equal(liveCash.application_fee_amount, 0);
   await assert.rejects(db.query('update actv_payments.orders set application_fee_amount=-1 where id=$1', [liveSingle.order_id]),

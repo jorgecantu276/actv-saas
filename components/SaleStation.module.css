@@ -144,6 +144,21 @@
 .receiptNotice { margin: 12px 0 0; padding: 9px 11px; border-radius: 8px; background: #fff3e5; color: #792f08; font-size: .85rem; }
 .receiptReference, .receiptFeedback { margin: 9px 0 0; color: var(--actv-neutral); font-size: .78rem; overflow-wrap: anywhere; }
 .receiptActions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 14px; }
+.receiptShare { display: grid; gap: 12px; margin-block-start: 16px; padding-block-start: 14px; border-top: 1px solid var(--actv-rule); }
+.receiptShare h3, .receiptShare legend { font-weight: 720; }
+.receiptShare fieldset { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.receiptShare legend { margin-bottom: 8px; font-size: .86rem; }
+.receiptShareField { display: grid; min-width: 0; gap: 5px; font-size: .86rem; font-weight: 650; }
+.receiptShareField :is(select,input) { width: 100%; min-width: 0; }
+.receiptShareConfirm { display: flex; align-items: flex-start; gap: 10px; font-size: .88rem; line-height: 1.45; }
+.receiptShareConfirm input { margin-top: .25rem; }
+.receiptShare .receiptFeedback, .receiptShare .receiptNotice { margin: 0; }
+.receiptShare > button { justify-self: start; }
+@media (max-width: 640px) {
+  .receiptShare fieldset { display: grid; grid-template-columns: minmax(0,1fr); }
+  .receiptShare fieldset :global(.actv-choice) > span { width: 100%; justify-content: flex-start; white-space: normal; }
+  .receiptShare > button { width: 100%; }
+}
 .receiptActions button {
   flex: 1 1 auto; }
 

@@ -101,7 +101,9 @@ export async function verifyLinkingContracts(context, retained) {
     const registrations = paid.registrations.map(r => r.id);
     const input = invitation(registrations[0], wrong, 'buyer_contact');
     await denied(recipient.client, 'actv_create_participant_invitation', input);
-    await rpc(buyer.client, 'actv_create_participant_invitation', input);
+    const ownInvitation = await rpc(buyer.client, 'actv_create_participant_invitation', input);
+    equal(ownInvitation.recipient_email, wrong.email);
+    equal(ownInvitation.can_revoke, true);
     await rpc(manager.client, 'actv_correct_registration', { p_registration_id: registrations[0], p_expected_revision: 0,
       p_request_id: randomUUID(), p_patch: { email: recipient.email }, p_reason: 'Synthetic corrected contact must not transfer invitation' });
     await denied(recipient.client, 'actv_accept_participant_invitation', { p_token: input.p_token }, 'P0002');
@@ -117,6 +119,10 @@ export async function verifyLinkingContracts(context, retained) {
     const final = invitation(registrations[0], recipient, 'buyer_contact');
     await rpc(buyer.client, 'actv_create_participant_invitation', final);
     await rpc(recipient.client, 'actv_accept_participant_invitation', { p_token: final.p_token });
+    await denied(buyer.client, 'actv_revoke_participant_invitation', {
+      p_request_id: final.p_request_id, p_reason: 'Synthetic attempt to alter accepted companion link',
+    }, '23514');
+    equal((await db.query('select user_id from actv_payments.runner_entries where registration_id=$1', [registrations[0]])).rows[0].user_id, recipient.id);
     const self = invitation(registrations[1], buyer, 'buyer_contact');
     await rpc(buyer.client, 'actv_create_participant_invitation', self);
     await rpc(buyer.client, 'actv_accept_my_participant_invitation', { p_request_id: self.p_request_id });
@@ -127,6 +133,17 @@ export async function verifyLinkingContracts(context, retained) {
     check((await rpc(buyer.client, 'actv_my_participant_links', { p_limit: 1 })).registrations.length <= 1);
     const pending = invitation(registrations[3], wrong);
     await rpc(cashier.client, 'actv_create_participant_invitation', pending);
+    const independent = await rpc(buyer.client, 'actv_participant_link_status', { p_registration_id: registrations[3] });
+    equal(independent.invitation.recipient_email, null);
+    equal(independent.invitation.can_revoke, false);
+    equal((await rpc(cashier.client, 'actv_participant_link_status', { p_registration_id: registrations[3] })).invitation.recipient_email, wrong.email);
+    equal((await rpc(cashier.client, 'actv_participant_link_status', { p_registration_id: registrations[3] })).invitation.can_revoke, true);
+    equal((await rpc(wrong.client, 'actv_my_participant_links')).incoming[0].recipient_email, wrong.email);
+    await denied(buyer.client, 'actv_revoke_participant_invitation', {
+      p_request_id: pending.p_request_id, p_reason: 'Synthetic unauthorized independent invitation cancellation',
+    }, '42501');
+    await denied(buyer.client, 'actv_create_participant_invitation', invitation(registrations[3], buyer, 'buyer_contact'), '23514');
+    equal((await db.query('select revoked_at from actv_payments.participant_invitations where id=$1', [pending.p_request_id])).rows[0].revoked_at, null);
     await db.query('update actv_payments.staff set active=false where user_id=$1', [cashier.id]);
     await denied(cashier.client, 'actv_participant_link_status', { p_registration_id: registrations[3] });
     await denied(cashier.client, 'actv_revoke_participant_invitation', { p_request_id: pending.p_request_id, p_reason: 'Synthetic revoked cashier request' });
@@ -137,7 +154,7 @@ export async function verifyLinkingContracts(context, retained) {
     equal(raced.filter(v => !v.error).length, 1); equal(raced.filter(v => v.error?.code === '23514').length, 1);
     equal((await db.query('select count(*)::int n from actv_payments.runner_entries where event_id=$1 and user_id=$2', [race, wrong.id])).rows[0].n, 1);
     check((await db.query("select count(*)::integer n from actv_payments.participant_link_audit where action='linked'")).rows[0].n >= 3);
-    return { assertions, verifiedRecipientRequired: true, buyerAndCompanionSeparated: true, singleUseAndIdempotent: true,
+    return { assertions, verifiedRecipientRequired: true, buyerAndCompanionSeparated: true, independentInvitationContactPrivate: true, independentStaffVerificationCannotBeRevokedByBuyer: true, singleUseAndIdempotent: true,
       concurrentAcceptance: true, eventUserRace: true, contactCorrectionDoesNotRetarget: true, revocationAndExpiry: true, unknownLegacyPaymentPreserved: true, privateBoundedInventory: true,
       oldClaimRetired: true, scopedStaffRevocation: true, productionQualified: false };
   } finally {

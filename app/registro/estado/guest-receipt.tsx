@@ -23,11 +23,11 @@ export function GuestPaymentReceipt({ receipt, eventName }: { receipt: GuestRece
 
   function download() {
     const documentText = [
-      'ACTV · Comprobante de pago',
+      'ACTV · Comprobante operativo de pago',
       eventName || '',
       ...rows.map(([label, value]) => label + ' — ' + value),
       ...receipt.items.map(item => item.name + ' · ' + format(item.amount) + (item.folio ? ' · Folio ' + item.folio + (item.entryAllowed ? '' : ' · Sin acceso vigente') : '')),
-      'Consulta el estado actual de tu inscripción por separado.',
+      'No es CFDI. Consulta el estado actual de tu inscripción por separado.',
     ].join('\r\n');
     const url = URL.createObjectURL(new Blob([documentText], { type: 'text/plain;charset=utf-8' }));
     const link = document.createElement('a');
@@ -41,7 +41,8 @@ export function GuestPaymentReceipt({ receipt, eventName }: { receipt: GuestRece
 
   return <section className={styles.workflowPanel + ' ' + styles.guestReceipt + ' actv-reveal'} aria-labelledby="guest-receipt-title">
     <header><h2 id="guest-receipt-title">Comprobante de pago</h2>
-      <p>{eventName && <strong>{eventName}</strong>} Puedes guardar el registro de este pago y consultar tus folios en el pedido.</p>
+      <p>{eventName && <strong>{eventName}</strong>} Conserva este registro operativo de pago. No es CFDI.</p>
+      {receipt.items.length > 1 && <p>El comprobante incluye todos los folios de la compra. Guárdalo de forma privada y comparte con cada participante únicamente su folio.</p>}
     </header>
     <dl>{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     {receipt.items.length > 0 && <ul>{receipt.items.map((item, index) => (

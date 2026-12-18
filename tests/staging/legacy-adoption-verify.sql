@@ -15,11 +15,14 @@ begin
       into actual using case retained.source
         when 'public.atletas' then array['club_id']::text[]
         when 'public.inscripciones' then array['actv_order_item_id','actv_eligible']::text[]
-        when 'public.cotizaciones' then array['tipo_descuento','descuento_valor','quote_request_id']::text[]
+        when 'public.cotizaciones' then array['tipo_descuento','descuento_valor','quote_request_id','followup_revision']::text[]
         else array[]::text[] end;
     assert actual=retained.rows, 'Retained data changed: '||retained.source;
   end loop;
 
+  assert not exists(select from public.cotizaciones where followup_revision<>0)
+    and not exists(select from actv_payments.quote_followups), 'Legacy quotes received fabricated follow-up';
+  assert not exists(select from actv_payments.privacy_policy_revisions), 'Legacy privacy approval was fabricated';
   assert (select count(*) from actv_payments.staff)=0, 'Legacy profile labels were elevated into current staff';
   assert (select count(*) from public.atletas where telefono='8685550100' and email is null)=2, 'Shared phone athletes must remain separate';
   assert (select count(*) from public.atletas where club_id=161001)=2, 'Unambiguous legacy club linkage failed';

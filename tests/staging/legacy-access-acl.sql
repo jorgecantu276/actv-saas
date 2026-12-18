@@ -13,7 +13,7 @@ declare sequence_name text;
 begin
   assert (select array_agg(proname::text order by proname) from pg_proc where pronamespace='public'::regnamespace
     and proname like 'actv_%' and has_function_privilege('anon',oid,'EXECUTE')) = array[
-      'actv_calendar_flyer_access','actv_public_achievement','actv_public_community_calendar',
+      'actv_calendar_flyer_access','actv_public_achievement','actv_public_community_calendar','actv_public_privacy_policy',
       'actv_public_race_info','actv_public_race_schedule','actv_public_races','actv_registration_policy','actv_submit_quote_request'];
   assert not exists(select from pg_class c where c.relnamespace='public'::regnamespace and c.relkind='r'
     and (not c.relrowsecurity and (has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE')

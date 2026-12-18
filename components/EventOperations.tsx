@@ -28,6 +28,7 @@ const CommunityCalendarEditor=dynamic(()=>import('./CommunityCalendarEditor'));
 const TabUsuarios=dynamic(()=>import('./TabUsuarios'));
 const TabCotizaciones=dynamic(()=>import('./TabCotizaciones'));
 const KitEvidenceMaintenance=dynamic(()=>import('./KitEvidenceMaintenance'));
+const PrivacyPolicyAdmin=dynamic(()=>import('./PrivacyPolicyAdmin'));
 export type OperationsEvent=RaceEvent&{imagen_url?:string|null;can_sell:boolean;can_manage:boolean;can_edit_logistics?:boolean;public_details?:{venue:string|null;start_time:string|null;pickup_details:string|null};live_mode:boolean;online_enabled:boolean;slug:string|null;reader_id?:string|null;ready:boolean};
 /** Existing race artwork helps staff distinguish similarly named events. */
 function RaceThumbnail({source}: {source?: string | null}) {
@@ -65,12 +66,13 @@ function Login({ loginPath }: { loginPath: string }){const [email,setEmail]=useS
   </section></div>;
 }
 
-function AthleteData({ directory = true, children }: {
+function AthleteData({ directory = true, initialQuery = '', children }: {
   directory?: boolean;
+  initialQuery?: string;
   children: (data: Athlete[], clubs: Club[], reload: () => void, filters: AthleteDirectoryFilters) => ReactNode;
 }) {
   const pageSize = 50;
-  const [filters, setFilters] = useState<AthleteDirectoryFilters>({ query: '', club: '', sort: 'nombre_asc' });
+  const [filters, setFilters] = useState<AthleteDirectoryFilters>({ query: initialQuery, club: '', sort: 'nombre_asc' });
   const [offset, setOffset] = useState(0);
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{ key: string; page: AthleteDirectoryPage | null; error: string } | null>(null);
@@ -170,7 +172,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
   const [query,setQuery]=useState(''),[offset,setOffset]=useState(0),[revision,setRevision]=useState(0),[requestedTab,setTab]=useState<OperationsWorkspaceView>(initialView==='create' ? 'roster' : initialView),[loading,setLoading]=useState(true),[creating,setCreating]=useState(initialView==='create');
   const needsSalesAccess = ['sales','kits','reports'].includes(requestedTab);
   const needsStaffAccess = ['athletes','intake','clubs'].includes(requestedTab);
-  const needsManagerAccess = ['quotes','calendar','users','evidence'].includes(requestedTab);
+  const needsManagerAccess = ['quotes','calendar','users','evidence','privacy'].includes(requestedTab);
   const deniedWorkspace = Boolean(context && (needsStaffAccess && !context.staff || needsManagerAccess && !context.manager || creating && !context.can_create_event));
   const tab = deniedWorkspace || (needsSalesAccess && !event?.can_sell) || (requestedTab === 'settings' && !event?.can_manage && !event?.can_edit_logistics) ? 'roster' : requestedTab;
   const [mobileMenu,setMobileMenu]=useState(false);
@@ -189,6 +191,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
   const [raceSwitch, setRaceSwitch] = useState<{ id:string; view:OperationsWorkspaceView; create:boolean }>();
   const [exitRequest, setExitRequest] = useState<{ href: string } | { signOut: true }>();
   const [athleteIntakeOpened, setAthleteIntakeOpened] = useState(false);
+  const [directoryQuery, setDirectoryQuery] = useState('');
   const [quotesOpened, setQuotesOpened] = useState(false);
   const reload=useCallback(()=>setRevision(v=>v+1),[]);
   useEffect(()=>{
@@ -199,7 +202,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
       const nextIdentity=current?current.user.id+':'+(current.user.email??''):null;
       // Refreshing the same account must preserve an operator's open detail,
       // draft and recovery request. Every session update still reloads authority.
-      if(identity!==nextIdentity){setContext(null);setEvent(null);setCapacityByEvent({});setEvents({rows:[],total:0});setOffset(0);setLoading(true);setCashStationOpened(false);setPendingSelection(false);setRaceSwitch(undefined);setExitRequest(undefined);setAthleteIntakeOpened(false);setQuotesOpened(false);}
+      if(identity!==nextIdentity){setContext(null);setEvent(null);setCapacityByEvent({});setEvents({rows:[],total:0});setOffset(0);setLoading(true);setCashStationOpened(false);setPendingSelection(false);setRaceSwitch(undefined);setExitRequest(undefined);setAthleteIntakeOpened(false);setDirectoryQuery('');setQuotesOpened(false);}
       identity=nextIdentity;setSession(current?{...current}:null);
     }
     const {data}=supabase.auth.onAuthStateChange((_event,current)=>{authEvents++;publish(current);});
@@ -250,6 +253,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
   }
   const changeEvent = useCallback((id: string, view: OperationsWorkspaceView, create: boolean, writeHistory = true) => {
     setMobileMenu(false);
+    setDirectoryQuery('');
     if (id !== eventId) {
       setPendingSelection(false);
       setEvent(null);
@@ -304,15 +308,16 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
   async function signOut(){const {error}=await supabase.auth.signOut({scope:'local'});if(error)setError('No fue posible cerrar la sesión.');else{setContext(null);setEvent(null);setSession(null);}}
   const role=context?.staff ? context.manager ? 'Administrador' : ['PDV ACTV','Cajero','Moderador'].includes(context.staff_label ?? '') ? context.staff_label : 'Personal' : context?.organizer ? 'Organizador' : null;
   const needsAssignment = context?.assignment_required ?? Boolean(context && !context.staff && ['Cajero','Moderador'].includes(context.staff_label ?? ''));
-  const globalTabs=context?.staff?[['athletes','Atletas'],['intake','Alta de atleta'],['clubs','Clubes'],...(context.manager?[['quotes','Clientes y cotizaciones'],['calendar','Calendario comunitario'],['users','Usuarios y asignaciones'],['evidence','Evidencias de kits'],['finance','Conciliación financiera']]:[])]:[];
+  const globalTabs=context?.staff?[['athletes','Atletas'],['intake','Alta de atleta'],['clubs','Clubes'],...(context.manager?[['quotes','Clientes y cotizaciones'],['calendar','Calendario comunitario'],['users','Usuarios y asignaciones'],['evidence','Evidencias de kits'],['privacy','Privacidad y ARCO'],['finance','Conciliación financiera']]:[])]:[];
   const coreTabs=event?[...(event.can_sell?[['sales','Caja y recuperación']]:[]),['roster','Inscripciones y asistencia'],...(event.can_sell?[['kits','Entrega de kits']]:[])]:[];
   const settingsTabs=event?[...(event.can_sell?[['reports','Reportes']]:[]),...(event.can_manage || event.can_edit_logistics?[['settings',event.can_manage?'Configuración':'Datos de salida y kits']]:[])]:[];
   const eventTabs=[...coreTabs,...settingsTabs];
   const managementTabs=[...settingsTabs,...globalTabs];
   const eventWorkspace = Boolean(event && eventTabs.some(([key]) => key === tab));
   const title = creating && !deniedWorkspace ? 'Nueva carrera' : tab === 'sales' ? 'Caja' : tab === 'athletes' ? 'Atletas' : event && tab === 'roster' ? 'Folios y asistencia' : [...eventTabs, ...managementTabs].find(([key])=>key===tab)?.[1] ?? 'Carreras asignadas';
-  function chooseTab(key:string){
+  function chooseTab(key:string, athleteQuery = ''){
     setMobileMenu(false);
+    setDirectoryQuery(key === 'athletes' ? athleteQuery : '');
     if (key === 'finance') {
       requestExit(paymentPath(event ? { eventId: event.id } : undefined));
       return;
@@ -360,7 +365,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
   const navigationLabels: Record<string,string> = { roster: 'Folios y asistencia', sales: 'Caja', quotes: 'Clientes y cotizaciones', calendar: 'Calendario', users: 'Usuarios', finance: 'Pagos' };
   const communityTabs = globalTabs.filter(([key]) => ['athletes', 'intake', 'clubs'].includes(key));
   const businessTabs = globalTabs.filter(([key]) => !communityTabs.some(([communityKey]) => communityKey === key));
-  const navigationIcons = { roster: ClipboardCheck, sales: WalletCards, kits: PackageCheck, reports: BarChart3, settings: Settings, athletes: Users, intake: UserPlus, clubs: UsersRound, quotes: FileText, calendar: CalendarDays, users: ShieldCheck, evidence: Camera, finance: CreditCard };
+  const navigationIcons = { roster: ClipboardCheck, sales: WalletCards, kits: PackageCheck, reports: BarChart3, settings: Settings, athletes: Users, intake: UserPlus, clubs: UsersRound, quotes: FileText, calendar: CalendarDays, users: ShieldCheck, evidence: Camera, privacy: ShieldCheck, finance: CreditCard };
   const HeadingIcon = creating ? CalendarPlus : !eventId && tab === 'roster' ? CalendarDays : navigationIcons[tab as keyof typeof navigationIcons] ?? CalendarDays;
   return <div className={actvDisplay.variable + ' ' + styles.surface} data-actv-page-shell data-actv-december data-actv-motion data-actv-console="staff" onClickCapture={guardPortalLink}>
     <ActvMasthead suite="Operaciones" href="/operaciones" skipTo="contenido-operaciones" actions={<nav aria-label="Cuenta y portales">
@@ -479,17 +484,18 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
         {tab==='settings'&&event.can_manage&&<EventOperationsSettings key={event.id} event={event} manager={context.manager} onSaved={()=>reload()}/>}
         {tab==='settings'&&!event.can_manage&&event.can_edit_logistics&&<EventRaceLogistics key={event.id} event={event} onSaved={reload}/>}
       </>}
-      {tab==='athletes'&&context.staff&&<AthleteData>{(athletes,clubs,refresh,filters)=><TabListaAtletas atletas={athletes} clubes={clubs} recargarDatos={refresh} filters={filters} manager={context.manager} onAddAthlete={() => chooseTab('intake')}/>}</AthleteData>}
+      {tab==='athletes'&&context.staff&&<AthleteData initialQuery={directoryQuery}>{(athletes,clubs,refresh,filters)=><TabListaAtletas atletas={athletes} clubes={clubs} recargarDatos={refresh} filters={filters} manager={context.manager} onAddAthlete={() => chooseTab('intake')}/>}</AthleteData>}
       {tab==='clubs'&&context.staff&&<EventOperationsClubs manager={context.manager}/>}
       {tab==='calendar'&&context.manager&&<CommunityCalendarEditor key={context.user_id}/>}
       {tab==='users'&&context.manager&&<AllEventsForUsers/>}
       {tab==='evidence'&&context.manager&&<KitEvidenceMaintenance/>}
+      {tab==='privacy'&&context.manager&&<PrivacyPolicyAdmin key={context.user_id}/>}
       </div>
       {event?.can_sell && (cashStationOpened || tab === 'sales') && <div key="cash-station" className="actv-reveal" hidden={tab !== 'sales'}>
         <TabCaja key={context.user_id + ':' + event.id} event={event} recargarDatos={reload} userRole={role} userId={context.user_id} onSelectionPending={setPendingSelection}/>
       </div>}
       {context.staff && (athleteIntakeOpened || tab === 'intake') && <div key="intake-station" className="actv-reveal" hidden={tab !== 'intake'}>
-        <AthleteData key={context.user_id} directory={false}>{(_athletes,clubs,refresh)=><TabAtletas clubes={clubs} userId={context.user_id} recargarDatos={refresh} onBackToDirectory={() => chooseTab('athletes')}/>}</AthleteData>
+        <AthleteData key={context.user_id} directory={false}>{(_athletes,clubs,refresh)=><TabAtletas clubes={clubs} userId={context.user_id} recargarDatos={refresh} onBackToDirectory={query => chooseTab('athletes', query)}/>}</AthleteData>
       </div>}
       {(tab==='quotes'||quotesOpened)&&context.manager&&<div key="quotes-station" className="actv-reveal" hidden={tab!=='quotes'}>
         <TabCotizaciones key={context.user_id} userRole={role}/>

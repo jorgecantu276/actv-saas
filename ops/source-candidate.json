@@ -27,7 +27,12 @@
     "staff assignment gates and audited moderator race logistics",
     "manager-only club deletion and quote-request archive/recovery",
     "authorized historical kit evidence states",
-    "public calendar and archive, runner and operations workspace refinements"
+    "public calendar and archive, runner and operations workspace refinements",
+    "published privacy policy and live-sale gate",
+    "recipient-scoped group invitation contact and receipt sharing",
+    "repeat athlete identity review and staff intake",
+    "manager historical nominal financial inventory",
+    "audited quotation followup"
   ],
   "excluded": [
     "new merchandise storefront",
@@ -106,7 +111,12 @@
     "20261218016400_actv_quote_inbox.sql",
     "20261218016500_actv_kit_evidence_display.sql",
     "20261218016600_actv_manager_club_delete.sql",
-    "20261218016700_actv_pilot_staff_permissions.sql"
+    "20261218016700_actv_pilot_staff_permissions.sql",
+    "20261218016800_actv_privacy_policy.sql",
+    "20261218016900_actv_group_invitation_privacy.sql",
+    "20261218017000_actv_staff_athlete_identity.sql",
+    "20261218017100_actv_legacy_financial_summary.sql",
+    "20261218017200_actv_quote_followup.sql"
   ],
   "functions": [
     "actv-checkout",

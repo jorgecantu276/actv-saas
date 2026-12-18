@@ -8,7 +8,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import {
   ArrowDownLeft, ArrowLeft, ArrowRight, ArrowUpRight, Banknote, ChevronDown, ChevronLeft,
-  ChevronRight, CreditCard, List, Search, ShieldAlert, Wallet, X, Filter, ReceiptText,
+  ChevronRight, CreditCard, List, Search, ShieldAlert, Wallet, X, Filter, ReceiptText, History,
 } from 'lucide-react';
 import { paymentFunction, PaymentsError } from '@/app/_pagos/api';
 import { operationsPath, paymentLoginPath } from '@/lib/actv-payment-paths';
@@ -235,7 +235,7 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
   const [appliedEventState, setAppliedEventState] = useState(eventState);
   const [lookup, setLookup] = useState<{ query: LookupQuery; result: Lookup } | null>(null);
   const [outflows, setOutflows] = useState<Outflows | null>(null);
-  const [view, setView] = useState<'list' | 'outflows' | 'health'>('list');
+  const [view, setView] = useState<'list' | 'outflows' | 'health' | 'legacy'>('list');
   const [offset, setOffset] = useState(0);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [detailStale, setDetailStale] = useState(false);
@@ -294,7 +294,7 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
   };
 
   const load = async (nextFilters: Filters, nextOffset: number, nextView = view) => {
-    if (nextView === 'health') return;
+    if (nextView === 'health' || nextView === 'legacy') return;
     const payload = { action: nextView, ...nextFilters, offset: nextOffset };
     if (nextView === 'outflows') setOutflows(await paymentFunction<Outflows>('actv-admin-payments', payload));
     else setResult(await paymentFunction<Result>('actv-admin-payments', payload));
@@ -427,6 +427,7 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
   const environment = lookup?.result.liveMode ?? result?.liveMode ?? outflows?.liveMode;
   const isList = view === 'list';
   const isHealth = view === 'health';
+  const isLegacy = view === 'legacy';
   const eventResults = Boolean(lookup && 'eventId' in lookup.query);
   const scopedEventId = initialQuery && 'eventId' in initialQuery ? initialQuery.eventId : null;
   const periodSummary = [dateRange(applied), isList && applied.channel && channels[applied.channel],
@@ -456,14 +457,18 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
           onClick={() => { if (!isHealth) void changeView('health'); }}>
           <ShieldAlert size={20} aria-hidden="true" /> Incidencias
         </button>
+        <button type="button" data-actv-nav-item aria-pressed={isLegacy} disabled={loading}
+          onClick={() => { if (!isLegacy) void changeView('legacy'); }}>
+          <History size={20} aria-hidden="true" /> Histórico
+        </button>
       </nav>
       </aside>
       <div data-console-content>
       <header className={styles.header} data-window-heading data-console-heading>
         <div>
-          <h1 id="admin-payment-title" tabIndex={-1} ref={mainHeading}>{isHealth ? <ShieldAlert data-console-section-icon size={25} aria-hidden="true" /> : isList ? <Wallet data-console-section-icon size={25} aria-hidden="true" /> : <List data-console-section-icon size={25} aria-hidden="true" />}<span>{isHealth ? 'Incidencias' : isList ? 'Revisar cobros' : 'Movimientos'}</span></h1>
+          <h1 id="admin-payment-title" tabIndex={-1} ref={mainHeading}>{isLegacy ? <History data-console-section-icon size={25} aria-hidden="true" /> : isHealth ? <ShieldAlert data-console-section-icon size={25} aria-hidden="true" /> : isList ? <Wallet data-console-section-icon size={25} aria-hidden="true" /> : <List data-console-section-icon size={25} aria-hidden="true" />}<span>{isLegacy ? 'Registro histórico' : isHealth ? 'Incidencias' : isList ? 'Revisar cobros' : 'Movimientos'}</span></h1>
         </div>
-        {environment !== undefined && <span className={styles.environment} data-test={!environment}>
+        {!isLegacy && environment !== undefined && <span className={styles.environment} data-test={!environment}>
           <span />{environment ? 'Producción' : 'Modo de prueba'}
         </span>}
       </header>
@@ -474,7 +479,8 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
         <HealthPanel liveMode={environment} disabled={loading} onInspect={inspectLinkedOrder} />
         {detailPanel}
       </div>}
-      {!isHealth && <div className={styles.desk}>
+      {isLegacy && <LegacyFinancialHistory initialEventId={scopedEventId} />}
+      {!isHealth && !isLegacy && <div className={styles.desk}>
       <aside className={styles.deskSearch} aria-label="Búsqueda y filtros">
       {isList && <form className={styles.exactLookup} method="post" onSubmit={findReference} aria-label="Buscar pago por referencia exacta">
         <label>
@@ -528,7 +534,7 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
       </details>}
       {isList && !lookup && result && <dl className={styles.ledger} aria-label="Totales del periodo para el entorno completo">
         {([
-          ['Total cobrado', result.totals.captured, ArrowUpRight],
+          ['Cobros confirmados', result.totals.captured, ArrowUpRight],
           ['Total reembolsado', result.totals.refunded, ArrowDownLeft],
           ['Contracargos perdidos', result.totals.disputesLost, ShieldAlert],
         ] as const).map(([label, total, Icon]) => <div key={label} className={styles.metric}>
@@ -536,6 +542,7 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
           <dd><span key={total} data-actv-swap className={styles.metricAmount}>{formatMoney(total)}</span><span>MXN</span></dd>
         </div>)}
       </dl>}
+      {isList && !lookup && result && <p className={styles.filterHint}>Importes del registro de pagos. La comisión de ACTV, los reembolsos y los depósitos se verifican en cada operación.</p>}
       {!activePage && !error && <p className={styles.empty} role="status">Cargando movimientos…</p>}
       {isList && lookup && <div className={styles.lookupState}><p className="actv-feedback" role="status">
         {'eventId' in lookup.query ? (lookup.result.eventName ? `Pagos de ${lookup.result.eventName} · Todas las fechas` : 'Carrera no disponible')
@@ -574,6 +581,115 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
       </div>
     </main>
   </div>;
+}
+
+type LegacyTotals = {
+  registrations: number;
+  nominal_minor: number;
+  unknown_amount: number;
+  missing_operator: number;
+};
+type LegacyFinancialRow = LegacyTotals & {
+  event_id: string | null;
+  event_date: string | null;
+  event_name: string;
+};
+type LegacyFinancialPage = { total: number; summary: LegacyTotals; rows: LegacyFinancialRow[] };
+
+function isLegacyTotals(value: unknown): value is LegacyTotals {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as LegacyTotals;
+  return [item.registrations, item.nominal_minor, item.unknown_amount, item.missing_operator]
+    .every(n => Number.isSafeInteger(n) && n >= 0);
+}
+
+function isLegacyFinancialPage(value: unknown): value is LegacyFinancialPage {
+  if (!value || typeof value !== 'object') return false;
+  const data = value as LegacyFinancialPage;
+  return Number.isSafeInteger(data.total) && data.total >= 0 && isLegacyTotals(data.summary)
+    && Array.isArray(data.rows) && data.rows.every(row =>
+      isLegacyTotals(row) && typeof row.event_name === 'string'
+      && (row.event_date === null || typeof row.event_date === 'string')
+      && (row.event_id === null || typeof row.event_id === 'string'));
+}
+
+const legacyMoney = (value: number) => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(value / 100);
+
+function LegacyFinancialHistory({ initialEventId }: { initialEventId: string | null }) {
+  const [eventId, setEventId] = useState(initialEventId);
+  const [input, setInput] = useState('');
+  const [query, setQuery] = useState('');
+  const [offset, setOffset] = useState(0);
+  const [refresh, setRefresh] = useState(0);
+  const [page, setPage] = useState<LegacyFinancialPage | null>(null);
+  const [loadedKey, setLoadedKey] = useState('');
+  const [failedKey, setFailedKey] = useState('');
+  const requestKey = JSON.stringify([eventId, query, offset, refresh]);
+  const loading = requestKey !== loadedKey && requestKey !== failedKey;
+  const failed = requestKey === failedKey;
+  const pageSize = 25;
+  useEffect(() => {
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const { data, error } = await supabase.rpc('actv_legacy_financial_summary', {
+          p_query: query, p_offset: offset, p_limit: pageSize, p_event_id: eventId,
+        }).abortSignal(controller.signal);
+        if (controller.signal.aborted) return;
+        if (error || !isLegacyFinancialPage(data)) throw new Error('Historical summary unavailable');
+        if (offset && offset >= data.total) {
+          setOffset(Math.max(0, Math.floor((data.total - 1) / pageSize) * pageSize));
+          return;
+        }
+        setPage(data); setLoadedKey(requestKey); setFailedKey('');
+      } catch {
+        if (!controller.signal.aborted) { setPage(null); setFailedKey(requestKey); }
+      }
+    })();
+    return () => controller.abort();
+  }, [eventId, query, offset, requestKey]);
+
+  return <section aria-label="Inscripciones del sistema anterior" className={styles.legacyHistory}>
+    <p className={styles.legacyIntro}>Importes por folio del sistema anterior, sin una orden vinculada en el registro de pagos. Sirven para revisar el histórico con ACTV. La conciliación de estos importes requiere sus comprobantes.</p>
+    <form className={styles.exactLookup} onSubmit={event => { event.preventDefault(); setOffset(0); setQuery(input.trim()); setRefresh(value => value + 1); }}>
+      <label>Buscar carrera<input className="actv-control" type="search" maxLength={120} value={input} onChange={event => setInput(event.target.value)} placeholder="Nombre de la carrera" /></label>
+      <button data-actv-command="secondary" type="submit">Buscar</button>
+    </form>
+    {eventId && <button type="button" data-actv-command="text" onClick={() => { setEventId(null); setOffset(0); }}>Ver todas las carreras históricas</button>}
+    {loading && <p role="status" className={styles.empty}>Consultando registros históricos…</p>}
+    {failed && <div role="alert" className={styles.error}>No pudimos consultar el histórico. <button type="button" data-actv-command="secondary" onClick={() => setRefresh(value => value + 1)}>Volver a consultar</button></div>}
+    {!loading && !failed && page && <>
+      <dl className={styles.ledger} aria-label="Resumen de las carreras históricas filtradas">
+        <div className={styles.metric}><dt>Importe nominal registrado</dt><dd>{legacyMoney(page.summary.nominal_minor)}</dd></div>
+        <div className={styles.metric}><dt>Inscripciones registradas</dt><dd>{page.summary.registrations.toLocaleString('es-MX')}</dd></div>
+        <div className={styles.metric}><dt>Sin operador registrado</dt><dd>{page.summary.missing_operator.toLocaleString('es-MX')}</dd></div>
+      </dl>
+      {page.summary.unknown_amount > 0 && <p role="status" className={styles.legacyIntro}>{page.summary.unknown_amount === 1 ? 'Un registro tiene un importe sin validar y se excluye' : `${page.summary.unknown_amount} registros tienen un importe sin validar y se excluyen`} de la suma nominal.</p>}
+      <div className={styles.register}>
+        <div data-actv-record-region className={styles.tableWrap}>
+          <table data-actv-records role="table" aria-label="Registros históricos por carrera" className={styles.table}>
+            <thead><tr><th>Carrera</th><th>Inscripciones</th><th>Importe registrado</th><th>Sin operador</th><th>Importe sin validar</th><th>Acciones</th></tr></thead>
+            <tbody>{page.rows.map(row => <tr key={row.event_id ?? 'unknown'}>
+              <td data-record-cell="title"><strong>{row.event_name}</strong>{row.event_date && <small className={styles.legacyDate}>{new Date(row.event_date + 'T12:00:00').toLocaleDateString('es-MX')}</small>}</td>
+              <td><span data-record-label>Inscripciones</span>{row.registrations}</td>
+              <td><span data-record-label>Importe registrado</span>{legacyMoney(row.nominal_minor)}</td>
+              <td><span data-record-label>Sin operador</span>{row.missing_operator}</td>
+              <td><span data-record-label>Importe sin validar</span>{row.unknown_amount}</td>
+              <td data-record-cell="actions">{row.event_id && <Link data-actv-command="text" href={operationsPath(row.event_id, true)}>Ver inscripciones <ArrowRight size={16} aria-hidden="true" /></Link>}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+        {page.rows.length === 0 && <p className={styles.empty}>Sin registros históricos para esta búsqueda.</p>}
+        {page.rows.length > 0 && <footer className={styles.tableFooter}>
+          <span>{offset + 1}–{offset + page.rows.length} de {page.total} carreras</span>
+          <nav aria-label="Páginas del histórico">
+            <button type="button" data-actv-command="icon" className={styles.iconButton} disabled={offset === 0} onClick={() => setOffset(value => value - pageSize)} aria-label="Página anterior"><ChevronLeft size={18} /></button>
+            <button type="button" data-actv-command="icon" className={styles.iconButton} disabled={offset + pageSize >= page.total} onClick={() => setOffset(value => value + pageSize)} aria-label="Página siguiente"><ChevronRight size={18} /></button>
+          </nav>
+        </footer>}
+      </div>
+    </>}
+  </section>;
 }
 
 function HealthPanel({ liveMode, disabled, onInspect }: {
@@ -841,12 +957,12 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh, stale 
       <div><dt>Método de pago</dt><dd><Method channel={payment.channel} provider={payment.provider} />
         {cardDescription && <small>{cardDescription}</small>}</dd></div>
       {payment.folios.length > 0 && <div><dt>Folios</dt><dd>{payment.folios.join(', ')}</dd></div>}
-      {provider && !mercadoPago && <div><dt>Comisión de ACTV</dt><dd>{money(provider.commission, 'MXN')}</dd></div>}
+      {payment.channel !== 'cash' && <div><dt>{provider?.commission != null && !mercadoPago ? 'Comisión de ACTV confirmada por Stripe' : 'Comisión de ACTV en la orden'}</dt><dd>{money(!mercadoPago && provider?.commission != null ? provider.commission : payment.application_fee_amount, 'MXN')}</dd></div>}
       {provider && !mercadoPago && <div><dt>Comisión de Stripe e impuestos</dt><dd>{money(provider.stripeFees, provider.balanceCurrency ?? 'MXN')}</dd></div>}
-      {provider && !mercadoPago && <div><dt>Importe neto del pago</dt><dd>{money(provider.organizerNet, provider.balanceCurrency ?? 'MXN')}</dd></div>}
+      {provider && !mercadoPago && <div><dt>Neto del organizador según Stripe</dt><dd>{money(provider.organizerNet, provider.balanceCurrency ?? 'MXN')}</dd></div>}
     </dl>
     {mercadoPago && payment.captured !== null && !late && <p className={styles.audit}>
-      Consulta las comisiones en Mercado Pago. Las solicitudes compatibles con el entorno de ACTV se gestionan en las opciones de devolución.
+      El organizador recibe el pago en su cuenta. Consulta las comisiones efectivas y los depósitos en Mercado Pago. Las devoluciones de este pedido se gestionan aquí.
     </p>}
     {(stale || details.providerUnavailable) && <p className={styles.audit} role="status">
       Los datos necesitan verificación antes de actuar sobre este cobro.

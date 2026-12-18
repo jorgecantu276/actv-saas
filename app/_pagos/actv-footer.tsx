@@ -93,6 +93,7 @@ export function ActvFooter({ workspaceHref, editorial = false, runner = false, c
         {compact && signup}
         <div className={styles.end}>
           <a href={wordpressSite}>actv.mx <ArrowUpRight size={13} aria-hidden="true" /></a>
+          <Link href="/privacidad">Privacidad y ARCO</Link>
           <a href="#actv-top">Volver arriba <ArrowUp size={14} aria-hidden="true" /></a>
         </div>
       </div>

@@ -13,6 +13,7 @@ import { readExportSnapshot, spreadsheetCell } from '../lib/complete-export';
 import type { AthleteDirectoryFilters } from '../lib/athlete-directory';
 import SaleReceipt from './SaleReceipt';
 import { loadSaleReceipt, type SaleReceipt as SaleReceiptData } from '../lib/sale-receipt';
+import { staffPhoneEntry } from '../lib/staff-athlete-intake';
 import { describePago, puedeReimprimir } from '../lib/eligibilidadFolio';
 import { Download, Users, Edit, Trash2, ArrowUpDown, Mail, Phone, MapPin, Award, Calendar, Timer, FileSpreadsheet, UserCircle, ChevronDown, History, Printer } from 'lucide-react';
 
@@ -62,6 +63,11 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos, onAddA
   };
 
   const historialProcesado = atletaHistorial ? [...atletaHistorial.inscripciones] : [];
+  const historyEventCounts = new Map<string, number>();
+  for (const registration of historialProcesado) {
+    if (registration.evento_id) historyEventCounts.set(registration.evento_id, (historyEventCounts.get(registration.evento_id) ?? 0) + 1);
+  }
+  const repeatedEventGroups = [...historyEventCounts.values()].filter(count => count > 1).length;
   historialProcesado.sort((a, b) => {
     if (ordenHistorial === 'reciente') return new Date(b.eventos?.fecha || 0).getTime() - new Date(a.eventos?.fecha || 0).getTime();
     if (ordenHistorial === 'antiguo') return new Date(a.eventos?.fecha || 0).getTime() - new Date(b.eventos?.fecha || 0).getTime();
@@ -155,7 +161,17 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos, onAddA
     for (const field of fields) {
       const value = formEdicion[field];
       if (value !== undefined && value !== editando?.[field]) {
-        datosParaEnviar[field] = optionalFields.has(field) && !value.trim() ? null : value;
+        if (field === 'telefono' || field === 'telefono_emergencia') {
+          const phone = staffPhoneEntry(value);
+          if (!phone) {
+            setActionError('Revisa el teléfono editado. Usa 10 dígitos o el número completo con clave +52 o +1.');
+            setGuardando(false);
+            return;
+          }
+          datosParaEnviar[field] = phone.country + phone.national;
+        } else {
+          datosParaEnviar[field] = optionalFields.has(field) && !value.trim() ? null : value;
+        }
       }
     }
     if (!Object.keys(datosParaEnviar).length) {
@@ -272,6 +288,9 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos, onAddA
               <span><strong>Club</strong> {atletaHistorial.atleta.club || 'Libre'}</span>
             </div>
             <p className="mb-3 text-sm text-slate-600">{!cargandoHistorial && !errorHistorial ? historialProcesado.length + ' inscripciones visibles en las carreras a las que tienes acceso.' : 'Historial de las carreras a las que tienes acceso.'}</p>
+            {manager && repeatedEventGroups > 0 && <p className="mb-3 border border-[var(--actv-rule)] p-3 text-sm text-slate-700" role="status">
+              Hay varios folios para este perfil en {repeatedEventGroups === 1 ? 'la misma ficha de carrera' : repeatedEventGroups + ' fichas de carrera'}. Revisa sus estados y recibos antes de hacer una corrección.
+            </p>}
             <div className="mb-4 flex-shrink-0">
               <div className="relative">
                 <ArrowUpDown className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
@@ -298,7 +317,10 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos, onAddA
                 historialProcesado.map((insc) => (
                   <div key={insc.id} className="bg-slate-50 border border-slate-200 p-4 rounded-2xl flex flex-col hover:border-slate-300 transition-colors">
                     <div className="flex justify-between items-start mb-2">
-                      <h4 className="font-bold text-slate-900 text-sm leading-tight pr-2">{insc.eventos?.nombre_carrera}</h4>
+                      <div>
+                        <h4 className="font-bold text-slate-900 text-sm leading-tight pr-2">{insc.eventos?.nombre_carrera}</h4>
+                        {manager && (historyEventCounts.get(insc.evento_id) ?? 0) > 1 && <p className="mt-1 text-xs font-semibold text-slate-600">Más de un folio en esta ficha de carrera</p>}
+                      </div>
                       <span className="font-black text-red-600 text-sm bg-white px-2 py-0.5 rounded border border-slate-100 shadow-sm">{insc.folio_asignado}</span>
                     </div>
                     <div className="flex items-center text-[10px] text-slate-500 font-bold uppercase tracking-wider mb-2">

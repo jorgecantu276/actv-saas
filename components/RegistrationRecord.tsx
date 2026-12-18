@@ -120,7 +120,13 @@ function RegistrationRecordBody({ registrationId, onChanged }: {
       <p className="text-sm">Revisión {record.revision} · {record.provenance === 'accepted_order' ? 'Datos conservados al aceptar la orden' : 'Datos retenidos; aceptación histórica incompleta o desconocida'}</p>
       {!editing && <dl className={styles.recordValues}>{participantFields.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{record.effective.participant[key] || 'No registrado'}</dd></div>)}</dl>}
       <p className="text-sm">Paquete: {record.effective.package?.name ?? 'No registrado'} · Evento: {record.effective.event?.name ?? record.event_id}</p>
-      <p className="text-sm">Consentimiento: {record.original?.consent?.status === 'accepted' ? 'Aceptación registrada con la versión presentada' : 'Sin evidencia de aceptación registrada'}</p>
+      <p className="text-sm">Documentos de inscripción: {record.original?.consent?.status === 'accepted'
+        ? record.original?.channel === 'online'
+          ? 'Declaración de compra en línea registrada con su versión. Autoría personal pendiente de verificar.'
+          : record.original?.consent?.actor
+            ? 'Declaración comunicada al personal y registrada con su versión.'
+            : 'Declaración registrada con su versión. Responsable sin identificar.'
+        : 'Sin evidencia de aceptación registrada'}</p>
       {record.can_correct && !editing && <button data-actv-command="secondary" ref={editButton} type="button" className={styles.checkInAction} onClick={() => { returnToEditButton.current = true; setEditing(true); }}>Corregir datos con motivo</button>}
       {record.can_correct && editing && <form ref={editor} onSubmit={event => { event.preventDefault(); void save(); }} className={styles.recordEditor}>
         <p className="text-sm">Una corrección ajusta datos de esta inscripción. El historial conserva sus valores originales.</p>
@@ -135,7 +141,8 @@ function RegistrationRecordBody({ registrationId, onChanged }: {
       <details data-console-disclosure><summary data-actv-disclosure><FileText size={19} aria-hidden="true" /> Valores aceptados originalmente</summary>{record.original ? <div data-console-disclosure-body className="space-y-3">
         <dl className="grid gap-2 sm:grid-cols-2">{participantFields.map(([key, label]) => <div key={key}><dt className="text-xs text-slate-500">{label}</dt><dd className="text-sm">{record.original?.participant?.[key] || 'Desconocido'}</dd></div>)}</dl>
         <p className="text-sm">Paquete: {record.original.package?.name ?? 'Desconocido'} · Fecha del evento: {record.original.event?.date ?? 'Desconocida'}</p>
-        <p className="text-sm">Aceptación registrada: {record.original.accepted_at ? new Date(record.original.accepted_at).toLocaleString('es-MX') : 'Sin fecha conocida'}</p>
+        <p className="text-sm">Fecha del registro de la orden: {record.original.accepted_at ? new Date(record.original.accepted_at).toLocaleString('es-MX') : 'Sin fecha conocida'}</p>
+        {record.original.consent?.actor && <p className="text-sm break-all">Identidad de personal que registró la declaración: {record.original.consent.actor}</p>}
         <p className="text-sm">Aviso: {record.original.consent?.notice_version ?? 'Sin versión aceptada conocida'} · Condiciones: {record.original.consent?.waiver_version ?? 'Sin versión aceptada conocida'}</p>
       </div> : <p data-console-disclosure-body className="text-sm">Desconocidos. Los datos observados al incorporar el registro no prueban una aceptación anterior.</p>}</details>
       <details data-console-disclosure><summary data-actv-disclosure><History size={19} aria-hidden="true" /> Historial de correcciones ({record.corrections.length})</summary><div data-console-disclosure-body>{record.corrections.length === 0 && <p>Sin correcciones registradas.</p>}{record.corrections.map(change => <article key={change.request_id} className="mt-3 border-t py-3 text-sm"><p>Revisión {change.revision} · {change.reason}</p><p className="break-all text-xs">{new Date(change.happened_at).toLocaleString('es-MX')} · Responsable: {change.actor}</p>

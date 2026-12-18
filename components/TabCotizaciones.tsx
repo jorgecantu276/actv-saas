@@ -7,6 +7,7 @@ import type { QuoteRequest } from '../lib/quote-request';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import OperationsDialog, { OperationsConfirm } from './OperationsDialog';
+import QuoteFollowupDialog, { quoteStateLabel, quoteStates } from './QuoteFollowupDialog';
 import { supabase } from '../lib/supabase';
 import { createStaffRecord, type StaffCreation } from '../lib/staff-record-create';
 import { whatsappNumber } from '../lib/actv-whatsapp-number';
@@ -40,6 +41,8 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
   const [servicios, setServicios] = useState<Service[]>([]);
   const [cotizaciones, setCotizaciones] = useState<Quote[]>([]);
   const [quoteHistoryTotal, setQuoteHistoryTotal] = useState(0);
+  const [followupQuote, setFollowupQuote] = useState<Quote | null>(null);
+  const [quoteState, setQuoteState] = useState('');
   const [quoteHistoryLoading, setQuoteHistoryLoading] = useState(true);
   const [quoteHistoryError, setQuoteHistoryError] = useState(false);
   const [quoteRequests, setQuoteRequests] = useState<QuoteRequest[]>([]);
@@ -147,7 +150,7 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
         try {
           const { data, error } = await supabase.rpc('actv_quote_history', {
             p_offset: (paginaActual - 1) * cotizacionesPorPagina, p_limit: cotizacionesPorPagina,
-            p_query: busquedaCotizacion.trim(), p_sort: ordenCotizacion,
+            p_query: busquedaCotizacion.trim(), p_sort: ordenCotizacion, p_state: quoteState,
           }).abortSignal(controller.signal);
           if (controller.signal.aborted) return;
           if (error || !Array.isArray(data?.rows) || !Number.isSafeInteger(Number(data?.total))) throw new Error('History unavailable');
@@ -161,7 +164,7 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
       })();
     }, 180);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [userRole, paginaActual, busquedaCotizacion, ordenCotizacion, quoteReload]);
+  }, [userRole, paginaActual, busquedaCotizacion, ordenCotizacion, quoteState, quoteReload]);
 
   function updateInbox(query: string, archived: boolean, offset: number) {
     setQuoteRequestsLoading(true);
@@ -542,13 +545,13 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
               <h2 className="text-xl font-black text-slate-900 tracking-tight flex items-center">
                 <FileText className="mr-2.5 text-slate-900 w-6 h-6" /> Cotizaciones guardadas
               </h2>
-              <p className="text-xs font-medium text-slate-500 mt-1">Busca por cliente, carrera o folio.</p>
+              <p className="text-xs font-medium text-slate-500 mt-1">Busca por cliente, carrera, folio o estado comercial.</p>
             </div>
 
           </div>
 
           {/* BARRA DE BÚSQUEDA Y FILTROS */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-8">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mt-5">
             <div className="md:col-span-2 relative group">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 group-focus-within:text-slate-900 transition-colors" />
               <input data-actv-field
@@ -573,8 +576,15 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
               </select>
               <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
             </div>
+            <select className="actv-control" aria-label="Filtrar por estado de cotización" value={quoteState}
+              onChange={event => { setQuoteHistoryLoading(true); setQuoteState(event.target.value); setPaginaActual(1); }}>
+              <option value="">Todos los estados</option>{quoteStates.map(state => <option key={state}>{state}</option>)}
+            </select>
           </div>
         </div>
+
+        {followupQuote && <QuoteFollowupDialog quote={followupQuote} onDismiss={() => setFollowupQuote(null)}
+          onUpdated={() => setQuoteReload(value => value + 1)} />}
 
         {/* TABLA PRINCIPAL */}
         <div className="bg-white rounded-3xl ring-1 ring-slate-200 overflow-hidden shadow-sm">
@@ -587,7 +597,8 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
                   <th role="columnheader" className="px-6 py-4 font-bold text-slate-700 uppercase text-[10px] tracking-widest">Evento / Fecha Meta</th>
                   <th role="columnheader" className="px-6 py-4 font-bold text-slate-700 uppercase text-[10px] tracking-widest">Cliente Corporativo</th>
                   <th role="columnheader" className="px-6 py-4 font-bold text-slate-700 uppercase text-[10px] tracking-widest text-center">Asistentes</th>
-                  <th role="columnheader" className="px-6 py-4 font-bold text-slate-700 uppercase text-[10px] tracking-widest text-right">Total Neto</th>
+                  <th role="columnheader" className="px-6 py-4 font-bold text-slate-700 uppercase text-[10px] tracking-widest text-right">Importe cotizado</th>
+                  <th role="columnheader" className="px-6 py-4 font-bold text-slate-700 uppercase text-[10px] tracking-widest">Estado</th>
                   <th role="columnheader" className="px-6 py-4 font-bold text-slate-700 uppercase text-[10px] tracking-widest text-right">Acciones</th>
                 </tr>
               </thead>
@@ -605,9 +616,11 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
                       <p className="text-[10px] text-slate-400 font-black uppercase mt-0.5 bg-slate-100 w-fit px-1.5 rounded">{c.clientes?.empresa_o_club || 'Particular'}</p>
                     </td>
                     <td role="cell" className="px-6 py-4 text-center font-bold text-slate-600 text-base"><span data-record-label aria-hidden="true">Asistentes</span>{c.asistentes_esperados.toLocaleString()}</td>
-                    <td role="cell" className="px-6 py-4 text-right font-black text-slate-900 text-base"><span data-record-label aria-hidden="true">Total neto</span>${parseFloat(String(c.total || 0)).toLocaleString('es-MX')}</td>
+                    <td role="cell" className="px-6 py-4 text-right font-black text-slate-900 text-base"><span data-record-label aria-hidden="true">Importe cotizado</span>${parseFloat(String(c.total || 0)).toLocaleString('es-MX')}</td>
+                    <td role="cell" className="px-6 py-4 text-sm font-semibold"><span data-record-label aria-hidden="true">Estado</span>{quoteStateLabel(c.estado)}</td>
                     <td data-record-cell="actions" role="cell" className="px-6 py-4 text-right">
                       <div data-console-quote-actions>
+                        <button type="button" data-actv-command="secondary" onClick={() => setFollowupQuote(c)} aria-label={`Seguimiento de cotización COT-${String(c.folio).padStart(4,'0')}`}>Seguimiento</button>
                         <button data-actv-command="secondary" onClick={() => enviarWhatsApp(c)} title="Enviar Resumen WhatsApp">
                           <MessageCircle size={16} aria-hidden="true" /> WhatsApp
                         </button>
@@ -845,7 +858,7 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
               <div className="border-t border-[var(--actv-rule)] pt-6 mt-8 relative z-10">
                 <div className="flex justify-between items-end mb-6"><span className="text-xs font-black text-[var(--actv-neutral)] uppercase tracking-wider">Total Neto</span><span className="text-3xl font-black text-[var(--actv-focus)] tracking-tighter">${total.toLocaleString('es-MX')}</span></div>
                 <button data-actv-command="primary" type="submit" form="formCot" disabled={guardando || !formCotizacion.cliente_id || serviciosSeleccionados.length === 0} className="w-full">
-                  {guardando ? 'Guardando...' : 'Confirmar Presupuesto'}
+                  {guardando ? 'Guardando...' : 'Guardar cotización'}
                 </button>
               </div>
             </div>

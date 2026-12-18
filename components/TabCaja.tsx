@@ -7,6 +7,8 @@ import type { Athlete, RaceEvent } from '../lib/legacy-types';
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '../lib/supabase';
 import { createStaffRecord, type StaffCreation } from '../lib/staff-record-create';
+import { intakeIdentityKey, needsIntakeReview, reviewStaffAthlete, sameAthleteName, staffPhone, staffPhoneEntry, type IntakeReview } from '../lib/staff-athlete-intake';
+import AthleteIdentityReview from './AthleteIdentityReview';
 import SaleReceipt from './SaleReceipt';
 import { loadSaleReceipt, type SaleReceipt as SaleReceiptData } from '../lib/sale-receipt';
 import { PlusCircle, X, UserPlus, Printer, Check } from 'lucide-react';
@@ -84,6 +86,7 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
   useEffect(()=>{selectionMaximum.current=selectionLimit;},[selectionLimit]);
   const [quickRegistrationError, setQuickRegistrationError] = useState('');
   const quickDialog = useRef<HTMLDialogElement>(null);
+  const [quickReview, setQuickReview] = useState<IntakeReview | null>(null);
   const participantSearch = useRef<HTMLInputElement>(null);
 
   const [idReimpresion, setIdReimpresion] = useState('');
@@ -104,9 +107,18 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
     telefono_emergencia: '', fecha_nacimiento: '', club: ''
   });
 
+  const quickIdentity = {
+    nombre: formQuickAtleta.nombre.trim(), apellido: formQuickAtleta.apellido.trim(),
+    telefono: staffPhone(ladaTelefono, formQuickAtleta.telefono) ?? '',
+    fecha_nacimiento: formQuickAtleta.fecha_nacimiento,
+  };
+  const quickReviewKey = intakeIdentityKey(quickIdentity);
+  const visibleQuickReview = quickReview?.key === quickReviewKey ? quickReview : null;
+
   const athleteQuery = busquedaAtleta.trim();
   const phoneQuery = /^[\d+() .-]+$/.test(athleteQuery) && athleteQuery.replace(/\D/g,'').length >= 7;
-  const sharedContactResults = phoneQuery && searchResult?.query === athleteQuery && searchResult.offset === searchOffset && searchResult.total > 1;
+  const multipleSearchResults = searchResult?.query === athleteQuery && searchResult.offset === searchOffset && searchResult.total > 1;
+  const sharedContactResults = phoneQuery && multipleSearchResults;
   useEffect(() => {
     if (athleteQuery.length < 2) return;
     const request = new AbortController();
@@ -124,7 +136,7 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
   useEffect(() => {
     const request = new AbortController();
     void supabase.from('clubes').select('nombre').abortSignal(request.signal).then(({ data }) => {
-      if (!request.signal.aborted && data) setClubesDB(data.map(club => club.nombre));
+      if (!request.signal.aborted && data) setClubesDB(data.map(club => club.nombre).sort((a,b) => a.localeCompare(b,'es',{numeric:true,sensitivity:'base'})));
     });
     return () => request.abort();
   }, []);
@@ -199,8 +211,8 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
     selectedParticipants.current.add(atleta.id);
     setUnselectedIntake(previous=>previous?.id===atleta.id ? null : previous);
     setAtletasSeleccionados(rows => rows.some(row => row.id === atleta.id) ? rows : [...rows, atleta]);
-    // Keep shared-contact results available when a family or team buys several folios.
-    if (!sharedContactResults) {setBusquedaAtleta('');setSearchOffset(0);}
+    // Keep matching family, club or name results available for the next participant.
+    if (!multipleSearchResults) {setBusquedaAtleta('');setSearchOffset(0);}
     participantSearch.current?.focus();
     return true;
   }
@@ -218,18 +230,14 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
     if (selectedParticipants.current.size + checkingParticipants.current.size >= selectionMaximum.current) {
       return;
     }
-    setLadaTelefono('+52');
-    setLadaEmergencia('+52');
     setQuickRegistrationError('');
-    // A complete typed local telephone can be reused when the lookup has no existing profile.
-    const digits = athleteQuery.replace(/\D/g, '');
-    if (!formQuickAtleta.telefono && /^[\d+() .-]+$/.test(athleteQuery)) {
-      if (digits.length === 10) setFormQuickAtleta(previous => ({ ...previous, telefono: digits }));
-      else if (digits.length === 12 && digits.startsWith('52')) setFormQuickAtleta(previous => ({ ...previous, telefono: digits.slice(2) }));
-      else if (digits.length === 11 && digits.startsWith('1')) {
-        setLadaTelefono('+1');
-        setFormQuickAtleta(previous => ({ ...previous, telefono: digits.slice(1) }));
-      }
+    setQuickReview(null);
+    // Keep the operator's draft and country selection. A complete search can
+    // prefill a fresh form, including an explicit US country code.
+    const phone = staffPhoneEntry(athleteQuery);
+    if (!formQuickAtleta.telefono && phone) {
+      setLadaTelefono(phone.country);
+      setFormQuickAtleta(previous => ({ ...previous, telefono: phone.national }));
     }
     setShowQuickRegister(true);
   }
@@ -249,9 +257,42 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
       setReceiptLoading(false);
     }
   };
+  function resetQuickRegistration() {
+    setAceptoTerminos(false);
+    setFormQuickAtleta({ nombre: '', apellido: '', genero: 'Hombre', telefono: '', email: '', talla_playera: '', ciudad: 'Matamoros', telefono_emergencia: '', fecha_nacimiento: '', club: '' });
+    setLadaTelefono('+52');
+    setLadaEmergencia('+52');
+    setQuickRegistrationError('');
+    setQuickReview(null);
+  }
+
+  async function chooseExistingAthlete(athlete: Athlete) {
+    setEnviando(true);
+    try {
+      const added = selectedParticipants.current.has(athlete.id) || await agregarAtletaLista(athlete);
+      if (!added) setUnselectedIntake({ id: athlete.id, name: [athlete.nombre, athlete.apellido].filter(Boolean).join(' ') });
+      quickDialog.current?.close();
+      resetQuickRegistration();
+    } finally {
+      setEnviando(false);
+      participantSearch.current?.focus();
+    }
+  }
+
   const handleSubmitQuickAtleta = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!aceptoTerminos || checkingParticipants.current.has(quickIntakeReservation)) return;
+    const emergencyPhone = staffPhone(ladaEmergencia, formQuickAtleta.telefono_emergencia);
+    if (!quickIdentity.telefono || !emergencyPhone) {
+      setQuickRegistrationError('El teléfono del atleta y el de emergencia deben tener 10 dígitos y su propia clave de país (+52 o +1).');
+      return;
+    }
+    if (!quickIdentity.nombre || !quickIdentity.apellido || !quickIdentity.fecha_nacimiento ||
+      quickIdentity.nombre.length > 100 || quickIdentity.apellido.length > 100) {
+      setQuickRegistrationError('Verifica el nombre, apellido y fecha de nacimiento del atleta.');
+      return;
+    }
+    if (visibleQuickReview?.candidates.some(candidate => candidate.exact)) return;
     if (!reserveSelection(quickIntakeReservation)) {
       setQuickRegistrationError(selectionLimitMessage(selectionMaximum.current));
       return;
@@ -259,23 +300,33 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
 
     setEnviando(true);
     setQuickRegistrationError('');
-    const telLimpioInput = formQuickAtleta.telefono.replace(/\D/g, '');
-    const telefonoCompletoInput = ladaTelefono + telLimpioInput;
-    const datos: Record<keyof typeof formQuickAtleta, string | null> & { usuario_id?: string | null } = { ...formQuickAtleta };
+    const datos: Record<keyof typeof formQuickAtleta, string | null> & { usuario_id?: string | null } = {
+      ...formQuickAtleta, ...quickIdentity, telefono_emergencia: emergencyPhone, usuario_id: userId,
+    };
     if (!datos.email || datos.email.trim() === '') datos.email = null;
-    if (!datos.fecha_nacimiento || datos.fecha_nacimiento.trim() === '') datos.fecha_nacimiento = null;
     if (!datos.club || datos.club.trim() === '') datos.club = null;
 
-    const emerLimpio = formQuickAtleta.telefono_emergencia.replace(/\D/g, '');
-
-    datos.telefono = telefonoCompletoInput;
-    datos.telefono_emergencia = `${ladaEmergencia}${emerLimpio}`;
-    datos.usuario_id = userId;
-
+    let reviewIntercepted = false;
     try {
-      const { data, error } = await createStaffRecord<Athlete>('atletas', athleteCreation, datos);
-      if (error) setQuickRegistrationError(error);
-      else if (data) {
+      const { data, error } = await createStaffRecord<Athlete>('atletas', athleteCreation, datos, undefined, async () => {
+        if (visibleQuickReview) return null;
+        try {
+          const review = await reviewStaffAthlete(quickIdentity);
+          if (!needsIntakeReview(review)) return null;
+          reviewIntercepted = true;
+          setQuickReview(review);
+          return 'Revisa las fichas existentes.';
+        } catch (failure) {
+          return failure instanceof Error ? failure.message : 'No se pudo verificar el padrón. Vuelve a intentar.';
+        }
+      });
+      if (error && !reviewIntercepted) {
+        setQuickRegistrationError(error);
+        if (error.includes('atleta ya existe')) {
+          try { setQuickReview(await reviewStaffAthlete(quickIdentity)); }
+          catch { /* The server rejection remains visible. */ }
+        }
+      } else if (data) {
         // Release the quick-intake placeholder immediately before reserving the
         // real athlete ID, without yielding another selection a free slot.
         checkingParticipants.current.delete(quickIntakeReservation);
@@ -283,8 +334,7 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
         const added = await agregarAtletaLista(data);
         if (!added) setUnselectedIntake({id:data.id,name:[data.nombre,data.apellido].filter(Boolean).join(' ')});
         quickDialog.current?.close();
-        setAceptoTerminos(false);
-        setFormQuickAtleta({ nombre: '', apellido: '', genero: 'Hombre', telefono: '', email: '', talla_playera: '', ciudad: 'Matamoros', telefono_emergencia: '', fecha_nacimiento: '', club: '' });
+        resetQuickRegistration();
         if (recargarDatos) recargarDatos();
       }
     } catch {
@@ -365,14 +415,14 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
               <p role="status" className="mt-2 text-sm text-slate-600">Prueba otro nombre, teléfono o club. Si no existe una ficha, selecciona Nuevo atleta.</p>
             ) : (
               <div className="mt-2">
-                {sharedContactResults && <p data-console-shared-contact role="status"><strong>{searchResult.total} perfiles encontrados con ese teléfono</strong><span>Comprueba el nombre y la talla de cada participante. Puedes agregar varios a la orden.</span></p>}
+                {sharedContactResults && <p data-console-shared-contact role="status"><strong>{searchResult.total} perfiles encontrados con ese teléfono</strong><span>Un teléfono puede pertenecer a una familia o equipo. Comprueba quién es cada participante y agrega los que necesitas.</span></p>}
               <ul aria-label="Resultados de participantes" className="max-h-60 divide-y divide-slate-100 overflow-auto rounded-lg border border-slate-200">
                 {searchResult.rows.map(athlete => {
                   const added = atletasSeleccionados.some(selected => selected.id === athlete.id);
                   return <li key={athlete.id}>
                     <button data-actv-command="row" type="button" disabled={added || checkingIds.includes(athlete.id) || selectionAtLimit} onClick={() => void agregarAtletaLista(athlete)} className="w-full">
-                      <span><strong>{athlete.nombre} {athlete.apellido}</strong><small className="block text-slate-600">{[athlete.telefono, athlete.talla_playera && 'Talla ' + athlete.talla_playera, athlete.club].filter(Boolean).join(' · ')}</small>{sharedContactResults && searchResult.rows.some(other => other.id !== athlete.id && other.nombre.trim().toLowerCase() === athlete.nombre.trim().toLowerCase() && other.apellido.trim().toLowerCase() === athlete.apellido.trim().toLowerCase()) && athlete.fecha_nacimiento && <small className="block text-slate-600">Nacimiento {athlete.fecha_nacimiento}</small>}</span>
-                      {added ? <span className="flex items-center gap-1"><Check size={18} aria-hidden="true"/>Agregado</span> : <span className="flex items-center gap-1"><PlusCircle size={19} aria-hidden="true"/>{checkingIds.includes(athlete.id)?'Consultando…':'Agregar'}</span>}
+                      <span className="min-w-0 break-words"><strong>{athlete.nombre} {athlete.apellido}</strong><small className="block text-slate-600">{[athlete.telefono, athlete.talla_playera && 'Talla ' + athlete.talla_playera, athlete.club].filter(Boolean).join(' · ')}</small>{searchResult.rows.some(other => other.id !== athlete.id && sameAthleteName(other, athlete)) && athlete.fecha_nacimiento && <small className="block text-slate-600">Nacimiento {athlete.fecha_nacimiento}</small>}</span>
+                      {added ? <span className="flex shrink-0 items-center gap-1 whitespace-nowrap"><Check size={18} aria-hidden="true"/>Agregado</span> : <span className="flex shrink-0 items-center gap-1 whitespace-nowrap"><PlusCircle size={19} aria-hidden="true"/>{checkingIds.includes(athlete.id)?'Consultando…':'Agregar'}</span>}
                     </button>
                   </li>;
                 })}
@@ -456,6 +506,7 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
           <div data-console-dialog-body>
 
             <form onSubmit={handleSubmitQuickAtleta} className="space-y-5" aria-busy={enviando}>
+              <p className="text-sm text-slate-700"><a href="/privacidad" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Aviso de privacidad y derechos ARCO</a></p>
               <fieldset className="space-y-3" disabled={enviando}>
                 <legend className="mb-2 font-semibold">Datos personales</legend>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -500,7 +551,7 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
                       <select className="actv-control" aria-label="Lada del teléfono del atleta" value={ladaTelefono} onChange={e => setLadaTelefono(e.target.value)}>
                         <option value="+52">+52</option><option value="+1">+1</option>
                       </select>
-                      <input id="quick-athlete-phone" className="actv-control" required type="tel" placeholder="Número" value={formQuickAtleta.telefono}
+                      <input id="quick-athlete-phone" className="actv-control" required type="tel" inputMode="tel" autoComplete="tel-national" placeholder="10 dígitos" value={formQuickAtleta.telefono}
                         onChange={e => setFormQuickAtleta({ ...formQuickAtleta, telefono: e.target.value })}/>
                     </div>
                   </div>
@@ -510,7 +561,7 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
                       <select className="actv-control" aria-label="Lada del teléfono de emergencia" value={ladaEmergencia} onChange={e => setLadaEmergencia(e.target.value)}>
                         <option value="+52">+52</option><option value="+1">+1</option>
                       </select>
-                      <input id="quick-athlete-emergency" className="actv-control" type="tel" required placeholder="Número" value={formQuickAtleta.telefono_emergencia}
+                      <input id="quick-athlete-emergency" className="actv-control" type="tel" inputMode="tel" required placeholder="10 dígitos" value={formQuickAtleta.telefono_emergencia}
                         onChange={e => setFormQuickAtleta({ ...formQuickAtleta, telefono_emergencia: e.target.value })}/>
                     </div>
                   </div>
@@ -533,11 +584,19 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
                 </label>
                 <p className="mt-2 text-sm text-slate-600">El corredor declara que asume los riesgos y se encuentra en condiciones óptimas.</p>
               </div>
+              {visibleQuickReview && <AthleteIdentityReview review={visibleQuickReview} busy={enviando}
+                onUse={athlete => void chooseExistingAthlete(athlete)}
+                onSearchDirectory={() => {
+                  setBusquedaAtleta(quickIdentity.nombre + ' ' + quickIdentity.apellido);
+                  setSearchOffset(0);
+                  quickDialog.current?.close();
+                  participantSearch.current?.focus();
+                }} searchLabel="Buscar por nombre" />}
               {quickRegistrationError && <p role="alert" className="actv-feedback rounded-lg bg-red-50 p-3 text-sm text-red-900">{quickRegistrationError}</p>}
               {!enviando && selectionAtLimit && <p role="status" className="text-sm text-slate-700">{selectionLimitMessage(selectionLimit)}</p>}
-              <button data-actv-command="primary" type="submit" disabled={enviando || !aceptoTerminos || selectionAtLimit}
+              <button data-actv-command="primary" type="submit" disabled={enviando || !aceptoTerminos || selectionAtLimit || Boolean(visibleQuickReview?.candidates.some(candidate => candidate.exact))}
                 className="w-full">
-                {enviando ? 'Guardando atleta…' : 'Guardar y agregar a la orden'}
+                {enviando ? 'Guardando atleta…' : visibleQuickReview && !visibleQuickReview.candidates.some(candidate => candidate.exact) ? 'Guardar como persona distinta' : 'Guardar y agregar a la orden'}
               </button>
             </form>
           </div>

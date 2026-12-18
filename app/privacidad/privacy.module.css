@@ -1,0 +1,18 @@
+.document {
+  max-width: 840px;
+  padding-block: clamp(2rem, 6vw, 4.5rem);
+  color: var(--actv-ink);
+}
+.document h1 { font-size: clamp(2rem, 5vw, 3.4rem); line-height: 1.1; font-weight: 800; }
+.version { color: var(--actv-neutral); font-size: .95rem; margin-top: .5rem; }
+.identity { margin-block: 1.75rem; border-top: 1px solid var(--actv-rule); }
+.identity > div { display: grid; grid-template-columns: minmax(9rem, 1fr) 2fr; gap: .65rem; padding-block: .9rem; border-bottom: 1px solid var(--actv-rule); }
+.identity dt { font-weight: 700; }
+.identity dd, .text, .rights { margin: 0; overflow-wrap: anywhere; }
+.identity a { text-decoration: underline; text-underline-offset: .18em; }
+.text { white-space: pre-wrap; font-size: 1rem; line-height: 1.7; }
+.rights, .pending { margin-block-start: 2rem; border-top: 1px solid var(--actv-rule); padding-block-start: 1.25rem; }
+.rights h2, .pending h2 { font-size: 1.5rem; font-weight: 750; }
+.rights p, .pending p { margin-block: .8rem; line-height: 1.65; }
+.rights a { margin-top: .5rem; display: inline-flex; }
+@media (max-width: 540px) { .identity > div { grid-template-columns: 1fr; gap: .2rem; } }

@@ -32,6 +32,7 @@ export async function createStaffRecord<T>(
   operation: { current: StaffCreation | null },
   payload: Payload,
   olderPayload?: Payload,
+  beforeNewAttempt?: () => Promise<string | null>,
 ): Promise<{ data: T | null; error: string | null }> {
   try {
     const { data, error: sessionError } = await supabase.auth.getSession();
@@ -51,6 +52,10 @@ export async function createStaffRecord<T>(
       }
       operation.current = pending;
       return { data: null, error: 'Hay un guardado pendiente de confirmar. Vuelve a introducir los mismos datos para recuperar ese intento.' };
+    }
+    if (!pending && beforeNewAttempt) {
+      const reason = await beforeNewAttempt();
+      if (reason) return { data: null, error: reason };
     }
     const current = pending ?? { id: crypto.randomUUID(), fingerprint, actor };
     operation.current = current;
