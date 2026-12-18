@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
+import { createClient } from '@supabase/supabase-js';
 import { verifyBaselineParity } from '../tests/staging/baseline-parity.mjs';
 import { assertLocalDockerEndpoint, ensureOwnedLoopbackBindings } from './staging-bindings.mjs';
 
@@ -188,7 +189,22 @@ async function assertBaseline(db, catalog) {
     actualAuthTrigger: true, actualStorageProtection: true, legacyCleanupJob: 'registered_inactive' };
 }
 
-async function resetApplicationOnly(db, adminDb, catalog) {
+async function platformResetFingerprint(db) {
+  const { rows } = await db.query(`select jsonb_build_object(
+    'globalDefaults',(select coalesce(jsonb_agg(jsonb_build_object('owner',r.rolname,'kind',d.defaclobjtype,
+      'acl',array(select acl::text from unnest(d.defaclacl) acl order by acl::text)) order by r.rolname,d.defaclobjtype),'[]'::jsonb)
+      from pg_default_acl d join pg_roles r on r.oid=d.defaclrole where d.defaclnamespace=0),
+    'storagePolicies',(select jsonb_agg(to_jsonb(p) order by p.tablename,p.policyname)
+      from pg_policies p where p.schemaname='storage' and p.tablename in ('objects','buckets')),
+    'storageRls',(select jsonb_agg(jsonb_build_object('table',c.relname,'rls',c.relrowsecurity) order by c.relname)
+      from pg_class c where c.relnamespace='storage'::regnamespace and c.relname in ('objects','buckets')),
+    'storageBuckets',(select jsonb_agg(jsonb_build_object('id',id,'name',name,'public',public,
+      'file_size_limit',file_size_limit,'allowed_mime_types',allowed_mime_types) order by id) from storage.buckets)
+    ) as structure`);
+  return rows[0].structure;
+}
+
+async function resetApplicationOnly(db, adminDb, catalog, status, platformBaseline) {
   const counts = (await db.query(`select (select count(*) from auth.users)::int as users,
     (select count(*) from storage.objects)::int as objects`)).rows[0];
   assert.equal(counts.users, 0, 'Clean phase must contain no Auth fixtures before controlled reset');
@@ -197,17 +213,43 @@ async function resetApplicationOnly(db, adminDb, catalog) {
   await db.query('update storage.buckets set name=$2,public=$3,file_size_limit=$4,allowed_mime_types=$5 where id=$1',
     [bucket.id,bucket.name,bucket.public,bucket.file_size_limit,bucket.allowed_mime_types]);
   await db.query('drop trigger if exists on_auth_user_created on auth.users');
-  // Additive candidate policies depend on application functions; remove only
-  // this candidate's named policies before recreating its owned schemas.
-  const candidatePolicies = await db.query("select policyname from pg_policies where schemaname='storage' and tablename='objects' and policyname like 'actv_evidence_%'");
-  for (const { policyname } of candidatePolicies.rows) {
-    await db.query('drop policy ' + '"' + policyname.replaceAll('"', '""') + '" on storage.objects');
+  // The clean phase installs policies on managed schemas, including guards
+  // without dependencies on application functions. Remove the exact candidate
+  // policies before recreating its owned schemas; managed policies stay intact.
+  const candidateStoragePolicies = {
+    objects: ['actv_evidence_read','actv_evidence_upload','actv_evidence_guard','actv_evidence_no_update',
+      'actv_evidence_no_delete','actv_evidence_anon_guard','calendar_flyer_read','calendar_flyer_upload',
+      'calendar_flyer_remove','calendar_flyer_read_guard','calendar_flyer_upload_guard',
+      'calendar_flyer_remove_guard','calendar_flyer_no_replace'],
+    buckets: ['actv_private_bucket_insert_guard','actv_private_bucket_update_guard','actv_private_bucket_delete_guard'],
+  };
+  for (const [table, policies] of Object.entries(candidateStoragePolicies)) {
+    for (const policy of policies) await db.query(`drop policy if exists ${policy} on storage.${table}`);
+  }
+  // Migration 151 creates this empty bucket. Use the actual owned local
+  // Storage service to delete it with its managed protection trigger intact.
+  assertLoopback(status.API_URL, 'Storage API');
+  const storageAdmin = createClient(status.API_URL, status.SERVICE_ROLE_KEY,
+    { auth: { persistSession: false, autoRefreshToken: false } });
+  const removed = await storageAdmin.storage.deleteBucket('calendar-flyers');
+  assert.equal(removed.error, null, 'Remove the clean-phase empty calendar bucket through local Storage');
+  assert.equal((await db.query("select 1 from storage.buckets where id='calendar-flyers'")).rowCount, 0);
+  // Migration 159 enables bucket RLS when the installed baseline has it off.
+  // Restore that captured local platform flag if the clean phase changed it.
+  const legacyBucketRls = platformBaseline.storageRls.find(row => row.table === 'buckets').rls;
+  const currentBucketRls = (await db.query("select relrowsecurity from pg_class where oid='storage.buckets'::regclass")).rows[0].relrowsecurity;
+  if (currentBucketRls !== legacyBucketRls) {
+    await adminDb.query(`alter table storage.buckets ${legacyBucketRls ? 'enable' : 'disable'} row level security`);
   }
   for (const policy of catalog.metadata.policies.filter(row => row.schema === 'storage')) {
     const quote = value => '"' + value.replaceAll('"', '""') + '"';
     await db.query(`drop policy if exists ${quote(policy.name)} on storage.objects`);
   }
   await db.query('drop schema if exists actv_payments cascade; drop schema public cascade;');
+  // The schema-local ACLs disappear with public, but migration 159 also
+  // removed the postgres global implicit PUBLIC function grant. Restore the
+  // legacy creation default only inside this disposable clean/adoption reset.
+  await db.query('alter default privileges for role postgres grant execute on functions to public;');
   // This matches the fresh production namespace owner/ACL; public objects are
   // still created by postgres, while pg_database_owner owns the namespace.
   await adminDb.query('create schema public authorization pg_database_owner; grant usage on schema public to public;');
@@ -272,6 +314,7 @@ export async function runFullStaging() {
     await applyLegacyBaseline(db, adminDb, catalog);
     evidence.baseline = await assertBaseline(db, catalog);
     evidence.baseline.parity = await verifyBaselineParity(db, catalog);
+    const platformBaseline = await platformResetFingerprint(db);
     await db.query('create policy codex_unexpected_permissive on public.clubes for select to anon using (true)');
     try {
       await assert.rejects(() => verifyBaselineParity(db, catalog), error =>
@@ -285,11 +328,13 @@ export async function runFullStaging() {
     await migrate();
     const cleanFingerprint = await schemaFingerprint(db);
     evidence.phases.push({ name: 'clean_full_schema', status: 'passed', schemaFingerprintSha256: cleanFingerprint });
-    await resetApplicationOnly(db, adminDb, catalog);
+    await resetApplicationOnly(db, adminDb, catalog, status, platformBaseline);
     await applyLegacyBaseline(db, adminDb, catalog);
     await assertBaseline(db, catalog);
     const adoptionBaseline = await verifyBaselineParity(db, catalog);
     assert.equal(adoptionBaseline.actualApplicationFingerprintSha256, evidence.baseline.parity.actualApplicationFingerprintSha256);
+    assert.deepEqual(await platformResetFingerprint(db), platformBaseline, 'Clean reset restores global defaults and managed Storage state');
+    evidence.baseline.managedPlatformResetRestored = true;
     const { seedLegacyState, verifyStaffLifecycle } = await import('../tests/staging/staff-contracts.mjs');
     const context = { db, apiUrl: status.API_URL, anonKey: status.ANON_KEY, serviceKey: status.SERVICE_ROLE_KEY };
     console.log('[full-staging] Retained-data adoption and actual Auth/Storage lifecycle contracts');
