@@ -122,12 +122,13 @@ type CajaProps = {
   remainingCapacity?: number | null;
   onLock: (locked: boolean) => void;
   onReceipt: (order: StaffOrder, cart: Cart, method: Channel) => void | Promise<void>;
+  onDuplicate: (eventId: string, athleteIds: string[]) => Promise<void>;
 };
 export default function CajaCobros(props: CajaProps) {
   const ready = useClientReady();
   return ready ? <CajaBody key={props.userId} {...props} /> : null;
 }
-function CajaBody({ eventId, userId, cart, estimate, remainingCapacity, onLock, onReceipt, children, saleBlock, receiptLookup }: CajaProps) {
+function CajaBody({ eventId, userId, cart, estimate, remainingCapacity, onLock, onReceipt, onDuplicate, children, saleBlock, receiptLookup }: CajaProps) {
   const key = `actv-caja-cobro:${userId}`;
   const [restored] = useState(() => {
     try { const saved = sessionStorage.getItem(key); return { draft: saved ? JSON.parse(saved) as Draft : null, failed: false }; }
@@ -268,6 +269,11 @@ function CajaBody({ eventId, userId, cart, estimate, remainingCapacity, onLock, 
       // A PostgreSQL statement error rolls back that request. Transport and gateway
       // errors preserve its original key so the operator can recover the same order.
       if (error.code === 'P0001' || error.code === '42501' || error.code?.startsWith('22')) storeDraft(null);
+      if (error.code === 'P0001' && error.message.includes('Atleta ya inscrito en esta carrera')) {
+        await onDuplicate(current.cart.eventId,current.cart.items.map(item=>item.athlete_id));
+        setTool('recovery');
+        throw new Error('Un participante ya tiene inscripción o una reserva activa. Consulta el folio u orden existente antes de repetir el cobro.');
+      }
       throw error;
     }
     storeDraft({ ...current, order: readOrder(data as StaffOrder) });
@@ -524,7 +530,7 @@ function CajaBody({ eventId, userId, cart, estimate, remainingCapacity, onLock, 
       </p>}
       <div className={station.saleGrid}>
       {children}
-      <section ref={orderPanel} tabIndex={-1} className={`space-y-4 ${station.order}`} aria-label="Cobro y emisión de folios">
+      <section id="caja-payment-panel" ref={orderPanel} tabIndex={-1} className={`space-y-4 ${station.order}`} aria-label="Cobro y emisión de folios">
         <div className={station.paymentTop}>
           <div className={station.totals} aria-live="polite">
             <h3>{order ? 'Total de la orden' : 'Total estimado'}</h3>

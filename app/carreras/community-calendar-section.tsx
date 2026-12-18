@@ -22,7 +22,7 @@ export function CommunityCalendar({ entries, terms = [] }: { entries: PublicComm
   const firstUpcomingMonth = ordered.find(entry => entry.event_date >= today)?.event_date.slice(0, 7);
 
   return <>
-    <p className={styles.calendarSource}>Matamoros y alrededores · Carreras pedestres, ciclismo y triatlón</p>
+    <p className={styles.calendarSource}>Matamoros y alrededores · Carreras pedestres, ciclismo y triatlón · {entries.length} {entries.length === 1 ? 'evento' : 'eventos'}</p>
     <div className={styles.publishedMonths}>
       {Array.from(months, ([month, races], index) => (
         <details key={month} open={terms.length > 0 || month === firstUpcomingMonth || (!firstUpcomingMonth && index === 0) || races.some(race => openRegistrationOptions(race.registrationOptions).length > 0)}>
@@ -42,6 +42,7 @@ export function CommunityCalendar({ entries, terms = [] }: { entries: PublicComm
                   <h3>{race.name}</h3>
                   {logistics && <p>{logistics}</p>}
                   {race.status !== 'scheduled' && <p className={styles.communityStatus}>{calendarStatuses[race.status]}</p>}
+                  {race.status === 'scheduled' && purchases.length === 0 && <p>Fecha programada · Compra de folio no disponible aquí</p>}
                 </div>
                 {(race.flyerUrl || purchases.length > 0) && <div className={styles.communityActions}>
                   {race.flyerUrl && <a className={styles.communityFlyer} href={race.flyerUrl} aria-label={'Ver flyer de ' + race.name}>

@@ -12,6 +12,13 @@ import { UserCog, UserPlus, Trash2, Edit, Mail, Briefcase, Lock, Search, Phone, 
 
 type StaffAccess = StaffProfile & { staff_active: boolean; staff_pending: boolean };
 
+const roleDescriptions: Record<string,string> = {
+  'Cajero': 'Caja, folios y entrega de kits en sus carreras asignadas.',
+  'Moderador': 'Responsable de sus carreras: caja, folios, kits, reportes y edición de lugar, hora y entrega de kits.',
+  'PDV ACTV': 'Caja y operación de ventas en todas las carreras.',
+  'Administrador': 'Administración general de ACTV, incluidos carreras, pagos, reembolsos y accesos de personal.',
+};
+
 export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'eventos'>) {
   // Para evitar errores de hidratación con createPortal en Next.js
   const isMounted = useClientReady();
@@ -89,7 +96,8 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
       : await crearAccesoUsuario(form, session?.access_token ?? '', pendingUserId);
 
     if (resultado.success) {
-      setCreateFeedback({text: "Usuario y acceso activados con éxito.", error: false});
+      setCreateFeedback({text: ['Moderador','Cajero'].includes(form.rol) && !form.eventos_asignados.length
+        ? 'Cuenta guardada. Asigna una carrera para habilitar la operación.' : 'Usuario y acceso activados con éxito.', error: false});
       setPendingUserId(undefined);
       setUseExistingAccount(false);
       setForm({ nombre_completo: '', telefono: '', email: '', password: '', confirmPassword: '', rol: 'Cajero', eventos_asignados: [] });
@@ -256,13 +264,14 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
               <label className="text-sm font-semibold text-slate-700">Rol de Usuario *</label>
               <div className="relative group">
                 <select data-actv-field aria-label="Rol operativo" value={form.rol} onChange={(e) => setForm({...form, rol: e.target.value, eventos_asignados: []})} className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3.5 focus:border-slate-400 text-sm font-black text-slate-900 appearance-none cursor-pointer">
-                  <option value="Cajero">Cajero (Venta Restringida)</option>
-                  <option value="PDV ACTV">PDV ACTV (Acceso Total Ventas)</option>
-                  <option value="Moderador">Moderador de Carrera</option>
+                  <option value="Cajero">Cajero</option>
+                  <option value="PDV ACTV">PDV ACTV</option>
+                  <option value="Moderador">Moderador de carrera</option>
                   <option value="Administrador">Administrador</option>
                 </select>
                 <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
               </div>
+              <p className="text-sm text-slate-700">{roleDescriptions[form.rol]}</p>
             </div>
 
             {/* SECCIÓN REACTIVA DE ASIGNACIÓN DE EVENTOS (AUTO-ADD) */}
@@ -285,7 +294,7 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
                 </div>
 
                 <div className="flex flex-wrap gap-2 pt-1">
-                  {form.eventos_asignados.length === 0 && <span className="text-[10px] text-slate-400 font-bold italic">No hay carreras asignadas aún.</span>}
+                  {form.eventos_asignados.length === 0 && <p className="text-sm text-slate-700">Sin carreras asignadas, la cuenta no podrá operar ni consultar los directorios.</p>}
                   {form.eventos_asignados.map(id => {
                     const evt = eventos?.find((e) => e.id === id);
                     return evt ? (
@@ -311,7 +320,7 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
         {/* COLUMNA DER: LISTADO Y CONTROL                            */}
         {/* ========================================================= */}
         <div data-console-staff-list>
-          {listError && <p role="alert" className="text-sm text-red-700">{listError}</p>}
+          {listError && <div role="alert" className="text-sm text-red-700">{listError} <button data-actv-command="text" type="button" onClick={()=>void cargarUsuarios()}>Reintentar</button></div>}
           <div className="relative group">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400 group-focus-within:text-slate-900 transition-colors" />
             <input data-actv-field
@@ -327,6 +336,7 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
             {visibleStaff.map((u) => {
               const rL = u.rol?.toLowerCase() ?? "";
               const rolUI = !u.staff_active ? (u.staff_pending ? 'Pendiente de activación' : 'Sin acceso') : rL.includes('admin') ? 'Administrador' : rL.includes('pdv') ? 'PDV ACTV' : rL.includes('moderad') ? 'Moderador' : 'Cajero';
+              const awaitingAssignment = Boolean(u.staff_active && ['Moderador','Cajero'].includes(rolUI) && !u.eventos_asignados?.length);
 
               return (
               <div key={u.id} data-console-staff-row>
@@ -342,9 +352,10 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
                     </div>
 
                     <div className="flex flex-wrap gap-2 mt-3">
-                      <span data-console-staff-role data-active={u.staff_active}>
+                      <span data-console-staff-role data-active={u.staff_active && !awaitingAssignment}>
                         {rolUI}
                       </span>
+                      {awaitingAssignment && <span data-console-staff-assignment>Sin carrera asignada · operación pendiente</span>}
                       {/* Mostrar eventos para Moderadores y Cajeros */}
                       {(rolUI === 'Moderador' || rolUI === 'Cajero') && u.eventos_asignados?.map((id: string) => (
                         <span key={id} data-console-staff-assignment>
@@ -401,13 +412,14 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
                 <label className="text-sm font-semibold text-slate-700">Rol Operativo</label>
                 <div className="relative">
                   <select data-actv-field aria-label="Rol operativo" value={formEdit.rol} onChange={(e) => setFormEdit({...formEdit, rol: e.target.value, eventos_asignados: []})} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl font-bold text-slate-900 appearance-none cursor-pointer focus:border-slate-400 text-sm">
-                    <option value="Cajero">Cajero (Venta Restringida)</option>
-                    <option value="PDV ACTV">PDV ACTV (Acceso Total Ventas)</option>
-                    <option value="Moderador">Moderador de Carrera</option>
+                    <option value="Cajero">Cajero</option>
+                    <option value="PDV ACTV">PDV ACTV</option>
+                    <option value="Moderador">Moderador de carrera</option>
                     <option value="Administrador">Administrador</option>
                   </select>
                   <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
                 </div>
+                <p className="text-sm text-slate-700">{roleDescriptions[formEdit.rol]}</p>
               </div>
 
               {/* ASIGNACIÓN AUTO-ADD (EDICIÓN) */}
@@ -428,7 +440,7 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
                   </div>
 
                   <div data-console-assignment>
-                    {formEdit.eventos_asignados.length === 0 && <span className="text-[10px] text-slate-400 font-bold italic">No hay carreras asignadas.</span>}
+                    {formEdit.eventos_asignados.length === 0 && <p className="text-sm text-slate-700">Sin carreras asignadas, la cuenta no podrá operar ni consultar los directorios.</p>}
                     {formEdit.eventos_asignados.map(id => (
                       <span key={id} className="font-semibold">
                         {eventos?.find((e) => e.id === id)?.nombre_carrera || 'Carrera'}

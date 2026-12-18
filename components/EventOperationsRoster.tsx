@@ -10,6 +10,7 @@ import ParticipantRefunds from './ParticipantRefunds';
 import AttendanceRecord from './AttendanceRecord';
 import SaleReceipt from './SaleReceipt';
 import { loadSaleReceipt, type SaleReceipt as Receipt } from '@/lib/sale-receipt';
+import { kitEvidenceStatus } from '@/lib/kit-evidence';
 import type { Registration } from '@/lib/legacy-types';
 import styles from './EventOperations.module.css';
 
@@ -32,11 +33,12 @@ const recordSections = [
 ] as const;
 type RecordSection = (typeof recordSections)[number][0];
 
-export default function EventOperationsRoster({ eventId, eventDate, initialFolio, onReviewKit }: {
+export default function EventOperationsRoster({ eventId, eventDate, initialFolio, onReviewKit, manager }: {
   eventId: string;
   eventDate?: string;
   initialFolio?: string;
   onReviewKit?: (folio: string, delivered: boolean) => void;
+  manager: boolean;
 }) {
   const [query, setQuery] = useState(initialFolio ?? '');
   const [filter, setFilter] = useState('all');
@@ -110,7 +112,7 @@ export default function EventOperationsRoster({ eventId, eventDate, initialFolio
   function selectRow(row: Roster['rows'][number]) {
     setSelectedId(row.id);
     requestAnimationFrame(() => selectedHeading.current?.focus({
-      preventScroll: !window.matchMedia('(max-width: 740px)').matches,
+      preventScroll: !window.matchMedia('(max-width: 900px)').matches,
     }));
   }
 
@@ -143,7 +145,7 @@ export default function EventOperationsRoster({ eventId, eventDate, initialFolio
         rows: current.rows.map(item => item.id === row.id ? { ...item, attended: true } : item),
       } : current);
       setNotice('Asistencia confirmada · Folio ' + row.folio_asignado);
-      if (window.matchMedia('(max-width: 740px)').matches) backToRoster();
+      if (window.matchMedia('(max-width: 900px)').matches) backToRoster();
       else { search.current?.focus(); search.current?.select(); }
       reload();
     } catch (failure) {
@@ -201,7 +203,7 @@ export default function EventOperationsRoster({ eventId, eventDate, initialFolio
             return <li key={row.id}>
               <button data-actv-select="row" type="button" aria-pressed={isSelected} onClick={() => selectRow(row)} disabled={loading || busy}>
                 <strong>{nameOf(row)}</strong>
-                <span>{row.folio_asignado} · {row.attended ? 'Presente' : data.can_sell ? row.entry_allowed ? 'Acceso vigente' : 'Acceso no vigente' : 'Sin registrar'}</span>
+                <span>{[row.folio_asignado,row.attended ? 'Presente' : data.can_sell ? row.entry_allowed ? 'Acceso vigente' : 'Acceso no vigente' : 'Sin registrar',row.atletas?.talla_playera ? 'Talla '+row.atletas.talla_playera : null].filter(Boolean).join(' · ')}</span>
                 {isSelected
                   ? <Check size={17} aria-hidden="true" className={styles.deskRowArrow} />
                   : <ChevronRight size={17} aria-hidden="true" className={styles.deskRowArrow} />}
@@ -231,12 +233,13 @@ export default function EventOperationsRoster({ eventId, eventDate, initialFolio
       <section className={styles.deskTask} aria-label="Inscripción seleccionada">
         {selected && <button type="button" data-actv-nav-item="back" className={styles.deskBack} onClick={backToRoster}><ArrowLeft size={17} aria-hidden="true" /> Inscripciones</button>}
         {selected ? <div key={selected.id} data-actv-pane>
-          <p className={styles.deskFolio}>{selected.folio_asignado}</p>
+          <p className={styles.deskFolio}>Folio {selected.folio_asignado}</p>
           <h2 ref={selectedHeading} tabIndex={-1}>{nameOf(selected)}</h2>
           <dl className={styles.deskFacts}>
             {data?.can_sell && <div><dt>Acceso</dt><dd>{selected.entry_allowed ? 'Vigente' : 'No vigente'}</dd></div>}
             <div><dt>Asistencia</dt><dd>{selected.attended ? 'Presente' : 'Sin registrar'}</dd></div>
             {data?.can_sell && <div><dt>Kit</dt><dd>{selected.kit_entregado ? 'Entregado' : 'Pendiente'}</dd></div>}
+            {data?.can_sell && selected.kit_entregado && <div><dt>Foto de entrega</dt><dd>{kitEvidenceStatus(selected).label}</dd></div>}
             {selected.paquete_comprado && <div><dt>Paquete</dt><dd>{selected.paquete_comprado}</dd></div>}
             {selected.atletas?.talla_playera && <div><dt>Talla de playera</dt><dd>{selected.atletas.talla_playera}</dd></div>}
             {data?.can_sell && selected.atletas?.telefono && <div><dt>Teléfono</dt><dd><a href={`tel:${selected.atletas.telefono.replace(/[^+\d]/g,'')}`}>{selected.atletas.telefono}</a></dd></div>}
@@ -261,7 +264,7 @@ export default function EventOperationsRoster({ eventId, eventDate, initialFolio
             <button data-actv-command="secondary" aria-label="Cerrar detalle" type="button" onClick={() => dialog.current?.close()}><X size={18} aria-hidden="true" /> Cerrar detalle</button>
           </div>
           <nav className={styles.recordNav} aria-label="Secciones del folio">
-            {recordSections.map(([key, label, Icon]) => (
+            {recordSections.filter(([key])=>key!=='refund' || manager).map(([key, label, Icon]) => (
               <button key={key} type="button" data-actv-nav-item="tabs"
                 aria-current={recordSection === key ? 'true' : undefined}
                 aria-controls={'record-' + key} onClick={() => showRecordSection(key)}>
@@ -280,9 +283,9 @@ export default function EventOperationsRoster({ eventId, eventDate, initialFolio
           <div id="record-link" className={styles.recordPane} data-actv-pane hidden={recordSection !== 'link'}>
             <ParticipantLinking registrationId={registration.id}/>
           </div>
-          <div id="record-refund" className={styles.recordPane} data-actv-pane hidden={recordSection !== 'refund'}>
+          {manager&&<div id="record-refund" className={styles.recordPane} data-actv-pane hidden={recordSection !== 'refund'}>
             <ParticipantRefunds registrationId={registration.id} onChanged={reload}/>
-          </div>
+          </div>}
         </>}
       </dialog>}
       {receipt && <SaleReceipt receipt={receipt} onClose={() => setReceipt(null)}/>}

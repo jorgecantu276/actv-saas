@@ -88,7 +88,7 @@ async function waitForRestSchema(context) {
   const required = ['actv_evidence_adopt_legacy', 'actv_sale_receipt', 'actv_staff_recent_orders',
     'actv_registration_record', 'actv_correct_registration', 'actv_operations_roster', 'actv_operations_clubs',
     'actv_my_participant_links','actv_participant_refund_detail','actv_transition_event','actv_correct_attendance',
-    'actv_operations_athletes_page','actv_public_community_calendar','actv_pending_quote_requests','actv_save_community_event','actv_operations_export'];
+    'actv_operations_athletes_page','actv_public_community_calendar','actv_pending_quote_requests','actv_save_community_event','actv_operations_export','actv_quote_inbox','actv_set_quote_request_archived','actv_quote_history'];
   const deadline = Date.now() + 30000;
   while (Date.now() < deadline) {
     const response = await fetch(context.apiUrl + '/rest/v1/', { headers: {
@@ -372,6 +372,10 @@ export async function runFullStaging() {
       ['legacy_access_acl','legacy-access-acl.sql'],
       ['scoped_operational_writes','scoped-operational-writes.sql'],
       ['consistent_operational_exports','consistent-operational-exports.sql'],
+      ['quote_inbox','quote-inbox.sql'],
+      ['kit_evidence_display','kit-evidence-display.sql'],
+      ['manager_club_delete','manager-club-delete.sql'],
+      ['pilot_staff_permissions','pilot-staff-permissions.sql'],
     ]) {
       console.log('[full-staging] ' + name);
       await applySql(db, readFileSync(join(root, 'tests/staging', file), 'utf8'));

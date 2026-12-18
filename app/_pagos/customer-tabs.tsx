@@ -4,7 +4,7 @@ import styles from './customer-tabs.module.css';
 const destinations = [
   { href: '/inicio', label: 'Inicio' },
   { href: '/carreras', label: 'Calendario' },
-  { href: '/mi-actv?pedidos=1', label: 'Mis folios' },
+  { href: '/mi-actv?pedidos=1', label: 'Mis pedidos' },
   { href: '/mi-actv', label: 'Mi ACTV' },
 ] as const;
 

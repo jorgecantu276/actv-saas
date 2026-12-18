@@ -19,6 +19,7 @@ export async function PublishedCalendar({ terms = [] }: { terms?: string[] }) {
   const calendar = await loadPublishedCalendar();
   const months = calendar.months.map(month => ({ ...month, races: month.races.filter(race =>
     calendarMatches(terms, race.name, month.name, '2026', ...race.lines)) })).filter(month => !terms.length || month.races.length > 0);
+  const count = months.reduce((total, month) => total + month.races.length, 0);
   return (
     <>
       <div className={layout.sectionHead} data-editorial-enter>
@@ -28,6 +29,7 @@ export async function PublishedCalendar({ terms = [] }: { terms?: string[] }) {
         </a>
       </div>
       {calendar.archived && <p className={styles.calendarSource}>Copia del calendario original publicada por ACTV, conservada el 18 de diciembre de 2026.</p>}
+      <p className={styles.count}>{count} {count === 1 ? 'evento en el archivo' : 'eventos en el archivo'} · 2026</p>
       {months.length > 0 ? (
         <div className={styles.publishedMonths}>
           {months.map((month, index) => (

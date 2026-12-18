@@ -164,8 +164,8 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos, onAddA
       return;
     }
 
-    const { error } = await supabase.from('atletas').update(datosParaEnviar).eq('id', formEdicion.id);
-    if (error) setActionError("Error al actualizar: " + error.message);
+    const { data, error } = await supabase.from('atletas').update(datosParaEnviar).eq('id', formEdicion.id).select('id').maybeSingle();
+    if (error || !data) setActionError('No se confirmó la edición del perfil. Actualiza el padrón y revisa tus permisos.');
     else { setEditando(null); if (recargarDatos) recargarDatos(); }
     setGuardando(false);
   };

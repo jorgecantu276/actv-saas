@@ -41,14 +41,18 @@ export function paymentLoginPath(scope?: PaymentScope, returnToReports = false) 
 }
 
 export type OperationsView = 'roster' | 'sales' | 'kits' | 'reports' | 'settings';
-const operationViews: Record<OperationsView, string> = {
+export type OperationsWorkspaceView = OperationsView | 'athletes' | 'intake' | 'clubs' | 'quotes' | 'calendar' | 'users' | 'evidence' | 'create';
+const operationViews: Record<OperationsWorkspaceView, string> = {
   roster: '', sales: 'caja', kits: 'kits', reports: 'reportes', settings: 'configuracion',
+  athletes: 'atletas', intake: 'alta', clubs: 'clubes', quotes: 'cotizaciones', calendar: 'calendario',
+  users: 'usuarios', evidence: 'evidencias', create: 'nueva-carrera',
 };
-export function operationsView(value: unknown): OperationsView {
-  return (Object.entries(operationViews).find(([, query]) => query === value)?.[0] as OperationsView | undefined) ?? 'roster';
+export function operationsView(value: unknown): OperationsWorkspaceView {
+  return (Object.entries(operationViews).find(([, query]) => query === value)?.[0] as OperationsWorkspaceView | undefined) ?? 'roster';
 }
-export function operationsStationPath(eventId: string, view: OperationsView = 'roster') {
-  const params = new URLSearchParams({ evento: eventId });
+export function operationsStationPath(eventId: string | undefined, view: OperationsWorkspaceView = 'roster') {
+  const params = new URLSearchParams();
+  if (eventId) params.set('evento', eventId);
   if (operationViews[view]) params.set('vista', operationViews[view]);
-  return '/operaciones?' + params;
+  return params.size ? '/operaciones?' + params : '/operaciones';
 }

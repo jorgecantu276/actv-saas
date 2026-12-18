@@ -280,15 +280,14 @@
 
 /* The runner's records are aligned to the public editorial grid. */
 .site .history { padding-block-end: 0; }
-.runnerBanner { display: block; width: 100%; padding: 0; color: white; background: var(--actv-ink); }
-.runnerBannerCopy { width: min(var(--actv-wide), 100% - 2 * var(--actv-gutter)); margin-inline: auto; padding-block: clamp(1.25rem, 3.4vw, 2.9rem) clamp(.8rem, 2vw, 1.5rem); }
+.runnerBanner { display: block; width: 100%; min-height: 0; padding: 0; color: white; background: var(--actv-ink); }
+.runnerBannerCopy { width: min(var(--actv-wide), 100% - 2 * var(--actv-gutter)); margin-inline: auto; padding-block: clamp(1rem, 2vw, 1.75rem) .75rem; }
+.site .runnerTitle { font-size: clamp(2rem, 4vw, 3.6rem); }
 .runnerEmail { color: #dfdfdf; }
 .site .runnerBanner .sectionNav { width: min(var(--actv-wide), 100% - 2 * var(--actv-gutter)); margin: 0 auto; border-block-start: 1px solid #ffffff45; border-block-end: 0; padding-block-end: .35rem; --actv-nav-ink: white; --actv-nav-hover: #ffffff18; }
 .runnerBanner .sectionNav a { color: white; padding-inline: .15rem; }
 .runnerBanner .sectionNav a[aria-current] { color: var(--actv-highlight); }
 .runnerBanner .sectionNav a:focus-visible { outline-color: var(--actv-highlight); }
-.runnerBridgePhoto { height: 100%; width: 100%; margin: 0; }
-.runnerBridgePhoto figcaption { right: 0; bottom: 0; font-size: .77rem; padding: .4rem .65rem; background: #151515e8; }
 .runnerRecords { padding-block: clamp(1.35rem, 3.4vw, 3rem) var(--actv-public-section-space); }
 .runnerRecords section[id] { scroll-margin-block-start: calc(var(--actv-compact-masthead, 0px) + 1rem); }
 .runnerRecords .historyPanel { border-color: var(--actv-rule); }
@@ -319,7 +318,13 @@
   .passportCount { flex-wrap: wrap; }
 }
 
-:global([data-passage-compact]):has(.runnerBridgePhoto) { max-height: clamp(125px, 17vw, 245px); }
+.sectionIntro, .passportHeading p { color: var(--muted); font-size: .9rem; line-height: 1.5; margin-block: .7rem; max-width: 66ch; }
+.recoveryHelp { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem 1rem; padding: .7rem 0; border-top: 1px solid var(--line); }
+.recoveryHelp p { font-size: .9rem; line-height: 1.55; color: var(--muted); flex: 1 1 26rem; }
+.recoveryHelp p strong { color: var(--ink); }
+.recoveryHelp p a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; font-weight: 650; }
+.folioActions { display: grid; justify-items: stretch; min-width: 0; gap: .15rem; }
+.folioActions .textButton { align-items: center; justify-content: center; text-align: center; line-height: 1.25; }
 .site .runnerBanner .sectionNav a[aria-current] { color: var(--actv-highlight); }
 
 /* Keep primary folios visible while the history overview follows the same grid. */
@@ -350,6 +355,10 @@
   .runnerRecords [data-runner-folio] .raceText { grid-column: 1 / -1; }
   .runnerRecords [data-runner-folio] .raceFolio { align-self: center; }
   .runnerRecords [data-runner-folio] > button { align-self: center; }
+  .runnerRecords .raceInformation { padding-inline: 0; }
+  .folioActions { justify-items: start; }
+  .runnerBanner .sectionNav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .runnerBanner .sectionNav a { white-space: normal; }
 }
 @media (max-width: 350px) {
   .runnerRecords [data-runner-folio] { grid-template-columns: minmax(0, 1fr); }

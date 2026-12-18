@@ -8,7 +8,8 @@ import { createPortal } from 'react-dom';
 import station from './EventOperations.module.css';
 import { supabase } from '../lib/supabase';
 import { readExportSnapshot, spreadsheetCell } from '../lib/complete-export';
-import { handoverKit, recoverKitHandover, evidenceBlob, evidenceReference } from '../lib/kit-evidence';
+import { handoverKit, recoverKitHandover, evidenceBlob, evidenceReference, kitEvidenceStatus } from '../lib/kit-evidence';
+import { OperationsConfirm } from './OperationsDialog';
 import { Package, CheckCircle, X, Camera, Upload, Eye, ChevronLeft, ChevronRight, Download, FileCode2, Calendar, Clock3, ShieldAlert, RefreshCw } from 'lucide-react';
 
 // ==========================================
@@ -59,13 +60,14 @@ type KitProps = Pick<StaffScreenProps, 'eventos' | 'userRole' | 'userId'> & {
   eventId?: string;
   initialSelection?: { folio: string; delivered: boolean };
   onReviewFolio?: (folio: string) => void;
+  onOpenMaintenance?: () => void;
 };
 export default function TabEntregaKits(props: KitProps) {
   const [chosenEvent, setChosenEvent] = useState('');
   const selectedEvent = props.eventId || chosenEvent || props.eventos[0]?.id || '';
   return <KitEventBody key={selectedEvent} {...props} selectedEvent={selectedEvent} onSelectEvent={setChosenEvent} />;
 }
-function KitEventBody({ eventos, userRole, eventId, initialSelection, onReviewFolio, selectedEvent, onSelectEvent }: KitProps & { selectedEvent: string; onSelectEvent: (id: string) => void }) {
+function KitEventBody({ eventos, userRole, eventId, initialSelection, onReviewFolio, onOpenMaintenance, selectedEvent, onSelectEvent }: KitProps & { selectedEvent: string; onSelectEvent: (id: string) => void }) {
   const isMounted = useClientReady();
 
   const [inscripciones, setInscripciones] = useState<Registration[]>([]);
@@ -98,15 +100,12 @@ function KitEventBody({ eventos, userRole, eventId, initialSelection, onReviewFo
 
   const [modalEvidencia, setModalEvidencia] = useState<string | null>(null);
 
-  type CleanupStatus = { policy: { approved_days: number | null }; queue: { evidence_id: string; state: string; attempts: number; last_error: string | null }[]; unmapped_legacy: number };
-  const [cleanup, setCleanup] = useState<CleanupStatus | null>(null);
-  const [policyFeedback, setPolicyFeedback] = useState("");
+  const [holdTarget, setHoldTarget] = useState<{ id: string; folio: string; legalHold: boolean } | null>(null);
+  const [evidenceBusy, setEvidenceBusy] = useState<string | null>(null);
   const [stationFeedback, setStationFeedback] = useState<{text: string; error: boolean} | null>(null);
   const exportController = useRef<AbortController | null>(null);
   const [exporting, setExporting] = useState(false);
   useEffect(() => () => exportController.current?.abort(), []);
-  const [retentionDays, setRetentionDays] = useState('');
-  const [policyBusy, setPolicyBusy] = useState(false);
   const isManager = userRole === 'Administrador';
   useEffect(() => () => { if (fotoPreview) URL.revokeObjectURL(fotoPreview); }, [fotoPreview]);
   useEffect(() => () => { if (modalEvidencia) URL.revokeObjectURL(modalEvidencia); }, [modalEvidencia]);
@@ -116,38 +115,21 @@ function KitEventBody({ eventos, userRole, eventId, initialSelection, onReviewFo
   useEffect(() => {
     if (modalEvidencia && evidenceDialog.current && !evidenceDialog.current.open) evidenceDialog.current.showModal();
   }, [modalEvidencia]);
-  const loadCleanup = useCallback(async () => {
-    if (!isManager) return;
-    const { data, error } = await supabase.rpc('actv_evidence_cleanup_status');
-    if (!error) setCleanup(data as CleanupStatus);
-  }, [isManager]);
-  useEffect(() => {
-    if (!isManager) return;
-    const abort = new AbortController();
-    void supabase.rpc('actv_evidence_cleanup_status').abortSignal(abort.signal).then(({ data, error }) => {
-      if (!abort.signal.aborted && !error) setCleanup(data as CleanupStatus);
-    });
-    return () => abort.abort();
-  }, [isManager]);
-  const saveRetention = async (days: number | null) => {
-    if (days !== null && (!Number.isInteger(days) || days < 1 || days > 3650)) return setPolicyFeedback('Indica entre 1 y 3650 días.');
-    setPolicyBusy(true);
-    const { error } = await supabase.rpc('actv_evidence_policy', { p_days: days });
-    setPolicyBusy(false);
-    if (error) setPolicyFeedback(error.message); else { setPolicyFeedback(""); await loadCleanup(); }
-  };
   const abrirEvidencia = async (registration: string) => {
+    if (evidenceBusy) return;
+    setEvidenceBusy(registration);
     try { setModalEvidencia(await evidenceBlob(registration)); }
     catch (error) { setStationFeedback({text: error instanceof Error ? error.message : 'Evidencia no disponible.', error: true}); }
+    finally { setEvidenceBusy(null); }
   };
-  const cambiarRetencion = async (registration: string) => {
+  const consultarRetencion = async (registration: Registration) => {
+    if (evidenceBusy) return;
+    setEvidenceBusy(registration.id);
     try {
-      const evidence = await evidenceReference(registration);
-      const { error } = await supabase.rpc('actv_evidence_hold', { p_evidence: evidence.id, p_hold: !evidence.legal_hold });
-      if (error) throw error;
-      setStationFeedback({text: evidence.legal_hold ? 'Retención legal retirada.' : 'Retención legal activada: esta foto no se elimina.', error: false});
-      await loadCleanup();
+      const evidence = await evidenceReference(registration.id);
+      setHoldTarget({id:evidence.id,folio:registration.folio_asignado,legalHold:evidence.legal_hold === true});
     } catch (error) { setStationFeedback({text: error instanceof Error ? error.message : 'No se pudo cambiar la retención.', error: true}); }
+    finally { setEvidenceBusy(null); }
   };
 
   const cargarDatos = useCallback(async (signal?: AbortSignal) => {
@@ -241,7 +223,7 @@ function KitEventBody({ eventos, userRole, eventId, initialSelection, onReviewFo
       const rows = exportados.map(i => [
         i.folio_asignado, `${i.atletas?.nombre || ''} ${i.atletas?.apellido || ''}`, i.eventos?.nombre_carrera || '',
         i.atletas?.talla_playera || '', i.paquete_comprado || '', i.kit_entregado ? 'Entregado' : 'Pendiente',
-        i.foto_evidencia ? 'Disponible con acceso autorizado' : 'Sin Evidencia',
+        kitEvidenceStatus(i).label,
       ]);
       const csv = [fields, ...rows].map(row => row.map(value => '"' + spreadsheetCell(value).replaceAll('"', '""') + '"').join(',')).join('\n');
       const escapeXML = (value: unknown) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&apos;');
@@ -273,9 +255,12 @@ function KitEventBody({ eventos, userRole, eventId, initialSelection, onReviewFo
           <div>
             <p className="text-sm text-slate-600">Busca el folio, verifica la talla y toma una foto al entregar el kit.</p>
           </div>
+          <div className="flex flex-wrap items-center gap-2">
+          {isManager && onOpenMaintenance && <button data-actv-command="text" type="button" onClick={onOpenMaintenance}><ShieldAlert size={17} aria-hidden="true" /> Conservación de fotos</button>}
           <button data-actv-command="text" type="button" disabled={cargando} onClick={() => void cargarDatos()}>
             <RefreshCw size={17} aria-hidden="true" /> Actualizar
           </button>
+          </div>
         </div>
 
         <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,28rem)_minmax(0,16rem)]">
@@ -339,11 +324,13 @@ function KitEventBody({ eventos, userRole, eventId, initialSelection, onReviewFo
                   {!i.kit_entregado && i.entry_allowed !== true && <p>Acceso no vigente. Consulta su inscripción antes de entregar.</p>}
                   {!i.kit_entregado && i.entry_allowed !== true && onReviewFolio ? <button data-actv-command="secondary" type="button" onClick={() => onReviewFolio(i.folio_asignado)}>Consultar folio</button> : !i.kit_entregado ? <button data-actv-command="primary" type="button" disabled={i.entry_allowed !== true} onClick={() => setModalEntrega(i)}>
                     <Package size={18} aria-hidden="true" /> Entregar Kit
-                  </button> : <button data-actv-command="secondary" type="button" disabled={!i.foto_evidencia} onClick={() => void abrirEvidencia(i.id)}>
-                    <Eye size={18} aria-hidden="true" /> {i.foto_evidencia ? 'Ver Evidencia' : 'Sin evidencia conservada'}
-                  </button>}
+                  </button> : <>
+                    {kitEvidenceStatus(i).available ? <button data-actv-command="secondary" type="button" disabled={evidenceBusy !== null} onClick={() => void abrirEvidencia(i.id)}>
+                      <Eye size={18} aria-hidden="true" /> {evidenceBusy === i.id ? 'Consultando…' : 'Ver Evidencia'}
+                    </button> : <p className={station.kitEvidenceStatus} data-evidence-state={kitEvidenceStatus(i).status}>{kitEvidenceStatus(i).label}</p>}
+                  </>}
                   {i.kit_entregado && onReviewFolio && <button data-actv-command="text" type="button" onClick={() => onReviewFolio(i.folio_asignado)}>Consultar folio</button>}
-                  {isManager && i.foto_evidencia && <button data-actv-command="text" type="button" onClick={() => void cambiarRetencion(i.id)}>Consultar / cambiar retención legal</button>}
+                  {isManager && kitEvidenceStatus(i).available && <button data-actv-command="text" type="button" disabled={evidenceBusy !== null} onClick={() => void consultarRetencion(i)}>Retención legal</button>}
                 </div>
               </li>)}
             </ul>
@@ -381,32 +368,12 @@ function KitEventBody({ eventos, userRole, eventId, initialSelection, onReviewFo
         </>
       )}
 
-        {isManager && <details data-console-disclosure className="mt-5">
-          <summary data-actv-disclosure><ShieldAlert size={20} aria-hidden="true" /><span data-console-disclosure-copy><strong>Privacidad y conservación de evidencias</strong><span>{cleanup ? (cleanup.policy.approved_days ? `${cleanup.policy.approved_days} días de conservación` : "Sin eliminación automática aprobada") : "Consultar política"}</span></span></summary>
-          <div data-console-disclosure-body>
-          {policyFeedback && <p role="alert" className="actv-feedback" data-console-feedback="error">{policyFeedback}</p>}
-          <p className="my-3">Fotos privadas. La eliminación automática requiere una política aprobada. Las fotos históricas sin fecha conocida se conservan hasta revisión; la retención legal impide eliminarlas.</p>
-          <h3 className="font-semibold">Política de conservación</h3>
-          <div data-console-disclosure-form>
-            <label className="text-sm font-semibold">Días de conservación <input data-actv-field aria-label="Días de conservación" type="number" min="1" max="3650" value={retentionDays} onChange={e => setRetentionDays(e.target.value)} className="border rounded p-2 w-24" /></label>
-            <button data-actv-command="primary" disabled={policyBusy} onClick={() => void saveRetention(Number(retentionDays))}>Aprobar política</button>
-            <button data-actv-command="danger" disabled={policyBusy} onClick={() => void saveRetention(null)}>Pausar eliminación</button>
-            </div>
-          <section data-console-disclosure-maintenance>
-            <h3 className="font-semibold">Fotos históricas y limpieza</h3>
-            <p>Referencias históricas por revisar: {cleanup?.unmapped_legacy ?? '…'}. Trabajos de limpieza: {cleanup?.queue.length ?? 0}.</p>
-            <div className="flex flex-wrap gap-2">
-            <button data-actv-command="text" onClick={() => void loadCleanup()}><RefreshCw size={16} aria-hidden="true" /> Actualizar estado</button>
-            <button data-actv-command="secondary" onClick={async () => {
-              const origin = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).origin;
-              const { error } = await supabase.rpc('actv_evidence_adopt_legacy', { p_origin: origin });
-              if (error) setPolicyFeedback(error.message); else { setPolicyFeedback(""); await loadCleanup(); }
-            }}>Vincular fotos históricas de este servidor</button>
-          </div>
-          </section>
-          {cleanup?.queue.filter(q => q.state !== 'done').map(q => <p key={q.evidence_id} className="mt-2 text-amber-800">{q.evidence_id}: {q.state}, intentos {q.attempts}{q.last_error ? ` · ${q.last_error}` : ''}</p>)}
-          </div>
-        </details>}
+      {isManager && holdTarget && <OperationsConfirm label="Retención legal" description={holdTarget.legalHold ? `El folio ${holdTarget.folio} tiene retención legal. Retirarla permite aplicar la política de eliminación vigente.` : `La foto del folio ${holdTarget.folio} quedará protegida de la eliminación automática.`}
+        action={holdTarget.legalHold ? 'Retirar retención' : 'Activar retención'} onDismiss={()=>setHoldTarget(null)} onConfirm={async()=>{
+          const {error}=await supabase.rpc('actv_evidence_hold',{p_evidence:holdTarget.id,p_hold:!holdTarget.legalHold});
+          if(error) throw new Error(error.message);
+          setStationFeedback({text:holdTarget.legalHold?'Retención legal retirada.':'Retención legal activada.',error:false});
+        }} />}
 
       {/* MODAL DE CONFIRMACIÓN DE ENTREGA */}
       {isMounted && modalEntrega && createPortal(

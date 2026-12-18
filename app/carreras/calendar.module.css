@@ -5,6 +5,22 @@
   color: white;
 }
 .registrationBand :focus-visible { outline-color: var(--actv-highlight); }
+.calendarFilters { padding-block: 1.5rem .85rem; border-bottom: 1px solid var(--actv-rule); }
+.calendarFilters .search { max-width: none; margin: 0; }
+.calendarFilters .search > div { align-items: center; }
+.calendarFilters .search input { min-height: 48px; flex: 1 1 14rem; color: var(--actv-ink); }
+.calendarFilters .search input::placeholder { color: #666; opacity: 1; }
+.calendarFilters .yearField { display: flex; align-items: center; gap: .6rem; margin: 0; }
+.calendarFilters .yearField label { margin: 0; }
+.yearField select { color: var(--actv-ink); min-height: 48px; padding-inline: .75rem; }
+.calendarFilters .search button { min-height: 48px; }
+.activeSearch { color: var(--actv-neutral); font-size: .94rem; margin-top: .8rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem 1rem; }
+.count { padding-block: .75rem; font-weight: 700; font-size: .92rem; }
+@media (max-width: 640px) {
+  .calendarFilters .search input { flex-basis: 100%; }
+  .calendarFilters .yearField { flex: 1 1 auto; }
+  .calendarFilters .yearField select { flex: 1; min-width: 0; }
+}
 .calendarNav {
   display: flex;
   flex-wrap: wrap;
@@ -28,6 +44,12 @@
   text-wrap: balance;
 }
 .registrationIntro p { max-width: 28ch; margin-block: .85rem .4rem; line-height: 1.5; color: var(--actv-neutral); }
+.compactRegistrations { padding-block: 1.15rem; gap: .65rem 2.4rem; }
+.compactRegistrations .registrationIntro h2 { font-size: clamp(1.4rem,2.3vw,2rem); letter-spacing: -.025em; max-width: none; }
+.compactRegistrations .registrationIntro p { max-width: 38ch; margin-block: .35rem; font-size: .92rem; }
+.compactRegistrations .registrationList { border-top: 0; }
+.compactRegistrations .registrationList::before { display: none; }
+.compactRegistrations .registrationList .notice { padding-block: .35rem; border-bottom: 0; }
 .inlineAction {
   display: inline-flex;
   align-items: center;
@@ -206,6 +228,9 @@
 .archiveStoryLink { display: inline-flex; margin-top: .55rem; }
 
 .searchResults .calendarDates { padding-block: clamp(.75rem, 2vw, 1.5rem); }
+.searchResults > header { background: var(--actv-paper); color: var(--actv-ink); padding-block: 0; }
+.searchResults > header > div { border-top: 0; border-bottom: 1px solid var(--actv-rule); padding-block: 1.2rem .8rem; }
+.searchResults > header a { color: var(--actv-ink); }
 
 .communityOptions { display: flex; flex-wrap: wrap; gap: .45rem; min-width: 0; }
 .communityRace[data-multiple-registrations] .communityActions { grid-column: 2 / -1; }

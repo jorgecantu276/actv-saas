@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AccountEntry } from '@/app/_pagos/account-entry';
 import { supabase } from '@/lib/supabase';
 import { operationsStationPath } from '@/lib/actv-payment-paths';
+import { raceConfigurationError, raceDateBounds, racePriceLimits, raceSlug, raceSlugPattern } from '@/lib/race-configuration';
 import { goToStripe, paymentFunction, PaymentsError } from '../_pagos/api';
 import { ActvMasthead } from '../_pagos/actv-masthead';
 import { actvDisplay } from '../_pagos/public-type';
@@ -32,11 +33,7 @@ type MercadoPagoStatus = { provider: 'stripe' | 'mercadopago' | null; ready: boo
 type PublicationPane = 'stripe' | 'publish' | 'details';
 
 const isEventUuid = (value: string) => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
-const validRaceSlug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const raceDateFormat = new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium', timeZone: 'UTC' });
-const dateInputFormat = new Intl.DateTimeFormat('sv-SE', {
-  timeZone: 'America/Matamoros', year: 'numeric', month: '2-digit', day: '2-digit',
-});
 const invalidOrganizerName = 'Escribe un nombre de organizador de 3 a 100 caracteres.';
 
 type OrganizerEvent = { event_id: string; name: string; slug: string | null; date: string };
@@ -66,11 +63,6 @@ type OrganizerHomeData = {
   events: OrganizerEvent[];
 };
 
-function raceSlug(value: string) {
-  return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-').replace(/^-/, '').slice(0, 80).replace(/-$/, '');
-}
-
 function organizerHomeError(message: string, code: string | undefined) {
   if (code === '23505') return 'Esa dirección ya pertenece a otra carrera.';
   if (code === '42501') return 'Tu cuenta no tiene permiso para realizar este cambio.';
@@ -93,10 +85,7 @@ function OrganizerHome() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const earliestRaceDate = dateInputFormat.format(new Date());
-  const raceDateLimit = new Date(earliestRaceDate + 'T00:00:00Z');
-  raceDateLimit.setUTCDate(raceDateLimit.getUTCDate() + 3650);
-  const latestRaceDate = raceDateLimit.toISOString().slice(0, 10);
+  const { min: earliestRaceDate, max: latestRaceDate } = raceDateBounds();
   const showCreate = createOpen || profile?.events.length === 0;
   const search = raceQuery.trim().toLocaleLowerCase('es-MX');
   const races = (profile?.events ?? []).filter(race => [race.name, race.date].join(' ').toLocaleLowerCase('es-MX').includes(search)).sort((a,b) => {
@@ -183,39 +172,21 @@ function OrganizerHome() {
     const name = eventName.trim();
     const slug = (eventSlug ?? raceSlug(name)).trim();
     const date = String(form.get('date'));
-    const priceText = String(form.get('price'));
-    const price = Math.round(Number(priceText) * 100);
+    const price = Number(form.get('price'));
     const capacity = Number(form.get('capacity'));
-    const distance = String(form.get('distance') ?? '').trim();
-    if (name.length < 3 || name.length > 100) {
-      setError('Escribe un nombre de evento de 3 a 100 caracteres.');
-      return;
-    }
-    if (isEventUuid(slug) || !validRaceSlug.test(slug) || slug.length < 2 || slug.length > 80) {
-      setError('Usa de 2 a 80 caracteres en la dirección, con letras minúsculas, números y guiones.');
-      return;
-    }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < earliestRaceDate || date > latestRaceDate) {
-      setError('Selecciona una fecha entre hoy y los próximos diez años.');
-      return;
-    }
-    if (!/^\d+(?:\.\d{1,2})?$/.test(priceText) || price < 1600 || price > 10_000_000) {
-      setError('El precio por persona debe estar entre $16 y $100,000 MXN.');
-      return;
-    }
-    if (!Number.isInteger(capacity) || capacity < 1 || capacity > 20_000) {
-      setError('El cupo debe estar entre 1 y 20,000 personas.');
-      return;
-    }
+    const distance = String(form.get('distance') ?? '').trim() || 'Por confirmar';
+    const mode = String(form.get('mode') ?? '');
+    const values = {name,date,slug,price,capacity,distance,package_name:'Individual',mode,online_enabled:false,folio_start:1};
+    const validation = raceConfigurationError(values,true);
+    if (validation) { setError(validation); return; }
 
     setBusy(true);
     setError('');
     try {
       const { data, error } = await supabase.rpc('actv_operations_save_event', {
         p_event_id: createIdentity.current,
-        p_values: { name, date, slug, price: price / 100, capacity,
-          distance: distance || 'Por confirmar', package_name: 'Individual',
-          live_mode: form.get('mode') === 'live', online_enabled: false, folio_start: 1 },
+        p_values: { name, date, slug, price, capacity, distance, package_name: values.package_name,
+          live_mode: mode === 'live', online_enabled: false, folio_start: 1 },
       });
       const eventId = (data as OrganizerEvent | null)?.event_id;
       if (error || !eventId || !isEventUuid(eventId)) {
@@ -328,7 +299,7 @@ function OrganizerHome() {
                 <input className={paymentInput} name="distance" placeholder="Ej. 5 km" maxLength={45} disabled={busy || loading} />
               </label>
               <label>Precio por folio (MXN)
-                <input className={paymentInput} name="price" type="number" min="16" max="100000" step="0.01"
+                <input className={paymentInput} name="price" type="number" min={racePriceLimits.min} max={racePriceLimits.max} step="0.01"
                   inputMode="decimal" required disabled={busy || loading} />
               </label>
               <label>Cupo de personas
@@ -562,7 +533,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
   function saveAddress(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const address = slug.trim();
-    if (address.length < 2 || isEventUuid(address) || !validRaceSlug.test(address)) {
+    if (address.length < 2 || address.length > 80 || isEventUuid(address) || !raceSlugPattern.test(address)) {
       setFeedback({ target: 'registration', text: 'Usa de 2 a 80 caracteres con letras minúsculas, números y guiones.', error: true });
       return;
     }

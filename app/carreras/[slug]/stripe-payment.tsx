@@ -51,7 +51,9 @@ function CardForm({ payment, amount, verify, cancel }: {
   }
 
   return (
-    <form method="post" onSubmit={submit} className={styles.fields}>
+    <form method="post" onSubmit={submit} className={styles.cardFields}>
+      <h2>{payment.actionRequired ? 'Verifica tu pago' : 'Pago con tarjeta'}</h2>
+      {!payment.actionRequired && <p className={styles.secureCardHint}>Introduce los datos de tu tarjeta en el formulario seguro de Stripe.</p>}
       {payment.actionRequired
         ? <p>Tu banco necesita verificar la tarjeta para continuar.</p>
         : <PaymentElement options={{ wallets: { applePay: 'never', googlePay: 'never' } }}
@@ -77,7 +79,7 @@ export default function StripePayment(props: Parameters<typeof CardForm>[0]) {
     void stripe.then(instance => { if (active) setUnavailable(!instance); });
     return () => { active = false; };
   }, [stripe]);
-  if (unavailable) return <div className={styles.fields}>
+  if (unavailable) return <div className={styles.providerError}>
     <p role="alert" className={styles.error}>No pudimos cargar Stripe. Tu pedido sigue disponible.</p>
     <button data-actv-command="text" type="button" className={styles.outline} onClick={() => props.verify()}>Consultar el pedido</button>
   </div>;

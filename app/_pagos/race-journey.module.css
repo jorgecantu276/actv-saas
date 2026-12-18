@@ -775,6 +775,49 @@
 .runnerStatus .ticketFoot .inlineActions { margin: 0; gap: .25rem .85rem; align-items: flex-start; }
 .runnerStatus .ticketFoot .inlineActions a { text-decoration: underline; text-underline-offset: .24em; text-align: left; padding-inline: 0; }
 .runnerStatus .ticketFoot small { color: var(--actv-neutral); line-height: 1.5; }
+.runnerStatus .statePanel { max-width: 42rem; border: 0; border-block-start: 2px solid var(--actv-ink); border-radius: 0; box-shadow: none; background: transparent; padding: 1rem 0; }
+.runnerStatus .statePanel > p + p { margin-top: .8rem; }
+.runnerStatus .singleTicketParticipant { flex: 1 0 100%; font-size: .95rem; overflow-wrap: anywhere; }
+.runnerStatus .guestReceipt { border: 0; border-radius: 0; border-top: 2px solid var(--actv-ink); background: transparent; padding-inline: 0; }
+.runnerStatus .guestReceipt header p { margin-block: .6rem; color: var(--actv-neutral); font-size: .9rem; line-height: 1.5; }
+.runnerStatus .guestReceipt header p strong { display: block; color: var(--actv-ink); }
+@media (max-width: 700px) {
+  .runnerStatus .statePanel .inlineActions > [data-actv-command='primary'] { width: 100%; white-space: normal; }
+  .runnerStatus .ticketFoot .inlineActions { display: grid; justify-items: start; }
+}
+
+/* A compact summary stays in the flow before the participant editor on phones. */
+.mobileOrderOverview { display: none; }
+.checkoutPage .participantPicker { gap: .4rem; margin-block: 1rem 0; }
+.checkoutPage .participantPicker label { font-size: .9rem; font-weight: 720; }
+.checkoutPage .participantPicker select { width: 100%; min-width: 0; }
+.checkoutPage .errorSummary { border-width: 0 0 0 3px; padding-block: .6rem; }
+.checkoutPage .errorSummary ul { display: flex; flex-wrap: wrap; column-gap: 1rem; }
+.checkoutPage .errorSummary a { min-height: 44px; display: inline-flex; align-items: center; }
+.paymentPanel .cardFields { display: grid; gap: 1rem; }
+.paymentPanel .secureCardHint { font-size: .85rem; color: var(--actv-neutral); line-height: 1.5; }
+.paymentPanel .providerLoading { font-size: .9rem; color: var(--actv-neutral); }
+.paymentPanel .providerError { display: grid; gap: .5rem; }
+.paymentPanel .providerError button { justify-self: start; }
+@media (max-width: 700px) {
+  .checkoutPage .mobileOrderOverview {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: .3rem 1rem;
+    border-block: 1px solid var(--actv-rule);
+    padding: .75rem 0;
+    font-size: .875rem;
+  }
+  .checkoutPage .mobileOrderOverview strong { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+  .checkoutPage .desktopSummary { display: none; }
+  .checkoutPage .summaryBody { padding-block: .75rem; }
+  .checkoutPage .summaryBody::before { display: none; }
+  .checkoutPage .errorSummary { margin-block-end: .85rem; }
+  .checkoutPage .participantPicker select { font-size: .95rem; }
+  .checkoutPage .paymentPanel > :is(button, a) { width: 100%; margin-inline-end: 0; }
+}
 @media (min-width: 900px) {
   .runnerStatus .statusContent[data-confirmed="true"][data-receipt="false"] .ticket {
     display: grid;

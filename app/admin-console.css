@@ -167,7 +167,7 @@
 
 @media(max-width:800px) {
   [data-actv-console="staff"] [data-console-heading][data-station-heading] { padding-bottom: 10px; margin-bottom: 12px; gap: 6px; }
-  [data-actv-console="staff"] [data-console-heading][data-station-heading] h1 { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  [data-actv-console="staff"] [data-console-heading][data-station-heading] h1 { font-size: clamp(1.28rem, 3.2vw, 1.55rem); }
 }
 [data-actv-console] { min-height: 100dvh; }
 
@@ -597,4 +597,15 @@ dialog[data-console-dialog] [data-actv-command="primary"] { border-radius: 7px; 
 [data-actv-console="staff"] [data-console-content]:has(> [data-tool="settings"]) > :is([data-console-heading],[data-tool="settings"]),
 [data-actv-console="staff"] [data-console-content]:has(> [data-tool="intake"]) > :is([data-console-heading],[data-tool="intake"]) {
   max-width: 64rem;
+}
+
+/* The station switch and title remain readable on the small counter screen. */
+@media(max-width:800px) {
+  [data-actv-console="staff"] [data-console-sidebar][data-mobile-open="false"] [data-console-menu] { min-height: 40px; }
+  [data-actv-console="staff"] [data-console-sidebar][data-mobile-open="false"] [data-console-race-switch] { min-height: 42px; padding: 6px 8px; }
+  [data-actv-console="staff"] [data-console-sidebar][data-mobile-open="false"] [data-console-stations] [data-console-race-thumb] { width: 28px; height: 28px; }
+  [data-actv-console="staff"] [data-console-sidebar][data-mobile-open="false"] [data-console-stations] :is(button,a)[data-actv-nav-item] { flex-direction: row; min-height: 44px; gap: 6px; padding: 5px; }
+  [data-actv-console="staff"] [data-console-sidebar][data-mobile-open="false"] [data-console-stations] :is(button,a)[data-actv-nav-item] svg { width: 17px; height: 17px; flex-basis: 17px; }
+  [data-actv-console] [data-console-sidebar][data-mobile-open="true"] [data-console-identity] { display: flex; margin-top: 4px; }
+  [data-actv-console="staff"] [data-console-layout]:has([data-console-stations]) [data-console-content] :is(input,button,select,textarea,summary,[id]) { scroll-margin-top: calc(var(--console-header) + 145px); }
 }

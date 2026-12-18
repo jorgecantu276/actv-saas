@@ -9,6 +9,10 @@ if (verificationBrowserId && !/^[a-f0-9]{32}$/.test(verificationBrowserId)) {
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'standalone',
+  // The retained WordPress origin is a validated, public navigation target.
+  // Bind it to the built client as well as the server so shared footer links
+  // agree during hydration when the retained site uses a different hostname.
+  env: { ACTV_LEGACY_WORDPRESS_ORIGIN: wordpressOrigin },
   ...(verificationBrowserId ? {
     distDir: `.next/actv-browser-${verificationBrowserId}`,
     typescript: { tsconfigPath: `.next/actv-browser-${verificationBrowserId}/tsconfig.json` },

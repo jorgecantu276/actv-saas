@@ -86,7 +86,7 @@ try {
     '--config','supabase/functions/deno.json','tests/staging-edge.ts'], { extraEnvironment: stagingEnv, timeout: 240000 });
 
   psql('platform-role','postgres',['-c','create role supabase_admin nologin']);
-  const platformTests = ['platform-access.sql','directory-pages.sql','organizer-participant-scope.sql','community-options.sql','legacy-access-acl.sql','scoped-operational-writes.sql','consistent-operational-exports.sql'];
+  const platformTests = ['platform-access.sql','directory-pages.sql','organizer-participant-scope.sql','community-options.sql','legacy-access-acl.sql','scoped-operational-writes.sql','consistent-operational-exports.sql','quote-inbox.sql','kit-evidence-display.sql','manager-club-delete.sql','pilot-staff-permissions.sql'];
   for (const database of ['actv_native_platform','actv_native_retained']) {
     createDatabase(database);
     psql(`${database}-base`,database,['-f','tests/staging/native-platform-base.sql']);

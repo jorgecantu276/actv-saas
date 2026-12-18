@@ -238,3 +238,15 @@
   :global([data-actv-console]) .saleGrid .participants { padding: 1rem 1.3rem 1rem 0; }
   :global([data-actv-console]) .saleGrid .order { padding: 1.15rem; }
 }
+
+.searchPager { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 5px; color: var(--actv-neutral); font-size: .83rem; font-variant-numeric: tabular-nums; }
+.duplicateNotice { display: grid; gap: 8px; border-left: 3px solid #b77c25; background: #fcf5e6; padding: 12px; color: #654719; font-size: .875rem; }
+.duplicateNotice ul { display: grid; gap: 5px; list-style: none; margin: 0; padding: 0; }
+.duplicateNotice li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid #e2d3ad; padding-top: 8px; }
+.duplicateNotice > button { justify-self: start; }
+.goToPayment { display: none !important; }
+@media(max-width:900px) {
+  .goToPayment { display: flex !important; width: 100%; margin-top: 12px; }
+  :global([data-actv-console]) .shiftBar { padding-block: 7px 9px; }
+  :global([data-actv-console]) .shiftActions { gap: 5px; }
+}

@@ -97,9 +97,9 @@
 .compact[data-editorial] .actions { grid-area: action; }
 
 @media (max-width: 700px) {
-  .compact[data-editorial] .toolbar { grid-template-areas: "brand . action" "navigation navigation navigation"; grid-template-rows: 48px 44px; }
+  .compact[data-editorial] .toolbar { grid-template-areas: "brand navigation action"; grid-template-rows: 56px; min-height: 56px; }
   .compact[data-editorial] .brand img { width: 36px; height: 36px; }
-  .compact[data-editorial] .navigation { border-top: 1px solid var(--actv-night-edge); }
+  .compact[data-editorial] .navigation { border: 0; justify-self: center; }
 }
 
 @media (min-width: 1600px) {

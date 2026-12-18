@@ -30,7 +30,7 @@ const html = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, charact
 
 
 /** Global directory authority is checked on every server request. */
-export default function EventOperationsClubs() {
+export default function EventOperationsClubs({ manager = false }: { manager?: boolean }) {
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('az');
   const [offset, setOffset] = useState(0);
@@ -120,13 +120,14 @@ export default function EventOperationsClubs() {
     if (mutation.current) return;
     mutation.current = true; setBusy(true); setError(''); setMessage('');
     try {
-      const { error: failure } = await supabase.rpc('actv_delete_club', { p_club_id: club.id });
-      if (failure) throw failure;
+      if (!manager) throw new Error('Solo administración puede eliminar clubes.');
+      const { data, error: failure } = await supabase.rpc('actv_delete_club', { p_club_id: club.id });
+      if (failure || data !== true) throw new Error('No se confirmó la eliminación. Actualiza el directorio y revisa tus permisos.');
       if (selected?.id === club.id) setSelected(null);
       if (editing === club.id) { setEditing(null); setForm(empty); }
       setMessage('Club retirado del directorio; perfiles e inscripciones conservados.');
       setRefresh(value => value + 1);
-    } catch (failure) { setError((failure as { message?: string }).message || 'No se pudo confirmar la eliminación. Actualiza el directorio.'); }
+    } catch (failure) { throw new Error((failure as { message?: string }).message || 'No se pudo confirmar la eliminación. Actualiza el directorio.'); }
     finally { mutation.current = false; setBusy(false); }
   }
   function closeEditor() {
@@ -223,7 +224,7 @@ export default function EventOperationsClubs() {
         </div>
         <div className="flex flex-wrap gap-2"><button data-actv-command="secondary" aria-expanded={selected?.id === club.id} type="button" className={button} disabled={loading || busy} onClick={event => { if (selected?.id === club.id) { membersHeading.current?.focus(); return; } memberOpener.current = event.currentTarget; setSelected(club); setMembers(null); setMembersLoading(true); setMemberError(''); setMemberQuery(''); setMemberOffset(0); }}>Ver integrantes{Number.isFinite(club.total_atletas) ? ' · ' + club.total_atletas : ''}</button>
           <button data-actv-command="text" type="button" className={button} disabled={loading || busy} onClick={() => edit(club)}>Editar</button>
-          <button data-actv-command="danger" type="button" className={button} disabled={loading || busy} onClick={() => setDeleteClub(club)}>Eliminar del directorio</button>
+          {manager && <button data-actv-command="danger" type="button" className={button} disabled={loading || busy} onClick={() => setDeleteClub(club)}>Eliminar del directorio</button>}
         </div>
       </li>)}</ul>
       {result.total > pageSize && <div className="flex gap-2"><button data-actv-command="text" type="button" className={button} disabled={loading || offset === 0} onClick={() => setOffset(value => Math.max(0, value - pageSize))}>Anterior</button>

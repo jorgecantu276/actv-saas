@@ -222,7 +222,7 @@
 .otherStories li time { color: var(--actv-neutral); font-size: .85rem; }
 .otherStories li a { font-weight: 700; }
 
-.services { background: var(--actv-paper); overflow: clip; }
+.services { background: var(--actv-ink); color: white; --actv-rule: #ffffff45; --services-inset: clamp(1.75rem, 4vw, 3.4rem); }
 .servicesLayout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
@@ -231,27 +231,19 @@
   isolation: isolate;
   position: relative;
   border-top: 1px solid var(--actv-rule);
+  padding-block: var(--services-inset);
 }
 .servicesHeading {
   grid-column: 1;
   grid-row: 1;
-  padding-block: clamp(1.25rem, 3vw, 2.6rem) clamp(1.4rem, 3.2vw, 3rem);
+  padding-block: 0 1.35rem;
 }
 .servicesHeading h2 { max-width: 19ch; font-size: clamp(2.2rem, 4vw, 3.8rem); }
-.servicesBackdrop {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  z-index: -1;
-  background: var(--actv-ink);
-  box-shadow: 0 0 0 100vmax var(--actv-ink);
-  clip-path: inset(0 -100vmax);
-  border-bottom: 1px solid #ffffff35;
-}
 .servicesCopy {
   grid-column: 1;
   grid-row: 2;
   align-self: center;
-  padding-block: clamp(1.6rem, 4vw, 3.6rem);
+  padding-block: 0;
   color: white;
 }
 .servicesCopy h3 {
@@ -285,7 +277,7 @@
   align-self: stretch;
   display: flex;
   flex-direction: column;
-  margin: clamp(1.25rem, 3vw, 2.6rem) 0 clamp(1.6rem, 4vw, 3.6rem);
+  margin: calc(-1 * var(--services-inset) - 1.35rem) 0 0;
   min-width: 0;
 }
 .servicesPhoto { position: relative; flex: 1 1 auto; min-height: clamp(230px, 30vw, 480px); }
@@ -293,7 +285,7 @@
 .servicesFigure figcaption { color: #dfdfdf; font-size: .8rem; margin-block-start: .5rem; line-height: 1.4; }
 
 @media (max-width: 700px) {
-  .hero { --hero-height: clamp(390px, 112vw, 570px); --hero-travel: clamp(74px, 14svh, 115px); }
+  .hero { --hero-height: clamp(390px, 112vw, 570px); --hero-travel: clamp(44px, 8svh, 72px); }
   .heroCopy { padding-bottom: 1.4rem; }
   .hero .heroCopy :is(h1, h2) { font-size: clamp(2.5rem, 11vw, 4.5rem); }
   .controls > a { font-size: .82rem; }
@@ -303,11 +295,10 @@
   .featureActions { justify-content: flex-start; margin-top: 0; }
   .stories { grid-template-columns: minmax(0, 1fr); }
   .servicesLayout { grid-template-rows: auto auto auto; }
-  .servicesHeading { padding-block: 1.35rem 1.15rem; }
-  .servicesBackdrop { grid-row: 2 / 4; margin-block-start: clamp(4.5rem, 27vw, 10rem); }
-  .servicesFigure { grid-column: 1; grid-row: 2; margin: 0; }
+  .servicesHeading { grid-row: 2; padding-block: 1.2rem .7rem; }
+  .servicesFigure { grid-column: 1; grid-row: 1; margin: calc(-1 * var(--services-inset) - .85rem) 0 0; }
   .servicesPhoto { min-height: 0; aspect-ratio: 16 / 10; }
-  .servicesCopy { grid-row: 3; padding-block: clamp(1.4rem, 5vw, 2.2rem) 1.75rem; }
+  .servicesCopy { grid-row: 3; padding-block: .3rem 0; }
 }
 @media (max-width: 480px) {
   .scheduleBoard li { grid-template-columns: 2.75rem minmax(0, 1fr); }

@@ -14,6 +14,8 @@ import CajaCobros, { formatMoney, type Cart, type StaffOrder } from './CajaCobro
 
 
 
+type ExistingRegistration = { id: string; atleta_id: string; folio_asignado: string | null };
+
 export default function TabCaja({ event, recargarDatos, userId, onSelectionPending }: {
   event: RaceEvent;
   recargarDatos: () => void;
@@ -30,9 +32,14 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
   const [paquetesAtletas, setPaquetesAtletas] = useState<Record<string, 1 | 2>>({});
 
   const [busquedaAtleta, setBusquedaAtleta] = useState('');
-  const [searchResult, setSearchResult] = useState<{ query: string; rows: Athlete[]; error: boolean } | null>(null);
+  const [searchOffset, setSearchOffset] = useState(0);
+  const [searchResult, setSearchResult] = useState<{ query: string; offset: number; rows: Athlete[]; total: number; error: boolean } | null>(null);
   const [receiptError, setReceiptError] = useState('');
   const [receiptLoading, setReceiptLoading] = useState(false);
+  const [existingFolios,setExistingFolios] = useState<ExistingRegistration[]>([]);
+  const [duplicateNotice,setDuplicateNotice] = useState('');
+  const checkingParticipants = useRef(new Set<string>());
+  const [checkingIds,setCheckingIds] = useState<string[]>([]);
   const [showQuickRegister, setShowQuickRegister] = useState(false);
   const [ticketReciente, setTicketReciente] = useState<SaleReceiptData | null>(null);
 
@@ -65,20 +72,20 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
 
   const athleteQuery = busquedaAtleta.trim();
   const phoneQuery = /^[\d+() .-]+$/.test(athleteQuery) && athleteQuery.replace(/\D/g,'').length >= 7;
-  const sharedContactResults = phoneQuery && searchResult?.query === athleteQuery && searchResult.rows.length > 1;
+  const sharedContactResults = phoneQuery && searchResult?.query === athleteQuery && searchResult.offset === searchOffset && searchResult.total > 1;
   useEffect(() => {
     if (athleteQuery.length < 2) return;
     const request = new AbortController();
     const timer = setTimeout(() => {
       void supabase.rpc('actv_operations_athletes', {
-        p_query: athleteQuery, p_offset: 0, p_limit: 20,
+        p_query: athleteQuery, p_offset: searchOffset, p_limit: 20,
       }).abortSignal(request.signal).then(({ data, error }) => {
         if (request.signal.aborted) return;
-        setSearchResult({ query: athleteQuery, rows: error ? [] : data.rows as Athlete[], error: Boolean(error) });
+        setSearchResult({ query: athleteQuery, offset:searchOffset, rows: error ? [] : data.rows as Athlete[], total: error ? 0 : Number(data.total), error: Boolean(error) });
       });
     }, 180);
     return () => { clearTimeout(timer); request.abort(); };
-  }, [athleteQuery]);
+  }, [athleteQuery,searchOffset]);
 
   useEffect(() => {
     const request = new AbortController();
@@ -103,12 +110,56 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
     if (showQuickRegister && quickDialog.current && !quickDialog.current.open) quickDialog.current.showModal();
   }, [showQuickRegister]);
 
-  const agregarAtletaLista = (atleta: Athlete) => {
+  async function existingRegistrations(raceId: string, ids: string[]) {
+    if (!ids.length) return [];
+    const {data,error}=await supabase.from('inscripciones').select('id,atleta_id,folio_asignado')
+      .eq('evento_id',raceId).in('atleta_id',ids).or('actv_eligible.is.null,actv_eligible.eq.true');
+    if(error)throw error;
+    return (data ?? []) as ExistingRegistration[];
+  }
+
+  async function reviewDuplicate(raceId: string, ids: string[]) {
+    try {
+      const registrations=await existingRegistrations(raceId,ids);
+      setExistingFolios(registrations);
+      setDuplicateNotice(registrations.length
+        ? 'Encontramos inscripciones previas. Consulta sus recibos y retira de la orden a quienes ya tienen inscripción. Si hay una reserva pendiente, recupera la orden original.'
+        : 'No se encontró un folio confirmado para esta selección. Puede haber una reserva pendiente. Recupera la orden original o consulta al administrador antes de cobrar.');
+    } catch {
+      setExistingFolios([]);
+      setDuplicateNotice('No se pudieron consultar los folios existentes. Recupera la orden original o consulta al administrador antes de cobrar.');
+    }
+  }
+
+  async function agregarAtletaLista(atleta: Athlete) {
+    if(checkingParticipants.current.has(atleta.id) || atletasSeleccionados.some(row=>row.id===atleta.id))return;
+    checkingParticipants.current.add(atleta.id);setCheckingIds([...checkingParticipants.current]);
+    try {
+      const registrations=await existingRegistrations(event.id,[atleta.id]);
+      if(registrations.length){
+        setExistingFolios(registrations);
+        setDuplicateNotice(atleta.nombre+' '+atleta.apellido+' ya tiene una inscripción registrada en esta carrera. Consulta su folio.');
+        return;
+      }
+    } catch {
+      // The authoritative create-order RPC still checks duplicate registrations.
+      setExistingFolios([]);
+      setDuplicateNotice('No se pudo consultar el historial del atleta. La orden se validará antes de cobrar.');
+    } finally {
+      checkingParticipants.current.delete(atleta.id);setCheckingIds([...checkingParticipants.current]);
+    }
     setAtletasSeleccionados(rows => rows.some(row => row.id === atleta.id) ? rows : [...rows, atleta]);
     // Keep shared-contact results available when a family or team buys several folios.
-    if (!sharedContactResults) setBusquedaAtleta('');
+    if (!sharedContactResults) {setBusquedaAtleta('');setSearchOffset(0);}
     participantSearch.current?.focus();
-  };
+  }
+
+  async function openExistingReceipt(registrationId: string) {
+    setReceiptLoading(true);setReceiptError('');
+    try {setTicketReciente(await loadSaleReceipt({p_registration_id:registrationId}));setReceiptReprint(true);}
+    catch(failure){setDuplicateNotice(failure instanceof Error ? failure.message : 'No se pudo consultar el recibo.');}
+    finally{setReceiptLoading(false);}
+  }
 
 
 
@@ -197,6 +248,7 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
     setReceiptReprint(false);
     setTicketReciente(receipt);
     setAtletasSeleccionados([]);
+    setExistingFolios([]);setDuplicateNotice('');
 
     setPaquetesAtletas({});
     setEsRelevo(false);
@@ -206,8 +258,8 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
   return (
     <section className={`actv-reveal ${station.workspace}`} aria-labelledby="sale-title">
       <h2 id="sale-title" className="sr-only">Punto de venta</h2>
-      <CajaCobros eventId={event.id} userId={userId} cart={soldOut ? null : carrito} estimate={totalEstimado} remainingCapacity={remainingCapacity} onLock={setCobroEnCurso} onReceipt={mostrarRecibo}
-        saleBlock={soldOut ? 'No hay lugares disponibles para una nueva orden.' : undefined}
+      <CajaCobros eventId={event.id} userId={userId} cart={soldOut || checkingIds.length ? null : carrito} estimate={totalEstimado} remainingCapacity={remainingCapacity} onLock={setCobroEnCurso} onReceipt={mostrarRecibo} onDuplicate={reviewDuplicate}
+        saleBlock={soldOut ? 'No hay lugares disponibles para una nueva orden.' : checkingIds.length ? 'Consultando inscripciones existentes…' : undefined}
         receiptLookup={
         <div className={station.receiptLookup}>
           <form onSubmit={handleReimprimir} className={station.receiptLookupForm}>
@@ -227,7 +279,7 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
             <div className="flex flex-wrap items-end gap-2">
               <label className="grid min-w-0 flex-[1_1_13rem] gap-1 text-sm font-semibold text-slate-900">Buscar y agregar participantes
                 <input ref={participantSearch} type="search" maxLength={120} placeholder="Nombre, teléfono o club" value={busquedaAtleta}
-                  onChange={e => setBusquedaAtleta(e.target.value)} className="actv-control"/>
+                  onChange={e => {setBusquedaAtleta(e.target.value);setSearchOffset(0);}} className="actv-control"/>
               </label>
               <button data-actv-command="secondary" type="button" onClick={openQuickRegistration}
                >
@@ -235,26 +287,31 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
               </button>
             </div>
             {athleteQuery.length === 1 && <p className="mt-2 text-sm text-slate-600">Escribe al menos dos caracteres.</p>}
-            {athleteQuery.length >= 2 && (searchResult?.query !== athleteQuery ? (
+            {athleteQuery.length >= 2 && (searchResult?.query !== athleteQuery || searchResult.offset !== searchOffset ? (
               <p role="status" className="mt-2 text-sm text-slate-600">Buscando participantes…</p>
             ) : searchResult.error ? (
               <p role="alert" className="mt-2 text-sm text-red-900">No fue posible buscar. Cambia el texto para volver a consultar.</p>
             ) : searchResult.rows.length === 0 ? (
-              <p role="status" className="mt-2 text-sm text-slate-600">Prueba otro nombre o teléfono. Si no existe una ficha, selecciona Nuevo atleta.</p>
+              <p role="status" className="mt-2 text-sm text-slate-600">Prueba otro nombre, teléfono o club. Si no existe una ficha, selecciona Nuevo atleta.</p>
             ) : (
               <div className="mt-2">
-                {sharedContactResults && <p data-console-shared-contact role="status"><strong>{searchResult.rows.length} perfiles encontrados con ese teléfono</strong><span>Comprueba el nombre y la talla de cada participante. Puedes agregar varios a la orden.</span></p>}
+                {sharedContactResults && <p data-console-shared-contact role="status"><strong>{searchResult.total} perfiles encontrados con ese teléfono</strong><span>Comprueba el nombre y la talla de cada participante. Puedes agregar varios a la orden.</span></p>}
               <ul aria-label="Resultados de participantes" className="max-h-60 divide-y divide-slate-100 overflow-auto rounded-lg border border-slate-200">
                 {searchResult.rows.map(athlete => {
                   const added = atletasSeleccionados.some(selected => selected.id === athlete.id);
                   return <li key={athlete.id}>
-                    <button data-actv-command="row" type="button" disabled={added} onClick={() => agregarAtletaLista(athlete)} className="w-full">
+                    <button data-actv-command="row" type="button" disabled={added || checkingIds.includes(athlete.id)} onClick={() => void agregarAtletaLista(athlete)} className="w-full">
                       <span><strong>{athlete.nombre} {athlete.apellido}</strong><small className="block text-slate-600">{[athlete.telefono, athlete.talla_playera && 'Talla ' + athlete.talla_playera, athlete.club].filter(Boolean).join(' · ')}</small>{sharedContactResults && searchResult.rows.some(other => other.id !== athlete.id && other.nombre.trim().toLowerCase() === athlete.nombre.trim().toLowerCase() && other.apellido.trim().toLowerCase() === athlete.apellido.trim().toLowerCase()) && athlete.fecha_nacimiento && <small className="block text-slate-600">Nacimiento {athlete.fecha_nacimiento}</small>}</span>
-                      {added ? <span className="flex items-center gap-1"><Check size={18} aria-hidden="true"/>Agregado</span> : <span className="flex items-center gap-1"><PlusCircle size={19} aria-hidden="true"/>Agregar</span>}
+                      {added ? <span className="flex items-center gap-1"><Check size={18} aria-hidden="true"/>Agregado</span> : <span className="flex items-center gap-1"><PlusCircle size={19} aria-hidden="true"/>{checkingIds.includes(athlete.id)?'Consultando…':'Agregar'}</span>}
                     </button>
                   </li>;
                 })}
               </ul>
+              {searchResult.total>20 && <div className={station.searchPager}>
+                <button data-actv-command="text" type="button" disabled={searchOffset===0} onClick={()=>setSearchOffset(previous=>Math.max(0,previous-20))}>Anterior</button>
+                <span>{searchOffset+1}–{Math.min(searchOffset+20,searchResult.total)} de {searchResult.total}</span>
+                <button data-actv-command="text" type="button" disabled={searchOffset+20>=searchResult.total} onClick={()=>setSearchOffset(previous=>previous+20)}>Siguiente</button>
+              </div>}
               </div>
             ))}
             {atletasSeleccionados.length > 1 && (
@@ -267,10 +324,19 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
                     setPaquetesAtletas({});
                   }}
                 />
-                <span>Relevo · compartir número de folio</span>
+                <span>Relevo · folios con sufijo A, B…</span>
               </label>
             )}
           </div>
+
+          {duplicateNotice && <section className={station.duplicateNotice} aria-label="Inscripciones existentes">
+            <p role="status">{duplicateNotice}</p>
+            {existingFolios.length>0 && <ul>{existingFolios.map(registration=><li key={registration.id}>
+              <strong>{registration.folio_asignado || 'Registro sin folio asignado'}</strong>
+              {registration.folio_asignado && <button data-actv-command="secondary" type="button" disabled={receiptLoading} onClick={()=>void openExistingReceipt(registration.id)}><Printer size={16} aria-hidden="true" /> Ver recibo</button>}
+            </li>)}</ul>}
+            <button data-actv-command="text" type="button" onClick={()=>{setDuplicateNotice('');setExistingFolios([]);}}>Cerrar aviso</button>
+          </section>}
 
           {cobroEnCurso && atletasSeleccionados.length === 0 && <div className="py-3"><h3 className="font-semibold">Orden recuperada</h3><p className="text-sm text-slate-600 mt-1">Consulta o confirma el cobro original. Los folios se muestran en su recibo.</p></div>}
           {atletasSeleccionados.length > 0 && (
@@ -304,6 +370,7 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
                   );
                 })}
               </div>
+              {!cobroEnCurso && !soldOut && <button data-actv-command="secondary" className={station.goToPayment} type="button" onClick={()=>document.getElementById('caja-payment-panel')?.focus()}>Ir al cobro · {formatMoney(totalEstimado)}</button>}
             </div>
           )}
 

@@ -180,10 +180,10 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
     </main>
   </div>;
 
-  return <PublicSite editorial compact runner
+  return <PublicSite editorial compact runner task
     active={returnPath} actions={otherAccess}>
     <div data-actv-role={audience} className={styles.surface + ' ' + styles.accountEntry}>
-      <header className={styles.accountEntryHeading}><h1>{returnPath.includes('pedidos=1') ? 'Mis folios' : 'Mi ACTV'}</h1></header>
+      <header className={styles.accountEntryHeading}><h1>{returnPath.includes('pedidos=1') ? 'Mis pedidos' : 'Mi ACTV'}</h1></header>
       {content}
     </div>
   </PublicSite>;

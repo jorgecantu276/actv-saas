@@ -88,6 +88,9 @@ begin
   exception when insufficient_privilege then null; end;
 end $$;
 
+reset role;
+insert into actv_payments.staff_events(user_id,event_id) values ('a8000000-0000-4000-8000-000000000002','a8000000-0000-4000-8000-000000000007');
+set local role authenticated;
 select set_config('request.jwt.claim.sub','a8000000-0000-4000-8000-000000000002',true);
 do $$
 declare athlete_id constant uuid:='a8000000-0000-4000-8000-000000000009';

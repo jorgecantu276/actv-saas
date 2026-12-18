@@ -65,6 +65,7 @@ export function PendingOrders({ liveMode, refresh }: {
     <div className={styles.sectionHeader}>
       <h2 id="pending-orders-title">Mis pedidos en línea</h2>
     </div>
+    <p className={styles.sectionIntro}>Consulta el estado de pago y el comprobante de las inscripciones compradas con el correo de esta cuenta, incluidas las de acompañantes.</p>
     {error && <div className={styles.empty}>
       <p role="alert">No pudimos consultar tus pedidos. Vuelve a intentarlo.</p>
       <button data-actv-command="text" type="button" className={styles.textButton} onClick={() => setRetry(value => value + 1)}>Volver a intentar</button>

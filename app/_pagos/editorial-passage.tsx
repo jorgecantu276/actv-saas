@@ -22,20 +22,19 @@ export function PassagePhoto({ children, compact = false }: { children: ReactNod
 }
 
 export function EditorialClose({ title, headingId, id, photo, photoLink, children }: {
-  title: string; headingId: string; id?: string; photo: EditorialPhoto; photoLink?: { href: string; label: string }; children: ReactNode;
+  title: string; headingId: string; id?: string; photo?: EditorialPhoto; photoLink?: { href: string; label: string }; children: ReactNode;
 }) {
-  const picture = <Image src={photo.src} alt={photo.alt} fill sizes="(max-width: 700px) 92vw, (max-width: 1450px) 48vw, 680px" />;
+  const picture = photo && <Image src={photo.src} alt={photo.alt} fill sizes="(max-width: 700px) 92vw, (max-width: 1450px) 48vw, 680px" />;
   return <section id={id} className={styles.close} aria-labelledby={headingId} data-editorial-reveal data-editorial-exit>
-    <div className={layout.wrap + ' ' + styles.closeLayout}>
+    <div className={layout.wrap + ' ' + styles.closeLayout} data-close-photo={Boolean(photo) || undefined}>
       <header className={styles.closeHeading} data-editorial-enter>
         <h2 id={headingId}>{title}</h2>
       </header>
-      <div className={styles.backdrop} aria-hidden="true" />
-      <figure className={styles.closeFigure}>
+      {photo && <figure className={styles.closeFigure}>
         {photoLink ? <a className={styles.closePhoto} href={photoLink.href} aria-label={photoLink.label}>{picture}</a>
           : <div className={styles.closePhoto}>{picture}</div>}
         <figcaption>{photo.caption}</figcaption>
-      </figure>
+      </figure>}
       <div className={styles.closeCopy} data-editorial-reveal>
         <div className={styles.closeActions} data-editorial-enter>{children}</div>
       </div>

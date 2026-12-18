@@ -40,13 +40,15 @@ export function GuestPaymentReceipt({ receipt, eventName }: { receipt: GuestRece
   }
 
   return <section className={styles.workflowPanel + ' ' + styles.guestReceipt + ' actv-reveal'} aria-labelledby="guest-receipt-title">
-    <header><h2 id="guest-receipt-title">Comprobante de pago</h2></header>
+    <header><h2 id="guest-receipt-title">Comprobante de pago</h2>
+      <p>{eventName && <strong>{eventName}</strong>} Puedes guardar el registro de este pago y consultar tus folios en el pedido.</p>
+    </header>
     <dl>{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     {receipt.items.length > 0 && <ul>{receipt.items.map((item, index) => (
       <li key={item.folio ?? index}>{item.name} · {format(item.amount)}{item.folio && <> · Folio {item.folio}{!item.entryAllowed && ' · Sin acceso vigente'}</>}</li>
     ))}</ul>}
     <button type="button" data-actv-command="secondary" className={styles.outline} onClick={download}>
-      <Download size={16} aria-hidden="true" /> Descargar comprobante
+      <Download size={16} aria-hidden="true" /> Descargar comprobante (.txt)
     </button>
   </section>;
 }

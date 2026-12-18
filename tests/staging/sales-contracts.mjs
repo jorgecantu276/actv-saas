@@ -107,7 +107,7 @@ export async function verifySalesContracts(context) {
   equal(recovered.request_id,originalInput.p_request_id); equal(recovered.cart.items,originalInput.p_items);
   equal(recovered.received,50000); equal(recovered.shift_id,shift.id); equal(recovered.registrations,issued.registrations);
   equal((await rpc(seller.client,'actv_staff_recent_orders')).length,2);
-  equal(await rpc(unrelated.client,'actv_staff_recent_orders'),[]);
+  await denied(unrelated.client,'actv_staff_recent_orders');
   await denied(unrelated.client,'actv_staff_recover_order',{p_order_id:cash.order_id});
   const sessionId='cs_gate'+randomUUID().replaceAll('-',''),paymentId='pi_gate'+randomUUID().replaceAll('-','');
   await rpc(admin,'actv_attach_provider',{p_order_id:online.order_id,p_account_id:account,p_live_mode:false,p_session_id:sessionId,p_payment_id:paymentId});

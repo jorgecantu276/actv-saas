@@ -2,7 +2,7 @@
   "version": "0.2.0-rc.5",
   "product": "ACTV",
   "kind": "source_candidate",
-  "sourceRef": "codex/actv-consolidated-candidate",
+  "sourceRef": "codex/actv-december-redesign-22",
   "productionQualified": false,
   "supported": [
     "legacy staff workflows",
@@ -23,13 +23,18 @@
     "health reporting for reconciliation and kit-evidence cleanup",
     "recoverable Stripe Payment Element checkout and late-capture review",
     "event-scoped Mercado Pago Payments API sandbox integration",
-    "organizer-scoped online payment provider selection"
+    "organizer-scoped online payment provider selection",
+    "staff assignment gates and audited moderator race logistics",
+    "manager-only club deletion and quote-request archive/recovery",
+    "authorized historical kit evidence states",
+    "public calendar and archive, runner and operations workspace refinements"
   ],
   "excluded": [
     "new merchandise storefront",
     "external timing/results imports",
     "external historical migration",
-    "Mercado Pago production checkout activation"
+    "Mercado Pago production checkout activation",
+    "online relay team checkout"
   ],
   "migrations": [
     "20261114010000_actv_paid_folios.sql",
@@ -97,7 +102,11 @@
     "20261218016000_actv_scoped_operational_writes.sql",
     "20261218016100_actv_unambiguous_legacy_evidence.sql",
     "20261218016200_actv_incomplete_legacy_entry_guard.sql",
-    "20261218016300_actv_consistent_operational_exports.sql"
+    "20261218016300_actv_consistent_operational_exports.sql",
+    "20261218016400_actv_quote_inbox.sql",
+    "20261218016500_actv_kit_evidence_display.sql",
+    "20261218016600_actv_manager_club_delete.sql",
+    "20261218016700_actv_pilot_staff_permissions.sql"
   ],
   "functions": [
     "actv-checkout",

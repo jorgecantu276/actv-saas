@@ -5,15 +5,15 @@ import { wordpressAccountLinks, wordpressSite } from '../inicio/wordpress-conten
 import styles from './actv-footer.module.css';
 import { WhatsAppSignup } from './whatsapp-signup';
 
-export function ActvFooter({ workspaceHref, editorial = false, runner = false, compact = false }: { workspaceHref?: string; editorial?: boolean; runner?: boolean; compact?: boolean }) {
-  const showSignup = editorial && !runner && !workspaceHref;
+export function ActvFooter({ workspaceHref, editorial = false, runner = false, compact = false, task = false }: { workspaceHref?: string; editorial?: boolean; runner?: boolean; compact?: boolean; task?: boolean }) {
+  const showSignup = editorial && !runner && !workspaceHref && !task;
   const originalSignup = wordpressSite + '/#:~:text=' + encodeURIComponent('Suscríbete a nuestro canal oficial de WhatsApp');
 
   const signup = showSignup && <WhatsAppSignup originalHref={originalSignup} />;
 
   return (
     <footer className={styles.footer} data-editorial-footer={editorial || undefined} data-runner-footer={runner || undefined}
-      data-public-footer={showSignup || undefined} data-compact-footer={compact || undefined} data-editorial-reveal={editorial || undefined}>
+      data-public-footer={showSignup || undefined} data-compact-footer={compact || undefined} data-task-footer={task || undefined} data-editorial-reveal={editorial && !task || undefined}>
       <div className={styles.wrap}>
         {!compact && signup}
         <div className={styles.groups} data-footer-directory>
@@ -27,6 +27,17 @@ export function ActvFooter({ workspaceHref, editorial = false, runner = false, c
               <Link href={workspaceHref}>Operaciones</Link>
               <Link href="/organizadores">Organizadores</Link>
               <Link href="/inicio">Sitio de carreras</Link>
+            </nav>
+          ) : task ? (
+            <nav aria-label="Recursos de ACTV" className={styles.taskLinks}>
+              <Link href="/carreras">Calendario</Link>
+              <Link href="/mi-actv">Mi ACTV</Link>
+              <Link href="/mi-actv?pedidos=1#pedidos" prefetch={false}>Mis pedidos y folios</Link>
+              <Link href="/eventos#cronicas">Fotos y crónicas</Link>
+              <details className={styles.legacy}>
+                <summary>Cuenta del sitio anterior</summary>
+                <ul>{wordpressAccountLinks.map(({ path, title }) => <li key={path}><a href={wordpressSite + path}>{title}</a></li>)}</ul>
+              </details>
             </nav>
           ) : editorial && !runner ? (
             <>

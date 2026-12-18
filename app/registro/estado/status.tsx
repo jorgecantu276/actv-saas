@@ -6,8 +6,6 @@ import { ArrowLeft, ArrowUpRight, Check, Clipboard } from 'lucide-react';
 import { goToCheckout, orderStatusPath, paymentFunction, PaymentsError, resumeOrderPath, type OrderStatus } from '../../_pagos/api';
 import { PublicSite, raceDate } from '../../_pagos/public-site';
 import { RaceHeading } from '../../carreras/[slug]/race-heading';
-import { RacePhoto } from '../../_pagos/race-art';
-import { actvPhotography } from '../../_pagos/race-photography';
 import { GuestPaymentReceipt } from './guest-receipt';
 import { paymentRouteId } from '@/lib/actv-payment-paths';
 import styles from '../../_pagos/race-journey.module.css';
@@ -93,6 +91,7 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
         const missing = cause instanceof PaymentsError && (cause.status === 403 || cause.status === 404);
         if (!missing && attempts < 8) {
           attempts += 1;
+          setError('No pudimos consultar el pedido. Estamos intentando de nuevo.');
           setAutoChecking(true);
           timer = setTimeout(checkOrder, Math.min(3000 * 2 ** (attempts - 1), 18_000) + Math.random() * 1000);
           return;
@@ -149,7 +148,9 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
   const canResume = !eventCanceled && order?.status === 'pending' && !order.paymentNeedsReview &&
     (order.resumeInApp ? Boolean(race?.slug) : canceled);
   const confirmed = Boolean(order?.status === 'issued' && order.folios.length > 0 && !eventCanceled && !admissionUnknown);
-  const title = eventCanceled ? 'Carrera cancelada'
+  const needsRecovery = !order && Boolean(error) && (!hasToken || !checking && !autoChecking);
+  const title = needsRecovery ? 'Recupera tu inscripción'
+    : eventCanceled ? 'Carrera cancelada'
     : postponed ? 'Carrera aplazada'
     : confirmed && activeFolios.length === 0 ? 'Pedido confirmado'
     : order && (order.status !== 'issued' || confirmed) ? labels[order.status] : 'Estado de la inscripción';
@@ -157,10 +158,9 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
   const statusLink = () => new URL(orderStatusPath(orderId, token ?? ''), window.location.origin).href;
 
   return (
-    <PublicSite editorial compact runner active="/mi-actv?pedidos=1">
+    <PublicSite editorial compact runner task active="/mi-actv?pedidos=1">
       <div aria-live="polite"><RaceHeading title={title} compact>
         <Link className={layout.textLink} href="/carreras"><ArrowLeft size={16} aria-hidden="true" /> Calendario</Link>
-        <Link className={layout.textLink} href="/mi-actv?pedidos=1#pedidos">Mis pedidos</Link>
       </RaceHeading></div>
       <div className={layout.wrap + ' ' + layout.page + ' ' + styles.runnerStatus}>
         {race && (eventCanceled || race.phase === 'postponed' || race.public_message) && (
@@ -170,7 +170,7 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
             {race.public_message && <p>{race.public_message}</p>}
           </section>
         )}
-        {error && <p role="alert" className={styles.error}>{error}</p>}
+        {error && order && <p role="alert" className={styles.error}>{error}</p>}
         {admissionUnknown && <p role="status" className={styles.notice}>El estado de admisión está por verificar. Actualiza el pedido antes de acudir a la carrera.</p>}
         {order?.receiptUnavailable && <div className={styles.notice}><p role="status">El comprobante todavía no está disponible.</p><button data-actv-command="text" type="button" disabled={checking} onClick={() => { setChecking(true); setError(''); setPollRound(round => round + 1); }}>{checking ? 'Consultando…' : 'Volver a consultar'}</button></div>}
         <div className={styles.statusContent} data-confirmed={confirmed} data-receipt={Boolean(order?.receipt)}>
@@ -192,6 +192,9 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
                   </>
                 )}
                 {order.folios.length === 1 && activeFolios.length === 1 ? <div className={styles.singleTicket}>
+                  {order.participants?.[0]?.folio === order.folios[0] && <p className={styles.singleTicketParticipant}>
+                    <strong>{order.participants[0].name}</strong>{order.participants[0].packageName && <> · {order.participants[0].packageName}</>}
+                  </p>}
                   <ul className={styles.folios + ' ' + styles.singleFolio} role="list"><li>{order.folios[0]}</li></ul>
                   <CopyText label="Copiar folio" copied="Folio copiado." value={() => order.folios[0]} />
                 </div> : <ul className={styles.ticketRows} role="list">
@@ -213,17 +216,19 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
                 <p>{activeFolios.length > 0 ? race?.pickup_details || 'Conserva tu folio. Consulta la página de la carrera para ver novedades sobre la entrega de kits.' : 'Consulta el estado del pedido antes de acudir a la carrera.'}</p>
                 <div className={styles.inlineActions}>
                   <Link data-actv-nav-item="tabs" href={race?.slug ? racePath + '#informacion-carrera' : racePath} className={styles.outline}>{race?.slug ? 'Ver salida y entrega de kit' : 'Ver calendario'} <ArrowUpRight size={16} aria-hidden="true" /></Link>
-                  <Link data-actv-nav-item="tabs" href="/mi-actv" className={styles.textButton}>Ver mis folios en Mi ACTV</Link>
+                  {order.receipt && <a href="#guest-receipt-title" className={styles.textButton}>Ver comprobante</a>}
                   <button data-actv-command="text" className={styles.textButton} type="button" disabled={checking} onClick={() => { setChecking(true); setError(''); setPollRound(round => round + 1); }}>{checking ? 'Consultando…' : 'Actualizar estado'}</button>
                 </div>
                 <CopyText label="Copiar enlace privado del pedido" copied="Enlace privado copiado." value={statusLink} />
-                {order.folios.length > 1 && <small>Comparte solo el folio de cada persona. El enlace privado muestra todo el pedido.</small>}
+                <small>{order.folios.length > 1 ? 'Comparte solo el folio de cada persona. El enlace privado muestra todo el pedido.' : 'Guarda este enlace en un lugar privado para consultar el estado y el comprobante.'}</small>
               </div>
             </section>
           </div>
         ) : (
           <div className={styles.statePanel}>
+            {!order && error && <p role="alert" className={styles.error}>{error}</p>}
             {!order && !error && <p role="status">Consultando el estado del pedido…</p>}
+            {needsRecovery && <p>Usa el enlace privado original o entra a Mi ACTV con el correo que utilizaste para pagar. Desde Pedidos en línea puedes abrir el pedido y consultar su estado, sin pagar de nuevo.</p>}
             {order && !eventCanceled && (
               <p>
                 {order.status === 'pending'
@@ -245,9 +250,9 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
             )}
             <div className={styles.inlineActions}>
               {race?.slug && <Link data-actv-nav-item="tabs" href={racePath} className={styles.textButton}>Ver carrera</Link>}
-              <Link data-actv-command={hasToken ? undefined : 'primary'} data-actv-nav-item={hasToken ? 'tabs' : undefined}
-                href="/mi-actv?pedidos=1#pedidos" className={styles.textButton}>
-                Consultar mis pedidos en Mi ACTV <ArrowUpRight size={16} aria-hidden="true" />
+              <Link data-actv-command={needsRecovery ? 'primary' : undefined} data-actv-nav-item={needsRecovery ? undefined : 'tabs'}
+                href="/mi-actv?pedidos=1#pedidos" className={needsRecovery ? styles.action : styles.textButton}>
+                {needsRecovery ? 'Recuperar mis pedidos' : 'Mis pedidos en Mi ACTV'} <ArrowUpRight size={16} aria-hidden="true" />
               </Link>
             </div>
           </div>
@@ -255,16 +260,6 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
         {order?.receipt && <GuestPaymentReceipt receipt={order.receipt} eventName={race?.name} />}
         </div>
       </div>
-      {race && <section className={styles.statusClosing} aria-label="Información de la carrera" data-editorial-reveal data-editorial-exit>
-        <div className={layout.wrap + ' ' + styles.statusClosingGrid}>
-          <RacePhoto src={race.image_url} fallback={actvPhotography.contas} preservePortrait className={styles.statusClosingPhoto} sizes="(max-width: 700px) 92vw, (max-width: 1450px) 44vw, 670px" />
-          <div data-editorial-enter>
-            <h2>{race.name}</h2>
-            {race.date && <p><time dateTime={race.date}>{raceDate(race.date)}</time></p>}
-            <Link className={layout.textLink} href={racePath}>Ver carrera <ArrowUpRight size={16} aria-hidden="true" /></Link>
-          </div>
-        </div>
-      </section>}
     </PublicSite>
   );
 }

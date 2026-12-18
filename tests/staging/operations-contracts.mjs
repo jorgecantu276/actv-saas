@@ -76,6 +76,8 @@ export async function verifyOperationsContracts(context,retained) {
     equal((await rpc(cashier.client,'actv_operations_athletes_page',{...directoryFilters,p_offset:2})).rows,[]);
     equal((await rpc(cashier.client,'actv_operations_athletes_page',{...directoryFilters,p_query:'+52 868 5550100'})).rows.map(row=>row.id),[athletes[1]]);
     equal((await rpc(cashier.client,'actv_operations_athletes_page',{p_query:'Ops participant',p_club:clubName+' extra'})).rows.map(row=>row.id),[athletes[2]]);
+    await deny(other.client,'actv_operations_athletes_page',directoryFilters);
+    await db.query('insert into actv_payments.staff_events(user_id,event_id) values($1,$2)',[other.id,retained.otherRace]);
     equal((await rpc(other.client,'actv_operations_athletes_page',directoryFilters)).total,2);
     const tied=[randomUUID(),randomUUID()].sort();
     for(let n=0;n<tied.length;n++) await db.query("insert into public.atletas(id,nombre,apellido,telefono,telefono_emergencia,club,talla_playera,created_at) values($1,'Directory tied','Synthetic',$2,'8685550101',$3,'M','2026-11-01T00:00:00Z')",[tied[n],`868555020${n}`,clubName]);

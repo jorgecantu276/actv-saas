@@ -5,7 +5,7 @@ import { load } from 'cheerio/slim';
 import { PublicSite } from '../_pagos/public-site';
 import { PublishedCopy } from '../_pagos/published-copy';
 import { EditorialCover } from '../_pagos/editorial-cover';
-import { EditorialClose, PassageHeading, PassagePhoto } from '../_pagos/editorial-passage';
+import { PassageHeading, PassagePhoto } from '../_pagos/editorial-passage';
 import { aboutPhotos, actvPhotography } from '../_pagos/race-photography';
 import { loadEditorial, type PublishedEditorial } from '../inicio/load-editorial';
 import { wordpressPaths, wordpressSite } from '../inicio/wordpress-content';
@@ -38,7 +38,7 @@ function publishedAbout(article: PublishedEditorial) {
   const quote = $('a').filter((_, link) => /cotiza tu evento/i.test($(link).text())).first();
   const preceding = quote.prev('p');
   const quoteTitle = preceding.text().trim() || '¿Listo para llevar tu evento al siguiente nivel?';
-  const quoteLabel = quote.text().trim().replace(/\s+/g, ' ') || 'Cotiza tu Evento Hoy';
+  const quoteLabel = quote.text().trim().match(/cotiza tu evento hoy/i)?.[0] || 'Cotiza tu Evento Hoy';
   if (quote.length && /^¿Listo para llevar tu evento/i.test(quoteTitle)) preceding.remove();
   quote.remove();
   return { ...splitHeadings($.html(), 'h2'), quoteTitle, quoteLabel };
@@ -56,7 +56,8 @@ export default async function AboutPage() {
 
   return (
     <PublicSite editorial compact active="/nosotros">
-      <EditorialCover title={article?.heading || 'Nosotros'} eyebrow={article?.heading ? '¿Quiénes somos?' : undefined} photos={aboutPhotos}>
+      <EditorialCover title={article?.title || 'Nosotros'} eyebrow={article?.heading || 'Organización de eventos'} photos={aboutPhotos}>
+        <a data-actv-command="primary" href="#cotizar">{content?.quoteLabel || 'Cotiza tu Evento Hoy'} <ArrowRight size={16} aria-hidden="true" /></a>
         {services && <a className={layout.coverLink} href="#servicios-actv">Nuestros servicios <ArrowDown size={16} aria-hidden="true" /></a>}
       </EditorialCover>
       <div className={styles.introBand}>
@@ -106,17 +107,15 @@ export default async function AboutPage() {
           </section>)}
         </div>
       </section>}
-      <EditorialClose title={content?.quoteTitle || '¿Listo para llevar tu evento al siguiente nivel?'} headingId="quote-title" id="cotizar" photo={actvPhotography.expo}>
-        <a href="#solicitud-cotizacion" data-actv-command="primary">{content?.quoteLabel || 'Cotiza tu Evento Hoy'} <ArrowRight size={17} aria-hidden="true" /></a>
-        <a className={layout.textLink} href={wordpressSite + wordpressPaths.services}>{article ? 'Ver publicación original' : 'Leer Nosotros en ACTV'} <ArrowUpRight size={16} aria-hidden="true" /></a>
-      </EditorialClose>
-      <section id="solicitud-cotizacion" className={styles.quoteSection} aria-labelledby="quote-form-title" data-editorial-reveal>
+      <section id="cotizar" className={styles.quoteSection} aria-labelledby="quote-form-title" data-editorial-reveal>
         <div className={layout.wrap + ' ' + styles.quoteLayout}>
           <header data-editorial-enter>
             <h2 id="quote-form-title">Solicita una cotización</h2>
+            <p>{content?.quoteTitle || '¿Listo para llevar tu evento al siguiente nivel?'}</p>
             <p>Comparte los datos de tu evento y los servicios que necesitas.</p>
+            <a className={layout.textLink} href={wordpressSite + wordpressPaths.services}>{article ? 'Ver publicación original' : 'Leer Nosotros en ACTV'} <ArrowUpRight size={16} aria-hidden="true" /></a>
           </header>
-          <QuoteRequestForm />
+          <div id="solicitud-cotizacion"><QuoteRequestForm /></div>
         </div>
       </section>
     </PublicSite>

@@ -9,4 +9,6 @@ export type QuoteRequest = {
   attendees: number;
   details: string;
   created_at: string;
+  archived_at?: string | null;
+  archive_reason?: string | null;
 };

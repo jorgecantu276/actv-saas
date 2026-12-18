@@ -101,12 +101,23 @@ export default function MercadoPagoPayment({ publicKey, amount, total, onPay }: 
     return () => { active = false; cardForm?.unmount(); };
   }, [amount, id, publicKey, reload]);
 
-  return <form id={id} method="post" className={styles.fields} onSubmit={event => event.preventDefault()}>
+  return <form id={id} method="post" className={styles.cardFields} onSubmit={event => event.preventDefault()}>
     <h2>Tarjeta con Mercado Pago</h2>
-    <div id={`${id}-number`} aria-label="Número de tarjeta" className={`${styles.input} min-h-11`} />
+    <p className={styles.secureCardHint}>Introduce los datos de tu tarjeta en los campos seguros de Mercado Pago.</p>
+    {!ready && !message && <p role="status" className={styles.providerLoading}>Cargando formulario de tarjeta…</p>}
+    <div className={styles.field}>
+      <span id={`${id}-number-label`}>Número de tarjeta</span>
+      <div id={`${id}-number`} aria-labelledby={`${id}-number-label`} className={`${styles.input} min-h-11`} />
+    </div>
     <div className={styles.fieldGrid}>
-      <div id={`${id}-expiry`} aria-label="Vencimiento" className={`${styles.input} min-h-11`} />
-      <div id={`${id}-cvv`} aria-label="Código de seguridad" className={`${styles.input} min-h-11`} />
+      <div className={styles.field}>
+        <span id={`${id}-expiry-label`}>Vencimiento</span>
+        <div id={`${id}-expiry`} aria-labelledby={`${id}-expiry-label`} className={`${styles.input} min-h-11`} />
+      </div>
+      <div className={styles.field}>
+        <span id={`${id}-cvv-label`}>Código de seguridad</span>
+        <div id={`${id}-cvv`} aria-labelledby={`${id}-cvv-label`} className={`${styles.input} min-h-11`} />
+      </div>
     </div>
     <label className={styles.field}>Nombre en la tarjeta <input id={`${id}-name`} className={styles.input} autoComplete="cc-name" /></label>
     <label className={styles.field}>Correo del titular <input id={`${id}-email`} className={styles.input} type="email" autoComplete="email" /></label>

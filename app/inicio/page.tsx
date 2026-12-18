@@ -62,7 +62,7 @@ export default async function PublicHome() {
                     </time>
                     <div className={styles.scheduleRace}>
                       <h3>{event.name}</h3>
-                      {(event.details || event.tentative) && <p>{[event.details, event.tentative && 'Fecha por confirmar'].filter(Boolean).join(' · ')}</p>}
+                      {(event.details || event.tentative || event.reference) && <p>{[event.details, event.reference && 'Cartel 2027', event.tentative && 'Fecha por confirmar'].filter(Boolean).join(' · ')}</p>}
                     </div>
                     {purchases.length > 0 && <div className={styles.registrationOptions}>
                       {purchases.map(option => <Link key={option.eventId} className={styles.registrationLink} href={option.purchaseUrl}
@@ -77,6 +77,7 @@ export default async function PublicHome() {
             {next.length === 0 && <p className={styles.scheduleEmpty}>
               {calendarUnavailable ? 'El calendario no está disponible en este momento.' : 'Por ahora no hay próximas fechas publicadas.'}
             </p>}
+            {next.some(event => event.reference) && <p className={styles.salesNote}>Fechas del cartel de referencia, sujetas a cambios.</p>}
             {!hasOpenRegistration && <p className={styles.salesNote}>
               {salesUnavailable ? 'No pudimos comprobar las inscripciones de ACTV.' : 'Por ahora no hay inscripciones abiertas en ACTV.'}
             </p>}
@@ -148,7 +149,6 @@ export default async function PublicHome() {
           <header className={styles.servicesHeading} data-editorial-enter>
             <h2 id="home-organizers">¿Estás organizando una carrera?</h2>
           </header>
-          <div className={styles.servicesBackdrop} aria-hidden="true" />
           <figure className={styles.servicesFigure}>
             <div className={styles.servicesPhoto}>
               <Image src={actvPhotography.expo.src} alt={actvPhotography.expo.alt} fill

@@ -32,10 +32,15 @@ export async function verifyClubContracts(context) {
     return { id, client };
   };
   try {
-    const staff = await identity('cashier'), organizer = await identity();
+    const staff = await identity('cashier'), organizer = await identity(), manager = await identity('manager');
     await rpc(organizer.client, 'actv_organizer_signup', { p_name: 'Synthetic club organizer' });
     await denied(anon, 'actv_operations_clubs');
     await denied(organizer.client, 'actv_operations_clubs');
+    await denied(staff.client, 'actv_operations_clubs');
+    const race = randomUUID();
+    await db.query(`insert into public.eventos(id,nombre_carrera,fecha,organizador,distancia,precio_1,nombre_precio_1,cupo_maximo,folio_inicial)
+      values($1,'Synthetic club continuity',current_date+7,'ACTV','5K',500,'General',10,1)`, [race]);
+    await db.query('insert into actv_payments.staff_events(user_id,event_id) values($1,$2)', [staff.id, race]);
     const prefix = 'Synthetic-club-' + randomUUID();
     const fields = { nombre: prefix + '-A_%', responsable1: 'Synthetic primary', telefono1: '8685550100',
       responsable2: 'Synthetic secondary', telefono2: '8685550101', logo_url: 'https://example.invalid/logo.png',
@@ -80,10 +85,7 @@ export async function verifyClubContracts(context) {
     await denied(staff.client, 'actv_operations_club_members', { p_club_id: club.id, p_offset: -1 }, '22023');
     // An actual accepted registration must keep the club from its snapshot even
     // when the mutable athlete profile and directory are edited afterwards.
-    const race = randomUUID();
-    await db.query(`insert into public.eventos(id,nombre_carrera,fecha,organizador,distancia,precio_1,nombre_precio_1,cupo_maximo,folio_inicial)
-      values($1,'Synthetic club continuity',current_date+7,'ACTV','5K',500,'General',10,1)`, [race]);
-    await db.query('insert into actv_payments.staff_events(user_id,event_id) values($1,$2)', [staff.id, race]);
+
     const order = await rpc(staff.client, 'actv_create_staff_order', { p_event_id: race, p_request_id: randomUUID(), p_channel: 'cash',
       p_items: [{ athlete_id: ids[0], package: 1 }], p_relay: false });
     const shift = await rpc(staff.client, 'actv_open_shift', { p_opening: 0 });
@@ -101,7 +103,8 @@ export async function verifyClubContracts(context) {
     equal(after.original, before.original); equal(after.effective, before.effective);
     equal((await rpc(staff.client, 'actv_operations_club_members', { p_club_id: club.id })).total, 3);
     await denied(organizer.client, 'actv_delete_club', { p_club_id: club.id });
-    equal(await rpc(staff.client, 'actv_delete_club', { p_club_id: other.id }), true);
+    await denied(staff.client, 'actv_delete_club', { p_club_id: other.id });
+    equal(await rpc(manager.client, 'actv_delete_club', { p_club_id: other.id }), true);
     const audit = (await db.query('select action,actor,before_state,after_state from actv_payments.club_changes where club_id=$1 order by id', [club.id])).rows;
     equal(audit.map(row => row.action), ['INSERT', 'UPDATE']); equal(audit[1].actor, staff.id);
     equal(audit[1].before_state.nombre, fields.nombre); equal(audit[1].after_state.nombre, renamed.nombre);

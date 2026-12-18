@@ -1,14 +1,13 @@
-import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, ArrowRight, ArrowUpRight } from 'lucide-react';
 import { PublicSite, raceDate } from '../../../_pagos/public-site';
-import { EditorialClose, PassageHeading, PassagePhoto } from '../../../_pagos/editorial-passage';
+import { PassageHeading } from '../../../_pagos/editorial-passage';
 import layout from '../../../_pagos/public-site.module.css';
 import { loadEditorial, type PublishedGallery } from '../../../inicio/load-editorial';
 import { additionalRaceArticles, raceArchive, storyHref, storyRouteSlug, wordpressSite } from '../../../inicio/wordpress-content';
 import { StoryMasthead } from '../../story-masthead';
-import { storyPhoto } from '../../story-media';
+import { GalleryPreview } from './gallery-preview';
 import styles from './gallery.module.css';
 
 const photosPerPage = 24;
@@ -60,9 +59,7 @@ export default async function RaceGalleryPage({ params, searchParams }: {
   const offset = (page - 1) * photosPerPage;
   const photos = gallery?.photos.slice(offset, offset + photosPerPage) ?? [];
   const showMedia = !article?.archivedOn || await archivedMediaAvailable(photos);
-  const firstPhoto = showMedia ? photos[0] : undefined;
-  const lastPhoto = showMedia && photos.length > 1 ? photos.at(-1) : undefined;
-  const thumbnails = showMedia ? photos.slice(1, lastPhoto ? -1 : undefined) : [];
+  const thumbnails = showMedia ? photos : [];
   const articlePath = storyHref(story.path);
   const backPath = articlePath + (gallery?.id ? '#' + gallery.id : '');
   const galleryPath = (index: number, page: number) => articlePath + '/fotos?galeria=' + index + '&pagina=' + page + '#fotos';
@@ -75,13 +72,9 @@ export default async function RaceGalleryPage({ params, searchParams }: {
         Siguiente <ArrowRight size={16} aria-hidden="true" />
       </Link>}
     </nav>;
-  const closingPhoto = lastPhoto ? {
-    src: lastPhoto.href, alt: lastPhoto.alt || 'Fotografía de ' + story.title,
-    caption: lastPhoto.caption || story.title + ' · Archivo ACTV',
-  } : storyPhoto(story.path);
 
   return (
-    <PublicSite editorial compact active="/cronicas">
+    <PublicSite editorial compact task active="/cronicas">
       <StoryMasthead gallery title={article?.title || story.title} date={<time dateTime={story.date}>{raceDate(story.date)}</time>}>
         <Link className={layout.textLink} href={backPath}><ArrowLeft size={16} aria-hidden="true" /> Volver a la crónica</Link>
         <Link className={layout.textLink} href={articlePath + '#resultados'}>Resultados <ArrowUpRight size={15} aria-hidden="true" /></Link>
@@ -109,21 +102,15 @@ export default async function RaceGalleryPage({ params, searchParams }: {
             </form>}
           </div>}
         </div>}
-        {firstPhoto && <PassagePhoto>
-          <a href={firstPhoto.href} aria-label={photoLabel(firstPhoto, offset + 1)}>
-            <Image src={firstPhoto.href} alt={firstPhoto.alt} fill sizes="(max-width: 1450px) 92vw, 1340px" />
-          </a>
-        </PassagePhoto>}
         <div className={layout.wrap + ' ' + styles.galleryContents}>
-          {firstPhoto?.caption && <p className={styles.featureCaption}>{firstPhoto.caption}</p>}
           {article?.archivedOn && <p className={layout.note}>Índice de fotos conservado del archivo original (18/12/2026).</p>}
           {thumbnails.length > 0 && (
             <ul className={styles.photos}>
               {thumbnails.map((photo, index) => (
                 <li key={photo.href} data-editorial-reveal data-editorial-enter-children>
                   <figure>
-                    <a href={photo.href} className={styles.photo} aria-label={photoLabel(photo, offset + index + 2)}>
-                      <Image src={photo.href} width={400} height={300} sizes="(max-width: 560px) 45vw, (max-width: 900px) 30vw, (max-width: 1450px) 22vw, 320px" alt={photo.alt} />
+                    <a href={photo.href} className={styles.photo} aria-label={photoLabel(photo, offset + index + 1)}>
+                      <GalleryPreview src={photo.href} alt={photo.alt} />
                     </a>
                     {photo.caption && <figcaption>{photo.caption}</figcaption>}
                   </figure>
@@ -131,16 +118,17 @@ export default async function RaceGalleryPage({ params, searchParams }: {
               ))}
             </ul>
           )}
-          {!showMedia && photos.length > 0 && <div className={styles.empty}><p>El índice de fotos se conserva. Las imágenes del archivo no están disponibles en este momento.</p><a className={layout.textLink} href={gallery?.original || wordpressSite + story.path}>Consultar la galería original <ArrowUpRight size={16} aria-hidden="true" /></a></div>}
+          {!showMedia && photos.length > 0 && <div className={styles.empty}><p>El índice de fotos se conserva. Las imágenes del archivo no están disponibles en este momento.</p><a className={layout.textLink} href={galleryPath(selected, page)}>Volver a intentar</a> <a className={layout.textLink} href={gallery?.original || wordpressSite + story.path}>Consultar la galería original <ArrowUpRight size={16} aria-hidden="true" /></a></div>}
           {!photos.length && <div className={styles.empty}><p>La galería no está disponible en este momento.</p><a className={layout.textLink} href={gallery?.original || wordpressSite + story.path}>Ver publicación original <ArrowUpRight size={16} aria-hidden="true" /></a></div>}
+          <div className={styles.galleryBottom}>
+            {pages > 1 && pagination}
+            <div className={styles.galleryActions}>
+              <Link href={backPath} data-actv-command="primary">Volver a la crónica <ArrowRight size={16} aria-hidden="true" /></Link>
+              <a className={layout.textLink} href={gallery?.original || wordpressSite + story.path}>Ver publicación original <ArrowUpRight size={16} aria-hidden="true" /></a>
+            </div>
+          </div>
         </div>
       </section>
-      <EditorialClose title={pages > 1 ? 'Páginas de fotos' : 'Volver a la crónica'} headingId="gallery-end-title" photo={closingPhoto}
-        photoLink={lastPhoto ? { href: lastPhoto.href, label: photoLabel(lastPhoto, offset + photos.length) } : undefined}>
-        {pages > 1 && pagination}
-        <Link href={backPath} data-actv-command="primary">Volver a la crónica <ArrowRight size={16} aria-hidden="true" /></Link>
-        <a className={layout.textLink} href={gallery?.original || wordpressSite + story.path}>Ver publicación original <ArrowUpRight size={16} aria-hidden="true" /></a>
-      </EditorialClose>
     </PublicSite>
   );
 }

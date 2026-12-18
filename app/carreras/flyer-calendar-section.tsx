@@ -9,9 +9,10 @@ export function FlyerCalendar({ terms = [] }: { terms?: string[] }) {
   const months = flyerCalendar2027.map(({ month, events }, index) => ({
     month, index, events: events.filter(([day, title]) => calendarMatches(terms, title, `${day} de ${month} de 2027`, `2027-${String(index + 1).padStart(2, '0')}-${day}`)),
   })).filter(({events}) => events.length > 0);
+  const count = months.reduce((total, month) => total + month.events.length, 0);
   return (
     <>
-      <p className={styles.calendarSource}>Matamoros / Tamaulipas · Carreras pedestres · Ciclismo · Triatlón</p>
+      <p className={styles.calendarSource}>Matamoros / Tamaulipas · Carreras pedestres · Ciclismo · Triatlón · {count} {count === 1 ? 'fecha de referencia' : 'fechas de referencia'}</p>
       <div className={styles.publishedMonths}>
         {months.map(({ month, events, index }) => (
           <details key={month} open={terms.length > 0 || index === initialMonth}>

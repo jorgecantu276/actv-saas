@@ -21,15 +21,40 @@ function describeQuoteDiscount(quote: Quote) {
   return amount;
 }
 
+// The complete but small selection lists are read in bounded pages. Quote
+// history and incoming requests use their own server-side filtered pages.
+async function readCatalog<T>(table: 'clientes' | 'servicios', sort: string, ascending: boolean) {
+  const rows: T[] = [];
+  for (let offset = 0; ; offset += 100) {
+    const { data, error } = await supabase.from(table).select('*').order(sort, { ascending }).order('id').range(offset, offset + 99);
+    if (error || !Array.isArray(data)) return { data: null, error: true };
+    rows.push(...data as T[]);
+    if (data.length < 100) return { data: rows, error: false };
+  }
+}
+
 export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'userRole'>) {
   const isMounted = useClientReady();
 
   const [clientes, setClientes] = useState<Client[]>([]);
   const [servicios, setServicios] = useState<Service[]>([]);
   const [cotizaciones, setCotizaciones] = useState<Quote[]>([]);
+  const [quoteHistoryTotal, setQuoteHistoryTotal] = useState(0);
+  const [quoteHistoryLoading, setQuoteHistoryLoading] = useState(true);
+  const [quoteHistoryError, setQuoteHistoryError] = useState(false);
   const [quoteRequests, setQuoteRequests] = useState<QuoteRequest[]>([]);
   const [quoteRequestTotal, setQuoteRequestTotal] = useState(0);
   const [quoteRequestsError, setQuoteRequestsError] = useState(false);
+  const [quoteRequestsLoading, setQuoteRequestsLoading] = useState(true);
+  const [quoteQuery, setQuoteQuery] = useState('');
+  const [quoteOffset, setQuoteOffset] = useState(0);
+  const [quoteArchived, setQuoteArchived] = useState(false);
+  const [quoteReload, setQuoteReload] = useState(0);
+  const quotePageSize = 15;
+  const [requestAction, setRequestAction] = useState<QuoteRequest | null>(null);
+  const [archiveReason, setArchiveReason] = useState('');
+  const [archiveError, setArchiveError] = useState('');
+  const [archiving, setArchiving] = useState(false);
   const [selectedRequest, setSelectedRequest] = useState<QuoteRequest | null>(null);
   const [requestClientId, setRequestClientId] = useState('');
   const [loadError, setLoadError] = useState(false);
@@ -65,28 +90,101 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
 
   const [paginaActual, setPaginaActual] = useState(1);
   const cotizacionesPorPagina = 25;
-  const cambiarBusquedaCotizacion = (value: string) => { setBusquedaCotizacion(value); setPaginaActual(1); };
-  const cambiarOrdenCotizacion = (value: string) => { setOrdenCotizacion(value); setPaginaActual(1); };
+  const cambiarBusquedaCotizacion = (value: string) => { setQuoteHistoryLoading(true); setBusquedaCotizacion(value); setPaginaActual(1); };
+  const cambiarOrdenCotizacion = (value: string) => { setQuoteHistoryLoading(true); setOrdenCotizacion(value); setPaginaActual(1); };
 
 
   const consultarDatosB2B = useCallback(() => Promise.all([
-    supabase.from('clientes').select('*').order('created_at', { ascending: false }),
-    supabase.from('servicios').select('*').order('nombre', { ascending: true }),
-    supabase.from('cotizaciones').select('*, clientes(*)').order('created_at', { ascending: false }),
-    supabase.rpc('actv_pending_quote_requests', { p_limit: 50 }),
+    readCatalog<Client>('clientes', 'created_at', false),
+    readCatalog<Service>('servicios', 'nombre', true),
   ]), []);
-  const aplicarDatosB2B = useCallback(([resClientes, resServicios, resCotizaciones, resRequests]: Awaited<ReturnType<typeof consultarDatosB2B>>) => {
-    setLoadError(Boolean(resClientes.error || resServicios.error || resCotizaciones.error));
+  const aplicarDatosB2B = useCallback(([resClientes, resServicios]: Awaited<ReturnType<typeof consultarDatosB2B>>) => {
+    setLoadError(Boolean(resClientes.error || resServicios.error));
     if (resClientes.data) setClientes(resClientes.data);
     if (resServicios.data) setServicios(resServicios.data);
-    if (resCotizaciones.data) setCotizaciones(resCotizaciones.data);
-    setQuoteRequestsError(Boolean(resRequests.error));
-    if (!resRequests.error && Array.isArray(resRequests.data?.rows)) {
-      setQuoteRequests(resRequests.data.rows);
-      setQuoteRequestTotal(resRequests.data.total);
-    }
   }, []);
-  const cargarDatosB2B = async () => aplicarDatosB2B(await consultarDatosB2B());
+  const cargarDatosB2B = async () => {
+    aplicarDatosB2B(await consultarDatosB2B());
+    setQuoteReload(value => value + 1);
+  };
+
+  useEffect(() => {
+    if (userRole !== 'Administrador') return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setQuoteRequestsLoading(true);
+      setQuoteRequestsError(false);
+      void (async () => {
+        try {
+          const { data, error } = await supabase.rpc('actv_quote_inbox', {
+            p_offset: quoteOffset, p_limit: quotePageSize, p_query: quoteQuery.trim(), p_archived: quoteArchived,
+          }).abortSignal(controller.signal);
+          if (controller.signal.aborted) return;
+          if (error || !Array.isArray(data?.rows) || !Number.isSafeInteger(Number(data?.total))) throw new Error('Inbox unavailable');
+          const total = Number(data.total);
+          if (quoteOffset > 0 && quoteOffset >= total) {
+            setQuoteOffset(Math.max(0, Math.floor((total - 1) / quotePageSize) * quotePageSize));
+            return;
+          }
+          setQuoteRequests(data.rows);
+          setQuoteRequestTotal(total);
+        } catch {
+          if (!controller.signal.aborted) { setQuoteRequestsError(true); setQuoteRequests([]); }
+        } finally {
+          if (!controller.signal.aborted) setQuoteRequestsLoading(false);
+        }
+      })();
+    }, 180);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [userRole, quoteOffset, quoteQuery, quoteArchived, quoteReload]);
+
+  useEffect(() => {
+    if (userRole !== 'Administrador') return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setQuoteHistoryLoading(true); setQuoteHistoryError(false);
+      void (async () => {
+        try {
+          const { data, error } = await supabase.rpc('actv_quote_history', {
+            p_offset: (paginaActual - 1) * cotizacionesPorPagina, p_limit: cotizacionesPorPagina,
+            p_query: busquedaCotizacion.trim(), p_sort: ordenCotizacion,
+          }).abortSignal(controller.signal);
+          if (controller.signal.aborted) return;
+          if (error || !Array.isArray(data?.rows) || !Number.isSafeInteger(Number(data?.total))) throw new Error('History unavailable');
+          const total = Number(data.total);
+          const lastPage = Math.max(1, Math.ceil(total / cotizacionesPorPagina));
+          if (paginaActual > lastPage) { setPaginaActual(lastPage); return; }
+          setCotizaciones(data.rows); setQuoteHistoryTotal(total);
+        } catch {
+          if (!controller.signal.aborted) { setQuoteHistoryError(true); setCotizaciones([]); }
+        } finally { if (!controller.signal.aborted) setQuoteHistoryLoading(false); }
+      })();
+    }, 180);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [userRole, paginaActual, busquedaCotizacion, ordenCotizacion, quoteReload]);
+
+  function updateInbox(query: string, archived: boolean, offset: number) {
+    setQuoteRequestsLoading(true);
+    setQuoteRequestsError(false);
+    setQuoteQuery(query); setQuoteArchived(archived); setQuoteOffset(offset);
+  }
+
+  async function confirmRequestAction(event: React.FormEvent) {
+    event.preventDefault();
+    if (!requestAction || archiving) return;
+    setArchiving(true); setArchiveError('');
+    try {
+      const { data, error } = await supabase.rpc('actv_set_quote_request_archived', {
+        p_id: requestAction.id, p_archived: !quoteArchived, p_reason: archiveReason.trim(),
+      });
+      if (error || data !== true) throw new Error('No se confirmó el cambio. Actualiza las solicitudes y vuelve a intentar.');
+      setRequestAction(null);
+      setNotice(quoteArchived ? 'Solicitud regresada a pendientes.' : 'Solicitud archivada. Puedes recuperarla en Archivadas.');
+      setQuoteReload(value => value + 1);
+    } catch (failure) {
+      setArchiveError(failure instanceof Error ? failure.message : 'No se pudo actualizar la solicitud.');
+    } finally { setArchiving(false); }
+  }
 
   useEffect(() => {
     let active = true;
@@ -240,8 +338,8 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
     if (!editandoServicio) return;
     setGuardando(true);
     setFormError('');
-    const { error } = await supabase.from('servicios').update(formEditServicio).eq('id', editandoServicio.id);
-    if (error) setFormError('No se pudieron guardar los cambios del servicio.');
+    const { data, error } = await supabase.from('servicios').update(formEditServicio).eq('id', editandoServicio.id).select('id').maybeSingle();
+    if (error || !data) setFormError('No se confirmó el cambio. Actualiza el catálogo y revisa tus permisos.');
     else {
       setEditandoServicio(null);
       await cargarDatosB2B();
@@ -252,8 +350,8 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
 
   const [deleteService, setDeleteService] = useState<{id: string; nombre: string} | null>(null);
   const handleEliminarServicio = async (id: string) => {
-    const { error } = await supabase.from('servicios').delete().eq('id', id);
-    if (error) throw new Error('No se pudo eliminar: ' + error.message);
+    const { data, error } = await supabase.from('servicios').delete().eq('id', id).select('id').maybeSingle();
+    if (error || !data) throw new Error('No se confirmó la eliminación. Actualiza el catálogo y revisa tus permisos.');
     await cargarDatosB2B();
   };
 
@@ -343,24 +441,10 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
     setFormCliente({ nombre_completo: '', empresa_o_club: '', telefono: '', email: '' });
   };
 
-  const cotizacionesVisibles = cotizaciones
-    .filter(c =>
-      c.nombre_evento?.toLowerCase().includes(busquedaCotizacion.toLowerCase()) ||
-      c.clientes?.nombre_completo?.toLowerCase().includes(busquedaCotizacion.toLowerCase()) ||
-      `COT-${String(c.folio).padStart(4, '0')}`.toLowerCase().includes(busquedaCotizacion.toLowerCase())
-    )
-    .sort((a, b) => {
-      if (ordenCotizacion === 'reciente') return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-      if (ordenCotizacion === 'antigua') return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
-      if (ordenCotizacion === 'az') return (a.nombre_evento || '').localeCompare(b.nombre_evento || '');
-      if (ordenCotizacion === 'za') return (b.nombre_evento || '').localeCompare(a.nombre_evento || '');
-      return 0;
-    });
-
-  const totalPaginasCot = Math.ceil(cotizacionesVisibles.length / cotizacionesPorPagina);
+  const totalPaginasCot = Math.max(1, Math.ceil(quoteHistoryTotal / cotizacionesPorPagina));
   const indexUltimaCot = paginaActual * cotizacionesPorPagina;
   const indexPrimeraCot = indexUltimaCot - cotizacionesPorPagina;
-  const cotizacionesPaginadas = cotizacionesVisibles.slice(indexPrimeraCot, indexUltimaCot);
+  const cotizacionesPaginadas = quoteHistoryLoading || quoteHistoryError ? [] : cotizaciones;
 
   if (userRole !== 'Administrador') return null;
 
@@ -399,26 +483,57 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
         </div>
         <section aria-labelledby="quote-requests-title" className="border-b border-[var(--actv-rule)] pb-5">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
-            <h2 id="quote-requests-title" className="font-semibold">Solicitudes web{!quoteRequestsError ? " · " + quoteRequestTotal + " pendientes" : ""}</h2>
-            <button type="button" data-actv-command="text" onClick={() => void cargarDatosB2B()}>Actualizar solicitudes</button>
+            <h2 id="quote-requests-title" className="font-semibold">Solicitudes web</h2>
+            <button type="button" data-actv-command="text" onClick={() => { setQuoteRequestsLoading(true); setQuoteReload(value => value + 1); }}>Actualizar solicitudes</button>
           </div>
-          {quoteRequestsError ? <p role="alert">No se pudieron consultar las solicitudes web.</p> : quoteRequests.length ? (
-            <>
+          <div className="grid grid-cols-1 items-end gap-3 pb-3 sm:grid-cols-[auto_minmax(0,1fr)]">
+            <div className="flex gap-2" aria-label="Estado de solicitudes">
+              <button type="button" data-actv-command={quoteArchived ? 'secondary' : 'primary'} aria-pressed={!quoteArchived}
+                onClick={() => { if (quoteArchived) updateInbox(quoteQuery, false, 0); }}>Pendientes</button>
+              <button type="button" data-actv-command={quoteArchived ? 'primary' : 'secondary'} aria-pressed={quoteArchived}
+                onClick={() => { if (!quoteArchived) updateInbox(quoteQuery, true, 0); }}>Archivadas</button>
+            </div>
+            <label className="min-w-0 text-sm">Buscar solicitud<input className="actv-control w-full" type="search" maxLength={120}
+              value={quoteQuery} placeholder="Evento, cliente o correo" onChange={event => updateInbox(event.target.value, quoteArchived, 0)} /></label>
+          </div>
+          {quoteRequestsLoading ? <p role="status" className="py-4 text-sm">Consultando solicitudes…</p>
+            : quoteRequestsError ? <p role="alert">No se pudieron consultar las solicitudes web.</p>
+            : quoteRequests.length ? <>
+              <p className="pb-2 text-sm text-[var(--actv-neutral)]" role="status">{quoteOffset + 1}–{Math.min(quoteOffset + quotePageSize, quoteRequestTotal)} de {quoteRequestTotal} solicitudes</p>
               <ul className="divide-y divide-[var(--actv-rule)]">
-                {quoteRequests.map(request => <li key={request.id} className="flex flex-wrap items-start justify-between gap-3 py-3">
+                {quoteRequests.map(request => <li key={request.id} className="grid grid-cols-1 gap-3 py-3 sm:flex sm:items-start sm:justify-between">
                   <div className="min-w-0 flex-1 break-words">
                     <h3 className="font-bold">{request.event_name}</h3>
                     <p className="text-sm">{request.name}{request.company && ' · ' + request.company} · {request.email}{request.phone && ' · ' + request.phone}</p>
                     <p className="text-sm">{request.attendees} participantes{request.event_date && ' · ' + request.event_date}</p>
                     {request.details && <p className="text-sm whitespace-pre-wrap mt-1">{request.details}</p>}
+                    {quoteArchived && request.archive_reason && <p className="mt-2 text-sm">Motivo de archivo: {request.archive_reason}</p>}
                   </div>
-                  <button type="button" data-actv-command="secondary" onClick={() => prepareRequest(request)}>Preparar cotización</button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {!quoteArchived && <button type="button" data-actv-command="secondary" onClick={() => prepareRequest(request)}>Preparar cotización</button>}
+                    <button type="button" data-actv-command="text" onClick={() => { setRequestAction(request); setArchiveError(''); setArchiveReason(''); }}>{quoteArchived ? 'Regresar a pendientes' : 'Archivar'}</button>
+                  </div>
                 </li>)}
               </ul>
-              {quoteRequestTotal > quoteRequests.length && <p className="text-sm mt-2">{quoteRequestTotal} solicitudes pendientes. Mostrando las primeras {quoteRequests.length}.</p>}
-            </>
-          ) : <p className="text-sm text-slate-600">No hay solicitudes web pendientes.</p>}
+              {quoteRequestTotal > quotePageSize && <div className="mt-3 flex items-center justify-between gap-3">
+                <button type="button" data-actv-command="secondary" disabled={quoteOffset === 0} onClick={() => updateInbox(quoteQuery, quoteArchived, Math.max(0, quoteOffset - quotePageSize))}>Anterior</button>
+                <span className="text-sm">Página {Math.floor(quoteOffset / quotePageSize) + 1} de {Math.ceil(quoteRequestTotal / quotePageSize)}</span>
+                <button type="button" data-actv-command="secondary" disabled={quoteOffset + quotePageSize >= quoteRequestTotal} onClick={() => updateInbox(quoteQuery, quoteArchived, quoteOffset + quotePageSize)}>Siguiente</button>
+              </div>}
+            </> : <p className="py-3 text-sm">{quoteQuery.trim() ? 'No hay solicitudes que coincidan con la búsqueda.' : quoteArchived ? 'Todavía no hay solicitudes archivadas.' : 'No hay solicitudes web pendientes.'}</p>}
         </section>
+        {requestAction && <OperationsDialog label={quoteArchived ? 'Regresar solicitud' : 'Archivar solicitud'} subtitle={requestAction.event_name}
+          busy={archiving} error={archiveError} onDismiss={() => setRequestAction(null)}>
+          <form onSubmit={confirmRequestAction}>
+            {quoteArchived ? <p>La solicitud volverá a la lista de pendientes.</p> : <><p>Conservamos la solicitud para poder recuperarla después.</p>
+              <label className="mt-3 block text-sm">Motivo del archivo<textarea className="actv-control w-full" required minLength={3} maxLength={500} value={archiveReason} onChange={event => setArchiveReason(event.target.value)} /></label></>}
+            <div data-console-dialog-actions className="mt-5">
+              <button type="button" data-actv-command="secondary" disabled={archiving} onClick={() => setRequestAction(null)}>Cancelar</button>
+              <button type="submit" data-actv-command="primary" disabled={archiving || (!quoteArchived && archiveReason.trim().length < 3)}>{archiving ? 'Guardando…' : quoteArchived ? 'Regresar a pendientes' : 'Archivar solicitud'}</button>
+            </div>
+          </form>
+        </OperationsDialog>}
+
 
         {/* CABECERA */}
         <div className="bg-white p-6 md:p-8 rounded-3xl shadow-sm ring-1 ring-slate-200">
@@ -509,7 +624,7 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
               </tbody>
             </table>
           </div>
-          {cotizacionesVisibles.length === 0 && (
+          {quoteHistoryLoading ? <p role="status" className="px-4 py-5">Consultando cotizaciones…</p> : quoteHistoryError ? <div role="alert" className="flex flex-wrap gap-3 px-4 py-5"><p>No se pudieron consultar las cotizaciones.</p><button data-actv-command="secondary" onClick={() => setQuoteReload(value => value + 1)}>Volver a consultar</button></div> : quoteHistoryTotal === 0 && (
             <div className="px-4 py-8 text-center">
               <FileText className="w-12 h-12 text-slate-200 mx-auto mb-4" />
               <p className="text-slate-400 font-bold tracking-tight">No se encontraron cotizaciones en la base de datos.</p>
@@ -518,14 +633,14 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
         </div>
 
         {/* PAGINACIÓN */}
-        {cotizacionesVisibles.length > 0 && (
+        {!quoteHistoryLoading && !quoteHistoryError && quoteHistoryTotal > 0 && (
           <div className="flex flex-col sm:flex-row justify-between items-center bg-white p-5 rounded-3xl ring-1 ring-slate-200 shadow-sm gap-4">
             <p className="text-xs text-slate-500 font-bold">
-              Mostrando <span className="text-slate-900">{indexPrimeraCot + 1}</span> a <span className="text-slate-900">{Math.min(indexUltimaCot, cotizacionesVisibles.length)}</span> de <span className="text-slate-900">{cotizacionesVisibles.length}</span> cotizaciones
+              Mostrando <span className="text-slate-900">{indexPrimeraCot + 1}</span> a <span className="text-slate-900">{Math.min(indexUltimaCot, quoteHistoryTotal)}</span> de <span className="text-slate-900">{quoteHistoryTotal}</span> cotizaciones
             </p>
             <div className="flex gap-2">
               <button data-actv-command="icon" aria-label="Página anterior"
-                onClick={() => setPaginaActual(prev => Math.max(prev - 1, 1))}
+                onClick={() => { setQuoteHistoryLoading(true); setPaginaActual(prev => Math.max(prev - 1, 1)); }}
                 disabled={paginaActual === 1}
               >
                 <ChevronLeft className="w-5 h-5" />
@@ -534,7 +649,7 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
                 Página {paginaActual} / {totalPaginasCot}
               </div>
               <button data-actv-command="icon" aria-label="Página siguiente"
-                onClick={() => setPaginaActual(prev => Math.min(prev + 1, totalPaginasCot))}
+                onClick={() => { setQuoteHistoryLoading(true); setPaginaActual(prev => Math.min(prev + 1, totalPaginasCot)); }}
                 disabled={paginaActual === totalPaginasCot}
               >
                 <ChevronRight className="w-5 h-5" />

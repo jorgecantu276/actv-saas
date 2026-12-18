@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, Check, Plus } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Plus } from 'lucide-react';
 import {
   formattedPrice, orderStatusPath, paymentFunction, PaymentsError, providerLabels,
   type MercadoPagoPayment as MercadoPagoState, type OnlineProvider, type OrderStatus,
@@ -279,6 +279,8 @@ export default function Checkout({ slug }: { slug: string }) {
   const participantIssues = new Map(race ? participants.map(row => [row.rowId, validateParticipant(row, race)]) : []);
   const issues = [...validateBuyer(buyerEmail), ...Array.from(participantIssues.values()).flat()];
   const visibleIssues = showErrors ? issues : [];
+  const issueGroups = Array.from(new Set(visibleIssues.map(issue => issue.participantId)))
+    .map(participantId => visibleIssues.filter(issue => issue.participantId === participantId));
   const issuesByField = new Map(visibleIssues.map(issue => [issue.target, issue.message]));
   const optionsTotal = participants.reduce((amount, row) =>
     amount + (race?.options.find(option => option.id === row.package)?.amountMinor ?? 0), 0);
@@ -523,7 +525,7 @@ export default function Checkout({ slug }: { slug: string }) {
   }
 
   return (
-    <PublicSite editorial compact active="/carreras">
+    <PublicSite editorial compact task={!showRacePage} active="/carreras">
       <RaceHeading title={race?.name ?? order?.race?.name ?? 'Inscripción a la carrera'} compact={!showRacePage}
         meta={race && <>
           {race.date && <time dateTime={race.date}>{raceDate(race.date)}</time>}
@@ -594,7 +596,7 @@ export default function Checkout({ slug }: { slug: string }) {
             Cancelar el pedido
           </button>}
         </>)}
-        <Link data-actv-nav-item="tabs" className={styles.outline} href={orderStatusPath(order.orderId, order.orderToken)}>{order.status === 'issued' ? 'Consultar folios y recibo' : 'Consultar estado y guardar enlace del pedido'}</Link>
+        <Link data-actv-command={order.status === 'issued' ? 'primary' : 'secondary'} className={styles.action} href={orderStatusPath(order.orderId, order.orderToken)}>{order.status === 'issued' ? 'Abrir folios y comprobante' : 'Consultar estado del pedido'} <ArrowRight size={18} aria-hidden="true" /></Link>
       </section>}
       {race && !order && !recovering && !recoveryFailed && (
         <>
@@ -632,6 +634,10 @@ export default function Checkout({ slug }: { slug: string }) {
             </section>
             </>}
             {compactContext && <form method="post" noValidate onSubmit={startCheckout} className={styles.layout + (reviewEdit ? ' ' + styles.focusedEdit : '')}>
+              {!reviewEdit && <div className={styles.mobileOrderOverview}>
+                <span>{participants.length} {participants.length === 1 ? 'participante' : 'participantes'}</span>
+                <strong aria-live="polite">{hasUnselectedPackage ? 'Paquete por elegir' : 'Total ' + formattedPrice(optionsTotal, race.options[0].currency) + ' ' + race.options[0].currency.toUpperCase()}</strong>
+              </div>}
               {reviewing ? <section key="review" className={`${styles.fields} actv-reveal`} aria-labelledby={reviewHeadingId}>
                 <h2 id={reviewHeadingId} className={styles.workflowTitle} tabIndex={-1}>2. Revisa tu inscripción</h2>
                 <div className={styles.reviewContact}>
@@ -664,15 +670,15 @@ export default function Checkout({ slug }: { slug: string }) {
                 </h2>
                 {visibleIssues.length > 0 && <div id={errorSummaryId} className={styles.errorSummary} tabIndex={-1}>
                   <div role="alert">
-                    <h3>Revisa estos datos</h3>
+                    <h3>Revisa los campos marcados</h3>
                     <ul role="list">
-                      {visibleIssues.map(issue => <li key={issue.target}>
+                      {issueGroups.map(group => { const issue = group[0]; return <li key={issue.target}>
                         <a href={'#' + issue.target} onClick={event => { event.preventDefault(); openIssue(issue); }}>
-                          {issue.participantId && participants.length > 1 && 'Participante ' +
-                            (participants.findIndex(row => row.rowId === issue.participantId) + 1) + '. '}
-                          {issue.message}
+                          {issue.participantId
+                            ? 'Participante ' + (participants.findIndex(row => row.rowId === issue.participantId) + 1) + ' · ' + group.length + (group.length === 1 ? ' dato por revisar' : ' datos por revisar')
+                            : issue.message}
                         </a>
-                      </li>)}
+                      </li>; })}
                     </ul>
                   </div>
                 </div>}
@@ -691,16 +697,15 @@ export default function Checkout({ slug }: { slug: string }) {
                   {issuesByField.has(emailId) && <p className={styles.fieldError} id={emailId + '-error'}>{issuesByField.get(emailId)}</p>}
                   {entryStarted && !providerLocked && !reviewEdit && <button data-actv-command="text" type="button" className={styles.textButton} onClick={() => { discardDraft(); focus(beginEntryId); }}>Borrar borrador</button>}
                 </div>}
-                {!reviewEdit && participants.length > 1 && <ul className={styles.participantPicker} aria-label="Participantes" role="list">
-                  {participants.map((participant, index) => <li key={participant.rowId}>
-                    <button data-actv-select="row" type="button" aria-pressed={active?.rowId === participant.rowId} aria-controls="checkout-participant"
-                      className={styles.participantSwitch} onClick={() => pickParticipant(participant.rowId)}>
-                      <strong>{(index + 1) + '. ' + (participantName(participant) || 'Participante')}</strong>
-                      <Check aria-hidden="true" data-actv-check />
-                      <span>{participantIssues.get(participant.rowId)?.length ? 'Faltan datos' : 'Datos completos'}</span>
-                    </button>
-                  </li>)}
-                </ul>}
+                {!reviewEdit && participants.length > 1 && <div className={styles.participantPicker}>
+                  <label htmlFor="checkout-active-participant">Editar participante</label>
+                  <select id="checkout-active-participant" className="actv-control" value={active?.rowId ?? ''}
+                    aria-controls="checkout-participant" onChange={event => { setActiveParticipantId(event.target.value); setRemoveRequested(false); }}>
+                    {participants.map((participant, index) => <option key={participant.rowId} value={participant.rowId}>
+                      {(index + 1) + '. ' + (participantName(participant) || 'Participante')} · {participantIssues.get(participant.rowId)?.length ? 'Faltan datos' : 'Datos completos'}
+                    </option>)}
+                  </select>
+                </div>}
                 {reviewEdit !== 'contact' && active && <ParticipantEditor participant={active} position={activePosition}
                   race={race} issues={issuesByField} onChange={values => updateParticipant(active.rowId, values)}
                   onRemove={participants.length > 1 && !removeRequested ? () => {
@@ -718,11 +723,11 @@ export default function Checkout({ slug }: { slug: string }) {
               <aside className={styles.summary} aria-labelledby={reviewEdit ? undefined : 'order-summary'}>
                 <div className={styles.summaryBody}>
                   {!reviewEdit && <>
-                  <div className={styles.summaryTitle}>
+                  <div className={styles.summaryTitle + ' ' + styles.desktopSummary}>
                     <h2 id="order-summary">Tu inscripción</h2>
                     <span>{participants.length} {participants.length === 1 ? 'participante' : 'participantes'}</span>
                   </div>
-                  <p className={styles.total} aria-live="polite">
+                  <p className={styles.total + ' ' + styles.desktopSummary} aria-live="polite">
                     {hasUnselectedPackage ? <span>Elige un paquete para cada participante y consulta el total.</span> : <>
                       <span>Total</span> <strong key={optionsTotal} data-actv-swap>{formattedPrice(optionsTotal, race.options[0].currency)} {race.options[0].currency.toUpperCase()}</strong>
                     </>}
@@ -752,14 +757,7 @@ export default function Checkout({ slug }: { slug: string }) {
         <EditorialClose title="Salida y entrega de kit" headingId="race-guide-title" id="informacion-carrera" photo={actvPhotography.runners}>
           <RaceLogisticsDetails race={race} />
         </EditorialClose>
-      ) : (
-        <section id="informacion-carrera" className={styles.checkoutClosing} aria-labelledby="race-guide-title" data-editorial-reveal>
-          <div className={layout.wrap + ' ' + styles.checkoutClosingLayout}>
-            <h2 id="race-guide-title" data-editorial-enter>Salida y entrega de kit</h2>
-            <div data-editorial-enter><RaceLogisticsDetails race={race} /></div>
-          </div>
-        </section>
-      ))}
+      ) : null)}
     </PublicSite>
   );
 }

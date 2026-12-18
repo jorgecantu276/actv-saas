@@ -1,8 +1,45 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Share2 } from 'lucide-react';
+import { Download, Share2 } from 'lucide-react';
 import styles from '../achievement.module.css';
+
+export function DownloadAchievement({ slug }: { slug: string }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function download() {
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch('/logros/' + encodeURIComponent(slug) + '/opengraph-image', { cache: 'no-store' });
+      if (response.status === 404) {
+        setError('El logro ya no está disponible. Consulta tu pasaporte.');
+        return;
+      }
+      if (!response.ok || !response.headers.get('content-type')?.startsWith('image/png')) throw Error('PNG unavailable');
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'actv-logro.png';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      setError('No pudimos guardar la imagen. Vuelve a intentarlo.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <div className={styles.shareControl}>
+    <button data-actv-command="primary" type="button" className={styles.shareButton} disabled={busy} onClick={() => void download()}>
+      <Download size={17} aria-hidden="true" /> {busy ? 'Preparando imagen…' : 'Guardar imagen (PNG)'}
+    </button>
+    {error && <p role="alert" className={styles.downloadError}>{error}</p>}
+  </div>;
+}
 
 export function ShareAchievement({ eventName }: { eventName: string }) {
   const [message, setMessage] = useState('');

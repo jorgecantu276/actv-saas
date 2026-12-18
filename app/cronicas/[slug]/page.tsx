@@ -34,7 +34,6 @@ export default async function RaceStoryPage({ params }: { params: Promise<{ slug
     : [story.path === legacyStoryPaths.roadrunners ? roadrunnersResults : resultsIndex];
   const media = publishedStoryMedia(article?.body || '', story.title);
   const photo = storyPhoto(story.path);
-  const closingPhoto = media.photos[1] ?? media.photos[0] ?? photo;
 
   return (
     <PublicSite editorial compact active="/cronicas">
@@ -67,7 +66,7 @@ export default async function RaceStoryPage({ params }: { params: Promise<{ slug
             </nav>
           </aside>
         </div>
-        <EditorialClose title="Resultados" headingId="race-results-title" id="resultados" photo={closingPhoto}>
+        <EditorialClose title="Resultados" headingId="race-results-title" id="resultados">
           <div className={styles.resultsLinks}>
             {results.map(result => <a key={result.href} className={styles.resultLink} href={result.href}>
               {result.label} <ArrowUpRight size={18} aria-hidden="true" />

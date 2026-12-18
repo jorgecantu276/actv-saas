@@ -189,6 +189,12 @@
       "scope": "2026-12-18_native_access_retained_data_and_read_only_hosted_metadata",
       "reference": "docs/actv-sprint-discoveries.md; docs/legacy-adoption.md; docs/legacy-interim-containment.md; scripts/native-workflow-rehearsal.mjs; migrations 159–163",
       "supports": "Independent isolated PostgreSQL tests exercise permission restrictions, event and athlete writes, retained records and unambiguous evidence, legacy containment and consistent exports. Staging migration ledger readback matches committed migrations through 150. Full hosted workflows, physical devices and approved production containment/cutover remain unqualified."
+    },
+    {
+      "id": "E20",
+      "scope": "2026-12-18_pilot_ui_and_staff_permission_native_rehearsal",
+      "reference": "docs/actv-sprint-discoveries.md; docs/platform-access.md; migrations 164–167; tests/staging/{quote-inbox,kit-evidence-display,manager-club-delete,pilot-staff-permissions}.sql",
+      "supports": "Fresh native PostgreSQL rehearsal passed financial, portal, Edge simulation, access, retained schema and legacy containment contracts. Synthetic browser reviews checked public, runner, staff and administrator journeys at mobile and desktop widths with staff up to 3840 CSS pixels. Actual hosted Auth, provider payments, equipment, cutover and policy acceptance remain unqualified."
     }
   ],
   "benchmark_method": {
@@ -982,9 +988,9 @@
   ],
   "source_consolidation": {
     "version": "0.2.0-rc.5",
-    "ref": "codex/actv-pilot-integration",
+    "ref": "codex/actv-december-redesign-22",
     "manifest": "ops/source-candidate.json",
     "verification_command": "npm run verify",
-    "scope": "Source candidate with verified participant linking, selected refund and recovery flows, event lifecycle, independent audited attendance history, and reconciliation and kit-evidence cleanup monitoring. Hosted, policy, device, operator and cutover acceptance remain unqualified."
+    "scope": "Source candidate through migration 167 with approved role boundaries, audited logistics, quote inbox and kit evidence states, retained legacy records, payment recovery and refined public, runner, staff and organizer workspaces. Hosted, policy, device, operator and cutover acceptance remain unqualified."
   }
 }

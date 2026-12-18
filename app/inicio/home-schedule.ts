@@ -11,6 +11,7 @@ type HomeEvent = {
   details?: string;
   registrationOptions?: PublicRegistrationOption[];
   tentative?: boolean;
+  reference?: boolean;
 };
 
 const normalizeDetails = (...values: (string | null | undefined)[]) =>
@@ -25,11 +26,11 @@ export async function loadHomeSchedule() {
   const entries: HomeEvent[] = [];
   const linked = new Set<string>();
 
-  if (community === 'legacy') {
+  if (community === 'legacy' || community === null) {
     for (const [index, month] of flyerCalendar2027.entries()) {
       for (const [day, title] of month.events) {
         const date = '2027-' + String(index + 1).padStart(2, '0') + '-' + day;
-        if (date >= today) entries.push({ id: date + title, name: title.replace(/\*$/, ''), date, tentative: title.endsWith('*') });
+        if (date >= today) entries.push({ id: date + title, name: title.replace(/\*$/, ''), date, tentative: title.endsWith('*'), reference: true });
       }
     }
   } else if (community) {
@@ -51,6 +52,8 @@ export async function loadHomeSchedule() {
   })));
   for (const { race, purchaseUrl } of verified) {
     if (!purchaseUrl) continue;
+    const reference = entries.findIndex(entry => entry.reference && entry.date === race.date && entry.name.toLocaleLowerCase('es-MX') === race.name.toLocaleLowerCase('es-MX'));
+    if (reference >= 0) entries.splice(reference, 1);
     entries.push({
       id: race.event_id, name: race.name, date: race.date,
       details: normalizeDetails(race.distance, race.venue),

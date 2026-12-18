@@ -1,4 +1,16 @@
 import { supabase } from './supabase';
+import type { Registration } from './legacy-types';
+
+export function kitEvidenceStatus(row: Pick<Registration, 'evidence_state' | 'foto_evidencia'>) {
+  // An older roster response has no verified state; never infer availability
+  // from a historical URL or the presence of an opaque reference.
+  const status = row.evidence_state ?? (row.foto_evidencia ? 'historical_reference' : 'none');
+  const labels = {
+    confirmed: 'Foto vinculada', missing: 'Foto no localizada', ambiguous: 'Referencia duplicada',
+    historical_reference: 'Referencia pendiente de revisión', none: 'Sin referencia de foto',
+  } as const;
+  return { status, label: labels[status], available: status === 'confirmed' };
+}
 
 type Evidence = { id: string; path: string; state: 'reserved' | 'committed' | 'rejected' | 'deleted'; legal_hold?: boolean };
 async function operation(registration: string, request: string, action: string): Promise<Evidence> {

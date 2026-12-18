@@ -6,10 +6,11 @@ import { CustomerTabs } from './customer-tabs';
 import { ActvMasthead } from './actv-masthead';
 import { EditorialScroll } from './editorial-scroll';
 import { ActvFooter } from './actv-footer';
+import { PublicNavigation } from './public-navigation';
 import styles from './public-site.module.css';
 
-export function PublicSite({ children, active, editorial = false, runner = false, compact = editorial, actions }: {
-  children: ReactNode; active?: string; editorial?: boolean; runner?: boolean; compact?: boolean; actions?: ReactNode;
+export function PublicSite({ children, active, editorial = false, runner = false, compact = editorial, task = false, actions }: {
+  children: ReactNode; active?: string; editorial?: boolean; runner?: boolean; compact?: boolean; task?: boolean; actions?: ReactNode;
 }) {
   return (
     <div data-actv-page-shell data-actv-motion={!editorial || undefined} data-actv-december data-actv-compact={compact || undefined}
@@ -22,13 +23,7 @@ export function PublicSite({ children, active, editorial = false, runner = false
           : <Link data-actv-nav-item="tabs" className={styles.account} href="/clubs">
               Clubes <ArrowUpRight size={15} aria-hidden="true" />
             </Link>}
-        navigation={editorial ? <nav className={styles.editorialNav} aria-label="Navegación principal">
-          <Link href="/carreras" aria-current={active === '/carreras' ? 'page' : undefined}>Calendario</Link>
-          <Link href="/eventos" aria-current={active === '/eventos' ? 'page' : undefined}>Eventos</Link>
-          <Link href="/clubs" aria-current={active === '/clubs' ? 'page' : undefined}>Clubes</Link>
-          <Link href="/eventos#cronicas" aria-current={active === '/cronicas' ? 'location' : undefined}>Crónicas</Link>
-          {compact && <Link href="/nosotros" aria-current={active === '/nosotros' ? 'page' : undefined}>Nosotros</Link>}
-        </nav> : <CustomerTabs active={active} />}
+        navigation={editorial ? <PublicNavigation active={active} compact={compact} /> : <CustomerTabs active={active} />}
         actions={actions ?? (runner
           ? <Link className={styles.utilityLink} href="/organizadores">Organizadores <ArrowUpRight size={14} aria-hidden="true" /></Link>
           : editorial
@@ -38,10 +33,10 @@ export function PublicSite({ children, active, editorial = false, runner = false
               Organizadores <ArrowUpRight size={15} aria-hidden="true" />
             </Link>)}
       />
-      {runner && <div className={styles.runnerNavBand}><div className={styles.wrap + ' ' + styles.runnerNav}><CustomerTabs active={active} accountOnly={compact} /></div></div>}
+      {runner && !task && <div className={styles.runnerNavBand}><div className={styles.wrap + ' ' + styles.runnerNav}><CustomerTabs active={active} accountOnly={compact} /></div></div>}
       {editorial && <EditorialScroll />}
       <main id="contenido-actv" data-actv-entry tabIndex={-1}>{children}</main>
-      <ActvFooter editorial={editorial} runner={runner} compact={compact} />
+      <ActvFooter editorial={editorial} runner={runner} compact={compact} task={task} />
     </div>
   );
 }

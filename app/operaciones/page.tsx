@@ -11,7 +11,7 @@ export default async function OperationsPage({ searchParams }: {
   const returnToReports = params.volver === 'reportes';
   const paymentReturn = params.continuar === 'pagos' ? paymentPath(scope, returnToReports) : null;
   const eventId = paymentRouteId(params.evento);
-  const initialView = eventId ? operationsView(params.vista) : 'roster';
-  const loginPath = paymentReturn ? paymentLoginPath(scope, returnToReports) : eventId ? operationsStationPath(eventId, initialView) : '/operaciones';
+  const initialView = operationsView(params.vista);
+  const loginPath = paymentReturn ? paymentLoginPath(scope, returnToReports) : operationsStationPath(eventId, initialView);
   return <EventOperations initialEventId={eventId} initialView={initialView} paymentReturn={paymentReturn} loginPath={loginPath} />;
 }

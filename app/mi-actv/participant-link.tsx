@@ -24,6 +24,8 @@ export default function ParticipantLinkRedeemer({ onLinked }: { onLinked?: () =>
       if (value && /^[a-f0-9]{64}$/.test(value)) {
         fragmentToken.current = value;
         queueMicrotask(() => { if (active && fragmentToken.current === value) setToken(value); });
+      } else if (fragment.has('vincular')) {
+        queueMicrotask(() => { if (active) setMessage('El enlace de invitación está incompleto. Solicita uno nuevo a quien compró tu folio.'); });
       }
       if (fragment.has('vincular')) {
         fragment.delete('vincular');
@@ -37,7 +39,7 @@ export default function ParticipantLinkRedeemer({ onLinked }: { onLinked?: () =>
       window.removeEventListener('hashchange', readInvitation);
     };
   }, []);
-  if (!token) return null;
+  if (!token) return message ? <p role="alert" className={styles.error}>{message}</p> : null;
   async function accept() {
     setBusy(true); setMessage('');
     const { error } = await supabase.rpc('actv_accept_participant_invitation', { p_token: token });
@@ -80,7 +82,8 @@ export function ParticipantInvitationInbox({ onLinked }: { onLinked?: () => void
     let active = true;
     void supabase.rpc('actv_my_participant_links', { p_offset: offset, p_limit: 10 }).then(({ data, error }) => {
       if (!active) return;
-      if (error) { setInventory(null); setLoadFailed(true); }
+      if (error || !Array.isArray(data?.incoming) || !Array.isArray(data?.registrations)
+        || !Number.isFinite(data.total) || !Number.isFinite(data.incoming_total)) { setInventory(null); setLoadFailed(true); }
       else {
         const lastOffset = Math.floor((Math.max(1, data.total, data.incoming_total) - 1) / 10) * 10;
         if (offset > lastOffset) setOffset(lastOffset);

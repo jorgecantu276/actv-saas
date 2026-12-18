@@ -35,6 +35,7 @@
 .posterFooter { margin-top: clamp(2.2rem, 5vw, 4rem); padding-top: 1rem; border-top: 1px solid #777; font-size: 1rem; color: #dedede; }
 .commands { align-items: start; display: grid; grid-template-columns: max-content minmax(0, 1fr); }
 .shareControl { min-width: 0; }
+.downloadError { margin-top: .65rem; color: #842917; font-size: .875rem; line-height: 1.5; max-width: 32ch; }
 .shareButton { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 48px; }
 .copyLink { display: grid; gap: .35rem; margin-top: .75rem; font-size: .875rem; font-weight: 650; }
 .copyLink input { min-width: 0; width: 100%; }

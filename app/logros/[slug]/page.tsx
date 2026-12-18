@@ -2,12 +2,12 @@ import Image from 'next/image';
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { ArrowUpRight, Download } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import { PublicSite, raceDate } from '../../_pagos/public-site';
 import layout from '../../_pagos/public-site.module.css';
 import styles from '../achievement.module.css';
 import { getAchievement } from './achievement-data';
-import { ShareAchievement } from './share-achievement';
+import { DownloadAchievement, ShareAchievement } from './share-achievement';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,7 +33,7 @@ export default async function AchievementPage({ params }: { params: Promise<{ sl
   try {
     achievement = await getAchievement(slug);
   } catch {
-    return <PublicSite editorial>
+    return <PublicSite editorial compact task>
       <section className={layout.wrap + ' ' + layout.page} aria-labelledby="logro-consulta">
         <h1 id="logro-consulta" className={layout.title}>No pudimos consultar el logro</h1>
         <p className={layout.note}>Intenta de nuevo para comprobar si el enlace sigue disponible.</p>
@@ -46,7 +46,7 @@ export default async function AchievementPage({ params }: { params: Promise<{ sl
   }
   if (!achievement) notFound();
   return (
-    <PublicSite editorial>
+    <PublicSite editorial compact task>
       <div className={layout.wrap + ' ' + layout.page}>
         <article className={styles.achievement} aria-labelledby="achievement-title">
           <header className={styles.poster}>
@@ -61,9 +61,7 @@ export default async function AchievementPage({ params }: { params: Promise<{ sl
             <p className={styles.posterFooter}>Mi pasaporte de carreras</p>
           </header>
           <div className={styles.commands}>
-            <a data-actv-command="primary" href={`/logros/${slug}/opengraph-image`} download="actv-logro.png">
-              <Download size={17} aria-hidden="true" /> Guardar imagen
-            </a>
+            <DownloadAchievement slug={slug} />
             <ShareAchievement eventName={achievement.event_name} />
           </div>
           <nav aria-label="Seguir en ACTV" className={layout.closing + ' ' + styles.followUp}>

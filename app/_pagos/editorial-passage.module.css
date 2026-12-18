@@ -7,44 +7,38 @@
 .passagePhoto[data-passage-compact] { aspect-ratio: 3.5 / 1; }
 .passagePhoto > a { display: block; width: 100%; height: 100%; overflow: hidden; }
 .passagePhoto img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 45%; }
-.close { background: var(--actv-paper); overflow: clip; scroll-margin-block-start: var(--actv-compact-masthead, 0px); }
+.close { background: var(--actv-ink); color: white; overflow: clip; scroll-margin-block-start: var(--actv-compact-masthead, 0px); --actv-rule: #ffffff45; --actv-neutral: #dfdfdf; }
 .closeLayout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
-  grid-template-rows: auto 1fr;
-  column-gap: clamp(1.4rem, 5vw, 5rem);
-  isolation: isolate;
+  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+  gap: .75rem clamp(1.4rem, 5vw, 4.5rem);
+  align-items: center;
+  padding-block: clamp(1.5rem, 3.8vw, 3.4rem);
   border-top: 1px solid var(--actv-rule);
 }
-.closeHeading { grid-column: 1; grid-row: 1; padding-block: clamp(1.25rem, 3vw, 2.6rem) clamp(1.4rem, 3vw, 2.8rem); }
-.closeHeading h2 { font: 850 clamp(2.2rem, 4vw, 3.8rem)/.98 var(--actv-ui); letter-spacing: -.052em; text-wrap: balance; }
-.backdrop {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  z-index: -1;
-  background: var(--actv-ink);
-  box-shadow: 0 0 0 100vmax var(--actv-ink);
-  clip-path: inset(0 -100vmax);
-  border-bottom: 1px solid #ffffff35;
-}
-.closeCopy { grid-column: 1; grid-row: 2; align-self: center; color: white; --actv-rule: #ffffff45; --actv-neutral: #dfdfdf; padding-block: clamp(1.6rem, 4vw, 3.6rem); }
-.closeActions { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1.25rem; padding-block-start: 1rem; border-top: 1px solid var(--actv-rule); }
+.closeLayout[data-close-photo] { grid-template-rows: 1fr 1fr; }
+.closeHeading { grid-column: 1; align-self: center; }
+.closeLayout[data-close-photo] .closeHeading { grid-row: 1; align-self: end; }
+.closeHeading h2 { max-width: 24ch; font: 850 clamp(1.9rem, 3.1vw, 3.1rem)/1.05 var(--actv-ui); letter-spacing: -.038em; text-wrap: balance; }
+.closeCopy { grid-column: 2; align-self: center; color: white; }
+.closeLayout[data-close-photo] .closeCopy { grid-column: 1; grid-row: 2; align-self: start; }
+.closeActions { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1.25rem; padding-block-start: .85rem; border-top: 1px solid var(--actv-rule); }
 .closeActions::before { content: ''; position: absolute; inset: -1px auto auto 0; width: min(5.5rem, 35%); height: 3px; background: var(--actv-highlight); transform-origin: left; }
 .closeActions > a:not([data-actv-command]) { color: var(--actv-highlight); }
-.closeFigure { grid-column: 2; grid-row: 1 / 3; display: flex; flex-direction: column; min-width: 0; margin: clamp(1.25rem, 3vw, 2.6rem) 0 clamp(1.6rem, 4vw, 3.6rem); }
-.closePhoto { flex: 1 1 auto; position: relative; overflow: hidden; min-height: clamp(220px, 20vw, 340px); }
+.closeFigure { grid-column: 2; grid-row: 1 / 3; display: flex; flex-direction: column; min-width: 0; margin: 0; }
+.closePhoto { flex: 1 1 auto; position: relative; overflow: hidden; aspect-ratio: 2.05 / 1; }
 .closePhoto img { object-fit: cover; object-position: center 48%; }
 .closePhoto:focus-visible { outline: 2px solid var(--actv-highlight); outline-offset: 3px; }
 .closeFigure figcaption { color: #dfdfdf; font-size: .8rem; margin-top: .5rem; line-height: 1.4; }
 @media (max-width: 700px) {
   .passagePhoto, .passagePhoto[data-passage-compact] { aspect-ratio: 16 / 10; }
   .passagePhoto[data-passage-compact] { aspect-ratio: 2 / 1; }
-  .closeLayout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; }
-  .closeHeading { padding-block: 1.35rem 1.15rem; }
-  .backdrop { grid-row: 2 / 4; margin-top: clamp(4.5rem, 27vw, 10rem); }
+  .closeLayout, .closeLayout[data-close-photo] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+  .closeHeading { padding: 0; }
   .closeFigure { grid-column: 1; grid-row: 2; margin: 0; }
-  .closePhoto { min-height: 0; aspect-ratio: 16 / 10; }
-  .closeCopy { grid-row: 3; padding-block: 1.4rem 1.75rem; }
+  .closePhoto { aspect-ratio: 16 / 9; }
+  .closeCopy, .closeLayout[data-close-photo] .closeCopy { grid-column: 1; grid-row: auto; padding: 0; }
+  .closeLayout[data-close-photo] .closeCopy { grid-row: 3; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .passagePhoto { clip-path: inset(0 calc((1 - var(--section-entry, 1)) * 2.5%) round calc((1 - var(--section-entry, 1)) * 12px)); }

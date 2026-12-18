@@ -39,6 +39,28 @@ function CalendarForm({ entry, onCancel, onSave }: {
   const saving = useRef(false);
   const [problem, setProblem] = useState('');
   const [requiresReload, setRequiresReload] = useState(false);
+  const [flyerFile, setFlyerFile] = useState<File | null>(null);
+  const [filePreview, setFilePreview] = useState('');
+  const [originalPreview, setOriginalPreview] = useState('');
+  const [flyerProblem, setFlyerProblem] = useState('');
+  const [filePreviewError, setFilePreviewError] = useState(false);
+  const [removeFlyer, setRemoveFlyer] = useState(false);
+
+  useEffect(() => {
+    if (!entry?.flyer_path) return;
+    let active = true;
+    void supabase.storage.from(calendarFlyerBucket).createSignedUrl(entry.flyer_path, 900).then(({ data, error }) => {
+      if (!active) return;
+      if (error || !data?.signedUrl) setFlyerProblem('No se pudo abrir el flyer guardado. Se conservará su referencia.');
+      else setOriginalPreview(data.signedUrl);
+    }).catch(() => { if (active) setFlyerProblem('No se pudo abrir el flyer guardado. Se conservará su referencia.'); });
+    return () => { active = false; };
+  }, [entry?.flyer_path]);
+
+  useEffect(() => {
+    if (!filePreview) return;
+    return () => URL.revokeObjectURL(filePreview);
+  }, [filePreview]);
 
   useEffect(() => {
     if (!entry?.registration_options.length) return;
@@ -84,7 +106,7 @@ function CalendarForm({ entry, onCancel, onSave }: {
     if (!text('name')) { setProblem('Escribe el nombre de la carrera.'); return; }
     const file = fields.get('flyer');
     const hasFile = file instanceof File && file.size > 0;
-    if (hasFile && (!flyerExtensions[file.type] || file.size > 5 * 1024 * 1024)) {
+    if (hasFile && (filePreviewError || !flyerExtensions[file.type] || file.size > 5 * 1024 * 1024)) {
       setProblem('Sube una imagen JPG, PNG o WebP de hasta 5 MB.');
       return;
     }
@@ -172,10 +194,31 @@ function CalendarForm({ entry, onCancel, onSave }: {
         <label>Visibilidad<select className="actv-control" name="visibility" defaultValue={entry?.published ? 'published' : 'draft'}>
           <option value="draft">Borrador</option><option value="published">Publicada en el calendario</option>
         </select></label>
-        <label>{entry?.flyer_path ? 'Reemplazar flyer' : 'Subir flyer'}<input className="actv-control" name="flyer" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="calendar-flyer-types" />
-          <small id="calendar-flyer-types">JPG, PNG o WebP de hasta 5 MB.</small>
-        </label>
-        {entry?.flyer_path && <div className={styles.full}><label className="actv-choice"><input type="checkbox" name="removeFlyer" /> Quitar flyer actual</label></div>}
+        <section className={styles.full + ' ' + calendar.flyerEditor} aria-label="Flyer de la carrera">
+          <div>
+            <label>{entry?.flyer_path ? 'Reemplazar flyer' : 'Subir flyer'}<input className="actv-control" name="flyer" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="calendar-flyer-types"
+              onChange={event => {
+                const selected = event.target.files?.[0] ?? null;
+                const valid = selected && flyerExtensions[selected.type] && selected.size <= 5 * 1024 * 1024;
+                setFlyerFile(selected);
+                setFilePreview(valid ? URL.createObjectURL(selected) : '');
+                setFilePreviewError(false);
+                if (selected) setRemoveFlyer(false);
+              }} />
+              <small id="calendar-flyer-types">JPG, PNG o WebP de hasta 5 MB.</small>
+            </label>
+            {flyerFile && (filePreviewError || !flyerExtensions[flyerFile.type] || flyerFile.size > 5 * 1024 * 1024) && <p role="alert" className={styles.error}>El archivo no se pudo abrir o no cumple el formato y tamaño permitidos.</p>}
+            {entry?.flyer_path && <label className="actv-choice"><input type="checkbox" name="removeFlyer" checked={removeFlyer} disabled={Boolean(flyerFile)} onChange={event => setRemoveFlyer(event.target.checked)} /> Quitar flyer actual</label>}
+            <p className={styles.muted}>{flyerFile ? 'La nueva imagen reemplazará la anterior cuando guardes la ficha.' : removeFlyer ? 'El flyer se retirará cuando guardes la ficha.' : entry?.flyer_path ? 'El flyer actual se conserva hasta guardar un cambio.' : 'Puedes publicar la carrera sin flyer.'}</p>
+            {flyerProblem && !filePreview && <p role="status" className={styles.muted}>{flyerProblem}</p>}
+          </div>
+          {!removeFlyer && (!filePreviewError && filePreview || !flyerFile && originalPreview) && <figure className={calendar.flyerPreview}>
+            {/* Signed and local object URLs are used directly and are never stored by the image optimizer. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={filePreview || originalPreview} alt={filePreview ? 'Vista previa del nuevo flyer' : 'Flyer actual'} onError={() => { if (filePreview) setFilePreviewError(true); else { setOriginalPreview(''); setFlyerProblem('No se pudo abrir el flyer guardado. Se conservará su referencia.'); } }} />
+            <figcaption>{filePreview ? 'Nuevo flyer · pendiente de guardar' : 'Flyer guardado'}</figcaption>
+          </figure>}
+        </section>
         <details className={styles.full} data-console-disclosure open={entry?.registration_options.length ? true : undefined}>
           <summary data-actv-disclosure><Link2 size={19} aria-hidden="true" /><span data-console-disclosure-copy><strong>Inscripción en línea de ACTV (opcional)</strong><span>{raceIds.length ? `${raceIds.length} ${raceIds.length === 1 ? 'opción vinculada' : 'opciones vinculadas'}` : 'Sin vínculo de inscripción'}</span></span></summary>
           <div data-console-disclosure-body className="space-y-3">

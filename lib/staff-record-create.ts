@@ -3,39 +3,80 @@ import { supabase } from './supabase';
 type StaffTable = 'atletas' | 'clientes' | 'servicios' | 'cotizaciones';
 type Payload = Record<string, unknown>;
 
-export type StaffCreation = { id: string; fingerprint: string };
+export type StaffCreation = { id: string; fingerprint: string; actor?: string };
 
-/** Reconcile a lost insert response by the same UUID. Never overwrite an existing row. */
+async function fingerprintFor(payload: Payload): Promise<string> {
+  const encoded = new TextEncoder().encode(JSON.stringify(payload));
+  const hash = await crypto.subtle.digest('SHA-256', encoded);
+  return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function readAttempt(key: string): StaffCreation | null {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(key) ?? 'null') as StaffCreation | null;
+    return value && /^[a-f0-9-]{36}$/.test(value.id) && /^[0-9a-f]{64}$/.test(value.fingerprint) ? value : null;
+  } catch { return null; }
+}
+
+function saveAttempt(key: string, attempt: StaffCreation) {
+  try { sessionStorage.setItem(key, JSON.stringify(attempt)); } catch { /* Memory retry remains available. */ }
+}
+
+function clearAttempt(key: string, id: string) {
+  try { if (readAttempt(key)?.id === id) sessionStorage.removeItem(key); } catch { /* Memory retry remains available. */ }
+}
+
+/** Preserve the original UUID across a same-tab refresh without storing contact data or quote contents. */
 export async function createStaffRecord<T>(
   table: StaffTable,
   operation: { current: StaffCreation | null },
   payload: Payload,
   olderPayload?: Payload,
 ): Promise<{ data: T | null; error: string | null }> {
-  const fingerprint = JSON.stringify(payload);
-  if (operation.current && operation.current.fingerprint !== fingerprint) {
-    return { data: null, error: 'Hay un guardado pendiente de confirmar. Vuelve a los datos que enviaste para recuperar ese intento.' };
-  }
-  const current = operation.current ?? { id: crypto.randomUUID(), fingerprint };
-  operation.current = current;
-  let { data, error } = await supabase.from(table).insert([{ id: current.id, ...payload }]).select().single();
-  if (olderPayload && error?.code === 'PGRST204') {
-    ({ data, error } = await supabase.from(table).insert([{ id: current.id, ...olderPayload }]).select().single());
-  }
-  if (data && !error) {
-    operation.current = null;
-    return { data: data as T, error: null };
-  }
-  const recovered = await supabase.from(table).select('*').eq('id', current.id).maybeSingle();
-  if (recovered.data?.id === current.id && !recovered.error) {
-    operation.current = null;
-    return { data: recovered.data as T, error: null };
-  }
-  if (error?.code && /^(22|23|42501|PGRST204)/.test(error.code) && !recovered.error) {
-    operation.current = null;
-    return { data: null, error: table === 'atletas' && error.code === '23505'
-      ? 'El atleta ya existe con esos datos. Búscalo en el padrón.'
-      : 'El registro fue rechazado. Revisa los campos y vuelve a intentar.' };
-  }
+  try {
+    const { data, error: sessionError } = await supabase.auth.getSession();
+    const actor = data.session?.user.id;
+    if (sessionError || !actor) return { data: null, error: 'Vuelve a iniciar sesión antes de guardar.' };
+    const key = `actv-staff-create:${actor}:${table}`;
+    const fingerprint = await fingerprintFor(payload);
+    const stored = readAttempt(key);
+    const memory = operation.current?.actor === actor ? operation.current : null;
+    const pending = stored ?? memory;
+    if (pending && pending.fingerprint !== fingerprint) {
+      const recovered = await supabase.from(table).select('id').eq('id', pending.id).maybeSingle();
+      if (recovered.data?.id === pending.id && !recovered.error) {
+        clearAttempt(key, pending.id);
+        operation.current = null;
+        return { data: null, error: 'El registro anterior ya se guardó. Actualiza el directorio o catálogo antes de preparar otro.' };
+      }
+      operation.current = pending;
+      return { data: null, error: 'Hay un guardado pendiente de confirmar. Vuelve a introducir los mismos datos para recuperar ese intento.' };
+    }
+    const current = pending ?? { id: crypto.randomUUID(), fingerprint, actor };
+    operation.current = current;
+    saveAttempt(key, current);
+    let { data: inserted, error } = await supabase.from(table).insert([{ id: current.id, ...payload }]).select().single();
+    if (olderPayload && error?.code === 'PGRST204') {
+      ({ data: inserted, error } = await supabase.from(table).insert([{ id: current.id, ...olderPayload }]).select().single());
+    }
+    if (inserted && !error) {
+      clearAttempt(key, current.id);
+      operation.current = null;
+      return { data: inserted as T, error: null };
+    }
+    const recovered = await supabase.from(table).select('*').eq('id', current.id).maybeSingle();
+    if (recovered.data?.id === current.id && !recovered.error) {
+      clearAttempt(key, current.id);
+      operation.current = null;
+      return { data: recovered.data as T, error: null };
+    }
+    if (error?.code && /^(22|23|42501|PGRST204)/.test(error.code) && !recovered.error) {
+      clearAttempt(key, current.id);
+      operation.current = null;
+      return { data: null, error: table === 'atletas' && error.code === '23505'
+        ? 'El atleta ya existe con esos datos. Búscalo en el padrón.'
+        : 'El registro fue rechazado. Revisa los campos y vuelve a intentar.' };
+    }
+  } catch { /* Keep a pending identity for retry after an uncertain network response. */ }
   return { data: null, error: 'No se pudo confirmar el guardado. Reintenta con los mismos datos para recuperar el registro.' };
 }
