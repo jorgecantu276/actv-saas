@@ -52,8 +52,8 @@ export async function verifyOperationsBrowser(context) {
   const admin = createClient(apiUrl, serviceKey, options);
   const staffIds = [];
   let assertions = 0, blockedExternal = 0, externalProviderRequests = 0, browserRequests = 0;
-  const equal = (actual, expected) => { assert.deepEqual(actual, expected); assertions++; };
-  const check = condition => { assert(condition); assertions++; };
+  const equal = (actual, expected, label) => { assert.deepEqual(actual, expected, label); assertions++; };
+  const check = (condition, label) => { assert(condition, label); assertions++; };
   const rpc = async (client, name, input = {}) => {
     const result = await client.rpc(name, input);
     assert.equal(result.error, null, `Browser fixture ${name} must succeed`);
@@ -170,15 +170,32 @@ export async function verifyOperationsBrowser(context) {
       const warmPage = await warming.newPage();
       for (const path of ['/organizadores', '/mi-actv']) {
         const response = await warmPage.goto(appOrigin + path, { waitUntil: 'networkidle', timeout: 90000 });
-        assert(response?.ok(), 'Owned anonymous public route must finish compiling');
+        assert(response?.ok(), `Owned anonymous public route ${path} must finish compiling`);
       }
       await warmPage.setViewportSize({ width: 320, height: 658 });
       const photo = warmPage.getByRole('img', { name: 'Dos corredores en ruta durante una carrera en Matamoros', exact: true });
       await photo.waitFor();
       await photo.evaluate(image => image.decode());
-      const photoBounds = await photo.boundingBox();
-      check(photoBounds !== null && photoBounds.x >= 0 && photoBounds.x + photoBounds.width <= 320);
-      equal(await warmPage.evaluate(() => document.documentElement.scrollWidth), 320);
+      // Editorial motion intentionally scales the image beyond its clipped
+      // figure. Test the visible photograph and document width at 320px.
+      const photoGeometry = await photo.evaluate(image => {
+        const frame = image.closest('figure');
+        if (!frame) return null;
+        const rect = frame.getBoundingClientRect(), pixels = image.getBoundingClientRect();
+        const { overflowX, overflowY } = getComputedStyle(frame);
+        return { frame: rect.toJSON(), image: pixels.toJSON(), overflowX, overflowY,
+          loaded: image.complete && image.naturalWidth > 0 && image.naturalHeight > 0 };
+      });
+      check(photoGeometry?.loaded, 'Mi ACTV mobile photo must load a real image');
+      const { frame, image, overflowX, overflowY } = photoGeometry;
+      check(frame.width > 0 && frame.height > 0 && frame.left >= 0 && frame.right <= 320,
+        'Mi ACTV mobile photo frame must fit within the 320px viewport');
+      check(['hidden', 'clip'].includes(overflowX) && ['hidden', 'clip'].includes(overflowY),
+        'Mi ACTV mobile photo frame must clip its editorial motion');
+      check(image.left <= frame.left + 1 && image.right >= frame.right - 1 && image.top <= frame.top + 1 && image.bottom >= frame.bottom - 1,
+        'Mi ACTV mobile image must cover its photo frame throughout the editorial motion');
+      equal(await warmPage.evaluate(() => document.documentElement.scrollWidth), 320,
+        'Mi ACTV at 320px must have no horizontal document overflow');
     } finally { await warming.close(); }
     console.info('ACTV browser phase: checkout reconnect');
     const checkoutReconnect = await verifyCheckoutReconnect({ browser, appOrigin, apiUrl });
@@ -210,11 +227,12 @@ export async function verifyOperationsBrowser(context) {
       await page.getByRole('list', { name: 'Inscripciones encontradas' }).getByRole('listitem').filter({ hasText: expectedName }).waitFor();
       return page;
     };
+    console.info('ACTV browser phase: manager authentication and responsive navigation');
     const managerPage = await open(manager, { width: 1440, height: 1080 });
     const adminSummary = managerPage.locator('summary').filter({ hasText: 'Administración ACTV' });
     await adminSummary.click();
-    check(await managerPage.getByRole('button', { name: 'Usuarios y asignaciones', exact: true }).isVisible());
-    check(await managerPage.getByRole('button', { name: 'Caja y recuperación', exact: true }).isVisible());
+    check(await managerPage.getByRole('button', { name: 'Usuarios y asignaciones', exact: true }).isVisible(), 'Manager can access staff assignments');
+    check(await managerPage.getByRole('button', { name: 'Caja y recuperación', exact: true }).isVisible(), 'Manager can access Caja');
     for (const width of [320, 640, 820]) {
       await managerPage.setViewportSize({ width, height: 900 });
       const trigger = managerPage.getByRole('button', { name: 'Menú de operaciones', exact: true });
@@ -226,17 +244,18 @@ export async function verifyOperationsBrowser(context) {
       if (!await menu.isVisible()) await adminSummary.click();
       await menu.waitFor();
       const bounds = await menu.boundingBox();
-      check(bounds !== null && bounds.x >= 0 && bounds.x + bounds.width <= width + 1);
+      check(bounds !== null && bounds.x >= 0 && bounds.x + bounds.width <= width + 1, `Manager menu must fit at ${width}px`);
       for (const item of await menu.getByRole('button').all()) {
         const box = await item.boundingBox();
-        check(box !== null && box.x >= 0 && box.x + box.width <= width + 1);
+        check(box !== null && box.x >= 0 && box.x + box.width <= width + 1, `Manager menu button must fit at ${width}px`);
       }
       if (width <= 800) {
         await managerPage.keyboard.press('Escape');
-        check(!await menu.isVisible());
-        check(await trigger.evaluate(element => element === document.activeElement));
+        check(!await menu.isVisible(), `Escape must close the manager menu at ${width}px`);
+        check(await trigger.evaluate(element => element === document.activeElement), `Escape must return focus to menu trigger at ${width}px`);
       }
     }
+    console.info('ACTV browser phase: manager registration correction');
     await managerPage.setViewportSize({ width: 1440, height: 1080 });
     await managerPage.getByRole('list', { name: 'Inscripciones encontradas' }).getByRole('listitem').filter({ hasText: 'Browser Original Participant' }).getByRole('button').click();
     await managerPage.getByRole('region', { name: 'Inscripción seleccionada', exact: true }).getByRole('button', { name: 'Detalle', exact: true }).click();
@@ -267,6 +286,7 @@ export async function verifyOperationsBrowser(context) {
     equal((await db.query('select count(*)::integer as n from public.inscripciones where evento_id=$1', [race])).rows[0].n, 1);
     mkdirSync(join(root, '.verification'), { recursive: true });
     await managerPage.screenshot({ path: join(root, '.verification/operations-desktop.png'), fullPage: true });
+    console.info('ACTV browser phase: cashier authentication and access boundaries');
     const staffPage = await open(cashier, { width: 800, height: 1280 }, 'Browser Corrected Participant');
     // The corrected snapshot must be visible after a real fresh browser login.
     await staffPage.getByRole('list', { name: 'Inscripciones encontradas' }).getByRole('listitem').filter({ hasText: 'Browser Corrected Participant' }).waitFor();
@@ -315,7 +335,7 @@ export async function verifyOperationsBrowser(context) {
     await cashierSearch.fill('');
     const terminal = cashierStation.getByRole('radio', { name: 'Tarjeta · terminal', exact: true });
     await terminal.press('Space');
-    check(await terminal.isChecked());
+    check(await terminal.isChecked(), 'Keyboard selection must enable terminal payment method');
     await cashierStation.getByRole('button', { name: 'Recuperar orden', exact: true }).click();
     await cashierStation.getByLabel('Identificador de orden a recuperar', { exact: true }).fill(order.order_id);
     await cashierStation.getByRole('button', { name: 'Recuperar por identificador', exact: true }).click();
@@ -341,6 +361,7 @@ export async function verifyOperationsBrowser(context) {
     await staffPage.getByRole('searchbox', { name: 'Folio o participante' }).fill(registration.folio_asignado);
     await staffPage.getByRole('list', { name: 'Inscripciones encontradas' }).getByRole('listitem').filter({ hasText: 'Browser Corrected Participant' }).waitFor();
     await staffPage.screenshot({ path: join(root, '.verification/operations-tablet.png'), fullPage: true });
+    console.info('ACTV browser phase: organizer participant-data access boundaries');
     const organizerPage = await open(organizer, { width: 1280, height: 900 }, 'Browser Corrected Participant');
     await organizerPage.getByRole('button', { name: /Browser Corrected Participant/ }).click();
     const organizerSelection = organizerPage.getByRole('region', { name: 'Inscripción seleccionada', exact: true });
@@ -363,7 +384,9 @@ export async function verifyOperationsBrowser(context) {
     await staffPage.getByRole('button', { name: 'Cerrar sesión', exact: true }).waitFor();
     await staffPage.getByText('Consulta o actualiza los permisos de la carrera.', { exact: false }).waitFor();
     equal(await staffPage.getByRole('button', { name: 'Detalle', exact: true }).count(), 0);
-    equal(externalProviderRequests, 0); equal(blockedExternal, 0); check(browserRequests > 10);
+    equal(externalProviderRequests, 0, 'Browser workflows must never contact payment or external providers');
+    equal(blockedExternal, 0, 'Browser workflows must not attempt any off-origin requests');
+    check(browserRequests > 10, 'Browser workflows must exercise the owned app/API requests');
     for (const isolated of contexts) await isolated.close();
     await browser.close(); browser = null;
     await stopOwnedServer(server); server = null;
