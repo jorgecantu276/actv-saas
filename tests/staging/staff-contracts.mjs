@@ -124,6 +124,49 @@ export async function verifyStaffLifecycle(context, retained) {
   equal(await rpc(manager, 'actv_is_payment_manager'), true);
   const legacy = await session(factory, retained.legacyStaff);
   equal(await rpc(legacy, 'actv_is_payment_staff'), false);
+
+  // Real Auth/PostgREST calls for the privacy and management contracts. The
+  // previous legal document remains unset until a manager publishes a fixture.
+  const visitor = factory();
+  equal(await rpc(visitor, 'actv_public_privacy_policy'), null);
+  equal(await rpc(manager, 'actv_admin_privacy_policy'), {latest:null,published:null});
+  const privacyDraft = {
+    p_expected_revision:0,p_action:'draft',p_controller_name:'Synthetic privacy controller',
+    p_domicile:'Synthetic address for testing',p_arco_email:'privacy@example.invalid',
+    p_notice_text:'Synthetic privacy notice for an isolated verification.',p_source_reference:'Synthetic test document',
+  };
+  await denied(legacy,'actv_admin_privacy_policy'); assertions++;
+  await denied(legacy,'actv_save_privacy_policy',privacyDraft); assertions++;
+  const draft = await rpc(manager,'actv_save_privacy_policy',privacyDraft);
+  equal(draft.latest.action,'draft');
+  equal(await rpc(visitor,'actv_public_privacy_policy'),null);
+  const published = await rpc(manager,'actv_save_privacy_policy',{...privacyDraft,p_expected_revision:1,p_action:'publish'});
+  equal(published.published.revision,2);
+  const publicNotice = await rpc(visitor,'actv_public_privacy_policy');
+  equal(publicNotice.revision,2);
+  check(!('source_reference' in publicNotice) && !('actor' in publicNotice));
+  const withdrawn = await rpc(manager,'actv_save_privacy_policy',{...privacyDraft,p_expected_revision:2,p_action:'withdraw'});
+  equal(withdrawn.published,null);
+  equal(await rpc(visitor,'actv_public_privacy_policy'),null);
+
+  const historicalInput = {p_query:'',p_offset:0,p_limit:25,p_event_id:retained.race};
+  await denied(legacy,'actv_legacy_financial_summary',historicalInput); assertions++;
+  const historic = await rpc(manager,'actv_legacy_financial_summary',historicalInput);
+  equal(historic.total,1);
+  equal(historic.rows[0].event_id,retained.race);
+  check(historic.summary.registrations>0 && historic.summary.nominal_minor>0);
+  const quoteRead = {p_quote_id:retained.quote,p_offset:0,p_limit:20};
+  await denied(legacy,'actv_quote_followup',quoteRead); assertions++;
+  const follow = await rpc(manager,'actv_quote_followup',quoteRead);
+  equal(follow.revision,0);
+  const quoteChange = {p_quote_id:retained.quote,p_expected_revision:0,p_state:'Enviada',
+    p_note:'Synthetic follow-up reported by staff',p_request_id:randomUUID()};
+  await denied(legacy,'actv_set_quote_followup',quoteChange); assertions++;
+  const sent = await rpc(manager,'actv_set_quote_followup',quoteChange);
+  equal(sent.revision,1);
+  equal(await rpc(manager,'actv_set_quote_followup',quoteChange),sent);
+  const history = await rpc(manager,'actv_quote_history',{p_offset:0,p_limit:25,p_query:'Synthetic quote',p_sort:'reciente',p_state:'Enviada'});
+  check(history.rows.some(row=>row.id===retained.quote && row.estado==='Enviada'));
   equal(await rpc(manager, 'actv_find_staff_identity', { p_email: retained.legacyStaff.email }), retained.legacyStaff.id);
   await denied(legacy, 'actv_find_staff_identity', { p_email: retained.manager.email }); assertions++;
   const retainedAuth = (await admin.auth.admin.getUserById(retained.legacyStaff.id)).data.user;

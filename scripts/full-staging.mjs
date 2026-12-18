@@ -81,26 +81,38 @@ async function applySql(db, sql) {
   finally { try { await client.query('RESET ALL'); } finally { client.release(); } }
 }
 
-async function waitForRestSchema(context) {
-  // NOTIFY is asynchronous. Wait for the read-only API schema to include the
-  // installed contracts before testing them; never retry a write or reinterpret
-  // PGRST202 as an authorization denial.
-  const required = ['actv_evidence_adopt_legacy', 'actv_sale_receipt', 'actv_staff_recent_orders',
+async function waitForRestSchema(context, identity) {
+  // NOTIFY is asynchronous. The OpenAPI document follows the requesting role's
+  // grants. Check service-visible and authenticated-only contracts separately;
+  // no service permission is added merely to satisfy a schema probe.
+  const serviceRequired = ['actv_evidence_adopt_legacy', 'actv_sale_receipt', 'actv_staff_recent_orders',
     'actv_registration_record', 'actv_correct_registration', 'actv_operations_roster', 'actv_operations_clubs',
     'actv_my_participant_links','actv_participant_refund_detail','actv_transition_event','actv_correct_attendance',
-    'actv_operations_athletes_page','actv_public_community_calendar','actv_pending_quote_requests','actv_save_community_event','actv_operations_export','actv_quote_inbox','actv_set_quote_request_archived','actv_quote_history','actv_public_privacy_policy','actv_admin_privacy_policy','actv_save_privacy_policy','actv_legacy_financial_summary','actv_quote_followup','actv_set_quote_followup'];
+    'actv_operations_athletes_page','actv_public_community_calendar','actv_pending_quote_requests','actv_save_community_event','actv_operations_export','actv_quote_inbox','actv_set_quote_request_archived','actv_quote_history','actv_public_privacy_policy'];
+  const authenticatedRequired = ['actv_admin_privacy_policy','actv_save_privacy_policy','actv_legacy_financial_summary','actv_quote_followup','actv_set_quote_followup','actv_quote_history'];
+  const localClient = createClient(context.apiUrl, context.anonKey, {auth:{persistSession:false,autoRefreshToken:false}});
+  const {data,error} = await localClient.auth.signInWithPassword({email:identity.email,password:identity.password});
+  assert.equal(error,null,'Synthetic authenticated schema probe sign-in');
+  assert(data.session?.access_token,'Missing synthetic authenticated schema token');
   const deadline = Date.now() + 30000;
-  while (Date.now() < deadline) {
-    const response = await fetch(context.apiUrl + '/rest/v1/', { headers: {
-      apikey: context.serviceKey, authorization: 'Bearer ' + context.serviceKey,
-    }, signal: AbortSignal.timeout(Math.min(3000, Math.max(1, deadline - Date.now()))) }).catch(() => null);
-    if (response?.ok) {
-      const schema = await response.json();
-      if (required.every(name => schema.paths?.['/rpc/' + name])) return;
-    }
-    await new Promise(resolve => setTimeout(resolve, 250));
+  let missingService = serviceRequired;
+  let missingAuthenticated = authenticatedRequired;
+  async function missing(key, token, required) {
+    const response = await fetch(context.apiUrl + '/rest/v1/', {headers:{apikey:key,authorization:'Bearer '+token},
+      signal:AbortSignal.timeout(Math.min(3000,Math.max(1,deadline-Date.now())))}).catch(()=>null);
+    if (!response?.ok) return required;
+    const schema = await response.json();
+    return required.filter(name=>!schema.paths?.['/rpc/'+name]);
   }
-  throw Error('Local REST schema did not become ready for the installed contracts');
+  while (Date.now()<deadline) {
+    [missingService,missingAuthenticated] = await Promise.all([
+      missing(context.serviceKey,context.serviceKey,serviceRequired),
+      missing(context.anonKey,data.session.access_token,authenticatedRequired),
+    ]);
+    if (!missingService.length && !missingAuthenticated.length) return;
+    await new Promise(resolve=>setTimeout(resolve,250));
+  }
+  throw Error('Local REST schema did not become ready. Service: '+missingService.join(', ')+'; authenticated: '+missingAuthenticated.join(', '));
 }
 
 async function schemaFingerprint(db) {
@@ -342,7 +354,7 @@ export async function runFullStaging() {
     await migrate();
     // REST has to observe the newly installed RPCs and grants before API tests.
     await db.query("notify pgrst, 'reload schema'");
-    await waitForRestSchema(context);
+    await waitForRestSchema(context, retained.manager);
     const adoptionFingerprint = await schemaFingerprint(db);
     assert.equal(adoptionFingerprint, cleanFingerprint, 'Clean/adoption schema results must match');
     assert.equal((await db.query('select paused from actv_payments.sales_control')).rows[0].paused, true);
