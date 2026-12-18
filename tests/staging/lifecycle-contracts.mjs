@@ -48,10 +48,19 @@ export async function verifyLifecycleContracts(context) {
  await db.query("insert into actv_payments.accounts(organizer_id,live_mode,account_id,ready) values($1,false,'acct_lifecycle',true)",[organizer]);
  const account=(await db.query("select account_id from actv_payments.accounts where organizer_id=$1 and not live_mode",[organizer])).rows[0].account_id;
  await db.query('update actv_payments.events set online_enabled=true where event_id=$1',[race]);
- await db.query('update public.eventos set imagen_evento=$2 where id=$1',[race,'https://actv.example/races/lifecycle.jpg']);
- equal((await rpc(publicClient,'actv_public_race_info',{p_slug:raceSlug,p_live_mode:false})).pickup_details,logistics.p_pickup_details);
- equal((await rpc(publicClient,'actv_public_race_info',{p_slug:raceSlug,p_live_mode:false})).image_url,'https://actv.example/races/lifecycle.jpg');
- equal(await rpc(publicClient,'actv_public_race_info',{p_slug:raceSlug,p_live_mode:true}),null);
+ const originalImage=(await db.query('select imagen_evento from public.eventos where id=$1',[race])).rows[0].imagen_evento;
+ try {
+   await db.query('update public.eventos set imagen_evento=$2 where id=$1',[race,'https://actv.example/races/lifecycle.jpg']);
+   const publicInfo=await rpc(publicClient,'actv_public_race_info',{p_slug:raceSlug,p_live_mode:false});
+   equal(publicInfo.pickup_details,logistics.p_pickup_details);
+   equal(publicInfo.image_url,'https://actv.example/races/lifecycle.jpg');
+   equal(await rpc(publicClient,'actv_public_race_info',{p_slug:raceSlug,p_live_mode:true}),null);
+ } finally {
+   // The contract validates the URL as data only. Restore the fixture before
+   // later browser workflows can render it and request a synthetic origin.
+   await db.query('update public.eventos set imagen_evento=$2 where id=$1',[race,originalImage]);
+ }
+ equal((await db.query('select imagen_evento from public.eventos where id=$1',[race])).rows[0].imagen_evento,originalImage);
  const requestLate={p_event_id:race,p_request_id:randomUUID(),p_channel:'online',p_items:[{nombre:'Late',apellido:'Synthetic',telefono:'8685550100',telefono_emergencia:'8685550101',talla_playera:'M',package:1}],p_operator:null,p_relay:false,p_buyer_email:runner.email,p_live_mode:false};
  const late=await rpc(admin,'actv_create_order',requestLate);
  const unbound=await rpc(admin,'actv_create_order',{...requestLate,p_request_id:randomUUID()});
