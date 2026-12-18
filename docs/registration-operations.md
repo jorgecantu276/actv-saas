@@ -96,3 +96,48 @@ Consulte [ACTV – Sprint integral de modernización](actv-sprint-discoveries.md
 ### Segundo sprint de cierre de pendientes
 
 Se agregaron las migraciones 155–158. La pausa central se proyecta al catálogo público, el padrón de personal consulta filtros/orden completos en el servidor, el organizador recibe la proyección aprobada de participantes y una ficha comunitaria puede tener varias opciones de inscripción independientes. Los contratos de roles, cotizaciones, modalidades, directorio y pausa se verificaron con PostgreSQL 18 en una base aislada de esquema heredado y dependencias Auth/Storage sintéticas. El inventario y el alcance exacto de las pruebas de carga, recuperación de pagos, rutas y archivo editorial se conservan en [ACTV – Sprint integral de modernización](actv-sprint-discoveries.md). La homologación real de Supabase, los proveedores, el personal y los dispositivos continúa en las puertas de aceptación del expediente.
+
+
+## Compras de grupo: conducta observada y contrato actual
+
+Lectura agregada del esquema anterior el 18 de diciembre de 2026 a las 16:21 h Matamoros: 3,548 inscripciones, 146 pertenecientes a dos carreras explícitas de prueba. Las 3,402 restantes corresponden a 31 identificadores de evento y 2,518 atletas distintos. Todas están registradas como efectivo, tienen folio numérico único por evento y atleta asociado; 2,083 registran usuario de captura y ninguna registra vendedor. El sistema anterior no conserva identificador de orden o comprador, ni una tabla de pago que vincule los registros individuales.
+
+| Patrón agregado | Resultado |
+| --- | --- |
+| Mismo evento y segundo, atletas distintos | 67 grupos, 162 registros, máximo 7 |
+| Mismo evento, usuario de captura conocido y minuto | 94 grupos, 205 registros, máximo 7 |
+| Folios adyacentes, mismo club actual y usuario de captura, intervalo entre vecinos ≤5 min | 124 series, 315 registros, máximo 8 |
+| Mismo evento y teléfono normalizado | 298 grupos, 749 registros, máximo 15 |
+| Mismo evento, club actual y día | 225 grupos, 769 registros, máximo 60 |
+
+El personal confirmó que equipos compran bloques de folios. Estos patrones describen captura grupal, con clubes actuales como aproximación, y no prueban una compra única ni su importe. La serie más larga de folios consecutivos dentro de 60 s entre vecinos contiene 38 registros, 37 teléfonos distintos, seis clubes reconocidos y más de 15 minutos de captura; puede representar una fila de ventas. Ningún folio real quedó sin atleta asociado. Tres grupos de tres miembros de relevos con sufijos de folio se observaron en TEST RELEVOS, de forma independiente de las ventas reales.
+
+El candidato usa una orden común para uno a 20 participantes, con elementos por corredor, incluidos efectivo, terminal y pago en línea, e identificador de proveedor cuando aplica. La compra ordinaria emite folios individuales; los relevos de caja conservan la base compartida y sufijos. Registrar el pedido, pago, folios y entregas como hechos relacionados permite rastrear grupos y sus correcciones, manteniendo identidad individual y recibo recuperable. La compra en línea de relevos requiere contrato de evento, tamaño, capacidad, reserva y aceptación en ambos proveedores.
+
+ACTV debe confirmar si vende bloques sin nombres, si recibe un solo pago por todos los miembros y si una orden real supera 20. Si existe compra sin nombres, se necesita una obligación de cupo y asignaciones posteriores auditadas, con reglas de expiración, reembolso y titularidad. Si existen tamaños mayores, se necesitan límites de capacidad, paquetes, importes y confirmación de todos los miembros bajo el mismo pedido. No se crean órdenes históricas inferidas por cercanía temporal, club o teléfono.
+
+
+### Evidencia de lote transaccional
+
+La revisión de `components/TabCaja.tsx` del sistema anterior (commit f41d2f9) confirma que caja construía un arreglo de todos los atletas seleccionados, lo guardaba con una sola llamada `insert(ventas)` y generaba un comprobante con total y todos sus folios. La columna `inscripciones.created_at` es `timestamptz(6) DEFAULT now()`. De las 3,402 filas reales, ninguna tiene segundo exacto y solo cuatro tienen precisión exacta de milisegundo. La agrupación por carrera y marca de tiempo completa produce **66 lotes con 160 folios**, todos consecutivos en su evento y correspondientes a atletas distintos, sin mezcla de dos operadores conocidos. Distribución: 52 lotes de dos, siete de tres, cuatro de cuatro, uno de cinco y dos de siete. Aparecen en ocho eventos.
+
+Los 66 lotes suman $57,650 MXN de importes nominales registrados. En 41 lotes (98 folios) coincide el operador conocido en todos los registros y suman $32,500 MXN. Los otros 25 lotes (62 folios) carecen de operador en todas las filas. En 16 lotes coincide club actual reconocido, en 21 teléfono; 41 tienen varios teléfonos. La combinación de precisión temporal, folios adyacentes y mecanismo de inserción demuestra una fuerte concordancia con la captura conjunta de caja. No conserva identificación independiente de cobro, comprador o liquidación para certificar un pago bancario. Caja heredada tenía como límite el cupo restante y ninguna cantidad fija por orden. El máximo observado de siete en estos lotes justifica la compra colectiva ordinaria dentro del límite actual de 20; sigue por confirmar si ACTV vende cantidades mayores o bloques sin nombres.
+
+### Momento de captura y padrón
+
+Los 66 lotes exactos ocurrieron en 38 fechas distintas, del 13 de mayo al 18 de diciembre de 2026, siempre antes de la carrera. Anticipación de 2–150 días, mediana 19. Dos lotes se capturaron 1–3 días antes, 22 entre 4 y 7, cuatro entre 8 y 14, 12 entre 15 y 30 y 26 con 31 días o más.
+
+Ejemplos con operador registrado (hora de Matamoros):
+
+| Captura | Carrera | Fecha de carrera | Folios | Importe registrado |
+| --- | --- | --- | ---: | ---: |
+| 16 dic 2026, 19:06 | Primer Reto | 3 ene 2027 | 7 | $2,450 |
+| 4 sep 2026, 23:00 | Primer Reto | 3 ene 2027 | 5 | $1,750 |
+| 15 dic 2026, 11:29 | Primer Reto | 3 ene 2027 | 4 | $1,400 |
+| 20 sep 2026, 08:24 | 3er Acuatlón DM | 27 sep 2026 | 4 | $400 |
+| 17 dic 2026, 13:45 | Primer Reto | 3 ene 2027 | 3 | $1,050 |
+| 18 dic 2026, 16:13 | Primer Reto | 3 ene 2027 | 2 | $700 |
+
+El máximo de siete también se observó el 14 de mayo a las 12:18 (Corriendo por una sonrisa, carrera del 14 de junio, $2,800 MXN de importes registrados, operador ausente). Los 160 perfiles de corredor ya existían al emitir el folio. 98 se habían creado en los cinco minutos previos, 55 tenían al menos un día y 51 de esos al menos 30 días; siete tenían una antigüedad intermedia. 35 lotes tenían todos sus perfiles recién creados (≤5 min), 19 tenían todos los perfiles de al menos un día, y nueve combinaban perfiles nuevos y existentes. La información registrada permite modelar una compra con participantes identificados, integrada al padrón reutilizable. La fecha de captura no prueba la fecha en que ACTV recibió físicamente el efectivo. No hay evidencia persistida de folios pagados pendientes de asignación. La venta sin nombres requiere confirmación independiente del proceso.
+
+Caja aplica el límite vigente de 20 participantes y el cupo restante conocido antes de agregar un atleta, al completar consultas simultáneas y en alta rápida. Si el cupo cambia mientras se arma el pedido, permanece la selección y se solicita quitar la cantidad necesaria; la recuperación del pedido original sigue disponible. El servidor conserva el límite y la comprobación de cupo bajo bloqueo. Pruebas sintéticas de navegador verificaron 20 de 100 lugares y tres de tres lugares, bloqueo del siguiente participante, liberación de un lugar, alta rápida y recuperación.

@@ -15,6 +15,18 @@ import CajaCobros, { formatMoney, type Cart, type StaffOrder } from './CajaCobro
 
 
 type ExistingRegistration = { id: string; atleta_id: string; folio_asignado: string | null };
+const maxOrderParticipants = 20;
+const quickIntakeReservation = 'quick-intake';
+
+function orderSelectionLimit(remaining: number | null) {
+  return Math.min(maxOrderParticipants, remaining ?? maxOrderParticipants);
+}
+
+function selectionLimitMessage(limit: number) {
+  if (limit === 0) return 'No hay lugares disponibles para una nueva orden. Puedes consultar recibos y recuperar órdenes existentes.';
+  if (limit < maxOrderParticipants) return `Quedan ${limit} ${limit === 1 ? 'lugar disponible' : 'lugares disponibles'}. Quita participantes de la selección si necesitas registrar a otros.`;
+  return 'Cada orden admite hasta 20 participantes. Completa esta orden o quita un participante antes de agregar otro.';
+}
 
 export default function TabCaja({ event, recargarDatos, userId, onSelectionPending }: {
   event: RaceEvent;
@@ -27,6 +39,13 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
   const athleteCreation = useRef<StaffCreation | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [atletasSeleccionados, setAtletasSeleccionados] = useState<Athlete[]>([]);
+  // Refs reserve a slot synchronously before remote lookups finish. React state
+  // represents the displayed selection, including all successful reservations.
+  const selectedParticipants = useRef(new Set<string>());
+  const selectionMaximum = useRef(maxOrderParticipants);
+  const selectionGeneration = useRef(0);
+  const cashLocked = useRef(false);
+  const [unselectedIntake, setUnselectedIntake] = useState<{id:string;name:string} | null>(null);
 
 
   const [paquetesAtletas, setPaquetesAtletas] = useState<Record<string, 1 | 2>>({});
@@ -44,10 +63,25 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
   const [ticketReciente, setTicketReciente] = useState<SaleReceiptData | null>(null);
 
   const [cobroEnCurso, setCobroEnCurso] = useState(false);
+  const lockSelection = React.useCallback((locked: boolean) => {
+    if (locked && !cashLocked.current) selectionGeneration.current++;
+    cashLocked.current = locked;
+    setCobroEnCurso(locked);
+  }, []);
   useEffect(() => {
-    onSelectionPending?.(atletasSeleccionados.length > 0 && !cobroEnCurso);
-  }, [atletasSeleccionados.length, cobroEnCurso, onSelectionPending]);
+    onSelectionPending?.((atletasSeleccionados.length > 0 || checkingIds.length > 0 || enviando) && !cobroEnCurso);
+  }, [atletasSeleccionados.length, checkingIds.length, enviando, cobroEnCurso, onSelectionPending]);
   const [usedCapacity, setUsedCapacity] = useState<number | null>(null);
+  const remainingCapacity = event.cupo_maximo != null && usedCapacity !== null ? Math.max(0, Number(event.cupo_maximo) - usedCapacity) : null;
+  const selectionLimit = orderSelectionLimit(remainingCapacity);
+  const selectionAtLimit = atletasSeleccionados.length + checkingIds.length >= selectionLimit;
+  const exceedsCapacity = atletasSeleccionados.length > selectionLimit;
+  const currentLimitMessage = exceedsCapacity
+    ? `La disponibilidad cambió. Quita ${atletasSeleccionados.length-selectionLimit} participantes para continuar.`
+    : checkingIds.length && atletasSeleccionados.length < selectionLimit
+      ? 'Espera a que termine la consulta de los participantes antes de agregar más.' : selectionLimitMessage(selectionLimit);
+  const soldOut = remainingCapacity === 0;
+  useEffect(()=>{selectionMaximum.current=selectionLimit;},[selectionLimit]);
   const [quickRegistrationError, setQuickRegistrationError] = useState('');
   const quickDialog = useRef<HTMLDialogElement>(null);
   const participantSearch = useRef<HTMLInputElement>(null);
@@ -100,11 +134,13 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
     void supabase.rpc('actv_availability', { p_event_ids: [event.id] }).abortSignal(request.signal).then(({ data, error }) => {
       if (!request.signal.aborted) {
         const availability = data as { event_id: string; used: number }[] | null;
-        setUsedCapacity(error ? null : availability?.find(row => row.event_id === event.id)?.used ?? null);
+        const used = error ? null : availability?.find(row => row.event_id === event.id)?.used ?? null;
+        selectionMaximum.current = orderSelectionLimit(event.cupo_maximo != null && used !== null ? Math.max(0, Number(event.cupo_maximo) - used) : null);
+        setUsedCapacity(used);
       }
     });
     return () => request.abort();
-  }, [event.id, cobroEnCurso]);
+  }, [event.id, event.cupo_maximo, cobroEnCurso]);
 
   useEffect(() => {
     if (showQuickRegister && quickDialog.current && !quickDialog.current.open) quickDialog.current.showModal();
@@ -131,27 +167,42 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
     }
   }
 
+  function reserveSelection(id: string) {
+    if (cashLocked.current || checkingParticipants.current.has(id) || selectedParticipants.current.has(id)) return false;
+    if (selectedParticipants.current.size + checkingParticipants.current.size >= selectionMaximum.current) return false;
+    checkingParticipants.current.add(id);setCheckingIds([...checkingParticipants.current]);
+    return true;
+  }
+
   async function agregarAtletaLista(atleta: Athlete) {
-    if(checkingParticipants.current.has(atleta.id) || atletasSeleccionados.some(row=>row.id===atleta.id))return;
-    checkingParticipants.current.add(atleta.id);setCheckingIds([...checkingParticipants.current]);
+    if(cashLocked.current || checkingParticipants.current.has(atleta.id) || selectedParticipants.current.has(atleta.id))return false;
+    if(!reserveSelection(atleta.id))return false;
+    const generation = selectionGeneration.current;
     try {
       const registrations=await existingRegistrations(event.id,[atleta.id]);
+      if (generation !== selectionGeneration.current) return false;
       if(registrations.length){
         setExistingFolios(registrations);
         setDuplicateNotice(atleta.nombre+' '+atleta.apellido+' ya tiene una inscripción registrada en esta carrera. Consulta su folio.');
-        return;
+        return false;
       }
     } catch {
+      if (generation !== selectionGeneration.current) return false;
       // The authoritative create-order RPC still checks duplicate registrations.
       setExistingFolios([]);
       setDuplicateNotice('No se pudo consultar el historial del atleta. La orden se validará antes de cobrar.');
     } finally {
       checkingParticipants.current.delete(atleta.id);setCheckingIds([...checkingParticipants.current]);
     }
+    if (cashLocked.current || generation !== selectionGeneration.current) return false;
+    if(selectedParticipants.current.size>=selectionMaximum.current)return false;
+    selectedParticipants.current.add(atleta.id);
+    setUnselectedIntake(previous=>previous?.id===atleta.id ? null : previous);
     setAtletasSeleccionados(rows => rows.some(row => row.id === atleta.id) ? rows : [...rows, atleta]);
     // Keep shared-contact results available when a family or team buys several folios.
     if (!sharedContactResults) {setBusquedaAtleta('');setSearchOffset(0);}
     participantSearch.current?.focus();
+    return true;
   }
 
   async function openExistingReceipt(registrationId: string) {
@@ -164,6 +215,9 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
 
 
   function openQuickRegistration() {
+    if (selectedParticipants.current.size + checkingParticipants.current.size >= selectionMaximum.current) {
+      return;
+    }
     setLadaTelefono('+52');
     setLadaEmergencia('+52');
     setQuickRegistrationError('');
@@ -197,7 +251,11 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
   };
   const handleSubmitQuickAtleta = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!aceptoTerminos) return;
+    if (!aceptoTerminos || checkingParticipants.current.has(quickIntakeReservation)) return;
+    if (!reserveSelection(quickIntakeReservation)) {
+      setQuickRegistrationError(selectionLimitMessage(selectionMaximum.current));
+      return;
+    }
 
     setEnviando(true);
     setQuickRegistrationError('');
@@ -214,23 +272,32 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
     datos.telefono_emergencia = `${ladaEmergencia}${emerLimpio}`;
     datos.usuario_id = userId;
 
-    const { data, error } = await createStaffRecord<Athlete>('atletas', athleteCreation, datos);
-    if (error) {
-      setQuickRegistrationError(error);
-    } else if (data) {
-      agregarAtletaLista(data);
-      quickDialog.current?.close();
-      setAceptoTerminos(false);
-      setFormQuickAtleta({ nombre: '', apellido: '', genero: 'Hombre', telefono: '', email: '', talla_playera: '', ciudad: 'Matamoros', telefono_emergencia: '', fecha_nacimiento: '', club: '' });
-      if (recargarDatos) recargarDatos();
+    try {
+      const { data, error } = await createStaffRecord<Athlete>('atletas', athleteCreation, datos);
+      if (error) setQuickRegistrationError(error);
+      else if (data) {
+        // Release the quick-intake placeholder immediately before reserving the
+        // real athlete ID, without yielding another selection a free slot.
+        checkingParticipants.current.delete(quickIntakeReservation);
+        setCheckingIds([...checkingParticipants.current]);
+        const added = await agregarAtletaLista(data);
+        if (!added) setUnselectedIntake({id:data.id,name:[data.nombre,data.apellido].filter(Boolean).join(' ')});
+        quickDialog.current?.close();
+        setAceptoTerminos(false);
+        setFormQuickAtleta({ nombre: '', apellido: '', genero: 'Hombre', telefono: '', email: '', talla_playera: '', ciudad: 'Matamoros', telefono_emergencia: '', fecha_nacimiento: '', club: '' });
+        if (recargarDatos) recargarDatos();
+      }
+    } catch {
+      setQuickRegistrationError('No se pudo confirmar el registro del atleta. Reintenta con los mismos datos.');
+    } finally {
+      checkingParticipants.current.delete(quickIntakeReservation);
+      setCheckingIds([...checkingParticipants.current]);
+      setEnviando(false);
     }
-    setEnviando(false);
   };
 
   const paquete = (athleteId: string, index: number): 1 | 2 =>
     paquetesAtletas[athleteId] ?? (esRelevo && index > 0 && event.precio_2 ? 2 : 1);
-  const remainingCapacity = event.cupo_maximo != null && usedCapacity !== null ? Math.max(0, Number(event.cupo_maximo) - usedCapacity) : null;
-  const soldOut = remainingCapacity === 0;
   const carrito: Cart | null = atletasSeleccionados.length ? {
     eventId: event.id,
     relay: esRelevo && atletasSeleccionados.length > 1,
@@ -248,6 +315,7 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
     setReceiptReprint(false);
     setTicketReciente(receipt);
     setAtletasSeleccionados([]);
+    selectedParticipants.current.clear();setUnselectedIntake(null);
     setExistingFolios([]);setDuplicateNotice('');
 
     setPaquetesAtletas({});
@@ -258,8 +326,8 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
   return (
     <section className={`actv-reveal ${station.workspace}`} aria-labelledby="sale-title">
       <h2 id="sale-title" className="sr-only">Punto de venta</h2>
-      <CajaCobros eventId={event.id} userId={userId} cart={soldOut || checkingIds.length ? null : carrito} estimate={totalEstimado} remainingCapacity={remainingCapacity} onLock={setCobroEnCurso} onReceipt={mostrarRecibo} onDuplicate={reviewDuplicate}
-        saleBlock={soldOut ? 'No hay lugares disponibles para una nueva orden.' : checkingIds.length ? 'Consultando inscripciones existentes…' : undefined}
+      <CajaCobros eventId={event.id} userId={userId} cart={soldOut || exceedsCapacity || checkingIds.length ? null : carrito} estimate={totalEstimado} remainingCapacity={remainingCapacity} onLock={lockSelection} onReceipt={mostrarRecibo} onDuplicate={reviewDuplicate}
+        saleBlock={exceedsCapacity ? `La disponibilidad cambió. Quita ${atletasSeleccionados.length-selectionLimit} participantes para continuar.` : soldOut ? 'No hay lugares disponibles para una nueva orden.' : checkingIds.length ? 'Consultando inscripciones existentes…' : undefined}
         receiptLookup={
         <div className={station.receiptLookup}>
           <form onSubmit={handleReimprimir} className={station.receiptLookupForm}>
@@ -281,11 +349,13 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
                 <input ref={participantSearch} type="search" maxLength={120} placeholder="Nombre, teléfono o club" value={busquedaAtleta}
                   onChange={e => {setBusquedaAtleta(e.target.value);setSearchOffset(0);}} className="actv-control"/>
               </label>
-              <button data-actv-command="secondary" type="button" onClick={openQuickRegistration}
+              <button data-actv-command="secondary" type="button" onClick={openQuickRegistration} disabled={selectionAtLimit}
                >
                 <UserPlus size={17} aria-hidden="true"/> Nuevo atleta
               </button>
             </div>
+            {unselectedIntake && <p role="status" className="mt-2 text-sm text-slate-700">La ficha de {unselectedIntake.name} está guardada en el padrón y no se agregó a la orden. Búscala para agregarla cuando haya espacio.</p>}
+            {selectionAtLimit && <p role="status" className="mt-2 text-sm text-slate-700">{currentLimitMessage}</p>}
             {athleteQuery.length === 1 && <p className="mt-2 text-sm text-slate-600">Escribe al menos dos caracteres.</p>}
             {athleteQuery.length >= 2 && (searchResult?.query !== athleteQuery || searchResult.offset !== searchOffset ? (
               <p role="status" className="mt-2 text-sm text-slate-600">Buscando participantes…</p>
@@ -300,7 +370,7 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
                 {searchResult.rows.map(athlete => {
                   const added = atletasSeleccionados.some(selected => selected.id === athlete.id);
                   return <li key={athlete.id}>
-                    <button data-actv-command="row" type="button" disabled={added || checkingIds.includes(athlete.id)} onClick={() => void agregarAtletaLista(athlete)} className="w-full">
+                    <button data-actv-command="row" type="button" disabled={added || checkingIds.includes(athlete.id) || selectionAtLimit} onClick={() => void agregarAtletaLista(athlete)} className="w-full">
                       <span><strong>{athlete.nombre} {athlete.apellido}</strong><small className="block text-slate-600">{[athlete.telefono, athlete.talla_playera && 'Talla ' + athlete.talla_playera, athlete.club].filter(Boolean).join(' · ')}</small>{sharedContactResults && searchResult.rows.some(other => other.id !== athlete.id && other.nombre.trim().toLowerCase() === athlete.nombre.trim().toLowerCase() && other.apellido.trim().toLowerCase() === athlete.apellido.trim().toLowerCase()) && athlete.fecha_nacimiento && <small className="block text-slate-600">Nacimiento {athlete.fecha_nacimiento}</small>}</span>
                       {added ? <span className="flex items-center gap-1"><Check size={18} aria-hidden="true"/>Agregado</span> : <span className="flex items-center gap-1"><PlusCircle size={19} aria-hidden="true"/>{checkingIds.includes(athlete.id)?'Consultando…':'Agregar'}</span>}
                     </button>
@@ -355,6 +425,7 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
                           {esRelevo && <p className="mt-1 text-xs text-slate-600">{labelRelevo}</p>}
                         </div>
                         {!cobroEnCurso && <button data-actv-command="danger" data-actv-icon type="button" aria-label={`Quitar a ${a.nombre} ${a.apellido}`} onClick={() => {
+                          selectedParticipants.current.delete(a.id);
                           setAtletasSeleccionados(rows => rows.filter(row => row.id !== a.id));
                           participantSearch.current?.focus();
                         }}><X size={18} aria-hidden="true"/></button>}
@@ -370,7 +441,7 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
                   );
                 })}
               </div>
-              {!cobroEnCurso && !soldOut && <button data-actv-command="secondary" className={station.goToPayment} type="button" onClick={()=>document.getElementById('caja-payment-panel')?.focus()}>Ir al cobro · {formatMoney(totalEstimado)}</button>}
+              {!cobroEnCurso && !soldOut && !exceedsCapacity && <button data-actv-command="secondary" className={station.goToPayment} type="button" onClick={()=>document.getElementById('caja-payment-panel')?.focus()}>Ir al cobro · {formatMoney(totalEstimado)}</button>}
             </div>
           )}
 
@@ -463,7 +534,8 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
                 <p className="mt-2 text-sm text-slate-600">El corredor declara que asume los riesgos y se encuentra en condiciones óptimas.</p>
               </div>
               {quickRegistrationError && <p role="alert" className="actv-feedback rounded-lg bg-red-50 p-3 text-sm text-red-900">{quickRegistrationError}</p>}
-              <button data-actv-command="primary" type="submit" disabled={enviando || !aceptoTerminos}
+              {!enviando && selectionAtLimit && <p role="status" className="text-sm text-slate-700">{selectionLimitMessage(selectionLimit)}</p>}
+              <button data-actv-command="primary" type="submit" disabled={enviando || !aceptoTerminos || selectionAtLimit}
                 className="w-full">
                 {enviando ? 'Guardando atleta…' : 'Guardar y agregar a la orden'}
               </button>
