@@ -642,6 +642,7 @@ export default function Checkout({ slug }: { slug: string }) {
               </div>}
               {reviewing ? <section key="review" className={`${styles.fields} actv-reveal`} aria-labelledby={reviewHeadingId}>
                 <h2 id={reviewHeadingId} className={styles.workflowTitle} tabIndex={-1}>2. Revisa tu inscripción</h2>
+                {relaySize !== null && <p className={styles.notice}>Relevo de {relaySize} integrantes · Folio base compartido</p>}
                 <div className={styles.reviewContact}>
                   <p>Correo de contacto <strong>{buyerEmail.trim()}</strong></p>
                   {!providerLocked && <button data-actv-command="text" type="button" className={styles.textButton} onClick={() => editDetails()}>Editar correo de contacto</button>}
@@ -731,7 +732,7 @@ export default function Checkout({ slug }: { slug: string }) {
                     <h2 id="order-summary">Tu inscripción</h2>
                     <span>{participants.length} {participants.length === 1 ? 'participante' : 'participantes'}</span>
                   </div>
-                  <p className={styles.total + ' ' + styles.desktopSummary} aria-live="polite">
+                  <p className={styles.total + (reviewing ? '' : ' ' + styles.desktopSummary)} aria-live="polite">
                     {hasUnselectedPackage ? <span>Elige un paquete para cada participante y consulta el total.</span> : <>
                       <span>Total</span> <strong key={optionsTotal} data-actv-swap>{formattedPrice(optionsTotal, race.options[0].currency)} {race.options[0].currency.toUpperCase()}</strong>
                     </>}
