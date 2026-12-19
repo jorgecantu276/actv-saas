@@ -38,6 +38,11 @@ reset role;
 -- Later directory edits must not alter the accepted order snapshot.
 update public.atletas set talla_playera='S' where id='d1840000-0000-4000-8000-000000000001';
 update actv_payments.orders set expires_at=now()-interval '1 hour' where id=(select id from cash_fixture);
+do $$ begin
+ assert (actv_payments.cash_custody_health(false)->>'overdue_tenders')::integer>=1;
+ perform actv_payments.observe_payment_health(false,false);
+ assert exists(select from actv_payments.health_samples where not live_mode and 'cash_custody_attention'=any(signals));
+end $$;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','a1840000-0000-4000-8000-000000000002',true);
 do $$ begin assert (public.actv_staff_order_review((select id from cash_fixture))->'items'->0->>'shirt_size')='L'; begin perform public.actv_confirm_cash((select id from cash_fixture),(select shift_id from cash_fixture),15000); raise exception 'unexpected issuance'; exception when raise_exception then assert sqlerrm='Pedido vencido o cerrado'; end; end $$;
@@ -64,6 +69,7 @@ do $$ declare o uuid; s uuid; begin
  assert not exists(select 1 from actv_payments.items i join public.inscripciones r on r.actv_order_item_id=i.id where i.order_id=o);
  assert (select count(*) from actv_payments.cash_custody_audit where order_id=o and action='returned')=1;
  assert (select count(*) from actv_payments.cash_custody_audit where shift_id=s and action='emergency_close')=1;
+ assert (actv_payments.cash_custody_health(false)->>'overdue_tenders')::integer=0;
 end $$;
 -- Independent paid-order path, preauthorization of cash refund and manager
 -- reload: a refundable entitlement and drawer funds are reserved first.

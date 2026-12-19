@@ -148,7 +148,8 @@
     "20261218018501_actv_authoritative_staff_label.sql",
     "20261218018600_actv_kit_custody_and_qr.sql",
     "20261218018700_actv_calendar_lifecycle_notice.sql",
-    "20261218018800_actv_payment_incident_pagination.sql"
+    "20261218018800_actv_payment_incident_pagination.sql",
+    "20261218018900_actv_cash_incident_health.sql"
   ],
   "functions": [
     "actv-checkout",
