@@ -6,6 +6,9 @@ insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data,raw_app_me
 insert into actv_payments.staff(user_id,role) values ('a1680000-0000-4000-8000-000000000001','manager');
 insert into public.eventos(id,nombre_carrera,fecha,organizador,distancia,precio_1,nombre_precio_1,cupo_maximo,folio_inicial)
 values ('b1680000-0000-4000-8000-000000000001','Synthetic privacy live',current_date+3,'ACTV','5K',100,'General',10,1);
+insert into actv_payments.accounts(organizer_id,live_mode,account_id,ready)
+values ('00000000-0000-4000-8000-000000000ac7',true,'acct_privacyFixture168',true)
+on conflict(organizer_id,live_mode) do update set account_id=excluded.account_id,ready=true;
 insert into actv_payments.events(event_id,organizer_id,live_mode,online_enabled)
 values ('b1680000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000ac7',true,false);
 insert into public.atletas(id,nombre,apellido,telefono,telefono_emergencia,talla_playera)
@@ -75,10 +78,14 @@ begin
   exception when invalid_parameter_value then null; end;
   items:=jsonb_build_array(jsonb_build_object('athlete_id',a,'package',1,'consent',
     jsonb_build_object('policy_revision',p->'revision','notice_version',p->'notice_version','notice_accepted',true)));
+  perform public.actv_configure_event(e,true,p_slug=>'synthetic-privacy-community');
+  perform public.actv_save_community_event(null,null,'Synthetic privacy community',current_date+3,'ACTV',null,'5K','scheduled',true,null,array[e]);
+  assert public.actv_public_community_calendar(true) @> '[{"name":"Synthetic privacy community","registration_options":[{"checkout_slug":"synthetic-privacy-community"}]}]'::jsonb;
   first:=public.actv_create_staff_order(e,req,'cash',items,false);
   assert first->>'state'='pending';
   assert (public.actv_save_privacy_policy(3,'withdraw','','','','','Withdraw fixture')->>'published') is null;
   assert public.actv_public_privacy_policy() is null;
+  assert public.actv_public_community_calendar(true) @> '[{"name":"Synthetic privacy community","registration_options":[{"checkout_slug":null}]}]'::jsonb;
   sale:=public.actv_create_staff_order(e,req,'cash',items,false);
   assert sale->>'order_id'=first->>'order_id','original order not recoverable';
   begin

@@ -15,7 +15,8 @@ language sql stable security definer set search_path='' as $$
     select coalesce(jsonb_agg(jsonb_build_object(
       'event_id',race.id,'name',race.nombre_carrera,'distance',race.distancia,'event_date',race.fecha,
       'phase',coalesce(lifecycle.phase,'scheduled'),'public_notice',nullif(lifecycle.public_message,''),
-      'checkout_slug',case when not actv_payments.new_sales_paused() and entry.status='scheduled' and race.fecha=entry.event_date
+      'checkout_slug',case when not actv_payments.new_sales_paused() and (not p_live_mode or actv_payments.privacy_ready())
+        and entry.status='scheduled' and race.fecha=entry.event_date
         and coalesce(lifecycle.phase,'scheduled')='scheduled' and not coalesce(lifecycle.sales_paused,false)
         and (catalog.value->>'available')::integer>0 then catalog.value->>'slug' end
     ) order by option.position),'[]'::jsonb) as options

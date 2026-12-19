@@ -349,11 +349,30 @@ export async function verifyOperationsBrowser(context) {
     const editor = managerPage.getByRole('region', { name: 'Editor del calendario comunitario', exact: true });
     const calendarSearch = editor.getByRole('searchbox', { name: 'Buscar por carrera, organizador o fecha', exact: true });
     const flyerFilter = editor.getByRole('combobox', { name: 'Flyers', exact: true });
-    await calendarSearch.fill(flyerPrefix);
-    await editor.getByText('2 carreras', { exact: true }).waitFor();
+    const managerCalendar = await manager.client.from('actv_community_events')
+      .select('*, actv_community_event_registration_options(event_id,position)').in('name',[withoutFlyer,withFlyer]);
+    assert.equal(managerCalendar.error,null,'Manager must read the calendar and embedded registration options');
+    equal(managerCalendar.data.length,2);
+    check(managerCalendar.data.every(entry=>Array.isArray(entry.actv_community_event_registration_options)));
     const missingButton = editor.getByRole('button', { name: 'Editar ' + withoutFlyer, exact: true });
     const attachedButton = editor.getByRole('button', { name: 'Editar ' + withFlyer, exact: true });
-    await missingButton.waitFor(); await attachedButton.waitFor();
+    // The calendar station is lazy-loaded in the development browser. Wait
+    // for the persisted fixtures before typing to avoid a hot-reload remount.
+    try {
+      await missingButton.waitFor(); await attachedButton.waitFor();
+      await calendarSearch.fill(flyerPrefix);
+      await editor.getByText('2 carreras', { exact: true }).waitFor();
+      equal(await calendarSearch.inputValue(),flyerPrefix);
+    } catch (failure) {
+      console.warn('ACTV calendar state: '+JSON.stringify({
+        retainsSearch:await calendarSearch.inputValue().then(value=>value===flyerPrefix,()=>false),
+        editorError:await editor.getByRole('alert').count(),
+        loading:await editor.getByText('Cargando calendario…',{exact:true}).count(),
+        noMatches:await editor.getByText('No hay carreras que coincidan con la búsqueda.',{exact:true}).count(),
+      }));
+      await managerPage.screenshot({path:join(root,'.verification/operations-calendar-failure.png'),fullPage:true});
+      throw failure;
+    }
     // Observe the context before the first change, then wait for the rendered
     // filtered result. A repeated query need not emit a new network event.
     const observedFlyerFilters = new Set();
