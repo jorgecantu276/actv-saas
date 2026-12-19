@@ -41,4 +41,20 @@ begin
   begin perform public.actv_set_quote_request_archived(request_id,true,'Fixture'); raise exception 'converted request archived'; exception when check_violation then null; end;
 end $$;
 reset role;
+-- Saturate the shared one-hour budget with distinct synthetic addresses.
+insert into actv_payments.quote_requests(id,name,email,phone,event_name,attendees)
+select gen_random_uuid(),'Synthetic flood','budget-'||n||'@example.invalid','8685550100','Synthetic capacity fixture',10
+from generate_series(1,greatest(0,119-(select count(*)::integer from actv_payments.quote_requests where created_at>now()-interval '1 hour'))) n;
+set local role anon;
+select set_config('request.jwt.claim.sub','',true);
+select set_config('request.jwt.claim.role','anon',true);
+do $$ declare req constant uuid:='a8000000-0000-4000-8000-000000000099'; begin
+ assert public.actv_submit_quote_request(req,'Synthetic buyer','','budget-original@example.invalid','8685550100','Synthetic quote',null,10,'');
+ assert public.actv_submit_quote_request(req,'Synthetic buyer','','budget-original@example.invalid','8685550100','Synthetic quote',null,10,'');
+ begin
+   perform public.actv_submit_quote_request(gen_random_uuid(),'Synthetic buyer','','budget-rotated@example.invalid','8685550100','Synthetic quote',null,10,'');
+   raise exception 'Rotating address bypassed shared intake budget';
+ exception when sqlstate '54000' then null; end;
+end $$;
+reset role;
 rollback;

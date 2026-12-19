@@ -26,6 +26,27 @@ function clearAttempt(key: string, id: string) {
   try { if (readAttempt(key)?.id === id) sessionStorage.removeItem(key); } catch { /* Memory retry remains available. */ }
 }
 
+/** Look up a prior attempt without making a second insert or discarding uncertainty. */
+export async function recoverStaffCreation(
+  table: StaffTable,
+  operation: { current: StaffCreation | null },
+): Promise<'none' | 'saved' | 'pending'> {
+  try {
+    const { data, error } = await supabase.auth.getSession();
+    const actor = data.session?.user.id;
+    if (error || !actor) return 'pending';
+    const key = `actv-staff-create:${actor}:${table}`;
+    const memory = operation.current?.actor === actor ? operation.current : null;
+    const pending = readAttempt(key) ?? memory;
+    if (!pending) return 'none';
+    const recovered = await supabase.from(table).select('id').eq('id', pending.id).maybeSingle();
+    if (recovered.error || recovered.data?.id !== pending.id) return 'pending';
+    clearAttempt(key, pending.id);
+    if (operation.current?.id === pending.id) operation.current = null;
+    return 'saved';
+  } catch { return 'pending'; }
+}
+
 /** Preserve the original UUID across a same-tab refresh without storing contact data or quote contents. */
 export async function createStaffRecord<T>(
   table: StaffTable,

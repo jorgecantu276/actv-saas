@@ -149,7 +149,10 @@
     "20261218018600_actv_kit_custody_and_qr.sql",
     "20261218018700_actv_calendar_lifecycle_notice.sql",
     "20261218018800_actv_payment_incident_pagination.sql",
-    "20261218018900_actv_cash_incident_health.sql"
+    "20261218018900_actv_cash_incident_health.sql",
+    "20261218019000_actv_actionable_partial_refund_review.sql",
+    "20261218019100_actv_quote_intake_budget.sql",
+    "20261218019200_actv_guarded_race_logistics.sql"
   ],
   "functions": [
     "actv-checkout",

@@ -525,9 +525,13 @@ try {
   const after = (await db.query(`select i.id,r.folio_asignado,r.actv_eligible from actv_payments.items i
     join public.inscripciones r on r.actv_order_item_id=i.id where i.order_id=$1 order by i.number`,[group.order_id])).rows;
   assert.deepEqual(after,selection.map((row,i)=>({...row,actv_eligible:i===1})));
+  assert.equal((await db.query('select actv_payments.settled_partial_refund($1) as settled',[group.order_id])).rows[0].settled,true);
+  assert.equal((await db.query('select count(*)::int n from actv_payments.actionable_payment_reviews(false) where order_id=$1',[group.order_id])).rows[0].n,0);
   assert.deepEqual((await db.query('select amount::int from actv_payments.mercadopago_refund_movements where order_id=$1',[group.order_id])).rows,[{amount:50000}]);
   await rpc('actv_apply_mp_direct',[firstAttempt.id,'53338002','reversed',60000,3000,0]);
   assert.equal((await db.query(`select count(*)::int n from actv_payments.financial_item_state($1) where eligible`,[group.order_id])).rows[0].n,0);
+  assert.equal((await db.query('select actv_payments.settled_partial_refund($1) as settled',[group.order_id])).rows[0].settled,false);
+  assert.equal((await db.query('select count(*)::int n from actv_payments.actionable_payment_reviews(false) where order_id=$1',[group.order_id])).rows[0].n,1);
   // Stress both integrated payment contracts against the same isolated database.
   for (const provider of ['stripe_elements', 'mercadopago_direct']) {
     const stressRace = await event(1500);

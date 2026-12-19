@@ -51,6 +51,7 @@ type LookupQuery = { reference: string } | { orderId: string } | EventLookup;
 type Health = {
   observed_at: string;
   counts: { captured_without_eligible_folios: number; refunded_without_eligible_folios?: number; failed_payouts: number };
+  settled_partial_refunds?: number;
   monitor?: { notifications_enabled: boolean | null; last_delivery_state: string | null };
   backlog?: { provider_orders_overdue: number; orders_require_review: number; mercadopago_lookup_unmatched_overdue: number };
   cash_custody?: { pending_tenders: number; prepared_refunds: number };
@@ -793,6 +794,7 @@ function HealthPanel({ liveMode, disabled, onInspect }: {
     {!health && !error && <p className={styles.empty} role="status">Consultando incidencias…</p>}
     {health && <>
       {health.monitor?.notifications_enabled !== true && <p className={styles.audit} role="status">Avisos automáticos sin confirmar. Un responsable debe revisar esta bandeja durante la operación.</p>}
+      {(health.settled_partial_refunds ?? 0)>0 && <p className={styles.guidance}>{health.settled_partial_refunds} pedidos con devolución parcial conciliada. El comprobante y sus folios permanecen en el historial de pagos.</p>}
       {(health.counts.refunded_without_eligible_folios ?? 0)>0 && <p className={styles.guidance}>{health.counts.refunded_without_eligible_folios} cobros sin folios vigentes con devolución completa registrada.</p>}
       {health.cash_custody && (health.cash_custody.pending_tenders > 0 || health.cash_custody.prepared_refunds > 0) && <section className={styles.register}>
         <h2 className={styles.tableTitle}>Custodia de efectivo</h2>

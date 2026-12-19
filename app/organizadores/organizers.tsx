@@ -387,6 +387,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
   const [feedback, setFeedback] = useState<{ target: 'logistics' | 'stripe' | 'registration' | 'provider'; text: string; error?: boolean } | null>(null);
   const viewingEvent = isEventUuid(initialEventId);
   const [editingLogistics, setEditingLogistics] = useState(false);
+  const [logisticsBaseline, setLogisticsBaseline] = useState<RaceDetails>();
   const [editingAddress, setEditingAddress] = useState(false);
   const [registrationChange, setRegistrationChange] = useState<'open' | 'close' | null>(null);
   const [mobileMenu, setMobileMenu] = useState(false);
@@ -659,16 +660,24 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
 
   async function saveLogistics(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy || !logisticsBaseline) return;
     const form = new FormData(event.currentTarget);
     setBusy(true);
     setFeedback(null);
     try {
-      const { data, error: saveError } = await supabase.rpc('actv_save_race_logistics', {
+      const { data, error: saveError } = await supabase.rpc('actv_save_race_logistics_guarded', {
+        p_expected: {venue:logisticsBaseline.venue,start_time:logisticsBaseline.start_time,pickup_details:logisticsBaseline.pickup_details},
         p_event_id: eventId,
         p_venue: String(form.get('venue') ?? ''),
         p_start_time: String(form.get('start_time') ?? ''),
         p_pickup_details: String(form.get('pickup_details') ?? ''),
       });
+      if (saveError?.code==='PT409') {
+        setEditingLogistics(false);
+        setFeedback({target:'logistics',text:'Otra sesión cambió los datos. Consulta la información actualizada antes de volver a editar.',error:true});
+        reloadProvider();
+        return;
+      }
       if (saveError || !data) throw saveError ?? new Error('Missing race details');
       setDetail(current => current && { ...current, public_details: data as RaceDetails });
       setFeedback({ target: 'logistics', text: 'Datos guardados.' });
@@ -969,13 +978,13 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                     <h2 id="public-race-data">Datos para participantes</h2>
                     {editingLogistics ? <form onSubmit={saveLogistics} className={`${styles.fields} actv-reveal`}>
                     <label>Lugar de salida
-                      <input ref={venueField} className={paymentInput} name="venue" maxLength={180} defaultValue={publicDetails?.venue ?? ''} disabled={busy || signingOut} />
+                      <input ref={venueField} className={paymentInput} name="venue" maxLength={180} defaultValue={logisticsBaseline?.venue ?? ''} disabled={busy || signingOut} />
                     </label>
                     <label>Hora de salida en Matamoros
-                      <input className={paymentInput} name="start_time" type="time" defaultValue={publicDetails?.start_time ?? ''} disabled={busy || signingOut} />
+                      <input className={paymentInput} name="start_time" type="time" defaultValue={logisticsBaseline?.start_time ?? ''} disabled={busy || signingOut} />
                     </label>
                     <label>Dónde y cuándo recoger el kit
-                      <textarea className={paymentInput} name="pickup_details" rows={3} maxLength={500} defaultValue={publicDetails?.pickup_details ?? ''} disabled={busy || signingOut} />
+                      <textarea className={paymentInput} name="pickup_details" rows={3} maxLength={500} defaultValue={logisticsBaseline?.pickup_details ?? ''} disabled={busy || signingOut} />
                     </label>
                     <div className={styles.actions}>
                       <button data-actv-command="primary" type="submit" disabled={busy || signingOut}>{busy ? 'Guardando…' : 'Guardar datos de la carrera'}</button>
@@ -987,7 +996,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                         <div><dt>Hora de salida en Matamoros</dt><dd>{publicDetails?.start_time?.slice(0, 5) || 'Pendiente'}</dd></div>
                         <div><dt>Entrega de kits</dt><dd>{publicDetails?.pickup_details || 'Pendiente'}</dd></div>
                       </dl>
-                      <button data-actv-command="secondary" ref={logisticsButton} type="button" disabled={busy || signingOut} onClick={() => { setFeedback(null); setEditingLogistics(true); }}>
+                      <button data-actv-command="secondary" ref={logisticsButton} type="button" disabled={busy || signingOut || providerLoading || !publicDetails} onClick={() => { setFeedback(null); setLogisticsBaseline(publicDetails); setEditingLogistics(true); }}>
                         {publicDetails?.venue || publicDetails?.start_time || publicDetails?.pickup_details ? 'Editar datos' : 'Agregar datos'} <ArrowRight size={16} aria-hidden="true" />
                       </button>
                     </>}

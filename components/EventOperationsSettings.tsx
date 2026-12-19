@@ -36,18 +36,40 @@ export function EventRaceLogistics({ event, onSaved, embedded = false }: { event
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const [notice,setNotice] = useState('');
+  const [baseline,setBaseline] = useState(event.public_details);
+  const [conflict,setConflict] = useState(false);
   const saving = useRef(false);
+
+  async function refreshLogistics() {
+    if (saving.current) return;
+    saving.current=true;setBusy(true);setError('');setNotice('');
+    try {
+      const {data,error} = await supabase.rpc('actv_operations_event',{p_event_id:event.id});
+      if (error || !data?.public_details) throw new Error('No se pudieron consultar los datos actuales.');
+      setBaseline(data.public_details);
+      setConflict(false);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'No se pudo consultar.');
+    } finally { saving.current=false;setBusy(false); }
+  }
   async function save(submission: FormEvent<HTMLFormElement>) {
     submission.preventDefault();
-    if (saving.current || !event.public_details) return;
+    if (saving.current || !baseline || conflict) return;
     const form = new FormData(submission.currentTarget);
     saving.current=true;setBusy(true);setError('');setNotice('');
     try {
-      const {data,error} = await supabase.rpc('actv_save_race_logistics',{
+      const {data,error} = await supabase.rpc('actv_save_race_logistics_guarded',{
+        p_expected:{venue:baseline.venue,start_time:baseline.start_time,pickup_details:baseline.pickup_details},
         p_event_id:event.id,p_venue:String(form.get('venue') ?? ''),
         p_start_time:String(form.get('start_time') ?? ''),p_pickup_details:String(form.get('pickup_details') ?? ''),
       });
+      if (error?.code==='PT409') {
+        setConflict(true);
+        setError('Otra sesión cambió los datos. Recarga los datos antes de guardar nuevamente.');
+        return;
+      }
       if (error || !data) throw new Error(error?.message || 'No se confirmó el guardado.');
+      setBaseline({venue:data.venue,start_time:data.start_time,pickup_details:data.pickup_details});
       setNotice('Datos de salida y entrega de kits guardados.');
       onSaved();
     } catch (failure) { setError(failure instanceof Error ? failure.message : 'No se pudo guardar.'); }
@@ -56,16 +78,17 @@ export function EventRaceLogistics({ event, onSaved, embedded = false }: { event
   return <section className={embedded ? styles.maintenanceSection : styles.panel} aria-labelledby="race-logistics-title">
     <h2 id="race-logistics-title" data-actv-work-heading>Datos de salida y entrega de kits</h2>
     <p className={styles.muted}>Actualiza el lugar, la hora y las instrucciones de entrega que pueden consultar los participantes.</p>
-    {!event.public_details ? <p role="status" className={styles.notice}>No se pudo consultar los datos actuales. <button data-actv-command="text" type="button" onClick={onSaved}>Volver a consultar</button></p> :
-      <form className={grid} onSubmit={save} aria-busy={busy}>
-        <fieldset disabled={busy} className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
-          <label className={controlLabel}>Lugar de salida<input className="actv-control" name="venue" maxLength={180} defaultValue={event.public_details.venue ?? ''}/></label>
-          <label className={controlLabel}>Hora de salida en Matamoros<input className="actv-control" name="start_time" type="time" defaultValue={event.public_details.start_time ?? ''}/></label>
-          <label className={controlLabel+' sm:col-span-2'}>Dónde y cuándo recoger el kit<textarea className="actv-control" name="pickup_details" rows={4} maxLength={500} defaultValue={event.public_details.pickup_details ?? ''}/></label>
+    {!baseline ? <p role="status" className={styles.notice}>No se pudo consultar los datos actuales. <button data-actv-command="text" type="button" onClick={refreshLogistics}>Volver a consultar</button></p> :
+      <form key={JSON.stringify(baseline)} className={grid} onSubmit={save} aria-busy={busy}>
+        <fieldset disabled={busy || conflict} className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
+          <label className={controlLabel}>Lugar de salida<input className="actv-control" name="venue" maxLength={180} defaultValue={baseline.venue ?? ''}/></label>
+          <label className={controlLabel}>Hora de salida en Matamoros<input className="actv-control" name="start_time" type="time" defaultValue={baseline.start_time ?? ''}/></label>
+          <label className={controlLabel+' sm:col-span-2'}>Dónde y cuándo recoger el kit<textarea className="actv-control" name="pickup_details" rows={4} maxLength={500} defaultValue={baseline.pickup_details ?? ''}/></label>
           <div className="sm:col-span-2"><button data-actv-command="primary" type="submit" disabled={busy}>{busy?'Guardando…':'Guardar datos de la carrera'}</button></div>
         </fieldset>
       </form>}
     {error&&<p className={styles.error} role="alert">{error}</p>}
+    {conflict&&<button type="button" data-actv-command="secondary" disabled={busy} onClick={refreshLogistics}>Recargar datos actuales</button>}
     {notice&&<p className={styles.success} role="status">{notice}</p>}
   </section>;
 }

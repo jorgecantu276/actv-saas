@@ -9,7 +9,7 @@ import { createPortal } from 'react-dom';
 import OperationsDialog, { OperationsConfirm } from './OperationsDialog';
 import QuoteFollowupDialog, { quoteStateLabel, quoteStates } from './QuoteFollowupDialog';
 import { supabase } from '../lib/supabase';
-import { createStaffRecord, type StaffCreation } from '../lib/staff-record-create';
+import { createStaffRecord, recoverStaffCreation, type StaffCreation } from '../lib/staff-record-create';
 import { calculateQuoteMoney } from '../lib/quote-money';
 import { whatsappNumber } from '../lib/actv-whatsapp-number';
 import { FileText, Users, Briefcase, PlusCircle, Calculator, Percent, Printer, Mail, Phone, Calendar, Edit, Trash2, Search, MessageCircle, ChevronLeft, ChevronRight, ChevronDown, ArrowUpDown } from 'lucide-react';
@@ -64,6 +64,8 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
   const [loadError, setLoadError] = useState(false);
   const clientCreation = useRef<StaffCreation | null>(null);
   const [clientPending, setClientPending] = useState(false);
+  const [pendingRecovery, setPendingRecovery] = useState(false);
+  const [checkingRecovery, setCheckingRecovery] = useState(false);
   const serviceCreation = useRef<StaffCreation | null>(null);
   const quoteCreation = useRef<StaffCreation | null>(null);
 
@@ -111,6 +113,29 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
     aplicarDatosB2B(await consultarDatosB2B());
     setQuoteReload(value => value + 1);
   };
+  const recoverPriorCreates = useCallback(async () => {
+    if (userRole !== 'Administrador') return;
+    setCheckingRecovery(true);
+    try {
+      const results = await Promise.all([
+        recoverStaffCreation('clientes', clientCreation),
+        recoverStaffCreation('servicios', serviceCreation),
+        recoverStaffCreation('cotizaciones', quoteCreation),
+      ]);
+      setPendingRecovery(results.includes('pending'));
+      setClientPending(Boolean(clientCreation.current));
+      if (results.includes('saved')) {
+        aplicarDatosB2B(await consultarDatosB2B());
+        setQuoteReload(value => value + 1);
+        setNotice('Se confirmó un guardado anterior. Consulta los registros actualizados antes de generar otro.');
+      }
+    } finally { setCheckingRecovery(false); }
+  }, [userRole, consultarDatosB2B, aplicarDatosB2B]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => void recoverPriorCreates(), 0);
+    return () => window.clearTimeout(timer);
+  }, [recoverPriorCreates]);
+
 
   useEffect(() => {
     if (userRole !== 'Administrador') return;
@@ -296,6 +321,7 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
     setFormError('');
     const { data, error } = await createStaffRecord<Client>('clientes', clientCreation, formCliente);
     setClientPending(Boolean(clientCreation.current));
+    if (clientCreation.current) setPendingRecovery(true);
     if (error) setFormError(error);
     else {
       setShowModalCliente(false);
@@ -312,6 +338,7 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
     setGuardando(true);
     setFormError('');
     const { error } = await createStaffRecord('servicios', serviceCreation, formServicio);
+    if (serviceCreation.current) setPendingRecovery(true);
     if (error) setFormError(error);
     else {
       setShowModalServicio(false);
@@ -379,6 +406,7 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
       descuento_valor: preview.discountValue,
       ...(selectedRequest ? { quote_request_id: selectedRequest.id } : {}),
     }, selectedRequest ? undefined : nuevaCotizacion);
+    if (quoteCreation.current) setPendingRecovery(true);
     if (!error) {
       setShowModalCotizacion(false);
       setFormCotizacion({ cliente_id: '', nombre_evento: '', fecha_evento: '', asistentes_esperados: 0, descuento: 0, tipo_descuento: 'Fijo' });
@@ -451,6 +479,13 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
           <button data-actv-command="secondary" onClick={() => void cargarDatosB2B()}>Volver a consultar</button>
         </div>}
         {notice && <p role="status" className="actv-feedback rounded-lg bg-[var(--actv-wash)] p-3 text-sm">{notice}</p>}
+        {pendingRecovery && <div role="status" className="actv-feedback flex flex-wrap items-center gap-3 rounded-lg p-3 text-sm">
+          <span>Hay un guardado sin confirmar. Consulta el registro original antes de repetir la operación.</span>
+          <button type="button" data-actv-command="secondary" disabled={checkingRecovery || guardando} onClick={() => void recoverPriorCreates()}>
+            {checkingRecovery ? 'Consultando…' : 'Consultar guardados pendientes'}
+          </button>
+        </div>}
+
 
         <div data-console-quote-heading><div><h2>Cotizaciones</h2><p>Prepara un presupuesto o consulta uno guardado.</p></div>
             <div data-console-quote-toolbar>

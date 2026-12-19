@@ -182,7 +182,7 @@ export async function verifyOperationsBrowser(context) {
       assert(age===null||(Number.isSafeInteger(age)&&age>=0));
       assert.equal(age===null,databaseBacklog[key]===null,'The app retains missing age semantics for '+key);
     }
-    const {rows:[{review_count}]}=await db.query("select count(*)::integer as review_count from actv_payments.orders where not live_mode and state='review'");
+    const {rows:[{review_count}]}=await db.query("select count(*)::integer as review_count from actv_payments.actionable_payment_reviews(false)");
     assert.equal(aggregate.backlog.orders_require_review,review_count);
     const signupPayload = {firstName:'Synthetic',lastName:'Pilot',email:'privacy-pilot@example.invalid',consent:true};
     const sendSignup = body => fetch(appOrigin + '/api/whatsapp-signup', {method:'POST',
@@ -481,7 +481,10 @@ export async function verifyOperationsBrowser(context) {
     equal((await db.query('select count(*)::integer as n from actv_payments.captures where order_id=$1', [order.order_id])).rows[0].n, 1);
     await chooseStaffStation('Entrega de kits');
     await staffPage.getByRole('searchbox', { name: 'Folio, nombre o teléfono para entrega de kit' }).fill(registration.folio_asignado);
-    await staffPage.getByRole('button', { name: 'Entregar Kit', exact: true }).click();
+    const deliverKit = staffPage.getByRole('button', { name: 'Entregar Kit', exact: true });
+    await deliverKit.waitFor();
+    equal(await staffPage.getByRole('button', { name: 'Lista de kits pendientes', exact: true }).count(), 0);
+    await deliverKit.click();
     const kitDialog = staffPage.getByRole('dialog', { name: 'Entrega de kit', exact: true });
     const photo = kitDialog.getByRole('button', { name: 'Tomar foto', exact: true });
     await photo.focus();
@@ -536,11 +539,44 @@ export async function verifyOperationsBrowser(context) {
       const csv = readFileSync(await downloadedReport.path(), 'utf8');
       check(csv.includes(registration.folio_asignado) && csv.includes('Browser Corrected') && csv.includes('Participant'), 'Export contains the original folio and corrected snapshot');
     } finally { await downloadedReport.delete(); }
+    mark('manager pending kit list');
+    await managerPage.goto(appOrigin + '/operaciones?evento=' + race + '&vista=kits');
+    const pendingKit = managerPage.getByRole('button', { name: 'Lista de kits pendientes', exact: true });
+    await pendingKit.waitFor();
+    const kitDownload = managerPage.waitForEvent('download');
+    await pendingKit.click();
+    const downloadedKit = await kitDownload;
+    try {
+      const csv = readFileSync(await downloadedKit.path(), 'utf8');
+      check(downloadedKit.suggestedFilename().startsWith('Kits_Pendientes_ACTV_'));
+      check(csv.includes('"Acceso"') && csv.includes('"Fecha de consulta UTC"') && csv.includes(registration.folio_asignado) && csv.includes('"Vigente"'));
+      check(!csv.includes('"Teléfono"') && !csv.includes('"Evidencia privada"'));
+    } finally { await downloadedKit.delete(); }
     mark('manager bulk directory permissions');
     await managerPage.goto(appOrigin + '/operaciones?vista=atletas');
     await managerPage.getByRole('button', { name: 'Exportar CSV', exact: true }).waitFor();
     await managerPage.goto(appOrigin + '/operaciones?vista=clubes');
     await managerPage.locator('summary').filter({ hasText: 'Exportar directorio' }).waitFor();
+    mark('manager prior quote-related creation recovery');
+    await managerPage.goto(appOrigin + '/operaciones?vista=cotizaciones');
+    await managerPage.getByRole('heading', { name: 'Cotizaciones', exact: true }).waitFor();
+    const savedClientId = randomUUID(), unknownServiceId = randomUUID();
+    await db.query('insert into public.clientes(id,nombre_completo) values($1,$2)', [savedClientId,'Synthetic saved quote client']);
+    const clientAttemptKey = 'actv-staff-create:' + manager.id + ':clientes';
+    const serviceAttemptKey = 'actv-staff-create:' + manager.id + ':servicios';
+    await managerPage.evaluate(({clientKey,serviceKey,clientId,serviceId,actor}) => {
+      sessionStorage.setItem(clientKey, JSON.stringify({id:clientId, fingerprint:'a'.repeat(64), actor}));
+      sessionStorage.setItem(serviceKey, JSON.stringify({id:serviceId, fingerprint:'b'.repeat(64), actor}));
+    }, {clientKey:clientAttemptKey,serviceKey:serviceAttemptKey,clientId:savedClientId,serviceId:unknownServiceId,actor:manager.id});
+    await managerPage.reload();
+    await managerPage.getByText('Se confirmó un guardado anterior.', { exact: false }).waitFor();
+    const queryPrior = managerPage.getByRole('button',{name:'Consultar guardados pendientes',exact:true});
+    await queryPrior.waitFor();
+    equal(await managerPage.evaluate(key=>sessionStorage.getItem(key), clientAttemptKey),null);
+    await queryPrior.click();
+    await queryPrior.waitFor();
+    check((await managerPage.evaluate(key=>sessionStorage.getItem(key),serviceAttemptKey))?.includes(unknownServiceId), 'Unknown creation keeps its original retry identity');
+    await managerPage.evaluate(key=>sessionStorage.removeItem(key), serviceAttemptKey);
     mark('organizer participant-data access boundaries');
     const organizerPage = await open(organizer, { width: 1280, height: 900 }, 'Browser Corrected Participant');
     equal(await organizerPage.locator('[data-console-identity] strong').textContent(), 'Organizador');

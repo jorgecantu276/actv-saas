@@ -116,5 +116,37 @@ do $$ begin
     raise exception 'Stale Mercado Pago publication accepted';
   exception when sqlstate 'PT409' then null; end;
 end $$;
+-- An organizer and assigned race lead cannot overwrite each other's old
+-- logistics forms. The previous compatible RPC is still protected by role.
+select set_config('request.jwt.claim.sub','a1820000-0000-4000-8000-000000000002',true);
+do $$
+declare race constant uuid:='b1820000-0000-4000-8000-000000000001';
+  old jsonb; latest jsonb; result jsonb; actor integer;
+begin
+  old:=public.actv_operations_event(race)->'public_details';
+  perform set_config('request.jwt.claim.sub','a1820000-0000-4000-8000-000000000004',true);
+  result:=public.actv_save_race_logistics_guarded(race,old,'Race lead venue','07:00','Lead pickup');
+  assert result->>'venue'='Race lead venue';
+  perform set_config('request.jwt.claim.sub','a1820000-0000-4000-8000-000000000002',true);
+  begin
+    perform public.actv_save_race_logistics_guarded(race,old,'Stale organizer venue','08:00','Stale');
+    raise exception 'Stale logistics form accepted';
+  exception when sqlstate 'PT409' then null; end;
+  latest:=public.actv_operations_event(race)->'public_details';
+  assert latest->>'venue'='Race lead venue';
+  result:=public.actv_save_race_logistics_guarded(race,latest,'Organizer venue','08:00','Organizer pickup');
+  assert result->>'venue'='Organizer venue';
+  latest:=public.actv_operations_event(race)->'public_details';
+  for actor in 3..5 loop
+    if actor=4 then continue; end if;
+    perform set_config('request.jwt.claim.sub','a1820000-0000-4000-8000-'||lpad(actor::text,12,'0'),true);
+    begin
+      perform public.actv_save_race_logistics_guarded(race,latest,'Unauthorized','09:00','Unauthorized');
+      raise exception 'Unauthorized logistics writer accepted';
+    exception when insufficient_privilege then null; end;
+  end loop;
+  perform set_config('request.jwt.claim.sub','a1820000-0000-4000-8000-000000000001',true);
+  assert (public.actv_operations_event(race)->'public_details')=latest;
+end $$;
 reset role;
 rollback;

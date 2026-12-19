@@ -267,12 +267,19 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
     const controller = new AbortController();
     exportController.current = controller;
     setExporting(true);
-    setStationFeedback({text: 'Preparando la exportación de entregas…', error: false});
+    const pending = vistaActual === 'pendientes';
+    const requestedAt = new Date().toISOString();
+    setStationFeedback({text: pending ? 'Preparando la lista de kits pendientes…' : 'Preparando la exportación de entregas…', error: false});
     try {
       const exportados = await readExportSnapshot<Registration>({ p_kind: 'roster', p_event_id: selectedEvent,
         p_query: busqueda.trim(), p_filter: vistaActual === 'pendientes' ? 'pending' : 'delivered' }, controller.signal);
-      const fields = ['Folio', 'Corredor', 'Evento', 'Talla', 'Paquete', 'Estado', 'Evidencia privada'];
-      const rows = exportados.map(i => [
+      const fields = pending
+        ? ['Folio', 'Corredor', 'Evento', 'Talla', 'Paquete', 'Acceso', 'Fecha de consulta UTC']
+        : ['Folio', 'Corredor', 'Evento', 'Talla', 'Paquete', 'Estado', 'Evidencia privada'];
+      const rows = pending ? exportados.map(i => [
+        i.folio_asignado, `${i.atletas?.nombre || ''} ${i.atletas?.apellido || ''}`, i.eventos?.nombre_carrera || '',
+        i.atletas?.talla_playera || '', i.paquete_comprado || '', i.entry_allowed === true ? 'Vigente' : 'Por revisar', requestedAt,
+      ]) : exportados.map(i => [
         i.folio_asignado, `${i.atletas?.nombre || ''} ${i.atletas?.apellido || ''}`, i.eventos?.nombre_carrera || '',
         i.atletas?.talla_playera || '', i.paquete_comprado || '', i.kit_entregado ? 'Entregado' : 'Pendiente',
         kitEvidenceStatus(i).label,
@@ -286,9 +293,10 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
       const blob = new Blob([format === 'csv' ? '\uFEFF' + csv : xml], { type: format === 'csv' ? 'text/csv;charset=utf-8;' : 'text/xml;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
-      link.href = url; link.download = `Reporte_Entregas_ACTV.${format}`;
+      link.href = url;
+      link.download = pending ? `Kits_Pendientes_ACTV_${selectedEvent}_${Date.now()}.csv` : `Reporte_Entregas_ACTV.${format}`;
       document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
-      setStationFeedback({text: `${rows.length} entregas incluidas en el archivo.`, error: false});
+      setStationFeedback({text: pending ? `${rows.length} inscripciones pendientes incluidas. Revisa el acceso vigente antes de cada entrega.` : `${rows.length} entregas incluidas en el archivo.`, error: false});
     } catch (error) {
       if (!controller.signal.aborted) setStationFeedback({text: error instanceof Error ? error.message : 'No se completó la exportación.', error: true});
     } finally {
@@ -338,6 +346,11 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
               onChange={() => changeView('entregados')}/><span>Historial de entregas</span></label>
           </fieldset>
 
+          {vistaActual === 'pendientes' && (userRole === 'Administrador' || userRole === 'Moderador') && (
+            <button data-actv-command="secondary" type="button" disabled={exporting || cargando || Boolean(loadError)} onClick={() => void exportDeliveries('csv')}>
+              <Download size={16} aria-hidden="true"/> Lista de kits pendientes
+            </button>
+          )}
           {vistaActual === 'entregados' && (userRole === 'Administrador' || userRole === 'Moderador') && (
             <div className="flex flex-wrap gap-2">
               <button data-actv-command="secondary" type="button" disabled={exporting || cargando || Boolean(loadError)} onClick={() => void exportDeliveries('csv')}>

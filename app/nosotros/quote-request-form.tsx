@@ -36,7 +36,7 @@ export function QuoteRequestForm() {
       const result=await response.json();
       if (!response.ok || result.success!==true) {
         setError(result.code==='privacy_unavailable'?'Por el momento no podemos recibir solicitudes de cotización.':
-          result.code==='54000'?'Ya recibimos varias solicitudes con este correo. Intenta mañana.':'No pudimos confirmar el envío. Puedes volver a intentarlo con los mismos datos.');
+          result.code==='54000'?'Hay muchas solicitudes por el momento. Intenta más tarde.':'No pudimos confirmar el envío. Puedes volver a intentarlo con los mismos datos.');
         return;
       }
       form.reset(); attempt.current = null;

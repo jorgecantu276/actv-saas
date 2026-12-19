@@ -52,6 +52,10 @@ export async function verifyRefundContracts(context, retained) {
   const after=await rpc(manager.client,'actv_participant_refund_detail',{p_order_id:order.order_id});
   equal(after.financial.refunded,50000);equal(after.financial.pending,0);equal(after.financial.hold,false);
   equal(after.items.map(i=>i.eligible),[false,true,true]);equal(after.items.map(i=>i.refunded),[50000,0,0]);
+  equal((await db.query('select actv_payments.settled_partial_refund($1) as settled',[order.order_id])).rows[0].settled,true);
+  equal((await db.query('select count(*)::int n from actv_payments.actionable_payment_reviews(false) where order_id=$1',[order.order_id])).rows[0].n,0);
+  const incidents=await rpc(manager.client,'actv_payment_incident_page',{p_live_mode:false,p_offset:0,p_limit:100});
+  assert(incidents.settled_partial_refunds>=1);assert(!incidents.backlog_queue.orders.some(row=>row.order_id===order.order_id));assertions+=2;
   equal((await db.query('select count(*)::int n from actv_payments.cash_refund_movements where request_id=$1',[args.p_request])).rows[0].n,1);
   const double=await manager.client.rpc('actv_cash_participant_refund',{...args,p_request:randomUUID()});assert(double.error);assertions++;
   const changed=await manager.client.rpc('actv_cash_participant_refund',{...args,p_items:[detail.items[1].id]});assert(changed.error);assertions++;
@@ -82,12 +86,14 @@ export async function verifyRefundContracts(context, retained) {
    input:JSON.stringify({apiUrl:context.apiUrl,serviceKey:context.serviceKey,token:manager.token,deniedToken:cashier.token,order:online.order_id,item:stripeDetail.items[0].id,request,account,payment,charge}),stdio:['pipe','pipe','pipe']}));
   equal(edge.logicalRefunds,1);assertions+=edge.assertions;
   const scopedReceipt=await rpc(manager.client,'actv_sale_receipt',{p_order_id:online.order_id});equal(scopedReceipt.payment_status,'adjusted');equal(scopedReceipt.refunded_minor,50000);equal(scopedReceipt.participants.map(p=>p.entry_allowed),[false,true,true]);
+  equal((await db.query('select actv_payments.settled_partial_refund($1) as settled',[online.order_id])).rows[0].settled,true);
   await rpc(admin,'actv_record_participant_refund',{p_live_mode:false,p_request:request,p_refund:'re_'+request.replaceAll('-',''),p_status:'failed'});
   equal((await rpc(manager.client,'actv_participant_refund_detail',{p_order_id:online.order_id})).items.map(i=>i.eligible),[true,true,true]);
   const unknown='re_Unknown'+randomUUID().replaceAll('-','');
   const adjustment={p_account_id:account,p_live_mode:false,p_reference:unknown,p_kind:'refund',p_payment_id:payment,p_amount:10000,p_currency:'mxn',p_state:'succeeded'};
   await rpc(admin,'actv_record_adjustment',adjustment);
   const held=await rpc(manager.client,'actv_participant_refund_detail',{p_order_id:online.order_id});equal(held.financial.hold,true);equal(held.items.map(i=>i.eligible),[false,false,false]);equal(held.items.map(i=>i.refunded),[0,0,0]);
+  equal((await db.query('select actv_payments.settled_partial_refund($1) as settled',[online.order_id])).rows[0].settled,false);
   await rpc(admin,'actv_record_adjustment',{...adjustment,p_state:'failed'});
   equal((await rpc(manager.client,'actv_participant_refund_detail',{p_order_id:online.order_id})).items.map(i=>i.eligible),[true,true,true]);
   const base={p_operator:manager.id,p_live_mode:false,p_order:online.order_id,p_items:[stripeDetail.items[1].id],p_reason:'Concurrent selected reservation',p_refund_application_fee:false,p_participant_scoped:true};
