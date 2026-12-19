@@ -9,7 +9,7 @@ import { createPortal } from 'react-dom';
 import OperationsDialog, { OperationsConfirm } from './OperationsDialog';
 import QuoteFollowupDialog, { quoteStateLabel, quoteStates } from './QuoteFollowupDialog';
 import { supabase } from '../lib/supabase';
-import { createStaffRecord, recoverStaffCreation, type StaffCreation } from '../lib/staff-record-create';
+import { createStaffRecord, hasPendingStaffCreation, recoverStaffCreation, type StaffCreation } from '../lib/staff-record-create';
 import { calculateQuoteMoney } from '../lib/quote-money';
 import { whatsappNumber } from '../lib/actv-whatsapp-number';
 import { FileText, Users, Briefcase, PlusCircle, Calculator, Percent, Printer, Mail, Phone, Calendar, Edit, Trash2, Search, MessageCircle, ChevronLeft, ChevronRight, ChevronDown, ArrowUpDown } from 'lucide-react';
@@ -125,16 +125,20 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
       setPendingRecovery(results.includes('pending'));
       setClientPending(Boolean(clientCreation.current));
       if (results.includes('saved')) {
+        setNotice('Se confirmó un guardado anterior. Consulta los registros actualizados antes de generar otro.');
         aplicarDatosB2B(await consultarDatosB2B());
         setQuoteReload(value => value + 1);
-        setNotice('Se confirmó un guardado anterior. Consulta los registros actualizados antes de generar otro.');
       }
     } finally { setCheckingRecovery(false); }
   }, [userRole, consultarDatosB2B, aplicarDatosB2B]);
   useEffect(() => {
-    const timer = window.setTimeout(() => void recoverPriorCreates(), 0);
-    return () => window.clearTimeout(timer);
-  }, [recoverPriorCreates]);
+    if (userRole !== 'Administrador') return;
+    let active = true;
+    void hasPendingStaffCreation(['clientes', 'servicios', 'cotizaciones']).then(pending => {
+      if (active && pending) setPendingRecovery(true);
+    });
+    return () => { active = false; };
+  }, [userRole]);
 
 
   useEffect(() => {

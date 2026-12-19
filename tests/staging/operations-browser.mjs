@@ -562,6 +562,9 @@ export async function verifyOperationsBrowser(context) {
     await managerPage.getByRole('heading', { name: 'Cotizaciones', exact: true }).waitFor();
     const savedClientId = randomUUID(), unknownServiceId = randomUUID();
     await db.query('insert into public.clientes(id,nombre_completo) values($1,$2)', [savedClientId,'Synthetic saved quote client']);
+    const savedClient = await manager.client.from('clientes').select('id').eq('id', savedClientId).single();
+    equal(savedClient.error, null);
+    equal(savedClient.data.id, savedClientId);
     const clientAttemptKey = 'actv-staff-create:' + manager.id + ':clientes';
     const serviceAttemptKey = 'actv-staff-create:' + manager.id + ':servicios';
     await managerPage.evaluate(({clientKey,serviceKey,clientId,serviceId,actor}) => {
@@ -569,11 +572,12 @@ export async function verifyOperationsBrowser(context) {
       sessionStorage.setItem(serviceKey, JSON.stringify({id:serviceId, fingerprint:'b'.repeat(64), actor}));
     }, {clientKey:clientAttemptKey,serviceKey:serviceAttemptKey,clientId:savedClientId,serviceId:unknownServiceId,actor:manager.id});
     await managerPage.reload();
-    await managerPage.getByText('Se confirmó un guardado anterior.', { exact: false }).waitFor();
     const queryPrior = managerPage.getByRole('button',{name:'Consultar guardados pendientes',exact:true});
     await queryPrior.waitFor();
-    equal(await managerPage.evaluate(key=>sessionStorage.getItem(key), clientAttemptKey),null);
+    check((await managerPage.evaluate(key=>sessionStorage.getItem(key), clientAttemptKey))?.includes(savedClientId), 'Saved attempt stays available until the operator checks it');
     await queryPrior.click();
+    await managerPage.getByText('Se confirmó un guardado anterior.', { exact: false }).waitFor();
+    equal(await managerPage.evaluate(key=>sessionStorage.getItem(key), clientAttemptKey),null);
     await queryPrior.waitFor();
     check((await managerPage.evaluate(key=>sessionStorage.getItem(key),serviceAttemptKey))?.includes(unknownServiceId), 'Unknown creation keeps its original retry identity');
     await managerPage.evaluate(key=>sessionStorage.removeItem(key), serviceAttemptKey);

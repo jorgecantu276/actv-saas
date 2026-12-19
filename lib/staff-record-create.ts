@@ -26,6 +26,16 @@ function clearAttempt(key: string, id: string) {
   try { if (readAttempt(key)?.id === id) sessionStorage.removeItem(key); } catch { /* Memory retry remains available. */ }
 }
 
+/** Discover stored retry identities without discarding acknowledgements on navigation. */
+export async function hasPendingStaffCreation(tables: StaffTable[]): Promise<boolean> {
+  try {
+    const { data, error } = await supabase.auth.getSession();
+    const actor = data.session?.user.id;
+    if (error || !actor) return false;
+    return tables.some(table => readAttempt(`actv-staff-create:${actor}:${table}`) !== null);
+  } catch { return false; }
+}
+
 /** Look up a prior attempt without making a second insert or discarding uncertainty. */
 export async function recoverStaffCreation(
   table: StaffTable,
