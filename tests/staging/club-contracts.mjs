@@ -125,6 +125,12 @@ export async function verifyClubContracts(context) {
     await denied(staff.client, 'actv_delete_club', { p_club_id: club.id });
     equal((await db.query('select count(*)::integer as n from public.inscripciones where id=$1', [registration])).rows[0].n, 1);
     check((await db.query('select 1 from public.clubes where id=$1', [club.id])).rowCount === 1);
+    // Keep the verified URL-validation/audit assertions above, but clear this
+    // synthetic remote image before the later owned-loopback browser rehearsal.
+    // The browser's off-origin guard must remain active.
+    const localOnlyClub = await rpc(manager.client, 'actv_save_club', { p_club_id: club.id,
+      p_fields: { ...fields, nombre: renamed.nombre, responsable1: 'Updated primary', logo_url: '' } });
+    equal(localOnlyClub.logo_url, null);
     return { assertions, boundedDirectoryAndMembers: true, serverAggregateCounts: true, literalSearch: true,
       staffOnlyGlobalDirectory: true, activeRevocation: true, auditedClubChanges: true,
       acceptedRegistrationClubPreserved: true, productionQualified: false };

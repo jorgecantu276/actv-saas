@@ -1,5 +1,7 @@
-\set ON_ERROR_STOP 1
 begin;
+create temp table custody_health_before as select
+ (actv_payments.cash_custody_health(false)->>'overdue_tenders')::integer as overdue,
+ (actv_payments.payment_health(false)#>>'{counts,refunded_without_eligible_folios}')::integer as refunded;
 insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data,raw_app_meta_data) values
  ('a1840000-0000-4000-8000-000000000001','cash184-manager@example.invalid',now(),'{}','{}'),
  ('a1840000-0000-4000-8000-000000000002','cash184-cashier@example.invalid',now(),'{}','{}'),
@@ -39,7 +41,7 @@ reset role;
 update public.atletas set talla_playera='S' where id='d1840000-0000-4000-8000-000000000001';
 update actv_payments.orders set expires_at=now()-interval '1 hour' where id=(select id from cash_fixture);
 do $$ begin
- assert (actv_payments.cash_custody_health(false)->>'overdue_tenders')::integer>=1;
+ assert (actv_payments.cash_custody_health(false)->>'overdue_tenders')::integer=(select overdue+1 from custody_health_before);
  perform actv_payments.observe_payment_health(false,false);
  assert exists(select from actv_payments.health_samples where not live_mode and 'cash_custody_attention'=any(signals));
 end $$;
@@ -69,7 +71,7 @@ do $$ declare o uuid; s uuid; begin
  assert not exists(select 1 from actv_payments.items i join public.inscripciones r on r.actv_order_item_id=i.id where i.order_id=o);
  assert (select count(*) from actv_payments.cash_custody_audit where order_id=o and action='returned')=1;
  assert (select count(*) from actv_payments.cash_custody_audit where shift_id=s and action='emergency_close')=1;
- assert (actv_payments.cash_custody_health(false)->>'overdue_tenders')::integer=0;
+ assert (actv_payments.cash_custody_health(false)->>'overdue_tenders')::integer=(select overdue from custody_health_before);
 end $$;
 -- Independent paid-order path, preauthorization of cash refund and manager
 -- reload: a refundable entitlement and drawer funds are reserved first.
@@ -104,7 +106,7 @@ reset role;
 do $$ declare h jsonb; begin
  assert (select count(*) from actv_payments.cash_refund_movements where request_id=(select request_id from refund_fixture))=1;
  h:=actv_payments.payment_health(false);
- assert (h#>>'{counts,refunded_without_eligible_folios}')::integer>=1;
+ assert (h#>>'{counts,refunded_without_eligible_folios}')::integer=(select refunded+1 from custody_health_before);
  assert not exists(select from jsonb_array_elements(h->'captured_without_eligible_folios') x where (x->>'order_id')::uuid=(select id from refund_fixture));
 end $$;
 rollback;

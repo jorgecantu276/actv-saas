@@ -56,7 +56,7 @@ do $$ begin
  assert (select superseded_at is not null and state='committed' from actv_payments.kit_evidence where id='f1860000-0000-4000-8000-000000000001');
  assert (select state='rejected' from actv_payments.kit_evidence where id='f1860000-0000-4000-8000-000000000002');
  assert exists(select 1 from storage.objects where bucket_id='evidencias_kits' and name='kit186-original.jpg');
- assert (select count(*) from actv_payments.kit_delivery_audit)=2;
+ assert (select count(*) from actv_payments.kit_delivery_audit where registration_id='e1860000-0000-4000-8000-000000000001')=2;
  assert public.actv_kit_evidence('a1860000-0000-4000-8000-000000000002','e1860000-0000-4000-8000-000000000001','f1860000-0000-4000-8000-000000000001','status')->>'state'='superseded';
 end $$;
 rollback;
