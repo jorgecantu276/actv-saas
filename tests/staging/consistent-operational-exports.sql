@@ -6,9 +6,11 @@ insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data,raw_app_me
  ('a1630000-0000-4000-8000-000000000002','export163-cashier@example.invalid',now(),'{}','{"actv_staff_identity":true}'),
  ('a1630000-0000-4000-8000-000000000003','export163-organizer@example.invalid',now(),'{}','{}'),
  ('a1630000-0000-4000-8000-000000000004','export163-runner@example.invalid',now(),'{}','{}'),
- ('a1630000-0000-4000-8000-000000000005','export163-lead@example.invalid',now(),'{}','{}');
+ ('a1630000-0000-4000-8000-000000000005','export163-lead@example.invalid',now(),'{}','{}'),
+ ('a1630000-0000-4000-8000-000000000006','export163-pdv@example.invalid',now(),'{}','{}');
 insert into actv_payments.staff(user_id,role) values
  ('a1630000-0000-4000-8000-000000000001','manager'),('a1630000-0000-4000-8000-000000000002','cashier'),('a1630000-0000-4000-8000-000000000005','moderator');
+insert into actv_payments.staff(user_id,role,all_events) values ('a1630000-0000-4000-8000-000000000006','cashier',true);
 insert into public.eventos(id,nombre_carrera,fecha,organizador,distancia,precio_1) values
  ('b1630000-0000-4000-8000-000000000001','Export fixture race',current_date,'ACTV','5K',180),
  ('b1630000-0000-4000-8000-000000000002','Export fixture unrelated race',current_date,'ACTV','5K',180);
@@ -36,13 +38,18 @@ select ('e1630000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid,
  from generate_series(1,210) i;
 alter table public.inscripciones enable trigger actv_paid_folio_gate;
 
--- All page readers and the wrapper must continue to share one MVCC snapshot.
+-- The audited POST wrapper calls one stable private snapshot reader; the
+-- reader and all of its page queries share an MVCC snapshot.
 do $$ begin
   assert (select count(*)=4 and bool_and(provolatile='s') from pg_proc where oid in (
-    'public.actv_operations_export(text,text,text,text,uuid,text)'::regprocedure,
+    'actv_payments.operations_export_snapshot(text,text,text,text,uuid,text)'::regprocedure,
     'public.actv_operations_athletes_page(text,text,text,integer,integer)'::regprocedure,
     'public.actv_operations_clubs(text,integer,integer,text)'::regprocedure,
     'public.actv_operations_roster(uuid,text,integer,integer,text,text)'::regprocedure));
+  assert (select provolatile='v' from pg_proc where oid='public.actv_operations_export(text,text,text,text,uuid,text)'::regprocedure);
+  assert not has_function_privilege('authenticated','actv_payments.operations_export_snapshot(text,text,text,text,uuid,text)','EXECUTE');
+  assert not has_table_privilege('authenticated','actv_payments.operational_export_audit','SELECT');
+  assert not has_table_privilege('anon','actv_payments.operational_export_audit','INSERT');
 end $$;
 
 set local role authenticated;
@@ -51,6 +58,19 @@ select set_config('request.jwt.claim.sub','a1630000-0000-4000-8000-000000000002'
 do $$
 declare result jsonb; expected jsonb; direction text; kit_filter text; race uuid:='b1630000-0000-4000-8000-000000000001';
 begin
+  -- Both directories remain available as bounded queries while bulk
+  -- extraction is denied for assigned cashiers and ACTV-wide PDV.
+  foreach direction in array array['a1630000-0000-4000-8000-000000000002','a1630000-0000-4000-8000-000000000006','a1630000-0000-4000-8000-000000000005'] loop
+    perform set_config('request.jwt.claim.sub',direction,true);
+    assert (public.actv_operations_athletes_page('(868) 654-3210','Snapshot163 Alpha','nombre_asc',0,1)->>'total')::int=210;
+    assert (public.actv_operations_clubs('Snapshot163 Team',0,1,'az')->>'total')::int=105;
+    begin perform public.actv_operations_export('athletes'); raise exception 'non-manager athlete export'; exception when insufficient_privilege then null; end;
+    begin perform public.actv_operations_export('clubs'); raise exception 'non-manager club export'; exception when insufficient_privilege then null; end;
+    if direction<>'a1630000-0000-4000-8000-000000000005' then
+      begin perform public.actv_operations_export('roster',p_event_id=>race); raise exception 'cashier roster export'; exception when insufficient_privilege then null; end;
+    end if;
+  end loop;
+  perform set_config('request.jwt.claim.sub','a1630000-0000-4000-8000-000000000001',true);
   foreach direction in array array['nombre_asc','nombre_desc','recientes'] loop
     result:=public.actv_operations_export('athletes','(868) 654-3210',direction,'Snapshot163 Alpha');
     expected:= (public.actv_operations_athletes_page('(868) 654-3210','Snapshot163 Alpha',direction,0,100)->'rows')
@@ -68,7 +88,7 @@ begin
   result:=public.actv_operations_export('clubs','Snapshot163 Alpha','mayor');
   assert (result->>'total')::int=2 and result#>>'{rows,0,nombre}'='Snapshot163 Alpha';
   assert (result#>>'{rows,0,total_atletas}')::int=210, 'actual club member count';
-  begin perform public.actv_operations_export('roster',p_event_id=>race); raise exception 'cashier detailed export'; exception when insufficient_privilege then null; end;
+  begin perform public.actv_operations_export('athletes',p_sort=>'invalid'); raise exception 'invalid sort export'; exception when invalid_parameter_value then null; end;
   perform set_config('request.jwt.claim.sub','a1630000-0000-4000-8000-000000000005',true);
   foreach direction in array array['folio_asc','folio_desc','fecha_asc','fecha_desc','nombre_asc','nombre_desc'] loop
     result:=public.actv_operations_export('roster','EXP-',direction,p_event_id=>race);
@@ -86,7 +106,6 @@ begin
   assert (public.actv_operations_export('roster','(868) 654-3210',p_event_id=>race)->>'total')::int=210;
   begin perform public.actv_operations_export('roster',p_event_id=>'b1630000-0000-4000-8000-000000000002'); raise exception 'unassigned race export'; exception when insufficient_privilege then null; end;
   begin perform public.actv_operations_export('invalid'); raise exception 'unknown export'; exception when invalid_parameter_value then null; end;
-  begin perform public.actv_operations_export('athletes',p_sort=>'invalid'); raise exception 'invalid sort export'; exception when invalid_parameter_value then null; end;
   begin perform public.actv_operations_export('roster',p_event_id=>race,p_filter=>'invalid'); raise exception 'invalid filter export'; exception when invalid_parameter_value then null; end;
 end $$;
 
@@ -117,6 +136,16 @@ set local role anon;
 do $$ begin
   assert not has_function_privilege(current_user,'public.actv_operations_export(text,text,text,text,uuid,text)','EXECUTE');
   begin perform public.actv_operations_export('clubs'); raise exception 'anonymous export'; exception when insufficient_privilege then null; end;
+end $$;
+
+reset role;
+do $$ begin
+  assert (select count(*)=4 from actv_payments.operational_export_audit where actor_id='a1630000-0000-4000-8000-000000000001' and kind='athletes');
+  assert (select count(*)=5 from actv_payments.operational_export_audit where actor_id='a1630000-0000-4000-8000-000000000001' and kind='clubs');
+  assert (select count(*)=9 from actv_payments.operational_export_audit where actor_id='a1630000-0000-4000-8000-000000000005' and kind='roster' and event_id='b1630000-0000-4000-8000-000000000001');
+  assert exists(select from actv_payments.operational_export_audit where actor_id='a1630000-0000-4000-8000-000000000001' and kind='roster' and row_count=0);
+  assert not exists(select from actv_payments.operational_export_audit where actor_id in ('a1630000-0000-4000-8000-000000000002','a1630000-0000-4000-8000-000000000006','a1630000-0000-4000-8000-000000000003','a1630000-0000-4000-8000-000000000004'));
+  begin update actv_payments.operational_export_audit set row_count=0 where row_count>0; raise exception 'export audit was mutable'; exception when insufficient_privilege then null; end;
 end $$;
 
 rollback;

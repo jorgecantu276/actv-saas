@@ -496,6 +496,15 @@ export async function verifyOperationsBrowser(context) {
     equal(await report.getByRole('button', { name: 'Exportar CSV', exact: true }).count(), 0);
     await staffPage.getByRole('button', { name: 'Inscripciones y asistencia', exact: true }).click();
     await staffPage.getByRole('searchbox', { name: 'Folio o participante' }).waitFor();
+    mark('assigned cashier directory search only');
+    for (const [view, field] of [['atletas','Buscar atleta en el padrón'],['clubes','Buscar club o responsable']]) {
+      await staffPage.goto(appOrigin + '/operaciones?evento=' + race + '&vista=' + view);
+      await staffPage.getByLabel(field, { exact: true }).waitFor();
+      equal(await staffPage.getByRole('button', { name: 'Exportar CSV', exact: true }).count(), 0);
+      equal(await staffPage.locator('summary').filter({ hasText: 'Exportar directorio' }).count(), 0);
+    }
+    await staffPage.goto(appOrigin + '/operaciones?evento=' + race);
+    await staffPage.getByRole('searchbox', { name: 'Folio o participante' }).waitFor();
     mark('manager report export');
     await managerPage.goto(appOrigin + '/operaciones?evento=' + race + '&vista=reportes');
     const managerReport = managerPage.getByRole('region', { name: 'Reporte de inscripciones' });
@@ -508,6 +517,11 @@ export async function verifyOperationsBrowser(context) {
       const csv = readFileSync(await downloadedReport.path(), 'utf8');
       check(csv.includes(registration.folio_asignado) && csv.includes('Browser Corrected') && csv.includes('Participant'), 'Export contains the original folio and corrected snapshot');
     } finally { await downloadedReport.delete(); }
+    mark('manager bulk directory permissions');
+    await managerPage.goto(appOrigin + '/operaciones?vista=atletas');
+    await managerPage.getByRole('button', { name: 'Exportar CSV', exact: true }).waitFor();
+    await managerPage.goto(appOrigin + '/operaciones?vista=clubes');
+    await managerPage.locator('summary').filter({ hasText: 'Exportar directorio' }).waitFor();
     mark('organizer participant-data access boundaries');
     const organizerPage = await open(organizer, { width: 1280, height: 900 }, 'Browser Corrected Participant');
     equal(await organizerPage.locator('[data-console-identity] strong').textContent(), 'Organizador');

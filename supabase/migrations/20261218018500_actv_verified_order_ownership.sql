@@ -147,7 +147,7 @@ declare email text := actv_payments.verified_email(auth.uid());
 begin
   if email is null then raise insufficient_privilege; end if;
   if p_live_mode is null or p_offset is null or p_offset not between 0 and 100000 then
-    raise exception 'PÃ¡gina de pedidos invÃ¡lida' using errcode='22023'; end if;
+    raise exception 'Página de pedidos inválida' using errcode='22023'; end if;
   return (
     with owned as (
       select o.id,o.state,o.created_at,o.status_token,
@@ -215,7 +215,23 @@ language sql stable set search_path='' as $$
  and exists(select 1 from actv_payments.online_order_owners owner where owner.order_id=o.id and owner.user_id=p_user) and exists(select 1 from actv_payments.captures c where c.order_id=o.id)))
 $$;
 
-create or replace function public.actv_operations_export(
+-- The private stable reader materializes the complete result using one
+-- statement snapshot. The public POST wrapper logs only successful exports.
+create table actv_payments.operational_export_audit(
+  id bigint generated always as identity primary key,
+  actor_id uuid not null references auth.users(id),
+  kind text not null check(kind in ('athletes','clubs','roster')),
+  event_id uuid references public.eventos(id),
+  row_count integer not null check(row_count>=0),
+  exported_at timestamptz not null default clock_timestamp(),
+  check((kind='roster')=(event_id is not null))
+);
+alter table actv_payments.operational_export_audit enable row level security;
+revoke all on table actv_payments.operational_export_audit from public,anon,authenticated,service_role;
+create trigger actv_operational_export_audit_immutable before update or delete on actv_payments.operational_export_audit
+  for each row execute function actv_payments.guard_registration_audit();
+
+create function actv_payments.operations_export_snapshot(
   p_kind text, p_query text default '', p_sort text default null,
   p_club text default '', p_event_id uuid default null, p_filter text default 'all'
 ) returns jsonb language plpgsql stable security definer set search_path='' as $$
@@ -228,7 +244,11 @@ declare
 begin
   if actv_payments.role(auth.uid()) is null then raise insufficient_privilege; end if;
   if p_kind is null or p_kind not in ('athletes','clubs','roster') then
-    raise exception 'Tipo de exportaciÃ³n invÃ¡lido' using errcode='22023'; end if;
+    raise exception 'Tipo de exportación inválido' using errcode='22023'; end if;
+  -- Event staff still have normal assigned-event directory search. Exporting
+  -- the entire central athlete/club directory requires ACTV administration.
+  if p_kind in ('athletes','clubs') and not actv_payments.is_manager(auth.uid()) then
+    raise insufficient_privilege; end if;
   if p_kind='roster' and (actv_payments.role(auth.uid()) not in ('manager','moderator') or p_event_id is null or actv_payments.can_sell(auth.uid(),p_event_id) is distinct from true) then
     raise insufficient_privilege; end if;
 
@@ -242,7 +262,7 @@ begin
     if v_total is null or v_total<0 or (v_page->>'total')::bigint is distinct from v_total
       or jsonb_typeof(v_page->'rows') is distinct from 'array'
       or jsonb_array_length(v_page->'rows')<>least(v_limit,v_total-v_offset) then
-      raise exception 'No se confirmÃ³ el contenido de la exportaciÃ³n.'; end if;
+      raise exception 'No se confirmó el contenido de la exportación.'; end if;
     if p_kind='roster' and (v_page->>'can_sell')::boolean is distinct from true then
       raise insufficient_privilege; end if;
     v_rows:=v_rows||(v_page->'rows');
@@ -251,10 +271,27 @@ begin
   end loop;
 
   if (select count(distinct value->>'id') from jsonb_array_elements(v_rows) as entry(value))<>v_total then
-    raise exception 'No se confirmÃ³ la identidad de todos los registros de la exportaciÃ³n.'; end if;
+    raise exception 'No se confirmó la identidad de todos los registros de la exportación.'; end if;
   return jsonb_build_object('total',v_total,'rows',v_rows);
 end $$;
 
+
+revoke all on function actv_payments.operations_export_snapshot(text,text,text,text,uuid,text)
+  from public,anon,authenticated,service_role;
+
+create or replace function public.actv_operations_export(
+  p_kind text, p_query text default '', p_sort text default null,
+  p_club text default '', p_event_id uuid default null, p_filter text default 'all'
+) returns jsonb language plpgsql volatile security definer set search_path='' as $$
+declare v_result jsonb;
+begin
+  select actv_payments.operations_export_snapshot(p_kind,p_query,p_sort,p_club,p_event_id,p_filter) into v_result;
+  insert into actv_payments.operational_export_audit(actor_id,kind,event_id,row_count)
+    values(auth.uid(),p_kind,case when p_kind='roster' then p_event_id end,(v_result->>'total')::integer);
+  return v_result;
+end $$;
+revoke all on function public.actv_operations_export(text,text,text,text,uuid,text) from public,anon,authenticated,service_role;
+grant execute on function public.actv_operations_export(text,text,text,text,uuid,text) to authenticated;
 
 -- Administrative password changes can seize the personal side of an adopted
 -- identity. New staff use independently verified email account access;

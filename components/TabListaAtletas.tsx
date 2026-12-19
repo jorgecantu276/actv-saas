@@ -200,7 +200,7 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos, onAddA
       {/* ESTILOS DE IMPRESIÓN */}
 
 
-      <div className="no-print space-y-2">
+      {manager && <div className="no-print space-y-2">
         <p className="text-sm text-slate-600">La exportación incluye todos los resultados del padrón con los filtros y el orden elegidos.</p>
         <div className="flex flex-wrap gap-2">
           <button data-actv-command="secondary" disabled={exporting || !atletas.length} onClick={() => void exportDirectory('csv')} className="flex-1 md:flex-none">
@@ -212,7 +212,7 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos, onAddA
         </div>
         {exportStatus && <p role="status" className="text-sm text-slate-600">{exportStatus}</p>}
         {exportError && <p role="alert" className="actv-feedback" data-console-feedback="error">{exportError}</p>}
-      </div>
+      </div>}
 
       {/* Registros del padrón */}
       <div className="bg-white rounded-3xl ring-1 ring-slate-200 overflow-hidden shadow-sm no-print">

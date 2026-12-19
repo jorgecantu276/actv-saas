@@ -216,13 +216,13 @@ export default function EventOperationsClubs({ manager = false }: { manager?: bo
       </select></label>
       <button data-actv-command="text" type="button" className={button} disabled={loading} onClick={() => setRefresh(value => value + 1)}>Actualizar</button>
     </div>
-    <details data-actv-task>
+    {manager && <details data-actv-task>
       <summary data-actv-disclosure><Download size={19} aria-hidden="true" /> Exportar directorio <ChevronDown size={16} data-actv-chevron aria-hidden="true" /></summary>
       <div className="flex flex-wrap gap-2">
       <button data-actv-command="secondary" type="button" className={button} disabled={exporting || loading || !result} onClick={() => void exportDirectory('csv')}>Exportar búsqueda CSV</button>
       <button data-actv-command="secondary" type="button" className={button} disabled={exporting || loading || !result} onClick={() => void exportDirectory('xls')}>Exportar búsqueda Excel</button>
       </div>
-    </details>
+    </details>}
     {loading && <p role="status">Consultando clubes…</p>}
     {listError && <p role="alert" className="actv-feedback" data-console-feedback="error">{listError} <button data-actv-command="text" type="button" onClick={() => setRefresh(value => value + 1)}>Reintentar</button></p>}
     <div className={selected ? "grid items-start gap-5 xl:grid-cols-2" : "space-y-4"}>

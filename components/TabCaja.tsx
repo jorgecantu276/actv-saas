@@ -452,7 +452,7 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
           {atletasSeleccionados.length > 0 && (
             <div className="actv-reveal">
               <div className={station.selectionHeading}>
-                <h3 className="font-semibold" aria-live="polite">{cobroEnCurso ? 'Selecci�n previa' : `${atletasSeleccionados.length} ${atletasSeleccionados.length === 1 ? 'participante seleccionado' : 'participantes seleccionados'}`}</h3>
+                <h3 className="font-semibold" aria-live="polite">{cobroEnCurso ? 'Selección previa' : `${atletasSeleccionados.length} ${atletasSeleccionados.length === 1 ? 'participante seleccionado' : 'participantes seleccionados'}`}</h3>
                 {!cobroEnCurso && atletasSeleccionados.length > 1 && <label className="actv-choice">
                   <input type="checkbox" checked={esRelevo} onChange={e => { setEsRelevo(e.target.checked); setPaquetesAtletas({}); }}/>
                   <span>Relevo · folios con sufijo A, B…</span>
