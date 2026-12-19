@@ -12,7 +12,14 @@ import layout from '../../_pagos/public-site.module.css';
 import styles from '../../_pagos/race-journey.module.css';
 import Checkout from './checkout';
 
-export const metadata: Metadata = { title: 'Inscripciones en línea | ACTV', referrer: 'no-referrer' };
+export async function generateMetadata({ searchParams }: { searchParams: Promise<{ pago?: string }> }): Promise<Metadata> {
+  const recovery = (await searchParams).pago === 'retomar';
+  return {
+    title: 'Inscripciones en línea | ACTV',
+    referrer: 'no-referrer',
+    ...(recovery && { robots: { index: false, follow: false } }),
+  };
+}
 
 async function checkoutAvailability(slug: string) {
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;

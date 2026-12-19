@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 
 export async function verifyCheckoutReconnect({ browser, appOrigin, apiUrl }) {
-  const evidence = {};
+  const missingRace = '/carreras/synthetic-checkout-missing-route';
+  const missing = await fetch(new URL(missingRace, appOrigin), { redirect: 'manual' });
+  assert.equal(missing.status, 404, 'an absent public race must return a document-level 404');
+  assert.match(await missing.text(), /Carrera no disponible/);
+  const recovery = await fetch(new URL(missingRace + '?pago=retomar', appOrigin), { redirect: 'manual' });
+  assert.equal(recovery.status, 200, 'payment recovery must remain accessible for a no-longer-public race');
+  assert.match(await recovery.text(), /noindex, nofollow/, 'private payment recovery must be excluded from indexing');
+  const evidence = { missingRace404: true, recoveryAvailableForMissingRace: true };
   for (const [provider, recoverAction, openAction] of [
     ['stripe', 'recover_elements', 'open_elements'],
     ['mercadopago', 'recover_mp', 'open_mp'],
@@ -76,7 +83,7 @@ async function verifyReconnectScenario({ browser, appOrigin, apiUrl, provider, r
     const pollStarted = page.waitForRequest(request => request.method() === 'POST' &&
       request.url() === apiOrigin + '/functions/v1/actv-checkout' &&
       request.postDataJSON()?.action === openAction && ++openRequests === 2, { timeout: 30_000 });
-    await Promise.all([pollStarted, page.goto(new URL('/carreras/' + slug, appOrigin).href, { timeout: 30_000 })]);
+    await Promise.all([pollStarted, page.goto(new URL('/carreras/' + slug + '?pago=retomar', appOrigin).href, { timeout: 30_000 })]);
     if (holdPoll) {
       await pollReached.promise;
     } else {

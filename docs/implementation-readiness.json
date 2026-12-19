@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_on": "2026-12-18",
+  "updated_on": "2026-12-19",
   "purpose": "Single current record for discovery decisions, known defects and required acceptance. Dated research is supporting evidence, not a competing task list.",
   "readiness": "NOT_QUALIFIED",
   "capability_inventory_complete": false,
@@ -8,7 +8,7 @@
   "release_evidence_index": null,
   "acceptance_gate_default": "W6",
   "closure_rule": "W0 resolves discovery and assigns named owners; W2-W5 implement and pass their contracts. Before cutover, W6 requires all W6-gated checks and decisions with candidate/configuration-bound evidence. Explicit W7 production outcomes remain NOT_RUN until after the authorized switch; they are not fabricated or required before deployment. No policy approval or inherited test result alone makes a check pass. Final completion includes W7 acceptance. No progress percentage is inferred from this incomplete inventory.",
-  "evidence_rule": "Historical/source/metadata observations retain their original scope. Verification requires a named reviewer, recorded result, candidate/configuration/environment and evidence reference. Reuse manual evidence only with a recorded unchanged relevant scope. Do not store secrets or participant data here.",
+  "evidence_rule": "Historical/source/metadata observations retain their original scope. Verification requires a named reviewer, recorded result, candidate/configuration/environment and evidence reference. Reuse manual evidence only with a recorded unchanged relevant scope. Do not store secrets or participant data here. Scenario partial_evidence references observed subsets; remaining_validation records uncovered conditions, never changes NOT_RUN to PASS. latest_hosted_observation is historical configuration-bound evidence, not the qualified candidate_sha.",
   "scope": {
     "application": "One Hostinger application and one Supabase operational core; total race/POS replacement after qualification.",
     "preserve": "Existing operational Supabase records, Auth IDs, folios and required staff capabilities; existing merchandise store remains unchanged.",
@@ -219,6 +219,18 @@
       "scope": "2026-12-18_authorized_hosted_sandbox_and_followup_source",
       "reference": "Exact candidate 25de945693b7dcd8f8bcc16aacbcef00e773364a, CI 50416677391, staging deployment 50417424718, isolated source rehearsal eaebead7-d967-4e34-9ced-0d03d0cdbdd2, migrations 177–178; tests/staging/public-schedule-providers.sql and tests/staging-edge.ts; hosted pilot evidence in review dossier",
       "supports": "Approved ACTV-Staging deployment observed same app SHA and 80 migration ledger rows, 11 active candidate functions, synthetic capture enrollment, paused sales until controlled window. Actual synthetic cash sale issued original folio, shift balanced, receipt and kit recovered and duplicate handover blocked. Organizer own-event operation and foreign-event denial verified at 375 and 1440. Actual stage showed an MP-only race missing from public schedule despite direct checkout eligibility; migration 177 derives public schedule eligibility from shared catalog. Actual MP processing order demonstrated missing initial diagnostic; migration 178 preserves bounded immutable submission classification separately from lookup results, without changing retry authority. Source native finance, roles, recovery and new SQL tests passed. Provider capture, physical device delivery, alert ownership and legal approval are separate remaining acceptance. Stripe frictionless sandbox charge of 30000 minor units was captured once by the same connected account/payment identity; issued 041-A/B/C and original receipt recovered after reload. The fixture requested zero application fee. Separate 3DS test closed with no capture or folios; Mercado Pago attempt remains pending with zero folios, no duplicate submission. Global sandbox pause restored with all 16 pre-existing online flags and no live orders."
+    },
+    {
+      "id": "E25",
+      "scope": "2026-12-19_exact_hosted_sandbox_payment_refund_and_public_flow",
+      "reference": "docs/pilot-observations-2026-12-19.md; source 7500a745a919124ece7b370d9f259683fb64d0bc; CI 50420358520; staging build 01a28bd2-9b66-7b26-a7ae-8d84048d4bb8",
+      "supports": "Actual Stripe and Mercado Pago organizer-linked sandbox orders each captured MXN300, actual MXN45 fees, three relay folios and original receipt recovery. Both full refunds confirmed, no eligible folios. Public calendar both provider links, quote manager inbox, runner recovery and isolation verified. Sales gate restored and no live orders. Separate 3DS challenge did not open and original was closed with zero capture; an MP attempt remains unresolved. Local CI is not hosted device or live acceptance."
+    },
+    {
+      "id": "E26",
+      "scope": "2026-12-19_independent_read_only_staging_audit",
+      "reference": "docs/pilot-observations-2026-12-19.md; ACTV-pilot-independent-review.md dossier; source 7500a745a919124ece7b370d9f259683fb64d0bc",
+      "supports": "Same hosted identity, CI and runtime observed; 30 browser page observations across 375/1440 px and 11 editorial/redirect observations, six role read-only checks, 64 RLS-enabled app tables, aggregate queue counts, 63 community calendar 2027 entries (5 tentative, 0 uploaded flyers), and actual quote constraint/grant checks. Findings include unqualified payment backlog, draft quote arithmetic, soft 404, retained WP origin, response headers and acceptance evidence tracking. All reviewer data synthetic."
     }
   ],
   "benchmark_method": {
@@ -277,7 +289,8 @@
         "E18",
         "E19",
         "E23",
-        "E24"
+        "E24",
+        "E26"
       ],
       "source_targets": [
         "components/TabEntregaKits.tsx",
@@ -298,19 +311,35 @@
           "id": "G1-A",
           "status": "NOT_RUN",
           "kind": "hosted_synthetic",
-          "pass_when": "Assigned user reads synthetic evidence; anonymous, unrelated-event and revoked users fail, including copied old public links after cutover. Old-app compatibility is maintained until the coordinated switch."
+          "pass_when": "Assigned user reads synthetic evidence; anonymous, unrelated-event and revoked users fail, including copied old public links after cutover. Old-app compatibility is maintained until the coordinated switch.",
+          "partial_evidence": [
+            "E19",
+            "E24",
+            "E26"
+          ],
+          "remaining_validation": "Run full hosted anonymous/copied-public-link and revoked-user evidence check with retained references at cutover. Stage recovery and assigned access were exercised."
         },
         {
           "id": "G1-B",
           "status": "NOT_RUN",
           "kind": "hosted_synthetic",
-          "pass_when": "Supported Storage deletion removes expired objects, preserves unexpired/held objects and safely reruns; forced cleanup/removal failure reaches the responder and retries. Restore obeys the approved access/expiry policy."
+          "pass_when": "Supported Storage deletion removes expired objects, preserves unexpired/held objects and safely reruns; forced cleanup/removal failure reaches the responder and retries. Restore obeys the approved access/expiry policy.",
+          "partial_evidence": [
+            "E19",
+            "E23"
+          ],
+          "remaining_validation": "Approve retention, schedule supported cleanup, exercise failed deletion, alert/escalation and restoration with real Storage service."
         },
         {
           "id": "G1-C",
           "status": "NOT_RUN",
           "kind": "failure_injection",
-          "pass_when": "Upload failure, upload success followed by a definite update error, zero-row update, committed-but-lost response and failed removal produce no false handover. Referenced evidence survives; proven unreferenced files are eventually removed with visible failures."
+          "pass_when": "Upload failure, upload success followed by a definite update error, zero-row update, committed-but-lost response and failed removal produce no false handover. Referenced evidence survives; proven unreferenced files are eventually removed with visible failures.",
+          "partial_evidence": [
+            "E23",
+            "E24"
+          ],
+          "remaining_validation": "Complete the full hosted/physical failure matrix, including lost response after physical collection and cleanup failures."
         }
       ],
       "closure_evidence": []
@@ -336,7 +365,10 @@
         "E18",
         "E19",
         "E21",
-        "E23"
+        "E23",
+        "E20",
+        "E24",
+        "E25"
       ],
       "source_targets": [
         "components/TabCaja.tsx",
@@ -358,7 +390,14 @@
           "id": "G2-A",
           "status": "NOT_RUN",
           "kind": "automated_and_physical",
-          "pass_when": "Original and reprinted $700/two-folio receipt agree; relay member changes recalculate correctly; wrong-event/group folios resolve safely; civil-date boundaries, handover ordering and required quotation/WhatsApp formats match approved behavior."
+          "pass_when": "Original and reprinted $700/two-folio receipt agree; relay member changes recalculate correctly; wrong-event/group folios resolve safely; civil-date boundaries, handover ordering and required quotation/WhatsApp formats match approved behavior.",
+          "partial_evidence": [
+            "E20",
+            "E21",
+            "E24",
+            "E25"
+          ],
+          "remaining_validation": "Verify required receipt amount, actual printer formats/WhatsApp, old-record behavior and retained operator activities with the customer."
         }
       ],
       "closure_evidence": []
@@ -382,7 +421,10 @@
         "E17",
         "E18",
         "E19",
-        "E21"
+        "E21",
+        "E22",
+        "E23",
+        "E26"
       ],
       "source_targets": [
         "supabase/functions/_shared/orders.ts",
@@ -404,13 +446,27 @@
           "id": "G3-A",
           "status": "NOT_RUN",
           "kind": "database_and_api",
-          "pass_when": "Online/cash/direct API enforce approved fields at the chosen step; later profile edits leave prior receipts/kit choices intact; reused request IDs cannot swap accepted snapshots. Missing old consent remains unknown."
+          "pass_when": "Online/cash/direct API enforce approved fields at the chosen step; later profile edits leave prior receipts/kit choices intact; reused request IDs cannot swap accepted snapshots. Missing old consent remains unknown.",
+          "partial_evidence": [
+            "E17",
+            "E21",
+            "E22",
+            "E23"
+          ],
+          "remaining_validation": "Confirm approved document and field policies (including minors) and acceptance points; test final configuration across web and counter."
         },
         {
           "id": "G3-B",
           "status": "NOT_RUN",
           "kind": "database_and_api",
-          "pass_when": "Authorized typo/contact/DOB correction is audited and preserves payment/folio identity; unauthorized ownership changes fail. Companion and any applicable guardian evidence follow the approved separate states."
+          "pass_when": "Authorized typo/contact/DOB correction is audited and preserves payment/folio identity; unauthorized ownership changes fail. Companion and any applicable guardian evidence follow the approved separate states.",
+          "partial_evidence": [
+            "E19",
+            "E21",
+            "E23",
+            "E26"
+          ],
+          "remaining_validation": "Approve corrections cutoff/ownership and any guardian procedure, complete hosted identity and historical snapshot matrix."
         }
       ],
       "closure_evidence": []
@@ -437,7 +493,10 @@
         "E18",
         "E19",
         "E22",
-        "E24"
+        "E24",
+        "E23",
+        "E25",
+        "E26"
       ],
       "source_targets": [
         "supabase/migrations/20261114011400_actv_mercadopago.sql",
@@ -459,13 +518,26 @@
           "id": "G4-A",
           "status": "NOT_RUN",
           "kind": "database_and_hosted_provider",
-          "pass_when": "Three-person captured order with one confirmed attendee receives partial refund and replay/dispute transitions: exact money/fee totals and selected eligibility rule hold; no accidental capacity release; attendance evidence and authorized personal history remain truthful. Exercise the SQL/RPC path, not just a UI helper."
+          "pass_when": "Three-person captured order with one confirmed attendee receives partial refund and replay/dispute transitions: exact money/fee totals and selected eligibility rule hold; no accidental capacity release; attendance evidence and authorized personal history remain truthful. Exercise the SQL/RPC path, not just a UI helper.",
+          "partial_evidence": [
+            "E17",
+            "E23",
+            "E25"
+          ],
+          "remaining_validation": "Hosted per-participant partial refund with attendance, fee, replay and dispute endpoints. Full relay refunds for both providers passed; partial attendance contract remains separate."
         },
         {
           "id": "G4-B",
           "status": "NOT_RUN",
           "kind": "operational_drill",
-          "pass_when": "Late captured/no-place and fresh duplicate-purchase cases reach the named owner and approved resolution without extra folios/refunds. Funding failure or unresolved dispute has visible state, payer communication and escalation."
+          "pass_when": "Late captured/no-place and fresh duplicate-purchase cases reach the named owner and approved resolution without extra folios/refunds. Funding failure or unresolved dispute has visible state, payer communication and escalation.",
+          "partial_evidence": [
+            "E2",
+            "E22",
+            "E25",
+            "E26"
+          ],
+          "remaining_validation": "Triage unresolved staging orders using provider evidence, approve owner and remedy, exercise funding/duplicate/dispute escalation."
         }
       ],
       "closure_evidence": []
@@ -491,7 +563,10 @@
         "E17",
         "E18",
         "E19",
-        "E22"
+        "E22",
+        "E21",
+        "E23",
+        "E26"
       ],
       "source_targets": [
         "components/TabEventos.tsx",
@@ -514,13 +589,25 @@
           "id": "G5-A",
           "status": "NOT_RUN",
           "kind": "database_and_operational",
-          "pass_when": "Postpone/cancel a sold edition with a pending payment using the approved remedy: IDs/entitlements and notice ownership remain coherent, replay cannot double-refund, cancellation creates no attendance. A new annual edition leaves prior history unchanged."
+          "pass_when": "Postpone/cancel a sold edition with a pending payment using the approved remedy: IDs/entitlements and notice ownership remain coherent, replay cannot double-refund, cancellation creates no attendance. A new annual edition leaves prior history unchanged.",
+          "partial_evidence": [
+            "E17",
+            "E19",
+            "E22"
+          ],
+          "remaining_validation": "Approve remedy/contact rules and perform complete hosted postponement/cancellation with sold or pending edition and new annual edition."
         },
         {
           "id": "G5-B",
           "status": "NOT_RUN",
           "kind": "database_and_api",
-          "pass_when": "Allowed correction/transfer follows an authorized audited transition or is explicitly refused; attendance observation/correction retains actor/time/reason and respects verified participant ownership."
+          "pass_when": "Allowed correction/transfer follows an authorized audited transition or is explicitly refused; attendance observation/correction retains actor/time/reason and respects verified participant ownership.",
+          "partial_evidence": [
+            "E21",
+            "E23",
+            "E26"
+          ],
+          "remaining_validation": "Complete customer-approved attendance observations/correction and role revocation on hosted scenarios."
         }
       ],
       "closure_evidence": []
@@ -569,7 +656,12 @@
           "id": "G6-A",
           "status": "NOT_RUN",
           "kind": "hosted_and_physical",
-          "pass_when": "Two stations attempt the same participant; approved proxy and partial group collection, wrong-event code and post-collection reprint preserve one entitlement, visible conflicts and an audited correction path. Test disconnect before submission, response loss after commit, and interruption between recorded claim and physical handover; the lead resolves uncertainty without automatic repeat delivery."
+          "pass_when": "Two stations attempt the same participant; approved proxy and partial group collection, wrong-event code and post-collection reprint preserve one entitlement, visible conflicts and an audited correction path. Test disconnect before submission, response loss after commit, and interruption between recorded claim and physical handover; the lead resolves uncertainty without automatic repeat delivery.",
+          "partial_evidence": [
+            "E23",
+            "E24"
+          ],
+          "remaining_validation": "Exercise simultaneous physical stations, proxy/partial group collection, return after actual interruption and paper/QR recovery under approved rules."
         },
         {
           "id": "G6-B",
@@ -628,19 +720,35 @@
           "id": "G7-A",
           "status": "NOT_RUN",
           "kind": "hosted_synthetic",
-          "pass_when": "Run 1,500 purchases using a declared overlapping-event burst; use the historical 300 orders/minute model as an initial hypothesis. Include representative accumulated records and highest-supported configuration shapes; measure a hot event while other events and staff lookup stay usable. Record actual arrivals, failures, per-event latency, lock/pool pressure and backlog drain; zero unpaid/duplicate folios or oversell. Real provider sandbox checks remain separate."
+          "pass_when": "Run 1,500 purchases using a declared overlapping-event burst; use the historical 300 orders/minute model as an initial hypothesis. Include representative accumulated records and highest-supported configuration shapes; measure a hot event while other events and staff lookup stay usable. Record actual arrivals, failures, per-event latency, lock/pool pressure and backlog drain; zero unpaid/duplicate folios or oversell. Real provider sandbox checks remain separate.",
+          "partial_evidence": [
+            "E18",
+            "E23"
+          ],
+          "remaining_validation": "Declare and accept actual arrival profile and latency goals, exercise hosted synthetic load within authorized isolated capacity. Local 1500-buyer results are baseline evidence."
         },
         {
           "id": "G7-B",
           "status": "NOT_RUN",
           "kind": "disposable_staging",
-          "pass_when": "With representative old data, a held competing transaction, accepted pending orders and delayed callbacks, supported migrations either complete within declared budgets or fail observably through the rehearsed recovery path. Inspect partial application; then reconcile all accepted work before reopening."
+          "pass_when": "With representative old data, a held competing transaction, accepted pending orders and delayed callbacks, supported migrations either complete within declared budgets or fail observably through the rehearsed recovery path. Inspect partial application; then reconcile all accepted work before reopening.",
+          "partial_evidence": [
+            "E19",
+            "E23"
+          ],
+          "remaining_validation": "Rehearse retained-data migration with held transactions and pending callbacks, accepted budgets and observed recovery on disposable staging."
         },
         {
           "id": "G7-C",
           "status": "NOT_RUN",
           "kind": "api_and_database",
-          "pass_when": "Direct RPC/Edge and rotated-request attempts cannot bypass hold/claim/request limits; legitimate declared shared-IP guests/families still complete. Same-request retries add no holds; abandoned holds release correctly; accepted lookup, callbacks and recovery remain usable."
+          "pass_when": "Direct RPC/Edge and rotated-request attempts cannot bypass hold/claim/request limits; legitimate declared shared-IP guests/families still complete. Same-request retries add no holds; abandoned holds release correctly; accepted lookup, callbacks and recovery remain usable.",
+          "partial_evidence": [
+            "E18",
+            "E22",
+            "E23"
+          ],
+          "remaining_validation": "Approve abuse limits and verify direct/RPC/API and shared-IP scenarios using final configuration."
         }
       ],
       "closure_evidence": []
@@ -665,7 +773,8 @@
         "E18",
         "E19",
         "E23",
-        "E24"
+        "E24",
+        "E26"
       ],
       "source_targets": [
         "docs/wordpress-preservation.md",
@@ -686,7 +795,12 @@
           "id": "G8-A",
           "status": "NOT_RUN",
           "kind": "final_origin",
-          "pass_when": "Inventory paths, media, deep links, Auth and payment returns reach intended destinations without loops/conflicts. Safely smoke-test retained store/account/reset paths; replacement race/order lookup and bundled receipt assets work during a staged WordPress outage. No live purchase or customer-data copying is implied."
+          "pass_when": "Inventory paths, media, deep links, Auth and payment returns reach intended destinations without loops/conflicts. Safely smoke-test retained store/account/reset paths; replacement race/order lookup and bundled receipt assets work during a staged WordPress outage. No live purchase or customer-data copying is implied.",
+          "partial_evidence": [
+            "E24",
+            "E26"
+          ],
+          "remaining_validation": "Confirm separate retained WordPress origin and final DNS/proxy, checkout/reset routes, photos, outages and host identity."
         }
       ],
       "closure_evidence": []
@@ -716,7 +830,9 @@
         "E21",
         "E22",
         "E23",
-        "E24"
+        "E24",
+        "E25",
+        "E26"
       ],
       "source_targets": [
         ".github/workflows/actv-pdv.yml",
@@ -730,7 +846,14 @@
           "id": "F1-A",
           "status": "NOT_RUN",
           "kind": "candidate_ci_and_hosted",
-          "pass_when": "Curated app/schema/functions/config/jobs identify one candidate; clean and representative in-place full-schema upgrades pass. Role/claim/provision/revoke matrix denies cross-event/user access and preserves existing valid IDs/folios/capacity. Ordinary verify rejects production and cannot deploy, alter hosted secrets, charge or print."
+          "pass_when": "Curated app/schema/functions/config/jobs identify one candidate; clean and representative in-place full-schema upgrades pass. Role/claim/provision/revoke matrix denies cross-event/user access and preserves existing valid IDs/folios/capacity. Ordinary verify rejects production and cannot deploy, alter hosted secrets, charge or print.",
+          "partial_evidence": [
+            "E19",
+            "E23",
+            "E25",
+            "E26"
+          ],
+          "remaining_validation": "Complete exact candidate integration and hosted matrix incl. moderator/global cashier, revocation and retained real-record adoption rehearsal."
         }
       ],
       "closure_evidence": []
@@ -758,7 +881,9 @@
         "E21",
         "E22",
         "E23",
-        "E24"
+        "E24",
+        "E25",
+        "E26"
       ],
       "source_targets": [
         "supabase/functions/",
@@ -771,7 +896,14 @@
           "id": "F2-A",
           "status": "NOT_RUN",
           "kind": "hosted_provider_and_operational",
-          "pass_when": "Individual/group/relay online, cash and qualified actual reader use one ledger. Stripe and Mercado Pago each pass hosted end-to-end tests with their own organizer accounts, verified webhooks, and one folio per funded registration. Verify both live-mode contracts before launch. MX/US/CA-in-MXN and 3DS success/abandonment/decline, refunds/disputes and missed notices pass; guest and counter restart recover originals. Actual test email/folio delivery, organizer settlement ownership and cash close/deposit matching are demonstrated. ACTV admins resolve discrepancies and authorize refunds."
+          "pass_when": "Individual/group/relay online, cash and qualified actual reader use one ledger. Stripe and Mercado Pago each pass hosted end-to-end tests with their own organizer accounts, verified webhooks, and one folio per funded registration. Verify both live-mode contracts before launch. MX/US/CA-in-MXN and 3DS success/abandonment/decline, refunds/disputes and missed notices pass; guest and counter restart recover originals. Actual test email/folio delivery, organizer settlement ownership and cash close/deposit matching are demonstrated. ACTV admins resolve discrepancies and authorize refunds.",
+          "partial_evidence": [
+            "E23",
+            "E24",
+            "E25",
+            "E26"
+          ],
+          "remaining_validation": "Hosted 3DS completion, unresolved MP attempt, real-card sandbox terminal, hosted SMTP and both live provider contract qualification separate before commercial use."
         }
       ],
       "closure_evidence": [],
@@ -799,7 +931,9 @@
         "E17",
         "E22",
         "E23",
-        "E24"
+        "E24",
+        "E25",
+        "E26"
       ],
       "source_targets": [
         "components/TabCaja.tsx",
@@ -813,7 +947,13 @@
           "id": "F3-A",
           "status": "NOT_RUN",
           "kind": "physical_and_operator",
-          "pass_when": "Actual Samsung/PT210 route and identified reader pass paper/QR/accents/group/reconnect/restart/camera tests. Print request is not claimed physical success; retries reuse original folios. Capability matrix covers clubs/users/assignments/reports/clients/services/quotations/WhatsApp, and assigned tasks need no SQL/CLI/developer."
+          "pass_when": "Actual Samsung/PT210 route and identified reader pass paper/QR/accents/group/reconnect/restart/camera tests. Print request is not claimed physical success; retries reuse original folios. Capability matrix covers clubs/users/assignments/reports/clients/services/quotations/WhatsApp, and assigned tasks need no SQL/CLI/developer.",
+          "partial_evidence": [
+            "E24",
+            "E25",
+            "E26"
+          ],
+          "remaining_validation": "Run actual device/reader/print/camera and all retained operator tasks under supervised acceptance."
         }
       ],
       "closure_evidence": []
@@ -842,7 +982,8 @@
         "E19",
         "E22",
         "E23",
-        "E24"
+        "E24",
+        "E26"
       ],
       "source_targets": [
         "supabase/operations/",
@@ -854,13 +995,24 @@
           "id": "F4-A",
           "status": "NOT_RUN",
           "kind": "operational_drill",
-          "pass_when": "Named primary/backup and numeric coverage/response/health thresholds exist. Independent heartbeat plus capture/review/refund/recovery/cleanup failures reach and escalate to them, including failed background operations while pages still return HTTP 200. Database AND kit evidence restore within accepted recovery limits, with cash/provider reconstruction using original identities."
+          "pass_when": "Named primary/backup and numeric coverage/response/health thresholds exist. Independent heartbeat plus capture/review/refund/recovery/cleanup failures reach and escalate to them, including failed background operations while pages still return HTTP 200. Database AND kit evidence restore within accepted recovery limits, with cash/provider reconstruction using original identities.",
+          "partial_evidence": [
+            "E22",
+            "E23",
+            "E26"
+          ],
+          "remaining_validation": "Assign primary/backup and alert receiver, test independent alert delivery and restore database AND actual synthetic kit evidence within accepted recovery limits."
         },
         {
           "id": "F4-B",
           "status": "NOT_RUN",
           "kind": "operational_drill",
-          "pass_when": "One runbook records monthly support/update review, urgent triage/mitigation targets, quarterly/relevant-change restores and station-update regression. If the shared dashboard is integrated, prove it receives only authenticated aggregate health/version/age signals; otherwise record NOT_INTEGRATED and prove the working fallback and independent heartbeat without it. A working alert route is mandatory; its provisional pilot wording cannot override ACTV's whole-release/cutover controls."
+          "pass_when": "One runbook records monthly support/update review, urgent triage/mitigation targets, quarterly/relevant-change restores and station-update regression. If the shared dashboard is integrated, prove it receives only authenticated aggregate health/version/age signals; otherwise record NOT_INTEGRATED and prove the working fallback and independent heartbeat without it. A working alert route is mandatory; its provisional pilot wording cannot override ACTV's whole-release/cutover controls.",
+          "partial_evidence": [
+            "E22",
+            "E26"
+          ],
+          "remaining_validation": "Record responsible owner, support cadence and accepted monitoring fallback or shared-dashboard outcome; demonstrate alert response."
         }
       ],
       "closure_evidence": []
@@ -883,7 +1035,10 @@
       "existing_evidence": [
         "E2",
         "E6",
-        "E17"
+        "E17",
+        "E19",
+        "E24",
+        "E25"
       ],
       "source_targets": [
         "public/manifest.json",
@@ -896,7 +1051,13 @@
           "id": "F5-A",
           "status": "NOT_RUN",
           "kind": "staging_rehearsal",
-          "pass_when": "All inventoried old issuers/stale clients and new guest/cash/card creation are closed at the backend. Pending accepted payments still settle exactly once; lookup/reprints remain. Matching whole-release evidence and old-writer shutoff precede one authorized reopen. Any new order/attempt invokes preserve-and-reconcile recovery, never blind snapshot restore."
+          "pass_when": "All inventoried old issuers/stale clients and new guest/cash/card creation are closed at the backend. Pending accepted payments still settle exactly once; lookup/reprints remain. Matching whole-release evidence and old-writer shutoff precede one authorized reopen. Any new order/attempt invokes preserve-and-reconcile recovery, never blind snapshot restore.",
+          "partial_evidence": [
+            "E19",
+            "E24",
+            "E25"
+          ],
+          "remaining_validation": "Rehearse all old writers shutoff, compatible rollback and pending callback preservation on isolated copy before authorized cutover."
         },
         {
           "id": "F5-B",
@@ -935,7 +1096,8 @@
         "E21",
         "E22",
         "E23",
-        "E24"
+        "E24",
+        "E26"
       ],
       "source_targets": [
         "app/carreras/[slug]/checkout.tsx",
@@ -964,7 +1126,13 @@
           "id": "L1-A",
           "status": "NOT_RUN",
           "kind": "legal_approval_and_hosted_synthetic",
-          "pass_when": "Approved controller/purpose/vendor map matches real online, guest/group, account, staff-assisted and photo collection points and reachable Spanish notices. Evidence proves the applicable consent/exception and optional-purpose rules. Sharing defaults private, excludes unrelated/financial/evidence data and revokes correctly. Minor/guardian and decree applicability is explicitly decided; applicable controls and transition obligations are evidenced, or a reasoned non-applicability determination is recorded."
+          "pass_when": "Approved controller/purpose/vendor map matches real online, guest/group, account, staff-assisted and photo collection points and reachable Spanish notices. Evidence proves the applicable consent/exception and optional-purpose rules. Sharing defaults private, excludes unrelated/financial/evidence data and revokes correctly. Minor/guardian and decree applicability is explicitly decided; applicable controls and transition obligations are evidenced, or a reasoned non-applicability determination is recorded.",
+          "partial_evidence": [
+            "E21",
+            "E22",
+            "E26"
+          ],
+          "remaining_validation": "Provide approved notice, actual controller/privacy contact, purposes and retention/minors policy, exercise actual final capture and opt-in."
         },
         {
           "id": "L1-B",
@@ -976,7 +1144,13 @@
           "id": "L1-C",
           "status": "NOT_RUN",
           "kind": "access_and_incident_drill",
-          "pass_when": "Reuse G1/W2 access cases to deny anonymous/unrelated/revoked reads and old public-link bypass. An incident exercise reaches the responder/privacy owner, records containment and impact, and applies the legally grounded notification decision and timing. Suspected exposure/control failures trigger assessment without waiting for proof an outsider downloaded a file; configuration alone does not establish every breach fact. No unrelated GDPR 72-hour clock is substituted for Mexican requirements."
+          "pass_when": "Reuse G1/W2 access cases to deny anonymous/unrelated/revoked reads and old public-link bypass. An incident exercise reaches the responder/privacy owner, records containment and impact, and applies the legally grounded notification decision and timing. Suspected exposure/control failures trigger assessment without waiting for proof an outsider downloaded a file; configuration alone does not establish every breach fact. No unrelated GDPR 72-hour clock is substituted for Mexican requirements.",
+          "partial_evidence": [
+            "E19",
+            "E24",
+            "E26"
+          ],
+          "remaining_validation": "Simulate incident, revoked access and private evidence in final configuration, confirm named responsibility and notification procedure."
         }
       ],
       "closure_evidence": []
@@ -1006,7 +1180,9 @@
         "E21",
         "E22",
         "E23",
-        "E24"
+        "E24",
+        "E25",
+        "E26"
       ],
       "source_targets": [
         "app/carreras/[slug]/checkout.tsx",
@@ -1036,19 +1212,35 @@
           "id": "L2-A",
           "status": "NOT_RUN",
           "kind": "legal_approval_and_hosted_synthetic",
-          "pass_when": "Public registration/POS shows approved seller/contact, security/terms and cancellation/help route with inclusive MXN totals; group quantities/mandatory fees match server order, checkout and receipt. Record whether paid recurrence exists; if applicable prove the required consent/notice/cancellation path, otherwise record the reasoned boundary."
+          "pass_when": "Public registration/POS shows approved seller/contact, security/terms and cancellation/help route with inclusive MXN totals; group quantities/mandatory fees match server order, checkout and receipt. Record whether paid recurrence exists; if applicable prove the required consent/notice/cancellation path, otherwise record the reasoned boundary.",
+          "partial_evidence": [
+            "E21",
+            "E25"
+          ],
+          "remaining_validation": "Approve seller/contact, fee/funding and remedies; confirm final price displays, consumer terms and POS/guest support."
         },
         {
           "id": "L2-B",
           "status": "NOT_RUN",
           "kind": "refund_and_support_drill",
-          "pass_when": "Reuse G4 to resolve an approved cancellation/postponement or duplicate-payment case with correct statutory remedy, refund/fee ledger and customer communication. Preserve observed attendance subject to its approved correction/retention rule; unresolved funding/disputes remain visibly owned."
+          "pass_when": "Reuse G4 to resolve an approved cancellation/postponement or duplicate-payment case with correct statutory remedy, refund/fee ledger and customer communication. Preserve observed attendance subject to its approved correction/retention rule; unresolved funding/disputes remain visibly owned.",
+          "partial_evidence": [
+            "E23",
+            "E25",
+            "E26"
+          ],
+          "remaining_validation": "Exercise approved remedy, partial refund/dispute and communication procedure with named owner; full sandbox refund alone is insufficient."
         },
         {
           "id": "L2-C",
           "status": "NOT_RUN",
           "kind": "contracts_provider_and_receipt_evidence",
-          "pass_when": "Evidence actual entities, organizer processor-account ownership and funds/refund/dispute flow, tablet/reader provider path and applicable PCI validation; legal reviewer closes conditional financial-regulatory scope. Show an accurately labelled sale receipt, synthetic invoice-request path and approved existing CFDI issuer/provider capability without inventing a real fiscal sale. Record statutory retention/integrity responsibilities with the accountant; no new wallet/custody/tax platform is assumed."
+          "pass_when": "Evidence actual entities, organizer processor-account ownership and funds/refund/dispute flow, tablet/reader provider path and applicable PCI validation; legal reviewer closes conditional financial-regulatory scope. Show an accurately labelled sale receipt, synthetic invoice-request path and approved existing CFDI issuer/provider capability without inventing a real fiscal sale. Record statutory retention/integrity responsibilities with the accountant; no new wallet/custody/tax platform is assumed.",
+          "partial_evidence": [
+            "E21",
+            "E25"
+          ],
+          "remaining_validation": "Confirm actual organizer, fee, supplier and fiscal issuers, CFDI route, merchant contracts and payment/device obligations with authorized reviewer."
         }
       ],
       "closure_evidence": []
@@ -1059,6 +1251,23 @@
     "ref": "codex/actv-december-redesign-22",
     "manifest": "ops/source-candidate.json",
     "verification_command": "npm run verify",
-    "scope": "Source candidate with migration set through 178, including project capture authorization, original transaction recovery, relay teams, shared provider eligibility for public schedule, bounded Mercado Pago submission diagnostics, aggregate heartbeat and local database restore. First exact hosted synthetic release observed for SHA 25de945; subsequent candidate changes require exact verification and hosted readback. Full provider, device, legal and cutover acceptance remain unqualified."
+    "scope": "Source candidate incorporates pilot improvements through the exact staged observation 7500a74 and subsequent audit corrections in progress. Full provider, device, legal, operator and cutover acceptance remain unqualified."
+  },
+  "latest_hosted_observation": {
+    "source_sha": "7500a745a919124ece7b370d9f259683fb64d0bc",
+    "environment": "ACTV-Staging sandbox",
+    "observed_at": "2026-12-19T01:42:59Z",
+    "project_ref": "fwbvbppwixzbearrlsza",
+    "origin": "https://staging-pdv.actv.mx",
+    "ci_run": "https://github.com/jorgecantu276/actv-saas/actions/runs/50420358520",
+    "hosting_build": "01a28bd2-9b66-7b26-a7ae-8d84048d4bb8",
+    "migrations_observed": 82,
+    "evidence": [
+      "E25",
+      "E26"
+    ],
+    "sales_paused": true,
+    "production_qualified": false,
+    "status": "OBSERVED_NOT_ACCEPTED"
   }
 }

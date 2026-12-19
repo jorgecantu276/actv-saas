@@ -71,6 +71,7 @@
 .register, .detail { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
 .tableTitle { display: flex; align-items: center; gap: 8px; margin: 0; padding: 15px 15px; font-size: 14px; font-weight: 630; }
 .tableTitle svg { color: var(--green); }
+.queueCount { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
 .tableWrap { overflow: auto; }
 .table { width: 100%; border-collapse: collapse; table-layout: auto; text-align: left; font-size: 13px; }
 .table th { padding: 9px 12px; background: #f2efe8; color: var(--muted); font-size: 12px; font-weight: 650; border-block: 1px solid var(--line); white-space: nowrap; }

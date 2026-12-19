@@ -85,6 +85,12 @@ export function validateStageReceipt(receipt, manifest, stagingTarget) {
 }
 
 export function validateProductionAcceptance(approval, manifest, stageReceipt, stagingTarget) {
+  // Both public ACTV and PDV will serve this application at cutover. If
+  // WordPress still resolves to either one, the retained store and editorial
+  // links can redirect back into this application indefinitely.
+  const retainedHost = new URL(validateTarget(manifest.target).configuration.wordpressOrigin).hostname.toLowerCase().replace(/\.$/, '');
+  require(!['actv.mx', 'www.actv.mx', 'pdv.actv.mx', 'staging-pdv.actv.mx'].includes(retainedHost),
+    'A distinct retained WordPress origin is required for production cutover');
   validateStageReceipt(stageReceipt, manifest, stagingTarget);
   require(approval?.format === 'actv-w6-approval-v1' && approval.sourceSha === manifest.sourceSha,
     'Exact-source W6 approval is required');

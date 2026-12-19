@@ -549,6 +549,7 @@ export default function Checkout({ slug }: { slug: string }) {
         <>
           <p role="alert" className={styles.error}>{error}</p>
           <button data-actv-command="text" type="button" className={styles.outline} onClick={refreshRace}>Volver a cargar</button>
+          <Link className={layout.textLink} href="/registro/estado">Recuperar un folio <ArrowRight size={16} aria-hidden="true" /></Link>
         </>
       )}
       {recovering && <p role="status" className={styles.notice}>Buscando un pedido en curso…</p>}
@@ -618,6 +619,7 @@ export default function Checkout({ slug }: { slug: string }) {
                 : relaySize !== null && maxParticipants < relaySize ? 'No hay lugares suficientes para un equipo completo de relevos.' : race.available === 0 ? 'No hay lugares disponibles para inscripción en línea.' : 'La inscripción en línea no está disponible en este momento.'}</p>}
               {error && <p role="alert" className={styles.error}>{error}</p>}
               {race.phase !== 'cancelled' && <button data-actv-command="text" type="button" id="checkout-refresh-availability" className={styles.outline} onClick={refreshRace} disabled={loading}>Actualizar disponibilidad</button>}
+              <Link className={layout.textLink} href="/registro/estado">Recuperar un folio <ArrowRight size={16} aria-hidden="true" /></Link>
             </>
           ) : (
             <>

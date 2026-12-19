@@ -10,6 +10,7 @@ import OperationsDialog, { OperationsConfirm } from './OperationsDialog';
 import QuoteFollowupDialog, { quoteStateLabel, quoteStates } from './QuoteFollowupDialog';
 import { supabase } from '../lib/supabase';
 import { createStaffRecord, type StaffCreation } from '../lib/staff-record-create';
+import { calculateQuoteMoney } from '../lib/quote-money';
 import { whatsappNumber } from '../lib/actv-whatsapp-number';
 import { FileText, Users, Briefcase, PlusCircle, Calculator, Percent, Printer, Mail, Phone, Calendar, Edit, Trash2, Search, MessageCircle, ChevronLeft, ChevronRight, ChevronDown, ArrowUpDown } from 'lucide-react';
 
@@ -196,37 +197,28 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
   }, [consultarDatosB2B, aplicarDatosB2B]);
 
 
-  const calcularTotales = () => {
-    let subtotal = 0;
-    const asistentes = Number(formCotizacion.asistentes_esperados) || 0;
-    const descuentoValor = Number(formCotizacion.descuento) || 0;
+  function selectedQuoteLines() {
+    return serviciosSeleccionados.map(id => servicios.find(service => service.id === id))
+      .filter((service): service is Service => service !== undefined)
+      .map(service => ({
+        id: service.id,
+        nombre: service.nombre,
+        tipo: service.tipo_cobro,
+        precio_unitario: preciosCustom[service.id] ?? service.precio_unitario,
+      }));
+  }
 
-    serviciosSeleccionados.forEach(id => {
-      const srv = servicios.find(s => s.id === id);
-      if (srv) {
-        const precioActual = preciosCustom[srv.id] !== undefined ? Number(preciosCustom[srv.id]) : Number(srv.precio_unitario);
-        subtotal += (srv.tipo_cobro === 'Por Atleta') ? (precioActual * asistentes) : precioActual;
-      }
-    });
+  function quoteAmounts() {
+    return calculateQuoteMoney(selectedQuoteLines(), formCotizacion.asistentes_esperados || 0,
+      formCotizacion.tipo_descuento, formCotizacion.descuento);
+  }
 
-    let totalDescuentoDinero = 0;
-    if (formCotizacion.tipo_descuento === 'Fijo') {
-      totalDescuentoDinero = descuentoValor;
-    } else if (formCotizacion.tipo_descuento === 'Porcentaje') {
-      totalDescuentoDinero = subtotal * (descuentoValor / 100);
-    } else if (formCotizacion.tipo_descuento === 'Por Atleta') {
-      totalDescuentoDinero = descuentoValor * asistentes;
-    }
-
-    const subtotalConDescuento = subtotal - totalDescuentoDinero;
-    const iva = subtotalConDescuento > 0 ? subtotalConDescuento * 0.16 : 0;
-    const total = (subtotalConDescuento > 0 ? subtotalConDescuento : 0) + iva;
-
-    return { subtotal, iva, descuento: totalDescuentoDinero, total };
-  };
-
-  const { subtotal, iva, total, descuento: montoDescuentoCalculado } = calcularTotales();
-
+  let previewError = '';
+  let preview: ReturnType<typeof calculateQuoteMoney> | null = null;
+  try { preview = quoteAmounts(); }
+  catch (error) { previewError = error instanceof Error ? error.message : 'Revisa los importes.'; }
+  const { subtotal, iva, total, descuento: montoDescuentoCalculado } = preview ??
+    { subtotal: 0, iva: 0, total: 0, descuento: 0 };
   const manejarImpresion = (cot: Quote, formato: 'carta' | 'ticket') => {
     setTipoImpresion(formato);
     setCotizacionParaImprimir(cot);
@@ -360,39 +352,22 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
 
   const handleGuardarCotizacion = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!Number.isFinite(total) || montoDescuentoCalculado < 0 || montoDescuentoCalculado > subtotal ||
-      (formCotizacion.tipo_descuento === 'Porcentaje' && formCotizacion.descuento > 100)) {
-      setFormError('El descuento debe estar entre cero y el subtotal y usar un importe válido.');
+    if (!preview || !Number.isSafeInteger(formCotizacion.asistentes_esperados) || formCotizacion.asistentes_esperados < 1) {
+      setFormError(previewError || 'Indica los atletas proyectados.');
       return;
     }
-    const serviciosElegidos = serviciosSeleccionados
-      .map(id => servicios.find(service => service.id === id))
-      .filter((service): service is Service => service !== undefined);
-    if (serviciosElegidos.length !== serviciosSeleccionados.length) {
+    if (preview.lines.length !== serviciosSeleccionados.length || !preview.lines.length) {
       setFormError('Un servicio seleccionado ya no está disponible. Revisa la cotización.');
       return;
     }
     setGuardando(true);
-
-    const carrito = serviciosElegidos.map(srv => {
-      const precioFinal = preciosCustom[srv.id] !== undefined ? Number(preciosCustom[srv.id]) : Number(srv.precio_unitario);
-
-      return {
-        id: srv.id,
-        nombre: srv.nombre,
-        precio_unitario: precioFinal,
-        tipo: srv.tipo_cobro,
-        total_linea: (srv.tipo_cobro === 'Por Atleta') ? (precioFinal * formCotizacion.asistentes_esperados) : precioFinal
-      };
-    });
-
     const nuevaCotizacion = {
       cliente_id: formCotizacion.cliente_id,
       nombre_evento: formCotizacion.nombre_evento,
       fecha_evento: formCotizacion.fecha_evento || null,
       asistentes_esperados: formCotizacion.asistentes_esperados,
       descuento: montoDescuentoCalculado,
-      desglose_servicios: carrito,
+      desglose_servicios: preview.lines,
       subtotal,
       iva,
       total
@@ -401,7 +376,7 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
     setFormError('');
     const { error } = await createStaffRecord('cotizaciones', quoteCreation, {
       ...nuevaCotizacion, tipo_descuento: formCotizacion.tipo_descuento,
-      descuento_valor: formCotizacion.descuento,
+      descuento_valor: preview.discountValue,
       ...(selectedRequest ? { quote_request_id: selectedRequest.id } : {}),
     }, selectedRequest ? undefined : nuevaCotizacion);
     if (!error) {
@@ -856,8 +831,9 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
                 </div>
               </div>
               <div className="border-t border-[var(--actv-rule)] pt-6 mt-8 relative z-10">
+                {previewError && <p className="text-sm text-red-700 mb-3" role="status">{previewError}</p>}
                 <div className="flex justify-between items-end mb-6"><span className="text-xs font-black text-[var(--actv-neutral)] uppercase tracking-wider">Total Neto</span><span className="text-3xl font-black text-[var(--actv-focus)] tracking-tighter">${total.toLocaleString('es-MX')}</span></div>
-                <button data-actv-command="primary" type="submit" form="formCot" disabled={guardando || !formCotizacion.cliente_id || serviciosSeleccionados.length === 0} className="w-full">
+                <button data-actv-command="primary" type="submit" form="formCot" disabled={guardando || !formCotizacion.cliente_id || serviciosSeleccionados.length === 0 || !preview} className="w-full">
                   {guardando ? 'Guardando...' : 'Guardar cotización'}
                 </button>
               </div>

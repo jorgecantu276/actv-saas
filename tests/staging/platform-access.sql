@@ -193,13 +193,14 @@ declare request_id constant uuid := 'ac000000-0000-4000-8000-000000000001';
 begin
   assert public.actv_pending_quote_requests(0,100)->'rows' @> '[{"id":"ac000000-0000-4000-8000-000000000001","email":"quote-fixture@example.invalid"}]'::jsonb;
   pending_before := (public.actv_pending_quote_requests(0,100)->>'total')::bigint;
-  insert into public.cotizaciones(folio,nombre_evento,quote_request_id)
-    values ((select coalesce(max(folio),0)+1 from public.cotizaciones),'Evento sintético',request_id);
+  insert into public.servicios(id,nombre,precio_unitario,tipo_cobro) values ('ac000000-0000-4000-8000-000000000011','Fixture service',0,'Fijo');
+  insert into public.cotizaciones(folio,nombre_evento,quote_request_id,asistentes_esperados,desglose_servicios)
+    values ((select coalesce(max(folio),0)+1 from public.cotizaciones),'Evento sintético',request_id,1,'[{"id":"ac000000-0000-4000-8000-000000000011","nombre":"Fixture service","tipo":"Fijo","precio_unitario":0,"total_linea":0}]');
   assert (public.actv_pending_quote_requests(0,100)->>'total')::bigint=pending_before-1;
   assert not (public.actv_pending_quote_requests(0,100)->'rows' @> '[{"id":"ac000000-0000-4000-8000-000000000001"}]'::jsonb);
   begin
-    insert into public.cotizaciones(folio,nombre_evento,quote_request_id)
-      values ((select coalesce(max(folio),0)+1 from public.cotizaciones),'Duplicado',request_id);
+    insert into public.cotizaciones(folio,nombre_evento,quote_request_id,asistentes_esperados,desglose_servicios)
+      values ((select coalesce(max(folio),0)+1 from public.cotizaciones),'Duplicado',request_id,1,'[{"id":"ac000000-0000-4000-8000-000000000011","nombre":"Fixture service","tipo":"Fijo","precio_unitario":0,"total_linea":0}]');
     raise exception 'same public request consumed twice';
   exception when unique_violation then null; end;
 end $$;

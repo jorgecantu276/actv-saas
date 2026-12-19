@@ -40,7 +40,13 @@
     "account email and password recovery",
     "event-scoped online relay teams with shared folio base",
     "public race schedule aligned with both checkout providers",
-    "bounded initial Mercado Pago submission diagnostics"
+    "bounded initial Mercado Pago submission diagnostics",
+    "database-validated precise quotation arithmetic and original draft recovery",
+    "authenticated aggregate counts and ages for overdue provider orders and manual reviews",
+    "authoritative public race absence and unchanged order recovery",
+    "response protection headers and retained WordPress cutover origin guard",
+    "manager-scoped deduplicated backlog inspection from original order IDs",
+    "calendar staff flyer filter and visible-entry public calendar hydration"
   ],
   "excluded": [
     "new merchandise storefront",
@@ -129,7 +135,9 @@
     "20261218017500_actv_operational_health.sql",
     "20261218017600_actv_online_relays.sql",
     "20261218017700_actv_public_schedule_providers.sql",
-    "20261218017800_actv_mp_submission_outcome.sql"
+    "20261218017800_actv_mp_submission_outcome.sql",
+    "20261218017900_actv_quote_money_integrity.sql",
+    "20261218018000_actv_payment_backlog_health.sql"
   ],
   "functions": [
     "actv-checkout",

@@ -314,6 +314,48 @@ export async function verifyOperationsBrowser(context) {
     equal((await db.query('select count(*)::integer as n from public.inscripciones where evento_id=$1', [race])).rows[0].n, 1);
     mkdirSync(join(root, '.verification'), { recursive: true });
     await managerPage.screenshot({ path: join(root, '.verification/operations-desktop.png'), fullPage: true });
+    mark('community calendar flyer checklist');
+    const flyerPrefix = 'Synthetic flyer checklist ' + randomUUID().slice(0, 8);
+    const withoutFlyer = flyerPrefix + ' pendiente', withFlyer = flyerPrefix + ' adjunto';
+    const initialFlyerPath = randomUUID() + '.png';
+    const syntheticFlyer = readFileSync(join(root, 'public/icon-public.png'));
+    equal((await manager.client.storage.from('calendar-flyers').upload(initialFlyerPath, syntheticFlyer, { contentType: 'image/png' })).error, null);
+    await db.query(`insert into public.actv_community_events(name,event_date,published,flyer_path)
+      values($1,current_date+2,false,null),($2,current_date+2,false,$3)`, [withoutFlyer, withFlyer, initialFlyerPath]);
+    const calendarStation = managerPage.getByRole('button', { name: 'Calendario comunitario', exact: true });
+    if (!await calendarStation.isVisible()) await adminSummary.click();
+    await calendarStation.click();
+    const editor = managerPage.getByRole('region', { name: 'Editor del calendario comunitario', exact: true });
+    const calendarSearch = editor.getByRole('searchbox', { name: 'Buscar por carrera, organizador o fecha', exact: true });
+    const flyerFilter = editor.getByLabel('Flyers', { exact: true });
+    await calendarSearch.fill(flyerPrefix);
+    await editor.getByText('2 carreras', { exact: true }).waitFor();
+    const missingButton = editor.getByRole('button', { name: 'Editar ' + withoutFlyer, exact: true });
+    const attachedButton = editor.getByRole('button', { name: 'Editar ' + withFlyer, exact: true });
+    await missingButton.waitFor(); await attachedButton.waitFor();
+    const filterRequest = expected => managerPage.waitForRequest(request => {
+      const url = new URL(request.url());
+      return request.method() === 'GET' && url.pathname === '/rest/v1/actv_community_events' && url.searchParams.get('flyer_path') === expected;
+    });
+    await Promise.all([filterRequest('is.null'), flyerFilter.selectOption('missing')]);
+    await editor.getByText('1 carrera', { exact: true }).waitFor();
+    await missingButton.waitFor(); equal(await attachedButton.count(), 0);
+    equal(await calendarSearch.inputValue(), flyerPrefix);
+    await Promise.all([filterRequest('not.is.null'), flyerFilter.selectOption('attached')]);
+    await editor.getByText('1 carrera', { exact: true }).waitFor();
+    await attachedButton.waitFor(); equal(await missingButton.count(), 0);
+    await Promise.all([filterRequest('is.null'), flyerFilter.selectOption('missing')]);
+    await missingButton.click();
+    const calendarForm = editor.getByRole('form', { name: 'Editar carrera del calendario', exact: true });
+    await calendarForm.locator('input[name="flyer"]').setInputFiles({ name: 'synthetic-flyer.png', mimeType: 'image/png', buffer: syntheticFlyer });
+    await calendarForm.getByRole('button', { name: 'Guardar carrera', exact: true }).click();
+    await editor.getByText('Borrador guardado. Flyer guardado.', { exact: true }).waitFor();
+    await editor.getByText('No hay carreras que coincidan con la búsqueda.', { exact: true }).waitFor();
+    equal(await flyerFilter.inputValue(), 'missing'); equal(await calendarSearch.inputValue(), flyerPrefix);
+    check((await db.query('select flyer_path is not null as attached from public.actv_community_events where name=$1', [withoutFlyer])).rows[0].attached);
+    await Promise.all([filterRequest('not.is.null'), flyerFilter.selectOption('attached')]);
+    await editor.getByText('2 carreras', { exact: true }).waitFor();
+    await missingButton.waitFor(); await attachedButton.waitFor();
     mark('cashier authentication and access boundaries');
     const staffPage = await open(cashier, { width: 800, height: 1280 }, 'Browser Corrected Participant');
     // The corrected snapshot must be visible after a real fresh browser login.

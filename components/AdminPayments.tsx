@@ -50,6 +50,9 @@ type LookupQuery = { reference: string } | { orderId: string } | EventLookup;
 type Health = {
   observed_at: string;
   counts: { captured_without_eligible_folios: number; failed_payouts: number };
+  backlog?: { provider_orders_overdue: number; orders_require_review: number; mercadopago_lookup_unmatched_overdue: number };
+  backlog_queue?: { total: number; orders: { order_id: string; created_at: string; payment_provider: string;
+    expired: boolean; review: boolean; mp_pending: boolean; mp_unmatched: boolean }[] };
   webhooks: {
     pending: number; overdue: number; failed: number;
     examples: { event_id: string; order_id?: string | null; type: string; received_at: string; attempts: number; failure_code: string | null }[];
@@ -765,6 +768,8 @@ function HealthPanel({ liveMode, disabled, onInspect }: {
       })),
     },
   ] : [];
+  const backlog = health?.backlog;
+  const queue = health?.backlog_queue;
 
   return <div className={`${styles.healthPanel} actv-reveal`}>
     <div className={styles.healthToolbar}>
@@ -774,6 +779,27 @@ function HealthPanel({ liveMode, disabled, onInspect }: {
     {error && <p className={styles.error} role="alert">No pudimos actualizar las incidencias.{health ? ' Mostramos la última consulta disponible.' : ''}</p>}
     {!health && !error && <p className={styles.empty} role="status">Consultando incidencias…</p>}
     {health && <>
+      {backlog && queue ? <section className={styles.register} aria-labelledby="pending-payment-queue">
+        <h2 id="pending-payment-queue" className={styles.tableTitle}>Pagos por resolver <span className={styles.queueCount}>{queue.total}</span></h2>
+        <p className={styles.guidance}>{backlog.provider_orders_overdue} pagos vencidos · {backlog.orders_require_review} pedidos en revisión · {backlog.mercadopago_lookup_unmatched_overdue} intentos de Mercado Pago sin localizar.</p>
+        {queue.orders.length > 0 ? <>
+          <p className={styles.guidance}>Consulta el pago original y su estado con el proveedor antes de volver a cobrar, entregar folios o devolver dinero. Se muestran hasta 20 pedidos, empezando por los más antiguos.</p>
+          <div className={styles.healthGroups}>
+            <ul>{queue.orders.map(order => <li key={order.order_id}>
+              <div><strong>{order.payment_provider === 'mercadopago' ? 'Mercado Pago' : order.payment_provider === 'stripe' ? 'Stripe' : 'Efectivo'}</strong>
+                <p>{[order.review && 'Revisión necesaria', order.expired && 'Confirmación vencida',
+                  order.mp_unmatched ? 'Pago sin localizar' : order.mp_pending && 'Intento en seguimiento'].filter(Boolean).join(' · ')}</p>
+                <details><summary data-actv-disclosure>Ver referencia</summary><code>{order.order_id}</code></details>
+              </div>
+              <div className={styles.incidentAction}>
+                <time dateTime={order.created_at}>{formatDate(order.created_at, time)}</time>
+                <button data-actv-command="text" type="button" className={styles.iconButton} disabled={disabled || error}
+                  onClick={event => onInspect(order.order_id, event.currentTarget)}>Abrir pago</button>
+              </div>
+            </li>)}</ul>
+          </div>
+        </> : <p className={styles.guidance}>No hay pedidos en esta cola de recuperación.</p>}
+      </section> : <p role="status" className={styles.guidance}>No se pudo comprobar la cola de pagos por resolver. Actualiza la consulta.</p>}
       <dl className={`${styles.ledger} ${styles.healthLedger}`}>
         {groups.map((group) => <div className={styles.metric} key={group.name}>
           <dt>{group.name}</dt><dd>{group.count}</dd>
@@ -796,7 +822,7 @@ function HealthPanel({ liveMode, disabled, onInspect }: {
             </div>
           </li>)}</ul>
         </section>)}
-        {groups.every((group) => group.rows.length === 0) && <p className={styles.empty}>Sin incidencias.</p>}
+        {queue?.total === 0 && groups.every(group => group.count === 0 && group.rows.length === 0) && <p className={styles.empty}>Sin incidencias.</p>}
       </div>
     </>}
   </div>;

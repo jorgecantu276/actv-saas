@@ -111,8 +111,9 @@ declare first_folio integer; second_folio integer; saved jsonb;
       and p.proname='protect_delete' and t.tgenabled in ('O','A') and t.tgtype=10);
 begin
   assert public.actv_is_payment_manager();
-  insert into public.cotizaciones(nombre_evento) values ('Fixture quote 1') returning folio into first_folio;
-  insert into public.cotizaciones(nombre_evento) values ('Fixture quote 2') returning folio into second_folio;
+  insert into public.servicios(id,nombre,precio_unitario,tipo_cobro) values ('a7000000-0000-4000-8000-000000000011','Fixture service',0,'Fijo');
+  insert into public.cotizaciones(nombre_evento,asistentes_esperados,desglose_servicios) values ('Fixture quote 1',1,'[{"id":"a7000000-0000-4000-8000-000000000011","nombre":"Fixture service","tipo":"Fijo","precio_unitario":0,"total_linea":0}]') returning folio into first_folio;
+  insert into public.cotizaciones(nombre_evento,asistentes_esperados,desglose_servicios) values ('Fixture quote 2',1,'[{"id":"a7000000-0000-4000-8000-000000000011","nombre":"Fixture service","tipo":"Fijo","precio_unitario":0,"total_linea":0}]') returning folio into second_folio;
   assert first_folio is not null and second_folio=first_folio+1;
   saved := public.actv_save_club(null,jsonb_build_object('nombre','Fixture ACL club','responsable1','Fixture','telefono1','5551234567'));
   assert (saved->>'id')::bigint is not null;

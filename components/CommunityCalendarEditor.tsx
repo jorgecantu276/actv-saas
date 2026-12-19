@@ -13,6 +13,7 @@ type RegistrationOption = { event_id: string; position: number };
 type CalendarEntry = CommunityEvent & { published: boolean; revision: number; registration_options: RegistrationOption[] };
 type CalendarEntryRead = Omit<CalendarEntry, 'registration_options'> & { actv_community_event_registration_options: RegistrationOption[] };
 type LinkableRace = { id: string; fecha: string; nombre_carrera: string; distancia?: string | null; live_mode: boolean };
+type FlyerFilter = 'all' | 'missing' | 'attached';
 
 const flyerExtensions: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 
@@ -277,6 +278,7 @@ export default function CommunityCalendarEditor() {
   const [editing, setEditing] = useState<CalendarEntry | null | undefined>(undefined);
   const [reload, setReload] = useState(0);
   const [query, setQuery] = useState('');
+  const [flyerFilter, setFlyerFilter] = useState<FlyerFilter>('all');
   const [offset, setOffset] = useState(0);
   const [error, setError] = useState(false);
   const [feedback, setFeedback] = useState('');
@@ -286,7 +288,10 @@ export default function CommunityCalendarEditor() {
     async function load() {
       const entries: CalendarEntry[] = [];
       for (let start = 0; ; start += 200) {
-        const result = await supabase.from('actv_community_events').select('*, actv_community_event_registration_options(event_id,position)')
+        let request = supabase.from('actv_community_events').select('*, actv_community_event_registration_options(event_id,position)');
+        if (flyerFilter === 'missing') request = request.is('flyer_path', null);
+        if (flyerFilter === 'attached') request = request.not('flyer_path', 'is', null);
+        const result = await request
           .order('event_date').order('id').range(start, start + 199).abortSignal(controller.signal);
         if (controller.signal.aborted) return;
         if (result.error) { setError(true); return; }
@@ -299,9 +304,9 @@ export default function CommunityCalendarEditor() {
       }
       setRows(entries);
     }
-    void load();
+    void load().catch(() => { if (!controller.signal.aborted) setError(true); });
     return () => controller.abort();
-  }, [reload]);
+  }, [reload, flyerFilter]);
 
   function refresh() {
     setRows(null);
@@ -316,9 +321,11 @@ export default function CommunityCalendarEditor() {
     const upcomingB = b.event_date >= today;
     return upcomingA === upcomingB ? (upcomingA ? a.event_date.localeCompare(b.event_date) : b.event_date.localeCompare(a.event_date)) : upcomingA ? -1 : 1;
   });
+  const total = filtered?.length ?? 0;
+  const pageOffset = Math.min(offset, Math.max(0, Math.floor((total - 1) / 20) * 20));
 
   const groups = new Map<string, CalendarEntry[]>();
-  for (const row of filtered?.slice(offset, offset + 20) ?? []) {
+  for (const row of filtered?.slice(pageOffset, pageOffset + 20) ?? []) {
     const sameDate = groups.get(row.event_date) ?? [];
     sameDate.push(row);
     groups.set(row.event_date, sameDate);
@@ -334,15 +341,27 @@ export default function CommunityCalendarEditor() {
       <CalendarForm key={editing?.id ?? 'new'} entry={editing} onCancel={() => { setEditing(undefined); refresh(); }}
         onSave={saved => {
           setEditing(undefined);
-          setFeedback(saved.published ? 'Carrera publicada en el calendario.' : 'Borrador guardado.');
-          setOffset(0);
+          const message = saved.published ? 'Carrera publicada en el calendario.' : 'Borrador guardado.';
+          setFeedback((editing?.flyer_path ?? null) !== saved.flyer_path ? `${message} ${saved.flyer_path ? 'Flyer guardado.' : 'Flyer retirado.'}` : message);
+          if (!editing) setOffset(0);
           refresh();
         }} />
     ) : <>
       <div className={calendar.toolbar}>
-        <label className={calendar.search}><Search size={18} aria-hidden="true" /><span className={calendar.searchLabel}>Buscar por carrera, organizador o fecha</span>
-          <input className="actv-control" type="search" placeholder="Carrera, organizador o fecha" maxLength={180} value={query} onChange={event => { setQuery(event.target.value); setOffset(0); }} />
-        </label>
+        <div className={calendar.filters}>
+          <label className={calendar.search}><Search size={18} aria-hidden="true" /><span className={calendar.searchLabel}>Buscar por carrera, organizador o fecha</span>
+            <input className="actv-control" type="search" placeholder="Carrera, organizador o fecha" maxLength={180} value={query} onChange={event => { setQuery(event.target.value); setOffset(0); }} />
+          </label>
+          <label className={calendar.flyerFilter}>Flyers
+            <select className="actv-control" value={flyerFilter} onChange={event => {
+              setRows(null); setError(false); setOffset(0); setFlyerFilter(event.target.value as FlyerFilter);
+            }}>
+              <option value="all">Todos</option>
+              <option value="missing">Sin flyer</option>
+              <option value="attached">Con flyer</option>
+            </select>
+          </label>
+        </div>
         <div className={calendar.toolbarActions}>
           <Link data-actv-command="text" href="/carreras#calendario-comunitario">Ver calendario público</Link>
           <button type="button" data-actv-command="primary" onClick={() => { setFeedback(''); setEditing(null); }}><Plus size={17} aria-hidden="true" /> Agregar carrera</button>
@@ -350,7 +369,7 @@ export default function CommunityCalendarEditor() {
       </div>
       {error ? <p className={styles.error} role="alert">No pudimos cargar el calendario. <button type="button" data-actv-command="text" onClick={refresh}>Volver a cargar</button></p>
         : !filtered ? <p role="status">Cargando calendario…</p>
-          : filtered.length === 0 ? <p className={styles.muted}>No hay carreras que mostrar.</p> : (
+          : filtered.length === 0 ? <p className={styles.muted} role="status">{search ? 'No hay carreras que coincidan con la búsqueda.' : flyerFilter === 'missing' ? 'No hay carreras sin flyer.' : flyerFilter === 'attached' ? 'No hay carreras con flyer.' : 'No hay carreras que mostrar.'}</p> : (
             <div className={calendar.schedule}>
               {periods.filter(period => period.groups.length > 0).map(period => (
                 <section aria-label={period.label} className={calendar.period} key={period.label}>
@@ -387,10 +406,10 @@ export default function CommunityCalendarEditor() {
               ))}
             </div>
           )}
-      {filtered && filtered.length > 20 && <div className={styles.pager}>
-        <button type="button" data-actv-command="text" disabled={offset === 0} onClick={() => setOffset(offset - 20)}>Anterior</button>
-        <span>{offset + 1}–{Math.min(offset + 20, filtered.length)} de {filtered.length}</span>
-        <button type="button" data-actv-command="text" disabled={offset + 20 >= filtered.length} onClick={() => setOffset(offset + 20)}>Siguiente</button>
+      {!error && filtered && total > 0 && <div className={styles.pager}>
+        {total > 20 && <button type="button" data-actv-command="text" disabled={pageOffset === 0} onClick={() => setOffset(pageOffset - 20)}>Anterior</button>}
+        <span role="status">{total > 20 ? `${pageOffset + 1}–${Math.min(pageOffset + 20, total)} de ` : ''}{total} {total === 1 ? 'carrera' : 'carreras'}</span>
+        {total > 20 && <button type="button" data-actv-command="text" disabled={pageOffset + 20 >= total} onClick={() => setOffset(pageOffset + 20)}>Siguiente</button>}
       </div>}
     </>}
   </section>;

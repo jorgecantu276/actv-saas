@@ -14,6 +14,21 @@ import { sha256 } from '../scripts/releases/contract.mjs';
 import { gitObject, sourceTreeHash, verifyPayload } from '../scripts/releases/payload.mjs';
 import { selectRelease } from '../scripts/releases/select.mjs';
 import { mercadoPagoAppOrigin } from '../lib/mercado-pago-app-origin.ts';
+import nextConfig from '../next.config.mjs';
+
+test('response headers protect ACTV pages without restricting provider-hosted child frames', async () => {
+  const definitions = await nextConfig.headers();
+  const common = Object.fromEntries(definitions[0].headers.map(({ key, value }) => [key, value]));
+  assert.equal(definitions[0].source, '/:path*');
+  assert.equal(common['X-Frame-Options'], 'DENY');
+  assert.equal(common['X-Content-Type-Options'], 'nosniff');
+  assert.equal(common['Strict-Transport-Security'], 'max-age=31536000');
+  assert.match(common['Content-Security-Policy'], /frame-ancestors 'none'/);
+  assert.doesNotMatch(common['Content-Security-Policy'], /default-src|frame-src|child-src|form-action/);
+  assert.equal(common['Referrer-Policy'], 'strict-origin-when-cross-origin');
+  assert.match(definitions[1].source, /carreras\|registro\|recuperar/);
+  assert.equal(definitions[1].headers[0].value, 'no-referrer');
+});
 
 test('Mercado Pago OAuth uses the enrolled public origin behind the hosting proxy', () => {
   const internal = 'https://0.0.0.0:3000/api/mercadopago/callback';
@@ -35,7 +50,7 @@ const staging = { format: 'actv-release-target-v1', environment: 'staging', orig
   configuration: { supabaseAnonKeySha256: sha256(syntheticKey('anon')), publicRaceMode: 'test', wordpressOrigin: 'https://actv.mx', staffOrigin: 'https://staging-pdv.actv.mx' } };
 const production = { ...staging, environment: 'production', origin: 'https://pdv.actv.mx',
   supabaseProjectRef: staging.productionProjectRef, stripeMode: 'live', syntheticOnly: false,
-  configuration: { ...staging.configuration, supabaseAnonKeySha256: sha256(syntheticKey('anon', staging.productionProjectRef)), publicRaceMode: 'live', staffOrigin: 'https://pdv.actv.mx' } };
+  configuration: { ...staging.configuration, supabaseAnonKeySha256: sha256(syntheticKey('anon', staging.productionProjectRef)), publicRaceMode: 'live', staffOrigin: 'https://pdv.actv.mx', wordpressOrigin: 'https://retained-store.example.invalid' } };
 const run = { id: 123, run_attempt: 1, path: '.github/workflows/actv-pdv.yml', head_sha: sourceSha, status: 'completed', conclusion: 'success',
   repository: { full_name: 'jorgecantu276/actv-saas' }, head_repository: { full_name: 'jorgecantu276/actv-saas' }, event: 'push' };
 const evidence = { sourceSha, status: 'passed', dirtySource: false, scope: 'source_candidate_synthetic_only', configurationMode: 'synthetic_test',
@@ -289,6 +304,11 @@ test('production requires exact staged manifest, target, W6 evidence, reviewers 
     backupReceiptSha256: hash, recoveryReceiptSha256: hash, engineeringReviewer: 'Engineer', operationsReviewer: 'Operator',
     scenarios: [{ id: 'G1-A', status: 'PASS', evidenceSha256: hash }] };
   assert.equal(validateProductionAcceptance(approval, prodManifest, stageReceipt, staging), approval);
+  for (const wordpressOrigin of ['https://actv.mx', 'https://www.actv.mx', 'https://pdv.actv.mx', 'https://staging-pdv.actv.mx']) {
+    const conflictingTarget = { ...production, configuration: { ...production.configuration, wordpressOrigin } };
+    assert.throws(() => validateProductionAcceptance({ ...approval, productionTargetSha256: digest(conflictingTarget) },
+      { ...prodManifest, target: conflictingTarget }, stageReceipt, staging), /distinct retained WordPress origin/);
+  }
   for (const patch of [{ sourceSha: 'd'.repeat(40) }, { productionTargetSha256: hash }, { w6Status: 'pending' },
     { newSalesPaused: false }, { backupReceiptSha256: null }, { operationsReviewer: 'Engineer' }, { scenarios: [] }]) {
     assert.throws(() => validateProductionAcceptance({ ...approval, ...patch }, prodManifest, stageReceipt, staging));

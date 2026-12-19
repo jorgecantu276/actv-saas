@@ -61,7 +61,7 @@ function digests(directory) {
 
 try {
   await run('lint', node, ['node_modules/eslint/bin/eslint.js', '.']);
-  await run('unit', node, ['--test', 'ops/tests/status.test.mjs', 'ops/tests/health-probe.test.mjs', 'tests/runner-history.test.mjs', 'tests/legacy-store.test.mjs', 'tests/candidate-composition.test.mjs', 'tests/staff-provisioning.test.mjs', 'tests/staging-bindings.test.mjs', 'tests/release-delivery.test.mjs', 'tests/receipt-message.test.mjs', 'tests/kit-handover-recovery.test.mjs', 'tests/auth-recovery-path.test.mjs', 'tests/public-registration-policy.test.mjs']);
+  await run('unit', node, ['--test', 'ops/tests/status.test.mjs', 'ops/tests/health-probe.test.mjs', 'tests/runner-history.test.mjs', 'tests/legacy-store.test.mjs', 'tests/candidate-composition.test.mjs', 'tests/staff-provisioning.test.mjs', 'tests/staging-bindings.test.mjs', 'tests/release-delivery.test.mjs', 'tests/receipt-message.test.mjs', 'tests/kit-handover-recovery.test.mjs', 'tests/auth-recovery-path.test.mjs', 'tests/public-registration-policy.test.mjs', 'tests/public-race-route.test.mjs', 'tests/quote-money.test.mjs', 'tests/community-calendar-view.test.mjs']);
   await run('record', node, ['ops/status.mjs', '--check']);
   await run('types', node, ['node_modules/typescript/bin/tsc', '--noEmit']);
   await run('build', node, ['node_modules/next/dist/bin/next', 'build', '--webpack']);

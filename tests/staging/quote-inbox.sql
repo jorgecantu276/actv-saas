@@ -33,7 +33,8 @@ begin
   exception when check_violation then null; end;
   assert public.actv_set_quote_request_archived(request_id,false,null);
   assert (public.actv_quote_inbox(0,15,'pilot inbox fixture',false)->>'total')::integer=57;
-  insert into public.cotizaciones(nombre_evento,quote_request_id) values('Synthetic converted quote fixture',request_id);
+  insert into public.servicios(id,nombre,precio_unitario,tipo_cobro) values ('a8000000-0000-4000-8000-000000000011','Fixture service',0,'Fijo');
+  insert into public.cotizaciones(nombre_evento,quote_request_id,asistentes_esperados,desglose_servicios) values('Synthetic converted quote fixture',request_id,1,'[{"id":"a8000000-0000-4000-8000-000000000011","nombre":"Fixture service","tipo":"Fijo","precio_unitario":0,"total_linea":0}]');
   assert (public.actv_quote_history(0,25,'synthetic converted quote fixture','reciente')->>'total')::integer=1;
   assert (public.actv_quote_history(0,25,'synthetic converted quote fixture','az')->'rows'->0->>'quote_request_id')::uuid=request_id;
   assert (public.actv_quote_inbox(0,15,'pilot inbox fixture',false)->>'total')::integer=56;

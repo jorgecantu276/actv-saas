@@ -28,3 +28,17 @@ test('readiness preserves unrun acceptance, missing owners and incomplete invent
   assert.equal(progressed.acceptance.byStatus.PASS, 1);
   assert.equal(progressed.evidenceValidation, 'NOT_PERFORMED');
 });
+
+test('partial scenario evidence is counted and cannot imply release acceptance', () => {
+  const record = { readiness: 'NOT_QUALIFIED', capability_inventory_complete: false, named_owners: {},
+    evidence_catalog: [{ id: 'E1' }], latest_hosted_observation: { source_sha: 'a'.repeat(40) },
+    items: [{ id: 'G1', status: 'OPEN', acceptance: [{ id: 'G1-A', status: 'NOT_RUN', kind: 'hosted_and_physical',
+      partial_evidence: ['E1'], remaining_validation: 'Run on the actual tablet.' }] }] };
+  const result = readinessMetrics(record);
+  assert.equal(result.acceptance.withPartialEvidence, 1);
+  assert.deepEqual(result.acceptance.byStatus, { NOT_RUN: 1 });
+  assert.equal(result.readiness, 'NOT_QUALIFIED');
+  assert.equal(result.latestHostedObservation.source_sha, 'a'.repeat(40));
+  record.items[0].acceptance[0].partial_evidence = ['E2'];
+  assert.throws(() => readinessMetrics(record), /partial evidence/);
+});

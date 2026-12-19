@@ -15,14 +15,24 @@ export function readinessMetrics(record) {
   const ids = [...record.items, ...scenarios].map(row => row.id);
   if (ids.some(id => !id) || new Set(ids).size !== ids.length) throw Error('Missing or duplicate record ID');
   for (const row of [...record.items, ...scenarios]) if (!row.status) throw Error(`Missing status: ${row.id}`);
+  const evidenceIds = new Set((record.evidence_catalog ?? []).map(entry => entry.id));
+  const partiallyEvidenced = scenarios.filter(row => row.partial_evidence?.length);
+  for (const row of partiallyEvidenced) {
+    if (!Array.isArray(row.partial_evidence) || !row.partial_evidence.every(id => evidenceIds.has(id)) ||
+        typeof row.remaining_validation !== 'string' || !row.remaining_validation.trim()) {
+      throw Error(`Incomplete partial evidence: ${row.id}`);
+    }
+  }
   return {
     recordUpdatedOn: record.updated_on, readiness: record.readiness,
     inventoryComplete: record.capability_inventory_complete,
     items: { total: record.items.length, byStatus: countBy(record.items, 'status') },
     decisions: countBy(record.items.filter(i => i.decision).map(i => i.decision), 'status'),
-    acceptance: { total: scenarios.length, byStatus: countBy(scenarios, 'status'), byKind: countBy(scenarios, 'kind') },
+    acceptance: { total: scenarios.length, byStatus: countBy(scenarios, 'status'), byKind: countBy(scenarios, 'kind'),
+      withPartialEvidence: partiallyEvidenced.length },
     owners: { named: Object.values(record.named_owners).filter(value => typeof value === 'string' && value.trim()).length, total: Object.keys(record.named_owners).length },
     candidateSha: record.candidate_sha, evidenceIndex: record.release_evidence_index,
+    latestHostedObservation: record.latest_hosted_observation ?? null,
     productCompletionPercent: null, evidenceValidation: 'NOT_PERFORMED',
     sourceCandidate: record.source_consolidation ?? null,
   };

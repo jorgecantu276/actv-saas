@@ -14,7 +14,8 @@ import layout from '../_pagos/public-site.module.css';
 import styles from './calendar.module.css';
 import { PublishedCalendar } from './published-calendar-section';
 import { CommunityCalendar } from './community-calendar-section';
-import { loadCommunityCalendar, openRegistrationOptions } from './community-calendar';
+import { hydrateCommunityCalendar, loadCommunityCalendarMetadata, openRegistrationOptions } from './community-calendar';
+import { communityRegistrationKeys, visibleCommunityEvents } from '@/lib/community-calendar-view';
 import { calendarMatches, calendarSearchTerms } from './calendar-search';
 
 export const dynamic = 'force-dynamic';
@@ -38,24 +39,27 @@ function raceAvailability(race: Registration) {
 
 export default async function RacesPage({ searchParams }: { searchParams: Promise<{ q?: string | string[]; year?: string | string[] }> }) {
   const [{ races: salesRaces, unavailable }, community, { q, year: requestedYear }] = await Promise.all([
-    loadPublicRaces(), loadCommunityCalendar(), searchParams,
+    loadPublicRaces(), loadCommunityCalendarMetadata(), searchParams,
   ]);
   const communityRaces = Array.isArray(community) ? community : [];
   const years = [...new Set(['2026', '2027', ...communityRaces.map(race => race.event_date.slice(0, 4)), ...salesRaces.map(race => race.date.slice(0, 4))])].sort().reverse();
   const year = typeof requestedYear === 'string' && years.includes(requestedYear) ? requestedYear : '';
   const showArchive = !year || year === '2026';
   const showCommunity = !year || (Array.isArray(community) ? year !== '2026' || communityRaces.some(race => race.event_date.startsWith(year)) : year === '2027');
-  const communityLinks = new Set(communityRaces.flatMap(race => race.registrationOptions.map(option => option.eventId + ':' + race.event_date)));
+  const communityLinks = communityRegistrationKeys(communityRaces);
   const races = salesRaces.filter(race => !communityLinks.has(race.event_id + ':' + race.date));
   const search = typeof q === 'string' ? q.trim().slice(0, 80) : '';
   const terms = calendarSearchTerms(search);
   const results = races.filter(race => (!year || race.date.startsWith(year)) && calendarMatches(terms, race.name, race.distance, race.venue, race.date, raceDate(race.date)));
-  const visibleCommunityRaces = communityRaces.filter(race => (!year || race.event_date.startsWith(year)) && calendarMatches(terms, race.name, race.organizer, race.distance, race.venue, race.event_date, raceDate(race.event_date), ...race.registrationOptions.filter(option => option.eventDate === race.event_date).flatMap(option => [option.name, option.distance])));
-  const registrations: Registration[] = await Promise.all(results.map(async race => ({
-    ...race,
-    ...(race.available > 0 && !race.sales_paused && (!race.phase || race.phase === 'scheduled')
-      ? await verifyPublicRegistration({ eventId: race.event_id, slug: race.slug, date: race.date }) : registrationClosed),
-  })));
+  const visibleMetadata = visibleCommunityEvents(communityRaces, year, (...fields) => calendarMatches(terms, ...fields), raceDate);
+  const [visibleCommunityRaces, registrations] = await Promise.all([
+    hydrateCommunityCalendar(visibleMetadata),
+    Promise.all(results.map(async (race): Promise<Registration> => ({
+      ...race,
+      ...(race.available > 0 && !race.sales_paused && (!race.phase || race.phase === 'scheduled')
+        ? await verifyPublicRegistration({ eventId: race.event_id, slug: race.slug, date: race.date }) : registrationClosed),
+    }))),
+  ]);
   const firstCommunitySale = visibleCommunityRaces.find(race => openRegistrationOptions(race.registrationOptions).length > 0);
   const communityVerificationUnavailable = community === null || visibleCommunityRaces.some(race => race.registrationOptions.some(option => option.verificationUnavailable));
   const verificationUnavailable = communityVerificationUnavailable || registrations.some(race => race.verificationUnavailable);

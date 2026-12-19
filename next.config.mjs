@@ -13,6 +13,26 @@ const nextConfig = {
   // Bind it to the built client as well as the server so shared footer links
   // agree during hydration when the retained site uses a different hostname.
   env: { ACTV_LEGACY_WORDPRESS_ORIGIN: wordpressOrigin },
+  async headers() {
+    return [
+      {
+        source: '/:path*',
+        headers: [
+          // Limit who can frame an ACTV document without restricting the
+          // provider-hosted card fields or bank challenge frames inside it.
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'" },
+          { key: 'X-Frame-Options', value: 'DENY' },
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
+        ],
+      },
+      {
+        source: '/:portal(carreras|registro|recuperar|mi-actv|organizadores|operaciones|pagos|ajustes)/:path*',
+        headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
+      },
+    ];
+  },
   ...(verificationBrowserId ? {
     distDir: `.next/actv-browser-${verificationBrowserId}`,
     typescript: { tsconfigPath: `.next/actv-browser-${verificationBrowserId}/tsconfig.json` },

@@ -5,8 +5,11 @@ insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data,raw_app_me
 insert into actv_payments.staff(user_id,role,all_events) values
  ('a1720000-0000-4000-8000-000000000001','manager',false),
  ('a1720000-0000-4000-8000-000000000002','cashier',true);
+-- Simulate a retained row whose historical amounts can no longer be recomputed.
+alter table public.cotizaciones disable trigger actv_quote_money_integrity;
 insert into public.cotizaciones(id,nombre_evento,total) values
  ('b1720000-0000-4000-8000-000000000001','Follow-up fixture 172',1200);
+alter table public.cotizaciones enable trigger actv_quote_money_integrity;
 set local role authenticated;
 select set_config('request.jwt.claim.role','authenticated',true);
 select set_config('request.jwt.claim.sub','a1720000-0000-4000-8000-000000000002',true);

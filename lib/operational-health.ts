@@ -4,7 +4,27 @@ const noStore = { 'Cache-Control': 'no-store, max-age=0' };
 const digest = (value: string) => createHash('sha256').update(value).digest();
 
 type HealthIdentity = { sourceSha: string | null; releaseId: string | null };
-type HealthSummary = { mode: string; observed_at: string; sample_age_seconds: number | null; signals: string[]; status: 'healthy' | 'degraded' };
+const backlogCounts = ['provider_orders_overdue', 'expired_orders_without_provider_reference', 'orders_require_review',
+  'mercadopago_attempts_overdue', 'mercadopago_lookup_unmatched_overdue'] as const;
+const backlogAges = ['oldest_provider_order_age_seconds', 'oldest_expired_without_provider_reference_seconds',
+  'oldest_review_order_age_seconds'] as const;
+type Backlog = Record<typeof backlogCounts[number], number> & Record<typeof backlogAges[number], number | null>;
+type HealthSummary = { mode: string; observed_at: string; sample_age_seconds: number | null; signals: string[];
+  status: 'healthy' | 'degraded'; backlog: Backlog };
+
+/** Project only the fixed numeric fields; never relay raw database records. */
+export function readHealthBacklog(value: unknown): Backlog | null {
+  if (!value || typeof value !== 'object') return null;
+  const row = value as Record<string, unknown>;
+  const nonnegative = (number: unknown): number is number => typeof number === 'number' && Number.isSafeInteger(number) && number >= 0;
+  if (!backlogCounts.every(key => nonnegative(row[key]))
+    || !backlogAges.every(key => row[key] === null || nonnegative(row[key]))) return null;
+  return Object.fromEntries([...backlogCounts, ...backlogAges].map(key => [key, row[key]])) as Backlog;
+}
+
+export function healthBacklogSignals(backlog: Backlog): string[] {
+  return backlogCounts.filter(key => key !== 'expired_orders_without_provider_reference' && backlog[key] > 0);
+}
 
 function isSummary(value: unknown, mode: string): value is HealthSummary {
   if (!value || typeof value !== 'object') return false;
@@ -13,6 +33,7 @@ function isSummary(value: unknown, mode: string): value is HealthSummary {
     && (row.sample_age_seconds === null || Number.isSafeInteger(row.sample_age_seconds))
     && Array.isArray(row.signals) && row.signals.length <= 40
     && row.signals.every(signal => typeof signal === 'string' && /^[a-z_]{1,64}$/.test(signal))
+    && readHealthBacklog(row.backlog) !== null
     && ((row.status === 'healthy' && row.signals.length === 0 && row.sample_age_seconds !== null)
       || (row.status === 'degraded' && row.signals.length > 0));
 }
@@ -34,9 +55,12 @@ export async function operationalHealthResponse(request: Request, options: {
   try {
     const summary = await loadSummary(mode === 'live');
     if (!isSummary(summary, mode)) throw new Error('Invalid aggregate');
-    const response = { status: summary.status, mode, observedAt: summary.observed_at, sampleAgeSeconds: summary.sample_age_seconds,
-      signals: summary.signals, build };
-    return Response.json(response, { status: summary.status === 'healthy' ? 200 : 503, headers: noStore });
+    const backlog = readHealthBacklog(summary.backlog)!;
+    const signals = [...new Set([...summary.signals, ...healthBacklogSignals(backlog)])];
+    const status = signals.length ? 'degraded' : summary.status;
+    const response = { status, mode, observedAt: summary.observed_at, sampleAgeSeconds: summary.sample_age_seconds,
+      signals, backlog, build };
+    return Response.json(response, { status: status === 'healthy' ? 200 : 503, headers: noStore });
   } catch {
     return Response.json({ status: 'unavailable', mode, signals: ['health_database_unavailable'], build }, { status: 503, headers: noStore });
   }

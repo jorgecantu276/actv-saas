@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { healthBacklogSignals, readHealthBacklog } from '../lib/operational-health.ts';
 
 export function probeConfiguration(env) {
   const origin = new URL(env.ACTV_HEALTH_PROBE_ORIGIN);
@@ -16,7 +17,7 @@ export function probeConfiguration(env) {
 
 export async function probeHealth(config, fetcher = fetch, now = () => Date.now()) {
   const observedAt = new Date(now()).toISOString();
-  const result = (ok, signals) => ({ ok, observedAt, mode: config.mode, sourceSha: config.sourceSha, signals });
+  const result = (ok, signals, backlog = null) => ({ ok, observedAt, mode: config.mode, sourceSha: config.sourceSha, signals, backlog });
   let response;
   try {
     response = await fetcher(config.endpoint, { headers: { Authorization: `Bearer ${config.token}` },
@@ -29,13 +30,18 @@ export async function probeHealth(config, fetcher = fetch, now = () => Date.now(
   if (!Array.isArray(payload.signals) || payload.signals.length > 40 || !payload.signals.every(value => typeof value === 'string' && /^[a-z_]{1,64}$/.test(value))) {
     return result(false, ['invalid_health_response']);
   }
-  if (response.status !== 200 || payload.status !== 'healthy' || payload.signals.length) {
-    return result(false, payload.signals.length ? payload.signals : ['health_degraded']);
+  const backlog = readHealthBacklog(payload.backlog);
+  if ((payload.status === 'healthy' || payload.status === 'degraded') && !backlog) {
+    return result(false, ['invalid_health_response']);
+  }
+  const signals = backlog ? [...new Set([...payload.signals, ...healthBacklogSignals(backlog)])] : payload.signals;
+  if (response.status !== 200 || payload.status !== 'healthy' || signals.length) {
+    return result(false, signals.length ? signals : ['health_degraded'], backlog);
   }
   const age = now() - Date.parse(payload.observedAt);
   if (!Number.isFinite(age) || age > 180000 || age < -60000 || !Number.isSafeInteger(payload.sampleAgeSeconds)
-    || payload.sampleAgeSeconds > 180 || payload.sampleAgeSeconds < -60) return result(false, ['stale_health_response']);
-  return result(true, []);
+    || payload.sampleAgeSeconds > 180 || payload.sampleAgeSeconds < -60) return result(false, ['stale_health_response'], backlog);
+  return result(true, [], backlog);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

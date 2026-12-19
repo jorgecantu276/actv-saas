@@ -393,6 +393,7 @@ export async function runFullStaging() {
       ['privacy_policy','privacy-policy.sql'],
       ['legacy_financial_summary','legacy-financial-summary.sql'],
       ['quote_followup','quote-followup.sql'],
+      ['quote_money_integrity','quote-money-integrity.sql'],
       ['public_capture_boundary','public-capture-boundary.sql'],
       ['operational_health','ops-health.sql'],
       ['online_relays','online-relays.sql'],
