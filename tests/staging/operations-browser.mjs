@@ -351,18 +351,32 @@ export async function verifyOperationsBrowser(context) {
     const missingButton = editor.getByRole('button', { name: 'Editar ' + withoutFlyer, exact: true });
     const attachedButton = editor.getByRole('button', { name: 'Editar ' + withFlyer, exact: true });
     await missingButton.waitFor(); await attachedButton.waitFor();
-    const filterRequest = expected => managerPage.waitForRequest(request => {
+    // Observe the context before the first change, then wait for the rendered
+    // filtered result. A repeated query need not emit a new network event.
+    const observedFlyerFilters = new Set();
+    const observeFlyerFilter = request => {
       const url = new URL(request.url());
-      return request.method() === 'GET' && url.pathname === '/rest/v1/actv_community_events' && url.searchParams.get('flyer_path') === expected;
-    });
-    await Promise.all([filterRequest('is.null'), flyerFilter.selectOption('missing')]);
+      const endpoint = decodeURIComponent(url.pathname).replace(/\/+$/, '');
+      if (request.method() === 'GET' && endpoint.endsWith('/rest/v1/actv_community_events')) {
+        const value = url.searchParams.get('flyer_path');
+        observedFlyerFilters.add(value === 'is.null' || value === 'not.is.null' ? value : value === null ? 'all' : 'unexpected');
+      }
+    };
+    managerPage.context().on('request', observeFlyerFilter);
+    try {
+    mark('community calendar missing flyer filter');
+    await flyerFilter.selectOption('missing');
     await editor.getByText('1 carrera', { exact: true }).waitFor();
-    await missingButton.waitFor(); equal(await attachedButton.count(), 0);
+    await missingButton.waitFor(); await attachedButton.waitFor({ state: 'hidden' });
+    equal(await attachedButton.count(), 0);
     equal(await calendarSearch.inputValue(), flyerPrefix);
-    await Promise.all([filterRequest('not.is.null'), flyerFilter.selectOption('attached')]);
+    mark('community calendar attached flyer filter');
+    await flyerFilter.selectOption('attached');
     await editor.getByText('1 carrera', { exact: true }).waitFor();
-    await attachedButton.waitFor(); equal(await missingButton.count(), 0);
-    await Promise.all([filterRequest('is.null'), flyerFilter.selectOption('missing')]);
+    await attachedButton.waitFor(); await missingButton.waitFor({ state: 'hidden' });
+    equal(await missingButton.count(), 0);
+    mark('community calendar missing flyer upload');
+    await flyerFilter.selectOption('missing');
     await missingButton.click();
     const calendarForm = editor.getByRole('form', { name: 'Editar carrera del calendario', exact: true });
     await calendarForm.locator('input[name="flyer"]').setInputFiles({ name: 'synthetic-flyer.png', mimeType: 'image/png', buffer: syntheticFlyer });
@@ -371,9 +385,17 @@ export async function verifyOperationsBrowser(context) {
     await editor.getByText('No hay carreras que coincidan con la búsqueda.', { exact: true }).waitFor();
     equal(await flyerFilter.inputValue(), 'missing'); equal(await calendarSearch.inputValue(), flyerPrefix);
     check((await db.query('select flyer_path is not null as attached from public.actv_community_events where name=$1', [withoutFlyer])).rows[0].attached);
-    await Promise.all([filterRequest('not.is.null'), flyerFilter.selectOption('attached')]);
+    mark('community calendar uploaded flyer appears in attached filter');
+    await flyerFilter.selectOption('attached');
     await editor.getByText('2 carreras', { exact: true }).waitFor();
     await missingButton.waitFor(); await attachedButton.waitFor();
+    check(observedFlyerFilters.has('is.null') && observedFlyerFilters.has('not.is.null'), 'Calendar must request both server-side flyer filters');
+    } catch (error) {
+      console.warn('ACTV calendar filter observations: ' + JSON.stringify([...observedFlyerFilters]));
+      throw error;
+    } finally {
+      managerPage.context().off('request', observeFlyerFilter);
+    }
     mark('cashier authentication and access boundaries');
     const staffPage = await open(cashier, { width: 800, height: 1280 }, 'Browser Corrected Participant');
     // The corrected snapshot must be visible after a real fresh browser login.
