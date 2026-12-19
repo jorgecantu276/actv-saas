@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { supabase } from '../lib/supabase';
 import { centavos, formatMoney } from './CajaCobros';
 import styles from './AdminPayments.module.css';
@@ -8,6 +8,8 @@ import styles from './AdminPayments.module.css';
 type Shift = {
   id: string;
   state: string;
+  opened_at: string;
+  closed_at: string | null;
   expected: number;
   counted: number | null;
   variance: number | null;
@@ -46,6 +48,10 @@ const amount = (value: number | null | undefined, currency = 'mxn') =>
   value == null ? '—' : currency.toLowerCase() === 'mxn'
     ? formatMoney(value)
     : new Intl.NumberFormat('es-MX', { style: 'currency', currency }).format(value / 100);
+const dateTime = new Intl.DateTimeFormat('es-MX', { timeZone: 'America/Matamoros', dateStyle: 'medium', timeStyle: 'short' });
+function Facts({ entries }: { entries: [string, ReactNode][] }) {
+  return <dl className={styles.reconciliationFacts}>{entries.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
+}
 
 function Table({ title, columns, rows }: { title: string; columns: string[]; rows: { id: string; cells: ReactNode[] }[] }) {
   return (
@@ -64,7 +70,7 @@ function Table({ title, columns, rows }: { title: string; columns: string[]; row
                   const type = column === 0 ? 'title' : field === 'Registro' ? 'actions' : undefined;
                   return <td key={field} role="cell" data-record-cell={type}>
                     {type !== 'actions' && <span data-record-label aria-hidden="true">{field}</span>}
-                    {type === 'actions' ? cell : <span>{cell}</span>}
+                    {cell}
                   </td>;
                 })}
               </tr>
@@ -112,7 +118,7 @@ export default function ConciliacionCobros({ from, to, live }: { from: string; t
         setNotice('El depósito ya estaba registrado con esa referencia e importe.');
       } else if (reference) {
         intent.current = null; setMatching(null); setTarget(null);
-        setNotice('El depósito tiene una referencia registrada distinta. Revisa el listado antes de actuar.');
+        setNotice('El depósito ya tiene una referencia o importe distinto. Revisa el listado antes de actuar.');
       }
     }
   };
@@ -183,6 +189,9 @@ export default function ConciliacionCobros({ from, to, live }: { from: string; t
       onClick={event => { trigger.current = event.currentTarget; editMatch(record); }} disabled={loading || stale || matching !== null}>Registrar</button>
   );
 
+  const expected = target ? 'shift' in target ? target.shift.deposit_expected : target.payout.amount : null;
+  const targetCurrency = target && 'payout' in target ? target.payout.currency : 'mxn';
+  const entered = centavos(bankAmount);
   return (
     <section className={styles.reconciliationBody} aria-label="Conciliación de depósitos">
       <h2 className={styles.tableTitle} ref={heading} tabIndex={-1}>Conciliación de depósitos</h2>
@@ -201,6 +210,10 @@ export default function ConciliacionCobros({ from, to, live }: { from: string; t
           <p>
             {'shift' in target ? `Depósito de caja · ${target.shift.id}` : `Depósito Stripe · ${target.payout.payout_id}${target.payout.live_mode ? '' : ' · prueba'}`}
           </p>
+          <Facts entries={[
+            ['Depósito esperado', amount(expected, targetCurrency)],
+            ['Diferencia con el importe recibido', amount(expected != null && entered != null ? entered - expected : null, targetCurrency)],
+          ]} />
           <label>
             Referencia bancaria
             <input ref={referenceField} className="actv-control" value={reference} disabled={loading || Boolean(matching)} maxLength={200} onChange={event => setReference(event.target.value)} required />
@@ -221,15 +234,28 @@ export default function ConciliacionCobros({ from, to, live }: { from: string; t
       {result && (
         <>
           <p className={styles.reference}>Los depósitos de Stripe corresponden al entorno seleccionado. Los turnos de caja se consultan por periodo.</p>
-          <Table title="Liquidaciones Stripe y depósitos" columns={['Liquidación', 'Modo', 'Estado', 'Importe', 'Detalle', 'Diferencia', 'Cargos sin orden', 'Referencia bancaria', 'Depositado', 'Diferencia bancaria', 'Registro']} rows={(result.settlements ?? []).filter(row => row.live_mode === live).map(row => ({ id: row.payout_id, cells: [
-            row.payout_id, liveMode(row.live_mode), states[row.state] ?? row.state, amount(row.amount, row.currency),
-            amount(row.lines_total, row.currency), amount(row.variance, row.currency), row.unmatched_charge_lines, row.bank_reference ?? '—', amount(row.bank_amount, row.currency),
-            amount(row.bank_variance, row.currency), row.state === 'paid' && !row.bank_reference ? matchButton({ payout: row }) : '—',
+          <Table title="Liquidaciones Stripe y depósitos" columns={['Liquidación', 'Importes de Stripe', 'Depósito bancario', 'Registro']} rows={(result.settlements ?? []).filter(row => row.live_mode === live).map(row => ({ id: row.payout_id, cells: [
+            <Fragment key="identity"><strong>{states[row.state] ?? row.state} · {liveMode(row.live_mode)}</strong><code className={styles.reference}>{row.payout_id}</code></Fragment>,
+            <Facts key="accounting" entries={[
+              ['Importe', amount(row.amount, row.currency)], ['Detalle', amount(row.lines_total, row.currency)],
+              ['Diferencia', amount(row.variance, row.currency)], ['Cargos sin orden', row.unmatched_charge_lines],
+            ]} />,
+            <Facts key="bank" entries={[
+              ['Referencia', row.bank_reference ?? '—'], ['Depositado', amount(row.bank_amount, row.currency)],
+              ['Diferencia bancaria', amount(row.bank_variance, row.currency)],
+            ]} />,
+            row.state === 'paid' && !row.bank_reference ? matchButton({ payout: row }) : row.bank_reference ? 'Registrado' : '—',
           ] }))} />
-          <Table title="Turnos y depósitos de caja" columns={['Turno', 'Estado', 'Esperado', 'Contado', 'Diferencia', 'Depósito esperado', 'Referencia bancaria', 'Depositado', 'Diferencia bancaria', 'Registro']} rows={(result.shifts ?? []).map(row => ({ id: row.id, cells: [
-            row.id, states[row.state] ?? row.state, amount(row.expected), amount(row.counted), amount(row.variance), amount(row.deposit_expected),
-            row.deposit_reference ?? '—', amount(row.deposit_amount), amount(row.deposit_variance),
-            row.state === 'closed' && !row.deposit_reference ? matchButton({ shift: row }) : '—',
+          <Table title="Turnos y depósitos de caja" columns={['Turno', 'Corte de caja', 'Depósito bancario', 'Registro']} rows={(result.shifts ?? []).map(row => ({ id: row.id, cells: [
+            <Fragment key="identity"><strong>{states[row.state] ?? row.state} · {dateTime.format(new Date(row.closed_at ?? row.opened_at))}</strong><code className={styles.reference}>{row.id}</code></Fragment>,
+            <Facts key="accounting" entries={[
+              ['Esperado', amount(row.expected)], ['Contado', amount(row.counted)], ['Diferencia', amount(row.variance)],
+            ]} />,
+            <Facts key="bank" entries={[
+              ['Depósito esperado', amount(row.deposit_expected)], ['Referencia', row.deposit_reference ?? '—'],
+              ['Depositado', amount(row.deposit_amount)], ['Diferencia bancaria', amount(row.deposit_variance)],
+            ]} />,
+            row.state === 'closed' && !row.deposit_reference ? matchButton({ shift: row }) : row.deposit_reference ? 'Registrado' : '—',
           ] }))} />
         </>
       )}

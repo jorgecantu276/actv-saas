@@ -8,16 +8,28 @@ import { crearAccesoUsuario, vincularAccesoExistente, actualizarAccesoUsuario, d
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { supabase } from '../lib/supabase';
-import { UserCog, UserPlus, Trash2, Edit, Mail, Briefcase, Lock, Search, Phone, X, Shield, PlusCircle, Store, ChevronDown } from 'lucide-react';
+import { UserCog, UserPlus, Trash2, Edit, Mail, Briefcase, X, Shield, Store, ChevronDown } from 'lucide-react';
 
 type StaffAccess = StaffProfile & { staff_active: boolean; staff_pending: boolean };
 
 const roleDescriptions: Record<string,string> = {
   'Cajero': 'Caja, folios y entrega de kits en sus carreras asignadas.',
   'Moderador': 'Responsable de sus carreras: caja, folios, kits, reportes y edición de lugar, hora y entrega de kits.',
-  'PDV ACTV': 'Caja y operación de ventas en todas las carreras.',
+  'PDV ACTV': 'Caja, folios y entrega de kits en todas las carreras.',
   'Administrador': 'Administración general de ACTV, incluidos carreras, pagos, reembolsos y accesos de personal.',
 };
+const scopedRole = (role: string) => role === 'Cajero' || role === 'Moderador';
+function staffRole(role: string | null | undefined) {
+  const value = role?.toLowerCase() || '';
+  if (value === 'admin' || value === 'administrador') return 'Administrador';
+  if (value === 'moderador') return 'Moderador';
+  if (value === 'pdv actv' || value === 'pdv') return 'PDV ACTV';
+  return 'Cajero';
+}
+function staffStatus(user: StaffAccess) {
+  return user.staff_active ? staffRole(user.rol) : user.staff_pending ? 'Pendiente de activación' : 'Sin acceso';
+}
+const emptyForm = { nombre_completo: '', telefono: '', email: '', password: '', confirmPassword: '', rol: 'Cajero', eventos_asignados: [] as string[] };
 
 export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'eventos'>) {
   // Para evitar errores de hidratación con createPortal en Next.js
@@ -29,20 +41,16 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
   const [pendingUserId, setPendingUserId] = useState<string>();
   const [useExistingAccount, setUseExistingAccount] = useState(false);
   const [listError, setListError] = useState('');
+  const [listLoading, setListLoading] = useState(true);
+  const listRequest = useRef<AbortController | null>(null);
+  const mounted = useRef(false);
+  const operation = useRef(false);
   const [createFeedback, setCreateFeedback] = useState<{text: string; error: boolean} | null>(null);
   const [editError, setEditError] = useState('');
   const [editFeedback, setEditFeedback] = useState<{text: string; error: boolean} | null>(null);
 
   // ESTADO NUEVO USUARIO
-  const [form, setForm] = useState({
-    nombre_completo: '',
-    telefono: '',
-    email: '',
-    password: '',
-    confirmPassword: '',
-    rol: 'Cajero',
-    eventos_asignados: [] as string[]
-  });
+  const [form, setForm] = useState(emptyForm);
 
   // ESTADOS EDICIÓN
   const [editando, setEditando] = useState<StaffProfile | null>(null);
@@ -61,26 +69,41 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
     nueva_contrasena: ''
   });
 
-  const consultarUsuarios = useCallback(() => supabase.rpc('actv_list_staff'), []);
-  const cargarUsuarios = async () => {
-    const { data, error } = await consultarUsuarios();
-    setListError(error ? 'No pudimos cargar los accesos de personal.' : '');
-    if (Array.isArray(data)) setUsuarios(data as StaffAccess[]);
-  };
+  const cargarUsuarios = useCallback(async () => {
+    if (!mounted.current) return;
+    listRequest.current?.abort();
+    const request = new AbortController();
+    listRequest.current = request;
+    setListLoading(true);
+    setListError('');
+    try {
+      const { data, error } = await supabase.rpc('actv_list_staff').abortSignal(request.signal);
+      if (request.signal.aborted) return;
+      if (error || !Array.isArray(data)) throw new Error('No pudimos cargar los accesos de personal.');
+      setUsuarios(data as StaffAccess[]);
+    } catch {
+      if (request.signal.aborted) return;
+      setUsuarios([]);
+      setListError('No pudimos cargar los accesos de personal.');
+    } finally {
+      if (!request.signal.aborted) setListLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    let active = true;
-    void consultarUsuarios().then(({ data, error }) => {
-      if (!active) return;
-      setListError(error ? 'No pudimos cargar los accesos de personal.' : '');
-      if (Array.isArray(data)) setUsuarios(data as StaffAccess[]);
-    });
-    return () => { active = false; };
-  }, [consultarUsuarios]);
+    mounted.current = true;
+    const timer = setTimeout(() => void cargarUsuarios(), 0);
+    return () => {
+      mounted.current = false;
+      clearTimeout(timer);
+      listRequest.current?.abort();
+    };
+  }, [cargarUsuarios]);
 
 
   const handleCrearUsuario = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (operation.current) return;
     setCreateFeedback(null);
 
     if (!useExistingAccount && form.password !== form.confirmPassword) {
@@ -88,26 +111,33 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
       return;
     }
 
+    operation.current = true;
     setEnviando(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const { nombre_completo, telefono, email, rol, eventos_asignados, password } = form;
+      const profile = { nombre_completo, telefono, email, rol, eventos_asignados };
+      const resultado = useExistingAccount
+        ? await vincularAccesoExistente(profile, session?.access_token ?? '')
+        : await crearAccesoUsuario({ ...profile, password }, session?.access_token ?? '', pendingUserId);
 
-    const { data: { session } } = await supabase.auth.getSession();
-    const resultado = useExistingAccount
-      ? await vincularAccesoExistente(form, session?.access_token ?? '')
-      : await crearAccesoUsuario(form, session?.access_token ?? '', pendingUserId);
-
-    if (resultado.success) {
-      setCreateFeedback({text: ['Moderador','Cajero'].includes(form.rol) && !form.eventos_asignados.length
+      if (resultado.success) {
+        setCreateFeedback({text: scopedRole(form.rol) && !form.eventos_asignados.length
         ? 'Cuenta guardada. Asigna una carrera para habilitar la operación.' : 'Usuario y acceso activados con éxito.', error: false});
-      setPendingUserId(undefined);
-      setUseExistingAccount(false);
-      setForm({ nombre_completo: '', telefono: '', email: '', password: '', confirmPassword: '', rol: 'Cajero', eventos_asignados: [] });
-      cargarUsuarios();
-    } else {
-      if ('pendingUserId' in resultado && typeof resultado.pendingUserId === 'string') setPendingUserId(resultado.pendingUserId);
-      setCreateFeedback({text: "Error: " + resultado.error, error: true});
-      void cargarUsuarios();
+        setPendingUserId(undefined);
+        setUseExistingAccount(false);
+        setForm(emptyForm);
+      } else {
+        if ('pendingUserId' in resultado && typeof resultado.pendingUserId === 'string') setPendingUserId(resultado.pendingUserId);
+        setCreateFeedback({text: "Error: " + resultado.error, error: true});
+      }
+    } catch {
+      setCreateFeedback({text: 'No se confirmó el acceso. Revisa las cuentas pendientes en la lista de personal antes de reintentar.', error: true});
+    } finally {
+      await cargarUsuarios();
+      operation.current = false;
+      setEnviando(false);
     }
-    setEnviando(false);
   };
 
   // ✅ FUNCIONES DE ASIGNACIÓN (Auto-Select)
@@ -135,16 +165,10 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
     setEditError('');
     setEditando(u);
 
-    let rolFormat = 'Cajero';
-    const rolDB = u.rol?.toLowerCase() || '';
-    if (rolDB === 'admin' || rolDB === 'administrador') rolFormat = 'Administrador';
-    else if (rolDB === 'moderador') rolFormat = 'Moderador';
-    else if (rolDB === 'pdv actv' || rolDB === 'pdv') rolFormat = 'PDV ACTV';
-
     setFormEdit({
       nombre_completo: u.nombre_completo || '',
       telefono: u.telefono || '',
-      rol: rolFormat,
+      rol: staffRole(u.rol),
       eventos_asignados: u.eventos_asignados || [],
       nueva_contrasena: ''
     });
@@ -152,62 +176,66 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
 
   const guardarEdicion = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editando) return;
+    if (!editando || operation.current) return;
     setEditError('');
     setEditFeedback(null);
-    setEnviando(true);
     if (formEdit.nueva_contrasena && formEdit.nueva_contrasena.length < 8) {
       setEditError('La nueva contraseña debe tener al menos 8 caracteres.');
-      setEnviando(false);
       return;
     }
-    const { data: { session } } = await supabase.auth.getSession();
-    const accessResult = await actualizarAccesoUsuario(editando.id, formEdit, session?.access_token ?? '');
-    if (!accessResult.success) {
-      setEditError('No se confirmó el cambio de acceso: ' + accessResult.error);
-      setEnviando(false);
-      return;
-    }
-
-    if (formEdit.nueva_contrasena && formEdit.nueva_contrasena.trim() !== '') {
-      if (formEdit.nueva_contrasena.length < 8) {
-        setEditError("La nueva contraseña debe tener al menos 8 caracteres.");
-        setEnviando(false);
+    operation.current = true;
+    setEnviando(true);
+    let accessSaved = false;
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const { nueva_contrasena, ...profile } = formEdit;
+      const accessResult = await actualizarAccesoUsuario(editando.id, profile, session?.access_token ?? '');
+      if (!accessResult.success) {
+        setEditError('No se confirmó el cambio de acceso: ' + accessResult.error);
         return;
       }
-
-      const { data: { session } } = await supabase.auth.getSession();
-      const resPwd = await actualizarContrasenaUsuario(editando.id, formEdit.nueva_contrasena, session?.access_token ?? '');
-      if (!resPwd.success) {
-        setEditFeedback({text: "Perfil actualizado, pero hubo un error al cambiar la contraseña: " + resPwd.error, error: true});
+      accessSaved = true;
+      if (nueva_contrasena.trim()) {
+        const resPwd = await actualizarContrasenaUsuario(editando.id, nueva_contrasena, session?.access_token ?? '');
+        setEditFeedback(resPwd.success
+          ? {text: 'Perfil y contraseña actualizados correctamente.', error: false}
+          : {text: 'Perfil actualizado, pero hubo un error al cambiar la contraseña: ' + resPwd.error, error: true});
       } else {
-        setEditFeedback({text: "Perfil y contraseña actualizados correctamente.", error: false});
+        setEditFeedback({text: 'Perfil actualizado correctamente.', error: false});
       }
-    } else {
-      setEditFeedback({text: "Perfil actualizado correctamente.", error: false});
+      editDialog.current?.close();
+    } catch {
+      setEditError(accessSaved ? 'El acceso se guardó. No se confirmó el cambio de contraseña. Consulta el perfil antes de volver a intentar.' : 'No se confirmó el cambio de acceso. Revisa la lista de personal antes de reintentar.');
+    } finally {
+      await cargarUsuarios();
+      operation.current = false;
+      setEnviando(false);
     }
-
-    setEditando(null);
-    cargarUsuarios();
-    setEnviando(false);
   };
 
   const [disableUser, setDisableUser] = useState<StaffAccess | null>(null);
   const eliminarUsuario = async (user: StaffAccess) => {
+    if (operation.current) throw new Error('Espera a que termine la operación actual.');
+    operation.current = true;
     setEnviando(true);
-    const { data: { session } } = await supabase.auth.getSession();
-    const result = await desactivarAccesoUsuario(user.id, {
-      nombre_completo: user.nombre_completo || user.email,
-      telefono: user.telefono || '', rol: user.rol === 'Sin acceso' ? 'Cajero' : user.rol,
-      eventos_asignados: user.eventos_asignados || [],
-    }, session?.access_token ?? '');
-    await cargarUsuarios();
-    setEnviando(false);
-    if (!result.success) throw new Error('No se confirmó la desactivación: ' + result.error);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const result = await desactivarAccesoUsuario(user.id, {
+        nombre_completo: user.nombre_completo || user.email,
+        telefono: user.telefono || '', rol: user.rol === 'Sin acceso' ? 'Cajero' : user.rol,
+        eventos_asignados: user.eventos_asignados || [],
+      }, session?.access_token ?? '');
+      if (!result.success) throw new Error('No se confirmó la desactivación: ' + result.error);
+      setEditFeedback({ text: 'Acceso desactivado. Se conservaron los registros del personal.', error: false });
+    } finally {
+      await cargarUsuarios();
+      operation.current = false;
+      setEnviando(false);
+    }
   };
 
   const staffQuery = busqueda.trim().toLocaleLowerCase('es-MX');
-  const visibleStaff = usuarios.filter(user => [user.rol, user.nombre_completo, user.email].some(value => value?.toLocaleLowerCase('es-MX').includes(staffQuery)));
+  const visibleStaff = usuarios.filter(user => [staffStatus(user), user.rol, user.nombre_completo, user.email].some(value => value?.toLocaleLowerCase('es-MX').includes(staffQuery)));
 
   return (
     <section className="actv-reveal relative" data-console-staff-directory>
@@ -232,65 +260,59 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
           <form onSubmit={handleCrearUsuario} className="space-y-4" aria-label="Nuevo acceso">
             {createFeedback && <p role={createFeedback.error ? "alert" : "status"} className="actv-feedback" data-console-feedback={createFeedback.error ? "error" : "success"}>{createFeedback.text}</p>}
             {pendingUserId && <p role="status" className="text-sm text-amber-800">La cuenta está pendiente de activación. Reintenta con los mismos datos o complétala desde la lista de personal.</p>}
-            <div className="space-y-1.5">
-              <label className="text-sm font-semibold text-slate-700">Nombre Completo *</label>
-              <input data-actv-field type="text" required aria-label="Nombre completo" value={form.nombre_completo} onChange={(e) => setForm({...form, nombre_completo: e.target.value})} className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3.5 focus:border-slate-400 text-sm font-bold text-slate-900 placeholder:text-slate-400" />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1 flex items-center"><Phone className="w-3 h-3 mr-1.5"/> Teléfono *</label>
-              <input data-actv-field type="tel" required aria-label="Teléfono" value={form.telefono} onChange={(e) => setForm({...form, telefono: e.target.value})} className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3.5 focus:border-slate-400 text-sm font-medium text-slate-900 placeholder:text-slate-400" />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1 flex items-center"><Mail className="w-3 h-3 mr-1.5"/> Correo Electrónico *</label>
-              <input data-actv-field type="email" required aria-label="Correo electrónico" value={form.email} onChange={(e) => setForm({...form, email: e.target.value})} className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3.5 focus:border-slate-400 text-sm font-medium text-slate-900 placeholder:text-slate-400" />
-            </div>
-
-            <label className="flex gap-2 text-sm text-slate-700"><input type="checkbox" checked={useExistingAccount} onChange={e => { setUseExistingAccount(e.target.checked); setPendingUserId(undefined); }} />Usar cuenta existente, sin cambiar su contraseña</label>
-            {!useExistingAccount && <div className="grid grid-cols-1 gap-4 pt-2">
-              <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1 flex items-center"><Lock className="w-3 h-3 mr-1.5"/> Contraseña *</label>
-                <input data-actv-field type="password" required minLength={8} aria-label="Contraseña" value={form.password} onChange={(e) => setForm({...form, password: e.target.value})} className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3.5 focus:border-slate-400 text-sm font-mono tracking-widest text-slate-900 placeholder:text-slate-400" placeholder="••••••••" />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1 flex items-center"><Lock className="w-3 h-3 mr-1.5"/> Repetir Contraseña *</label>
-                <input data-actv-field type="password" required minLength={8} aria-label="Repetir contraseña" value={form.confirmPassword} onChange={(e) => setForm({...form, confirmPassword: e.target.value})} className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3.5 focus:border-slate-400 text-sm font-mono tracking-widest text-slate-900 placeholder:text-slate-400" placeholder="••••••••" />
-              </div>
-            </div>
-
-            }
+            <fieldset className="grid gap-3" disabled={enviando}>
+              <legend className="sr-only">Datos del acceso</legend>
+              <label className="grid gap-1 text-sm font-semibold">Nombre completo
+                <input className="actv-control" type="text" required aria-label="Nombre completo" value={form.nombre_completo} onChange={e => setForm({...form, nombre_completo: e.target.value})}/>
+              </label>
+              <label className="grid gap-1 text-sm font-semibold">Teléfono
+                <input className="actv-control" type="tel" required aria-label="Teléfono" value={form.telefono} onChange={e => setForm({...form, telefono: e.target.value})}/>
+              </label>
+              <label className="grid gap-1 text-sm font-semibold">Correo electrónico
+                <input className="actv-control" type="email" required aria-label="Correo electrónico" disabled={Boolean(pendingUserId)} value={form.email} onChange={e => setForm({...form, email: e.target.value})}/>
+              </label>
+              <label className="actv-choice"><input type="checkbox" checked={useExistingAccount} disabled={Boolean(pendingUserId)} onChange={e => {
+                setUseExistingAccount(e.target.checked);
+                setForm(previous => ({ ...previous, password: '', confirmPassword: '' }));
+              }}/><span>Usar cuenta existente, sin cambiar su contraseña</span></label>
+              {!useExistingAccount && <div className="grid gap-3">
+                <label className="grid gap-1 text-sm font-semibold">Contraseña
+                  <input className="actv-control" type="password" required minLength={8} autoComplete="new-password" aria-label="Contraseña" value={form.password} onChange={e => setForm({...form, password: e.target.value})}/>
+                </label>
+                <label className="grid gap-1 text-sm font-semibold">Repetir contraseña
+                  <input className="actv-control" type="password" required minLength={8} autoComplete="new-password" aria-label="Repetir contraseña" value={form.confirmPassword} onChange={e => setForm({...form, confirmPassword: e.target.value})}/>
+                </label>
+              </div>}
+            </fieldset>
             <div className="pt-4 border-t border-slate-100 mt-2 space-y-1.5">
               <label className="text-sm font-semibold text-slate-700">Rol de Usuario *</label>
               <div className="relative group">
-                <select data-actv-field aria-label="Rol operativo" value={form.rol} onChange={(e) => setForm({...form, rol: e.target.value, eventos_asignados: []})} className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3.5 focus:border-slate-400 text-sm font-black text-slate-900 appearance-none cursor-pointer">
+                <select className="actv-control" aria-label="Rol operativo" disabled={enviando} value={form.rol} onChange={e => setForm({...form, rol: e.target.value, eventos_asignados: scopedRole(e.target.value) ? form.eventos_asignados : []})}>
                   <option value="Cajero">Cajero</option>
                   <option value="PDV ACTV">PDV ACTV</option>
                   <option value="Moderador">Moderador de carrera</option>
                   <option value="Administrador">Administrador</option>
                 </select>
-                <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
               </div>
               <p className="text-sm text-slate-700">{roleDescriptions[form.rol]}</p>
             </div>
 
             {/* SECCIÓN REACTIVA DE ASIGNACIÓN DE EVENTOS (AUTO-ADD) */}
             {(form.rol === 'Moderador' || form.rol === 'Cajero') && (
-              <div className="animate-in slide-in-from-top-2 bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-3 mt-4">
-                <label className="block text-[10px] font-black text-slate-700 uppercase tracking-wider">Asignar Eventos Permitidos</label>
+              <div className="space-y-3 pt-3 border-t border-[var(--actv-rule)]">
+                <label className="block text-sm font-semibold">Carreras asignadas</label>
 
                 <div className="relative">
-                  <select data-actv-field aria-label="Añadir carrera a las asignaciones del usuario nuevo"
+                  <select className="actv-control" aria-label="Añadir carrera a las asignaciones del usuario nuevo"
                     value=""
+                    disabled={enviando}
                     onChange={(e) => addEvento(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl p-3 focus:border-slate-400 text-xs font-bold text-slate-600 appearance-none cursor-pointer"
                   >
                     <option value="" disabled>Añadir carrera a la lista...</option>
                     {eventos?.map((ev) => (
-                      <option key={ev.id} value={ev.id}>{ev.nombre_carrera}</option>
+                      <option key={ev.id} value={ev.id} disabled={form.eventos_asignados.includes(ev.id)}>{ev.nombre_carrera}</option>
                     ))}
                   </select>
-                  <PlusCircle className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
                 </div>
 
                 <div className="flex flex-wrap gap-2 pt-1">
@@ -298,9 +320,9 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
                   {form.eventos_asignados.map(id => {
                     const evt = eventos?.find((e) => e.id === id);
                     return evt ? (
-                      <span key={id} className="bg-slate-900 text-white text-[10px] font-bold px-2.5 py-1.5 rounded-lg flex items-center shadow-sm animate-in zoom-in duration-200">
+                      <span key={id} className="flex items-center gap-1 border border-[var(--actv-rule)] rounded px-2 py-1 text-sm">
                         {evt.nombre_carrera}
-                        <button data-actv-command="icon" type="button" aria-label={`Quitar la carrera ${evt.nombre_carrera}`} onClick={() => removeEvento(id)} className="ml-1">
+                        <button data-actv-command="icon" type="button" disabled={enviando} aria-label={`Quitar la carrera ${evt.nombre_carrera}`} onClick={() => removeEvento(id)} className="ml-1">
                           <X className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                       </span>
@@ -313,6 +335,10 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
             <button data-actv-command="primary" type="submit" disabled={enviando} className="w-full mt-6">
               {enviando ? 'Procesando...' : pendingUserId ? 'Completar Acceso' : 'Crear Acceso'}
             </button>
+            {pendingUserId && <button data-actv-command="text" type="button" disabled={enviando} onClick={() => {
+              setPendingUserId(undefined); setForm(emptyForm); setUseExistingAccount(false);
+              setCreateFeedback({text:'La cuenta pendiente sigue disponible en la lista de personal.',error:false});
+            }}>Cerrar preparación</button>}
           </form>
         </details>
 
@@ -320,22 +346,22 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
         {/* COLUMNA DER: LISTADO Y CONTROL                            */}
         {/* ========================================================= */}
         <div data-console-staff-list>
-          {listError && <div role="alert" className="text-sm text-red-700">{listError} <button data-actv-command="text" type="button" onClick={()=>void cargarUsuarios()}>Reintentar</button></div>}
-          <div className="relative group">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400 group-focus-within:text-slate-900 transition-colors" />
-            <input data-actv-field
-              type="text"
+          {listError && <div role="alert" className="actv-feedback" data-console-feedback="error">{listError} <button data-actv-command="text" type="button" onClick={()=>void cargarUsuarios()}>Reintentar</button></div>}
+          <div className="flex flex-wrap items-center gap-2">
+            <input className="actv-control min-w-0 flex-[1_1_15rem]"
+              type="search"
               aria-label="Buscar personal por nombre, rol o correo"
               placeholder="Buscar nombre, rol o correo"
-              className="w-full bg-white border border-slate-200 p-4 pl-12 rounded-3xl text-sm shadow-sm focus:border-slate-400 text-slate-900 placeholder:text-slate-400 font-medium"
               onChange={(e) => setBusqueda(e.target.value)}
             />
+            <button data-actv-command="text" type="button" disabled={enviando || listLoading} onClick={() => void cargarUsuarios()}>Actualizar</button>
           </div>
 
           <div data-console-staff-rows>
-            {visibleStaff.map((u) => {
-              const rL = u.rol?.toLowerCase() ?? "";
-              const rolUI = !u.staff_active ? (u.staff_pending ? 'Pendiente de activación' : 'Sin acceso') : rL.includes('admin') ? 'Administrador' : rL.includes('pdv') ? 'PDV ACTV' : rL.includes('moderad') ? 'Moderador' : 'Cajero';
+            {listLoading && <p role="status" className="py-3 text-sm text-slate-600">Consultando accesos de personal…</p>}
+            {!listLoading && !listError && <p className="py-2 text-sm text-slate-600">{visibleStaff.length} {visibleStaff.length === 1 ? 'cuenta' : 'cuentas'}</p>}
+            {!listLoading && !listError && visibleStaff.map((u) => {
+              const rolUI = staffStatus(u);
               const awaitingAssignment = Boolean(u.staff_active && ['Moderador','Cajero'].includes(rolUI) && !u.eventos_asignados?.length);
 
               return (
@@ -377,10 +403,9 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
 
               </div>
             )})}
-            {visibleStaff.length === 0 && (
-              <div className="p-10 text-center bg-white rounded-3xl ring-1 ring-slate-200">
-                <UserCog className="w-10 h-10 text-slate-200 mx-auto mb-3" />
-                <p className="text-slate-400 font-bold tracking-tight">{usuarios.length ? "No hay resultados. Prueba con otro nombre, rol o correo." : "No hay usuarios registrados aún."}</p>
+            {!listLoading && !listError && visibleStaff.length === 0 && (
+              <div className="py-5 border-t border-[var(--actv-rule)]">
+                <p className="text-sm text-slate-600">{usuarios.length ? "No hay resultados. Prueba con otro nombre, rol o correo." : "No hay usuarios registrados aún."}</p>
               </div>
             )}
           </div>
@@ -398,45 +423,37 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
             <header data-console-dialog-heading><div data-console-dialog-title><UserCog size={23} aria-hidden="true" /><div><h3 id="staff-edit-heading">Editar acceso</h3><p>{editando.email}</p></div></div><button data-actv-command="secondary" data-console-dialog-close type="button" aria-label="Cerrar edición de acceso" onClick={() => editDialog.current?.close()} disabled={enviando}><X size={18} aria-hidden="true" /> Cerrar</button></header>
             <form data-console-dialog-body onSubmit={guardarEdicion} className="space-y-5">
               {editError && <p role="alert" className="actv-feedback" data-console-feedback="error">{editError}</p>}
-              <div className="space-y-1.5">
-                <label className="text-sm font-semibold text-slate-700">Nombre Completo</label>
-                <input data-actv-field required aria-label="Nombre completo" value={formEdit.nombre_completo} onChange={(e) => setFormEdit({...formEdit, nombre_completo: e.target.value})} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-slate-900 font-bold focus:border-slate-400 text-sm" />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-sm font-semibold text-slate-700">Teléfono</label>
-                <input data-actv-field type="tel" required aria-label="Teléfono" value={formEdit.telefono} onChange={(e) => setFormEdit({...formEdit, telefono: e.target.value})} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-slate-900 focus:border-slate-400 text-sm font-medium" />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-sm font-semibold text-slate-700">Rol Operativo</label>
-                <div className="relative">
-                  <select data-actv-field aria-label="Rol operativo" value={formEdit.rol} onChange={(e) => setFormEdit({...formEdit, rol: e.target.value, eventos_asignados: []})} className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl font-bold text-slate-900 appearance-none cursor-pointer focus:border-slate-400 text-sm">
+              <fieldset className="grid gap-4" disabled={enviando}>
+                <legend className="sr-only">Datos y permisos</legend>
+                <label className="grid gap-1 text-sm font-semibold">Nombre completo
+                  <input className="actv-control" required aria-label="Nombre completo" value={formEdit.nombre_completo} onChange={e => setFormEdit({...formEdit, nombre_completo: e.target.value})}/>
+                </label>
+                <label className="grid gap-1 text-sm font-semibold">Teléfono
+                  <input className="actv-control" type="tel" required aria-label="Teléfono" value={formEdit.telefono} onChange={e => setFormEdit({...formEdit, telefono: e.target.value})}/>
+                </label>
+                <label className="grid gap-1 text-sm font-semibold">Rol operativo
+                  <select className="actv-control" aria-label="Rol operativo" value={formEdit.rol} onChange={e => setFormEdit({...formEdit, rol: e.target.value, eventos_asignados: scopedRole(e.target.value) ? formEdit.eventos_asignados : []})}>
                     <option value="Cajero">Cajero</option>
                     <option value="PDV ACTV">PDV ACTV</option>
                     <option value="Moderador">Moderador de carrera</option>
                     <option value="Administrador">Administrador</option>
                   </select>
-                  <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
-                </div>
+                </label>
                 <p className="text-sm text-slate-700">{roleDescriptions[formEdit.rol]}</p>
-              </div>
 
               {/* ASIGNACIÓN AUTO-ADD (EDICIÓN) */}
               {(formEdit.rol === 'Moderador' || formEdit.rol === 'Cajero') && (
-                <div className="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-3 mt-4">
-                  <label className="block text-[10px] font-black text-slate-700 uppercase tracking-widest">Eventos Asignados</label>
+                <div className="space-y-3 pt-3 border-t border-[var(--actv-rule)]">
+                  <label className="block text-sm font-semibold">Carreras asignadas</label>
 
                   <div className="relative">
-                    <select data-actv-field aria-label="Añadir carrera a las asignaciones del usuario"
+                    <select className="actv-control" aria-label="Añadir carrera a las asignaciones del usuario"
                       value=""
                       onChange={(e) => addEventoEdit(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded-xl p-3 text-xs text-slate-600 appearance-none cursor-pointer focus:border-slate-400 font-bold"
                     >
                       <option value="" disabled>Añadir carrera a la lista...</option>
-                      {eventos?.map((ev) => <option key={ev.id} value={ev.id}>{ev.nombre_carrera}</option>)}
+                      {eventos?.map((ev) => <option key={ev.id} value={ev.id} disabled={formEdit.eventos_asignados.includes(ev.id)}>{ev.nombre_carrera}</option>)}
                     </select>
-                    <PlusCircle className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
                   </div>
 
                   <div data-console-assignment>
@@ -454,18 +471,13 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
               )}
 
               {/* RECUPERACIÓN DE CONTRASEÑA */}
-              <div className="pt-5 mt-6 border-t border-slate-100">
-                <label className="text-[10px] font-bold text-slate-400 uppercase mb-1.5 flex items-center tracking-wider pl-1"><Lock className="w-3 h-3 mr-1.5"/> Cambiar contraseña (opcional)</label>
-                <input data-actv-field
-                  type="password"
-                  minLength={8}
+              <label className="grid gap-1 text-sm font-semibold pt-3 border-t border-[var(--actv-rule)]">Cambiar contraseña (opcional)
+                <input className="actv-control" type="password" minLength={8} autoComplete="new-password"
                   aria-label="Nueva contraseña (opcional)" value={formEdit.nueva_contrasena}
-                  onChange={(e) => setFormEdit({...formEdit, nueva_contrasena: e.target.value})}
-                  placeholder="Escribe para cambiarla..."
-                  className="w-full bg-slate-50 border border-slate-200 p-3.5 rounded-xl font-mono tracking-widest text-slate-900 placeholder:text-slate-400 text-sm focus:border-slate-400"
-                />
-                <p className="text-sm text-slate-600 mt-2">Si la dejas en blanco, conservará la contraseña actual intacta.</p>
-              </div>
+                  onChange={e => setFormEdit({...formEdit, nueva_contrasena: e.target.value})}/>
+                <span className="text-sm font-normal text-slate-600">Si la dejas en blanco, se conserva la contraseña actual.</span>
+              </label>
+              </fieldset>
 
               <button data-actv-command="primary" type="submit" disabled={enviando} className="w-full mt-6">
                 {enviando ? 'Guardando...' : 'Guardar Cambios'}

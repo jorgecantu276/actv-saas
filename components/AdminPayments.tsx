@@ -52,6 +52,7 @@ type Health = {
   counts: { captured_without_eligible_folios: number; failed_payouts: number };
   backlog?: { provider_orders_overdue: number; orders_require_review: number; mercadopago_lookup_unmatched_overdue: number };
   backlog_queue?: { total: number; orders: { order_id: string; created_at: string; payment_provider: string;
+    event_name?: string; amount?: number; currency?: string;
     expired: boolean; review: boolean; mp_pending: boolean; mp_unmatched: boolean }[] };
   webhooks: {
     pending: number; overdue: number; failed: number;
@@ -367,7 +368,7 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
     }
     void run(async () => {
       setSelection(null);
-      await load({ ...filters, search: view === 'list' ? reference.trim() : '' }, 0);
+      await load({ ...filters, search: view === 'list' ? filters.search.trim() : '' }, 0);
       if (view === 'list') setLookup(null);
       setSelection(null);
     });
@@ -439,7 +440,7 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
   const eventResults = Boolean(lookup && 'eventId' in lookup.query);
   const scopedEventId = initialQuery && 'eventId' in initialQuery ? initialQuery.eventId : null;
   const periodSummary = [dateRange(applied), isList && applied.channel && channels[applied.channel],
-    isList && applied.state && states[applied.state]].filter(Boolean).join(' · ');
+    isList && applied.state && states[applied.state], isList && applied.search].filter(Boolean).join(' · ');
   const detailPanel = selection && <PaymentDetails key={selection.payment.id} selection={selection} loading={loading} stale={detailStale}
     close={closePayment} sendRefund={sendRefund} refresh={() => void run(() => refreshPayment(selection.payment))} />;
   return <div className={actvDisplay.variable + ' ' + styles.workspace} data-actv-page-shell data-actv-december data-actv-motion data-actv-console="payments">
@@ -451,7 +452,6 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
     <main id="contenido-pagos" tabIndex={-1} className={styles.main} data-actv-entry aria-labelledby="admin-payment-title">
       <div data-console-layout>
       <aside data-console-sidebar data-mobile-open="true" aria-label="Navegación financiera">
-        <div data-console-identity><strong>Conciliación financiera</strong></div>
       <nav data-console-nav aria-label="Operaciones de pagos">
         <button type="button" data-actv-nav-item aria-pressed={isList} disabled={loading}
           onClick={() => { if (!isList) void changeView('list'); }}>
@@ -518,6 +518,7 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
           <label>Desde<input className="actv-control" type="date" lang="es-MX" required value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} /></label>
           <label>Hasta<input className="actv-control" type="date" lang="es-MX" required value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} /></label>
           {isList && <>
+            <label>Nombre de carrera<input className="actv-control" type="search" maxLength={120} value={filters.search} onChange={e => setFilters({ ...filters, search: e.target.value })} /></label>
             <div className={styles.filterField}><label htmlFor="period-payment-method">Método</label>
             <select id="period-payment-method" className="actv-control" value={filters.channel} onChange={(e) => setFilters({ ...filters, channel: e.target.value })}>
               <option value="">Todos</option>{Object.entries(channels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -528,7 +529,6 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
             </select></div>
           </>}
           <button data-actv-command="secondary" className={styles.filterButton} type="submit" disabled={loading}>Aplicar filtros</button>
-          {isList && <p className={styles.filterHint}>Para buscar por nombre de carrera, escríbelo arriba y aplica estos filtros.</p>}
         </form>}
       </details>
       </aside>
@@ -563,7 +563,7 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
           setReference('');
           setEventState(appliedEventState);
           filterEventPayments(scopedEventId, appliedEventState);
-        } else void run(async () => { await load(applied, 0); setReference(applied.search); setLookup(null); setSelection(null); });
+        } else void run(async () => { await load(applied, 0); setReference(''); setLookup(null); setSelection(null); });
       }}>{scopedEventId ? 'Volver a la carrera' : 'Volver al periodo'}</button>}</div>}
 
       <div className={styles.activity} data-split={Boolean(selection)}>
@@ -781,23 +781,28 @@ function HealthPanel({ liveMode, disabled, onInspect }: {
     {health && <>
       {backlog && queue ? <section className={styles.register} aria-labelledby="pending-payment-queue">
         <h2 id="pending-payment-queue" className={styles.tableTitle}>Pagos por resolver <span className={styles.queueCount}>{queue.total}</span></h2>
-        <p className={styles.guidance}>{backlog.provider_orders_overdue} pagos vencidos · {backlog.orders_require_review} pedidos en revisión · {backlog.mercadopago_lookup_unmatched_overdue} intentos de Mercado Pago sin localizar.</p>
+        <p className={styles.guidance}>{backlog.provider_orders_overdue} {backlog.provider_orders_overdue === 1 ? 'pago vencido' : 'pagos vencidos'} · {backlog.orders_require_review} {backlog.orders_require_review === 1 ? 'pedido' : 'pedidos'} en revisión · {backlog.mercadopago_lookup_unmatched_overdue} {backlog.mercadopago_lookup_unmatched_overdue === 1 ? 'intento' : 'intentos'} de Mercado Pago sin localizar.</p>
         {queue.orders.length > 0 ? <>
-          <p className={styles.guidance}>Consulta el pago original y su estado con el proveedor antes de volver a cobrar, entregar folios o devolver dinero. Se muestran hasta 20 pedidos, empezando por los más antiguos.</p>
-          <div className={styles.healthGroups}>
-            <ul>{queue.orders.map(order => <li key={order.order_id}>
-              <div><strong>{order.payment_provider === 'mercadopago' ? 'Mercado Pago' : order.payment_provider === 'stripe' ? 'Stripe' : 'Efectivo'}</strong>
-                <p>{[order.review && 'Revisión necesaria', order.expired && 'Confirmación vencida',
-                  order.mp_unmatched ? 'Pago sin localizar' : order.mp_pending && 'Intento en seguimiento'].filter(Boolean).join(' · ')}</p>
-                <details><summary data-actv-disclosure>Ver referencia</summary><code>{order.order_id}</code></details>
-              </div>
-              <div className={styles.incidentAction}>
-                <time dateTime={order.created_at}>{formatDate(order.created_at, time)}</time>
-                <button data-actv-command="text" type="button" className={styles.iconButton} disabled={disabled || error}
-                  onClick={event => onInspect(order.order_id, event.currentTarget)}>Abrir pago</button>
-              </div>
-            </li>)}</ul>
-          </div>
+          <p className={styles.guidance}>Consulta el pago original antes de volver a cobrar, entregar folios o devolver dinero.</p>
+          <ul className={styles.incidentLedger}>{queue.orders.map(order => <li key={order.order_id}>
+            <div className={styles.incidentIdentity}>
+              <strong id={`incident-order-${order.order_id}`}>{order.event_name || 'Pedido ' + order.order_id.slice(-8)}</strong>
+              <span>{order.payment_provider === 'mercadopago' ? 'Mercado Pago' : order.payment_provider === 'stripe' ? 'Stripe' : 'Efectivo'} · Pedido <code>{order.order_id.slice(-8)}</code></span>
+              <time dateTime={order.created_at}>{formatDate(order.created_at, time)}</time>
+            </div>
+            <div className={styles.incidentStatus}>
+              {[order.review && 'Revisión necesaria', order.expired && 'Confirmación vencida',
+                order.mp_unmatched ? 'Pago sin localizar' : order.mp_pending && 'Intento en seguimiento'].filter(Boolean).map(label => <span key={String(label)}>{label}</span>)}
+            </div>
+            <div className={styles.incidentAmount}>
+              <strong>{order.amount != null ? money(order.amount, order.currency ?? 'mxn') : '—'}</strong>
+              <small>Importe del pedido</small>
+            </div>
+            <button data-actv-command="text" type="button" className={styles.rowAction} disabled={disabled || error}
+              aria-describedby={`incident-order-${order.order_id}`}
+              onClick={event => onInspect(order.order_id, event.currentTarget)}>Abrir pago <ChevronRight size={15} aria-hidden="true" /></button>
+          </li>)}</ul>
+          <footer className={styles.tableFooter}>{queue.orders.length} de {queue.total} pedidos · Más antiguos primero</footer>
         </> : <p className={styles.guidance}>No hay pedidos en esta cola de recuperación.</p>}
       </section> : <p role="status" className={styles.guidance}>No se pudo comprobar la cola de pagos por resolver. Actualiza la consulta.</p>}
       <dl className={`${styles.ledger} ${styles.healthLedger}`}>
@@ -817,7 +822,7 @@ function HealthPanel({ liveMode, disabled, onInspect }: {
             </div>
             <div className={styles.incidentAction}>
               <time dateTime={row.date}>{formatDate(row.date, time)}</time>
-              {'orderId' in row && typeof row.orderId === 'string' && <button data-actv-command="text" type="button" className={styles.iconButton} disabled={disabled}
+              {'orderId' in row && typeof row.orderId === 'string' && <button data-actv-command="text" type="button" className={styles.iconButton} disabled={disabled || error}
                 onClick={(event) => { if (typeof row.orderId === 'string') onInspect(row.orderId, event.currentTarget); }}>Abrir pago</button>}
             </div>
           </li>)}</ul>
@@ -1000,7 +1005,9 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh, stale 
     </p>}
     <button data-actv-command="text" type="button" className={styles.iconButton} onClick={refresh} disabled={loading}>{loading ? 'Actualizando…' : 'Actualizar detalle'}</button>
     <details className={styles.detailId}><summary data-actv-disclosure><ReceiptText size={18} aria-hidden="true" /> Ver referencia del pago</summary>
-      <code>{payment.provider_payment_id ?? payment.id}</code>
+      <dl className={styles.referenceFacts}><div><dt>Pedido ACTV</dt><dd><code>{payment.id}</code></dd></div>
+        {payment.provider_payment_id && <div><dt>Referencia del proveedor</dt><dd><code>{payment.provider_payment_id}</code></dd></div>}
+      </dl>
     </details>
     {!!details.mercadoPagoReconciliation?.length && <section aria-label="Conciliación de Mercado Pago">
       <h3>Conciliación de Mercado Pago</h3>

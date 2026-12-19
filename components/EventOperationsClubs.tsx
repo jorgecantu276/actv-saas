@@ -15,6 +15,7 @@ type Club = ClubFields & { id: number; total_atletas: number };
 type Member = { id: string; nombre: string; apellido: string; telefono: string | null;
   club: string | null; talla_playera: string | null; genero: string | null };
 type Page<T> = { total: number; rows: T[] };
+type PageResult<T> = { key: string; page: Page<T> | null; error: string };
 const pageSize = 25;
 const empty: ClubFields = { nombre: '', responsable1: '', telefono1: '', responsable2: '', telefono2: '',
   logo_url: '', facebook_url: '', instagram_url: '', web_url: '' };
@@ -34,9 +35,8 @@ export default function EventOperationsClubs({ manager = false }: { manager?: bo
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('az');
   const [offset, setOffset] = useState(0);
-  const [result, setResult] = useState<Page<Club> | null>(null);
+  const [listResult, setListResult] = useState<PageResult<Club> | null>(null);
   const [refresh, setRefresh] = useState(0);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [form, setForm] = useState<ClubFields>(empty);
@@ -53,16 +53,21 @@ export default function EventOperationsClubs({ manager = false }: { manager?: bo
   }, [selected]);
   const [memberQuery, setMemberQuery] = useState('');
   const [memberOffset, setMemberOffset] = useState(0);
-  const [members, setMembers] = useState<Page<Member> | null>(null);
-  const [membersLoading, setMembersLoading] = useState(false);
-  const [memberError, setMemberError] = useState('');
+  const [memberResult, setMemberResult] = useState<PageResult<Member> | null>(null);
   const [exporting, setExporting] = useState(false);
   const exportController = useRef<AbortController | null>(null);
+  const listKey = JSON.stringify([query, sort, offset, refresh]);
+  const memberKey = JSON.stringify([selected?.id, memberQuery, memberOffset, refresh]);
+  const loading = listResult?.key !== listKey;
+  const result = loading ? null : listResult.page;
+  const listError = loading ? '' : listResult.error;
+  const membersLoading = memberResult?.key !== memberKey;
+  const members = membersLoading ? null : memberResult.page;
+  const memberError = membersLoading ? '' : memberResult.error;
 
   useEffect(() => {
     const controller = new AbortController();
     const timer = setTimeout(() => {
-    setLoading(true); setError('');
     void (async () => {
       try {
         const { data, error: failure } = await supabase.rpc('actv_operations_clubs', {
@@ -70,20 +75,25 @@ export default function EventOperationsClubs({ manager = false }: { manager?: bo
         }).abortSignal(controller.signal);
         if (controller.signal.aborted) return;
         if (failure) throw failure;
-        setResult(data as Page<Club>);
+        const page = data as Page<Club>;
+        const lastOffset = Math.max(0, Math.floor((page.total - 1) / pageSize) * pageSize);
+        if (offset > lastOffset) {
+          setOffset(lastOffset);
+          return;
+        }
+        setListResult({ key: listKey, page, error: '' });
       } catch (failure) {
-        if (!controller.signal.aborted) { setResult(null); setError((failure as { message?: string }).message || 'No se pudo cargar el directorio.'); }
-      } finally { if (!controller.signal.aborted) setLoading(false); }
+        if (!controller.signal.aborted) setListResult({ key: listKey, page: null, error: (failure as { message?: string }).message || 'No se pudo cargar el directorio.' });
+      }
     })();
     }, 180);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [query, sort, offset, refresh]);
+  }, [query, sort, offset, listKey]);
 
   useEffect(() => {
     if (!selected) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
-    setMembersLoading(true); setMembers(null); setMemberError('');
     void (async () => {
       try {
         const { data, error: failure } = await supabase.rpc('actv_operations_club_members', {
@@ -91,14 +101,20 @@ export default function EventOperationsClubs({ manager = false }: { manager?: bo
         }).abortSignal(controller.signal);
         if (controller.signal.aborted) return;
         if (failure) throw failure;
-        setMembers(data as Page<Member>);
+        const page = data as Page<Member>;
+        const lastOffset = Math.max(0, Math.floor((page.total - 1) / pageSize) * pageSize);
+        if (memberOffset > lastOffset) {
+          setMemberOffset(lastOffset);
+          return;
+        }
+        setMemberResult({ key: memberKey, page, error: '' });
       } catch (failure) {
-        if (!controller.signal.aborted) setMemberError((failure as { message?: string }).message || 'No se pudieron cargar los integrantes.');
-      } finally { if (!controller.signal.aborted) setMembersLoading(false); }
+        if (!controller.signal.aborted) setMemberResult({ key: memberKey, page: null, error: (failure as { message?: string }).message || 'No se pudieron cargar los integrantes.' });
+      }
     })();
     }, 180);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [selected, memberQuery, memberOffset, refresh]);
+  }, [selected, memberQuery, memberOffset, memberKey]);
   useEffect(() => () => exportController.current?.abort(), []);
 
   async function save(event: FormEvent) {
@@ -124,7 +140,7 @@ export default function EventOperationsClubs({ manager = false }: { manager?: bo
       const { data, error: failure } = await supabase.rpc('actv_delete_club', { p_club_id: club.id });
       if (failure || data !== true) throw new Error('No se confirmó la eliminación. Actualiza el directorio y revisa tus permisos.');
       if (selected?.id === club.id) setSelected(null);
-      if (editing === club.id) { setEditing(null); setForm(empty); }
+      if (editing === club.id) { setEditing(null); setForm(empty); closeEditor(); }
       setMessage('Club retirado del directorio; perfiles e inscripciones conservados.');
       setRefresh(value => value + 1);
     } catch (failure) { throw new Error((failure as { message?: string }).message || 'No se pudo confirmar la eliminación. Actualiza el directorio.'); }
@@ -208,11 +224,12 @@ export default function EventOperationsClubs({ manager = false }: { manager?: bo
       </div>
     </details>
     {loading && <p role="status">Consultando clubes…</p>}
+    {listError && <p role="alert" className="actv-feedback" data-console-feedback="error">{listError} <button data-actv-command="text" type="button" onClick={() => setRefresh(value => value + 1)}>Reintentar</button></p>}
     <div className={selected ? "grid items-start gap-5 xl:grid-cols-2" : "space-y-4"}>
       <div className="order-last space-y-3 xl:order-first">
     {result && <>
       <p className="text-sm text-slate-600">{result.total} {result.total === 1 ? 'club encontrado' : 'clubes encontrados'} · página {Math.floor(offset / pageSize) + 1}</p>
-      {!result.rows.length && <p>No hay clubes en esta página.</p>}
+      {!result.rows.length && <p>{query.trim() ? 'No encontramos clubes con ese nombre o responsable.' : 'No hay clubes en el directorio.'}</p>}
       <ul className="divide-y divide-slate-200 border border-slate-200">{result.rows.map(club => <li key={club.id} className={selected?.id === club.id ? "space-y-2 bg-slate-50 px-4 py-3" : "space-y-2 px-4 py-3"}>
         <div className="flex items-start gap-3">
           {safeUrl(club.logo_url) && <img src={safeUrl(club.logo_url)} alt={`Logo de ${club.nombre}`} width={64} height={64} className="h-16 w-16 rounded-lg object-contain" />}
@@ -222,7 +239,7 @@ export default function EventOperationsClubs({ manager = false }: { manager?: bo
             <div className="flex flex-wrap gap-3 text-sm">{(['facebook_url', 'instagram_url', 'web_url'] as const).map(key => safeUrl(club[key]) && <a key={key} href={safeUrl(club[key])} target="_blank" rel="noopener noreferrer" className="underline">{labels[key]}</a>)}</div>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2"><button data-actv-command="secondary" aria-expanded={selected?.id === club.id} type="button" className={button} disabled={loading || busy} onClick={event => { if (selected?.id === club.id) { membersHeading.current?.focus(); return; } memberOpener.current = event.currentTarget; setSelected(club); setMembers(null); setMembersLoading(true); setMemberError(''); setMemberQuery(''); setMemberOffset(0); }}>Ver integrantes{Number.isFinite(club.total_atletas) ? ' · ' + club.total_atletas : ''}</button>
+        <div className="flex flex-wrap gap-2"><button data-actv-command="secondary" aria-expanded={selected?.id === club.id} type="button" className={button} disabled={loading || busy} onClick={event => { if (selected?.id === club.id) { membersHeading.current?.focus(); return; } memberOpener.current = event.currentTarget; setSelected(club); setMemberResult(null); setMemberQuery(''); setMemberOffset(0); }}>Ver integrantes{Number.isFinite(club.total_atletas) ? ' · ' + club.total_atletas : ''}</button>
           <button data-actv-command="text" type="button" className={button} disabled={loading || busy} onClick={() => edit(club)}>Editar</button>
           {manager && <button data-actv-command="danger" type="button" className={button} disabled={loading || busy} onClick={() => setDeleteClub(club)}>Eliminar del directorio</button>}
         </div>
@@ -234,8 +251,9 @@ export default function EventOperationsClubs({ manager = false }: { manager?: bo
     {selected && <section className="order-first space-y-3 border border-slate-200 bg-white p-4 xl:order-last xl:sticky xl:top-4" aria-label={`Integrantes de ${selected.nombre}`}>
       <div className="flex items-center justify-between gap-3"><h3 ref={membersHeading} tabIndex={-1} className="font-semibold text-base">Integrantes de {selected.nombre}</h3><button data-actv-command="text" type="button" className={button} onClick={() => { setSelected(null); memberOpener.current?.focus(); }}>Cerrar integrantes</button></div>
       <label className="block text-sm">Buscar nombre o teléfono<input type="search" maxLength={120} className={field} value={memberQuery} onChange={event => { setMemberQuery(event.target.value); setMemberOffset(0); }} /></label>
-      {membersLoading && <p role="status">Consultando integrantes…</p>}{memberError && <p role="alert" className="text-red-800">{memberError}</p>}
+      {membersLoading && <p role="status">Consultando integrantes…</p>}{memberError && <p role="alert" className="actv-feedback" data-console-feedback="error">{memberError} <button data-actv-command="text" type="button" onClick={() => setRefresh(value => value + 1)}>Reintentar</button></p>}
       {members && <><p className="text-sm">{members.total} integrantes encontrados · página {Math.floor(memberOffset / pageSize) + 1}</p>
+        {!members.rows.length && <p className="text-sm text-slate-600">{memberQuery.trim() ? 'No encontramos integrantes con ese nombre o teléfono.' : 'Este club todavía no tiene integrantes registrados.'}</p>}
         <ul className="divide-y divide-slate-200">{members.rows.map(member => <li key={member.id} className="py-3">
           <p className="font-semibold">{member.nombre} {member.apellido}</p><p className="text-sm">Talla: {member.talla_playera || 'Sin dato'} · Género: {member.genero || 'Sin dato'}</p>
           {member.telefono && <div className="mt-1 flex gap-3 text-sm"><a href={`tel:${member.telefono.replace(/[^+\d]/g, '')}`} className="underline">Llamar: {member.telefono}</a>

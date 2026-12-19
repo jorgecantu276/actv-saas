@@ -118,9 +118,10 @@ type CajaProps = {
   saleBlock?: string;
   userId: string;
   cart: Cart | null;
+  participantNames: Record<string, string>;
   estimate: number;
   remainingCapacity?: number | null;
-  onLock: (locked: boolean) => void;
+  onLock: (locked: boolean, durable?: boolean) => void;
   onReceipt: (order: StaffOrder, cart: Cart, method: Channel) => void | Promise<void>;
   onDuplicate: (eventId: string, athleteIds: string[]) => Promise<void>;
 };
@@ -128,7 +129,7 @@ export default function CajaCobros(props: CajaProps) {
   const ready = useClientReady();
   return ready ? <CajaBody key={props.userId} {...props} /> : null;
 }
-function CajaBody({ eventId, userId, cart, estimate, remainingCapacity, onLock, onReceipt, onDuplicate, children, saleBlock, receiptLookup }: CajaProps) {
+function CajaBody({ eventId, userId, cart, participantNames, estimate, remainingCapacity, onLock, onReceipt, onDuplicate, children, saleBlock, receiptLookup }: CajaProps) {
   const key = `actv-caja-cobro:${userId}`;
   const [restored] = useState(() => {
     try { const saved = sessionStorage.getItem(key); return { draft: saved ? JSON.parse(saved) as Draft : null, failed: false }; }
@@ -152,8 +153,15 @@ function CajaBody({ eventId, userId, cart, estimate, remainingCapacity, onLock, 
   const [recoveryId, setRecoveryId] = useState('');
   const [tool, setTool] = useState<'shift' | 'recovery' | 'receipt' | null>(null);
   const shiftPanel = useRef<HTMLElement>(null);
+  const receiptPanel = useRef<HTMLElement>(null);
+  const recoveryPanel = useRef<HTMLElement>(null);
   const orderPanel = useRef<HTMLElement>(null);
   const busy = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const [policyValue, setPolicy] = useState<RegistrationPolicy | null>(null);
   const [policyEvent, setPolicyEvent] = useState<string>();
   const [acceptance, setAcceptance] = useState<Record<string, { notice: boolean; waiver: boolean }>>({});
@@ -176,6 +184,9 @@ function CajaBody({ eventId, userId, cart, estimate, remainingCapacity, onLock, 
   }, [readPolicy]);
 
   const storeDraft = useCallback((value: Draft | null) => {
+    // A different race station may already have opened this retained draft.
+    // Leave its storage alone if the response belongs to an unmounted station.
+    if (!mounted.current) return;
     if (value) sessionStorage.setItem(key, JSON.stringify({
       ...value, order: value.order ? { ...value.order, registrations: undefined } : undefined,
     }));
@@ -198,6 +209,7 @@ function CajaBody({ eventId, userId, cart, estimate, remainingCapacity, onLock, 
     const orders = await supabase.rpc('actv_staff_recent_orders', { p_limit: 30 });
     if (orders.error) throw orders.error;
     setRecent(orders.data as RecoverableOrder[]);
+    return status.data as SalesStatus;
   }, []);
 
   useEffect(() => {
@@ -220,7 +232,7 @@ function CajaBody({ eventId, userId, cart, estimate, remainingCapacity, onLock, 
     return () => clearInterval(timer);
   }, []);
 
-  const run = async (operation: () => Promise<void>) => {
+  const run = async (operation: () => Promise<unknown>) => {
     if (busy.current) return;
     busy.current = true;
     setLoading(true);
@@ -265,6 +277,7 @@ function CajaBody({ eventId, userId, cart, estimate, remainingCapacity, onLock, 
       p_items: current.cart.items,
       p_relay: current.cart.relay,
     });
+    if (!mounted.current) return;
     if (error) {
       // A PostgreSQL statement error rolls back that request. Transport and gateway
       // errors preserve its original key so the operator can recover the same order.
@@ -282,10 +295,6 @@ function CajaBody({ eventId, userId, cart, estimate, remainingCapacity, onLock, 
 
   const prepare = () => void run(async () => {
     if (draft) return createOrder(draft);
-    await readRecovery();
-    const { data, error } = await supabase.rpc('actv_sales_status');
-    if (error) throw error;
-    if ((data as SalesStatus).paused) throw new Error('Las ventas están pausadas. Puedes consultar órdenes y recibos existentes.');
     if (!cart) return;
     if (!policyReady) throw new Error('Consulta los requisitos de inscripción antes de preparar la orden.');
     if (cart.items.some(item => (policy?.notice_version && !acceptance[item.athlete_id]?.notice)
@@ -297,9 +306,21 @@ function CajaBody({ eventId, userId, cart, estimate, remainingCapacity, onLock, 
       ...(consentFor(policy, acceptance[item.athlete_id]?.notice ?? false, acceptance[item.athlete_id]?.waiver ?? false)
         ? { consent: consentFor(policy, acceptance[item.athlete_id]?.notice ?? false, acceptance[item.athlete_id]?.waiver ?? false) } : {}),
     })) };
-    const attempt = { cart: acceptedCart, channel, requestId: crypto.randomUUID() };
-    storeDraft(attempt);
-    await createOrder(attempt);
+    // Freeze the visible selection before an asynchronous preflight so the
+    // basket confirmed by Caja is the same one the cashier saw.
+    onLock(true, false);
+    let saved = false;
+    try {
+      const status = await readRecovery();
+      if (!mounted.current) return;
+      if (status.paused) throw new Error('Las ventas están pausadas. Puedes consultar órdenes y recibos existentes.');
+      const attempt = { cart: acceptedCart, channel, requestId: crypto.randomUUID() };
+      storeDraft(attempt);
+      saved = true;
+      await createOrder(attempt);
+    } finally {
+      if (!saved && mounted.current) onLock(false);
+    }
   });
 
   const refreshOrder = useCallback(async (current: Draft) => {
@@ -390,6 +411,7 @@ function CajaBody({ eventId, userId, cart, estimate, remainingCapacity, onLock, 
   const finish = () => void run(async () => {
     if (!draft?.order) return;
     const { data, error } = await supabase.rpc('actv_staff_order_status', { p_order_id: draft.order.order_id });
+    if (!mounted.current) return;
     if (error) throw error;
     const current = readOrder(data as StaffOrder);
     if (current.state === 'issued' && current.registrations?.length) await onReceipt(current, draft.cart, draft.channel);
@@ -448,12 +470,16 @@ function CajaBody({ eventId, userId, cart, estimate, remainingCapacity, onLock, 
   const shiftOpen = tool === 'shift';
   const recoveryOpen = tool === 'recovery';
   const receiptOpen = tool === 'receipt';
+  const participantCount = draft?.cart.items.length ?? Object.keys(participantNames).length;
+  const missingConsent = cart?.items.some(item =>
+    (policy?.notice_version && !acceptance[item.athlete_id]?.notice)
+    || (policy?.waiver_version && !acceptance[item.athlete_id]?.waiver));
 
   return (
     <div className={station.cashDesk}>
       <div className={station.shiftBar}>
         <div className={station.shiftIdentity}>
-          <span className={station.shiftIcon}><Wallet size={19} aria-hidden="true" /></span>
+          <span className={station.shiftIcon} data-open={Boolean(shift)}><Wallet size={19} aria-hidden="true" /></span>
           <div className={station.shiftStatus}>
             <strong>{shift ? 'Turno abierto' : shiftKnown ? 'Sin turno de efectivo' : 'Turno sin confirmar'}</strong>
             {shift && <span className="tabular-nums">Efectivo esperado {formatMoney(shift.expected)} MXN</span>}
@@ -461,21 +487,21 @@ function CajaBody({ eventId, userId, cart, estimate, remainingCapacity, onLock, 
           {remainingCapacity != null && <div className={station.capacity}><strong>{remainingCapacity}</strong><span>{remainingCapacity === 1 ? 'lugar disponible' : 'lugares disponibles'}</span></div>}
         </div>
         <div className={station.shiftActions}>
-          <button data-actv-command="secondary" type="button" aria-expanded={receiptOpen} aria-controls="caja-receipt" onClick={() => setTool(receiptOpen ? null : 'receipt')}><Printer size={17} aria-hidden="true" /> Reimprimir recibo</button>
+          <button data-actv-command="secondary" type="button" aria-expanded={receiptOpen} aria-controls="caja-receipt" onClick={() => { setTool(receiptOpen ? null : 'receipt'); if (!receiptOpen) requestAnimationFrame(() => receiptPanel.current?.querySelector('input')?.focus()); }}><Printer size={17} aria-hidden="true" /> Reimprimir recibo</button>
           <button data-actv-command={shiftKnown && !shift ? "primary" : "secondary"} data-actv-disclosure type="button" aria-expanded={shiftOpen} aria-controls="caja-turno"
             onClick={() => {setTool(shiftOpen ? null : 'shift');if(!shiftOpen) requestAnimationFrame(() => shiftPanel.current?.focus());}}>{shift ? 'Gestionar turno' : shiftKnown ? 'Abrir turno de efectivo' : 'Consultar turno'} <ChevronDown size={15} data-actv-chevron aria-hidden="true" /></button>
           <button data-actv-command="secondary" data-actv-disclosure type="button" aria-expanded={recoveryOpen} aria-controls="caja-recovery"
-            onClick={() => setTool(recoveryOpen ? null : 'recovery')}>Recuperar orden <ChevronDown size={15} data-actv-chevron aria-hidden="true" /></button>
+            onClick={() => { setTool(recoveryOpen ? null : 'recovery'); if (!recoveryOpen) requestAnimationFrame(() => recoveryPanel.current?.focus()); }}>Recuperar orden <ChevronDown size={15} data-actv-chevron aria-hidden="true" /></button>
         </div>
       </div>
       <p className={closedShift ? 'actv-feedback rounded-lg bg-green-50 p-3 text-sm text-green-900' : 'sr-only'} role="status">
         {closedShift && <>Cierre registrado. Esperado {formatMoney(closedShift.expected)} · contado {formatMoney(closedShift.counted ?? 0)} · diferencia {formatMoney(closedShift.variance ?? 0)}.</>}
       </p>
-      <section id="caja-receipt" hidden={!receiptOpen} aria-label="Reimpresión de recibos" className="rounded-xl border border-[var(--actv-rule)] bg-[var(--actv-control-paper)] p-4">
+      <section id="caja-receipt" ref={receiptPanel} hidden={!receiptOpen} aria-label="Reimpresión de recibos" className={station.counterTool}>
         {receiptLookup}
       </section>
       <section id="caja-turno" ref={shiftPanel} tabIndex={-1} hidden={!shiftOpen} aria-label="Turno de caja"
-        className={`rounded-xl border border-[var(--actv-rule)] bg-[var(--actv-control-paper)] p-4 ${shiftOpen ? 'actv-reveal' : ''}`}>
+        className={station.counterTool}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 className="text-base font-bold">Turno de efectivo</h3>
@@ -485,7 +511,7 @@ function CajaBody({ eventId, userId, cart, estimate, remainingCapacity, onLock, 
           </div>
           <button data-actv-command="text" type="button" disabled={loading} onClick={() => void run(readShift)}>Consultar turno</button>
         </div>
-        {shiftKnown && <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={changeShift}>
+        {shiftKnown && <form className={station.toolForm} onSubmit={changeShift}>
           <label className="text-sm font-semibold text-slate-700">
             {shift ? 'Efectivo contado (MXN)' : 'Fondo de apertura (MXN)'}
             <input className={field} inputMode="decimal" required value={shiftAmount} onChange={event => setShiftAmount(event.target.value)} placeholder="0.00" />
@@ -495,8 +521,8 @@ function CajaBody({ eventId, userId, cart, estimate, remainingCapacity, onLock, 
           </button>
         </form>}
       </section>
-      <section id="caja-recovery" hidden={!recoveryOpen} aria-labelledby="caja-recovery-title"
-        className={`rounded-xl border border-[var(--actv-rule)] bg-[var(--actv-control-paper)] p-4 ${recoveryOpen ? 'actv-reveal' : ''}`}>
+      <section id="caja-recovery" ref={recoveryPanel} tabIndex={-1} hidden={!recoveryOpen} aria-labelledby="caja-recovery-title"
+        className={station.counterTool}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 id="caja-recovery-title" className="text-base font-bold">Recuperar una orden existente</h3>
@@ -505,18 +531,24 @@ function CajaBody({ eventId, userId, cart, estimate, remainingCapacity, onLock, 
           <button data-actv-command="text" type="button" disabled={loading} onClick={() => void run(readRecovery)}>Actualizar órdenes</button>
         </div>
         {draft && <p className="mt-3 text-sm font-semibold text-amber-900">Resuelve la orden abierta antes de recuperar otra.</p>}
-        <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={event => { event.preventDefault(); if (!draft) recover(recoveryId); }}>
+        <form className={station.toolForm} onSubmit={event => { event.preventDefault(); if (!draft) recover(recoveryId); }}>
           <label className="min-w-0 flex-[1_1_16rem] text-sm font-semibold">Identificador de orden a recuperar
             <input className={field} placeholder="Escribe o pega la referencia" value={recoveryId} onChange={event => setRecoveryId(event.target.value)} required disabled={Boolean(draft)} />
           </label>
           <button data-actv-command="secondary" type="submit" disabled={loading || Boolean(draft)}>Recuperar por identificador</button>
         </form>
-        {!!recent.length && <ul aria-label="Órdenes recientes" className="mt-3 divide-y divide-slate-200">{recent.map(item => (
-          <li key={item.order_id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm text-slate-700">
-            <div className="min-w-0"><strong>{orderLabels[item.state]}</strong> · <span className="tabular-nums">{formatMoney(item.amount)}</span> · {item.channel === 'cash' ? 'Efectivo' : 'Terminal'}
-              <p className="break-all text-xs text-slate-600">{item.order_id}{item.cart?.eventId && item.cart.eventId !== eventId && ' · Otra carrera'}</p>
+        <h4 className={station.recentHeading}>Órdenes recientes</h4>
+        {!recent.length && <p className="text-sm text-slate-600">No hay órdenes recientes disponibles para este usuario.</p>}
+        {!!recent.length && <ul aria-label="Órdenes recientes" className={station.recentList}>{recent.map(item => (
+          <li key={item.order_id} className={station.recentRow}>
+            <div className={station.recentIdentity}>
+              <strong>{formatMoney(item.amount)} · {item.channel === 'cash' ? 'Efectivo' : 'Terminal'}</strong>
+              <span>{item.cart?.items?.length ?? 0} participante(s){item.cart?.eventId && item.cart.eventId !== eventId && ' · Otra carrera'}</span>
+              {!!item.registrations?.length && <span>Folios {item.registrations.map(registration => registration.folio_asignado).join(', ')}</span>}
+              <code>{item.order_id}</code>
             </div>
-            <button data-actv-command="text" type="button" disabled={loading || Boolean(draft)} onClick={() => recover(item.order_id)}>Recuperar</button>
+            <p className={station.orderStatus} data-order-state={item.state}><span aria-hidden="true"/>{orderLabels[item.state]}</p>
+            <button data-actv-command="secondary" type="button" disabled={loading || Boolean(draft)} onClick={() => recover(item.order_id)}>Recuperar</button>
           </li>
         ))}</ul>}
       </section>
@@ -533,7 +565,7 @@ function CajaBody({ eventId, userId, cart, estimate, remainingCapacity, onLock, 
       <section id="caja-payment-panel" ref={orderPanel} tabIndex={-1} className={`space-y-4 ${station.order}`} aria-label="Cobro y emisión de folios">
         <div className={station.paymentTop}>
           <div className={station.totals} aria-live="polite">
-            <h3>{order ? 'Total de la orden' : 'Total estimado'}</h3>
+            <div><h3>{order ? 'Total de la orden' : 'Total estimado'}</h3><span>{participantCount} {participantCount === 1 ? 'participante' : 'participantes'}</span></div>
             <p key={subtotal} data-actv-swap>{subtotal} <span>MXN</span></p>
           </div>
           {!draft && (
@@ -547,9 +579,12 @@ function CajaBody({ eventId, userId, cart, estimate, remainingCapacity, onLock, 
           )}
         </div>
 
-        {!draft && cart && <button data-actv-command="text" type="button" disabled={loading} onClick={() => void run(readPolicy)}>Actualizar requisitos y documentos</button>}
+        {!draft && cart && <div className={station.policyLine}>
+          <span>{!policyReady ? 'Requisitos pendientes de consultar' : policy?.notice_version || policy?.waiver_version ? 'Documentos de inscripción' : 'Sin documentos configurados'}</span>
+          <button data-actv-command="text" data-actv-icon type="button" aria-label="Actualizar requisitos y documentos" title="Actualizar requisitos y documentos" disabled={loading} onClick={() => void run(readPolicy)}><RefreshCw size={16} aria-hidden="true"/></button>
+        </div>}
         {!draft && cart && (policy?.notice_version || policy?.waiver_version) && <div className="space-y-3">{cart.items.map((item, index) => <section key={item.athlete_id}>
-          <h4 className="mb-2 text-sm font-bold">Participante {index + 1}</h4>
+          <h4 className="mb-2 text-sm font-bold">{participantNames[item.athlete_id] || `Participante ${index + 1}`}</h4>
           <RegistrationConsentFields policy={policy} staff notice={acceptance[item.athlete_id]?.notice ?? false} waiver={acceptance[item.athlete_id]?.waiver ?? false}
             onNotice={value => setAcceptance(previous => ({ ...previous, [item.athlete_id]: { notice: value, waiver: previous[item.athlete_id]?.waiver ?? false } }))}
             onWaiver={value => setAcceptance(previous => ({ ...previous, [item.athlete_id]: { waiver: value, notice: previous[item.athlete_id]?.notice ?? false } }))} />
@@ -562,8 +597,9 @@ function CajaBody({ eventId, userId, cart, estimate, remainingCapacity, onLock, 
               requestAnimationFrame(() => shiftPanel.current?.focus());
             }}>Abre un turno</button> antes de preparar este cobro en efectivo.
           </p>}
-          <button data-actv-command="primary" type="button" disabled={!ready || loading || (!draft && (!cart || !sales || sales.paused || !policyReady || (channel === 'cash' && !shift)))}
-            className={station.prepare} onClick={prepare}>{draft ? 'Recuperar orden' : 'Continuar al cobro'}</button>
+          {!draft && missingConsent && <p className="text-sm text-slate-700">Registra la aceptación de los documentos para cada participante antes de continuar.</p>}
+          <button data-actv-command="primary" type="button" disabled={!ready || loading || (!draft && (!cart || !sales || sales.paused || !policyReady || missingConsent || (channel === 'cash' && !shift)))}
+            className={station.prepare} onClick={prepare}>{loading ? 'Consultando…' : draft ? 'Recuperar orden' : 'Continuar al cobro'}</button>
         </>}
         {order && (
           <>
@@ -595,7 +631,7 @@ function CajaBody({ eventId, userId, cart, estimate, remainingCapacity, onLock, 
                   {received >= order.amount ? <>Cambio a entregar <strong>{formatMoney(received - order.amount)}</strong></>
                     : <>Faltan <strong>{formatMoney(order.amount - received)}</strong></>}
                 </p>}
-                <div className="flex flex-wrap gap-2">
+                <div className={station.tenderActions}>
                   <button data-actv-command="primary" type="button" disabled={loading || (!shift && !draft?.shiftId) || received === null || received < order.amount || (expired && !hasUnresolvedTender)} onClick={confirmCash}>
                     {hasUnresolvedTender ? 'Reintentar la misma confirmación' : 'Confirmar efectivo recibido'}
                   </button>
@@ -606,7 +642,7 @@ function CajaBody({ eventId, userId, cart, estimate, remainingCapacity, onLock, 
             {pending && !cash && (
               <>
                 {readerLabel && <p className="text-sm text-slate-700">Estado de la terminal: {readerLabels[readerLabel] ?? 'Consulta el estado de la orden'}</p>}
-                <div className="flex flex-wrap gap-2">
+                <div className={station.tenderActions}>
                   <button data-actv-command="primary" type="button" disabled={loading || expired || reader.status === 'in_progress' || reader.status === 'failed'} onClick={() => terminal('start')}>Enviar a la terminal</button>
                   {reader.status === 'failed' && reader.provider === 'requires_payment_method' && (
                     <button data-actv-command="secondary" type="button" disabled={loading || expired} onClick={() => terminal('retry')}>Reintentar en la misma orden</button>
@@ -639,8 +675,9 @@ function CajaBody({ eventId, userId, cart, estimate, remainingCapacity, onLock, 
         <div data-console-disclosure-body>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="font-semibold">Control de ventas de la carrera</h3>
+            <h3 className="font-semibold">Control de ventas de todo ACTV</h3>
             <p className="mt-1 text-sm text-slate-600">{sales.reason || 'El servidor confirma si se pueden crear órdenes nuevas.'}</p>
+            <p className="mt-1 text-sm text-slate-600">Este cambio afecta a todas las carreras y estaciones de venta. Los cobros y recibos existentes siguen disponibles.</p>
           </div>
           <button data-actv-command="text" type="button" disabled={loading} onClick={() => void run(readRecovery)}><RefreshCw size={16} aria-hidden="true" /> Consultar ventas</button>
         </div>

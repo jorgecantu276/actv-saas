@@ -57,7 +57,10 @@ export function OperationsConfirm({ label, description, action, onDismiss, onCon
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const confirming = useRef(false);
   async function confirm() {
+    if (confirming.current) return;
+    confirming.current = true;
     setBusy(true);
     setError('');
     try {
@@ -66,6 +69,7 @@ export function OperationsConfirm({ label, description, action, onDismiss, onCon
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'No se pudo completar la operación.');
     } finally {
+      confirming.current = false;
       setBusy(false);
     }
   }

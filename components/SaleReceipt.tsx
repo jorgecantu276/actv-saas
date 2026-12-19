@@ -23,6 +23,7 @@ export default function SaleReceipt({ receipt, reprint = true, onClose }: {
   const [recipientConfirmed, setRecipientConfirmed] = useState(false);
   const [shareError, setShareError] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
+  const shareHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (dialog.current && !dialog.current.open) dialog.current.showModal();
   }, []);
@@ -126,7 +127,7 @@ export default function SaleReceipt({ receipt, reprint = true, onClose }: {
           <X size={18} aria-hidden="true" /> Cerrar
         </button>
       </header>
-      <div data-console-dialog-body><div className={station.receiptTotal}>
+      <div data-console-dialog-body><div className={station.receiptTotal} data-payment-state={historical ? 'historical' : adjusted ? 'adjusted' : 'confirmed'}>
         <strong>{title}</strong>
         <span>{receiptAmount(receipt)}</span>
       </div>
@@ -134,7 +135,7 @@ export default function SaleReceipt({ receipt, reprint = true, onClose }: {
         {receipt.participants.map(row => <li key={row.registration_id}>
           <div>
             <strong>{[row.name, row.surname].filter(Boolean).join(' ') || 'Nombre no registrado'}</strong>
-            <span>{row.package ?? 'Paquete no registrado'}{row.revision > 0 && ` · Corrección rev. ${row.revision}`}</span>
+            <span>{row.package ?? 'Paquete no registrado'} · Talla {row.shirt_size ?? 'no registrada'}{row.revision > 0 && ` · Corrección rev. ${row.revision}`}</span>
             {row.entry_allowed === false && <span className="font-semibold text-red-800">Acceso no vigente</span>}
           </div>
           <code>{row.folio}</code>
@@ -149,10 +150,11 @@ export default function SaleReceipt({ receipt, reprint = true, onClose }: {
         <button data-actv-command="secondary" type="button" disabled={busy} aria-expanded={shareOpen} aria-controls="receipt-share" onClick={() => {
           if (shareOpen) resetRecipient('');
           setShareOpen(!shareOpen);
+          if (!shareOpen) requestAnimationFrame(() => shareHeading.current?.focus());
         }}><MessageCircle size={17} aria-hidden="true" /> Compartir por WhatsApp</button>
       </div>
       {shareOpen && <section id="receipt-share" className={station.receiptShare} aria-labelledby="receipt-share-title">
-        <h3 id="receipt-share-title">Destinatario del mensaje</h3>
+        <h3 id="receipt-share-title" ref={shareHeading} tabIndex={-1}>Destinatario del mensaje</h3>
         <fieldset disabled={busy}>
           <legend>¿Qué deseas compartir?</legend>
           <label className="actv-choice">

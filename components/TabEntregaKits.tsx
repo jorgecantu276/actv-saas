@@ -6,6 +6,7 @@ import type { Registration, StaffScreenProps } from '../lib/legacy-types';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import station from './EventOperations.module.css';
+import counter from './SaleStation.module.css';
 import { supabase } from '../lib/supabase';
 import { readExportSnapshot, spreadsheetCell } from '../lib/complete-export';
 import { handoverKit, recoverKitHandover, hasPendingKitHandover, evidenceBlob, evidenceReference, kitEvidenceStatus } from '../lib/kit-evidence';
@@ -81,6 +82,31 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
 
   const [paginaActual, setPaginaActual] = useState(1);
   const itemsPorPagina = 25;
+  const changeQuery = (query: string) => {
+    if (query !== busqueda || paginaActual !== 1) {
+      loadGeneration.current++;
+      setCargando(true);
+    }
+    setBusqueda(query);
+    setPaginaActual(1);
+    setDeliveryNotice('');
+  };
+  const changeView = (view: typeof vistaActual) => {
+    if (view !== vistaActual || paginaActual !== 1) {
+      loadGeneration.current++;
+      setCargando(true);
+    }
+    setVistaActual(view);
+    setPaginaActual(1);
+    setDeliveryNotice('');
+  };
+  const changePage = (page: number) => {
+    if (page !== paginaActual) {
+      loadGeneration.current++;
+      setCargando(true);
+    }
+    setPaginaActual(page);
+  };
 
 
   const [modalEntrega, setModalEntrega] = useState<Registration | null>(null);
@@ -144,7 +170,16 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
     const { data, error } = await (signal ? request.abortSignal(signal) : request);
     if (signal?.aborted || generation !== loadGeneration.current) return;
     if (error || !data?.can_sell) { setInscripciones([]); setTotalRegistros(0); setLoadError(error?.message || 'Sin acceso actual a la entrega de kits.'); }
-    else { setInscripciones(data.rows as Registration[]); setTotalRegistros(data.total); }
+    else {
+      const lastPage = Math.max(1, Math.ceil(data.total / itemsPorPagina));
+      if (paginaActual > lastPage) {
+        // Confirming the last kit on this page can remove that page.
+        setPaginaActual(lastPage);
+        return;
+      }
+      setInscripciones(data.rows as Registration[]);
+      setTotalRegistros(data.total);
+    }
     setCargando(false);
   }, [selectedEvent, busqueda, paginaActual, vistaActual]);
   useEffect(() => {
@@ -220,12 +255,9 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
     }
   };
 
-  const filtradosGlobales = inscripciones;
   const totalPaginas = Math.max(1, Math.ceil(totalRegistros / itemsPorPagina));
   const indexUltimoItem = paginaActual * itemsPorPagina;
   const indexPrimerItem = indexUltimoItem - itemsPorPagina;
-  const filtradosPaginados = inscripciones;
-  const eventosDropdown = eventos;
   const exportDeliveries = async (format: 'csv' | 'xml') => {
     if (exportController.current) return;
     const controller = new AbortController();
@@ -266,7 +298,7 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
       {stationFeedback && <p role={stationFeedback.error ? "alert" : "status"} className="actv-feedback m-4" data-console-feedback={stationFeedback.error ? "error" : "success"}>{stationFeedback.text}</p>}
 
       {/* CABECERA */}
-      <div className={station.kitSearchPanel}>
+      <div className={`${station.kitSearchPanel} ${counter.kitSearch}`}>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <p className="text-sm text-slate-600">Busca el folio, verifica la talla y toma una foto al entregar el kit.</p>
@@ -282,24 +314,24 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
         <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,28rem)_minmax(0,16rem)]">
           <label className="grid gap-1 text-sm font-semibold">Folio, nombre o teléfono para entrega de kit
             <input ref={kitSearch} type="search" className="actv-control" disabled={exporting} placeholder="Ej. ACTV-042, Ana Torres o teléfono"
-              maxLength={120} value={busqueda} onChange={e => { setBusqueda(e.target.value); setPaginaActual(1); setDeliveryNotice(''); }}/>
+              maxLength={120} value={busqueda} onChange={e => changeQuery(e.target.value)}/>
           </label>
           {!eventId && <label className="grid gap-1 text-sm font-semibold">Carrera para entrega de kits
             <select className="actv-control" value={selectedEvent} onChange={e => onSelectEvent(e.target.value)}>
               <option value="">Selecciona una carrera</option>
-              {eventosDropdown.map(ev => <option key={ev.id} value={ev.id}>{ev.nombre_carrera}</option>)}
+              {eventos.map(ev => <option key={ev.id} value={ev.id}>{ev.nombre_carrera}</option>)}
             </select>
           </label>}
         </div>
 
         {/* BOTONES DE VISTA (PENDIENTES VS ENTREGADOS) */}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <fieldset className="flex flex-wrap gap-2" disabled={exporting}>
+        <div className={counter.kitToolbar}>
+          <fieldset className={counter.kitViews} disabled={exporting}>
             <legend className="sr-only">Estado de entrega</legend>
             <label className="actv-choice"><input type="radio" name="kit-view" value="pending" checked={vistaActual === 'pendientes'}
-              onChange={() => { setVistaActual('pendientes'); setPaginaActual(1); }}/><span>Kits pendientes</span></label>
+              onChange={() => changeView('pendientes')}/><span>Kits pendientes</span></label>
             <label className="actv-choice"><input type="radio" name="kit-view" value="delivered" checked={vistaActual === 'entregados'}
-              onChange={() => { setVistaActual('entregados'); setPaginaActual(1); }}/><span>Historial de entregas</span></label>
+              onChange={() => changeView('entregados')}/><span>Historial de entregas</span></label>
           </fieldset>
 
           {vistaActual === 'entregados' && (userRole === 'Administrador' || userRole === 'Moderador') && (
@@ -316,17 +348,18 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
 
       </div>
 
-      {vistaActual === 'entregados' && <p className="actv-feedback">Si una entrega quedó interrumpida, confirma con el encargado si el kit se entregó físicamente antes de repetirla.</p>}
+      {vistaActual === 'entregados' && <p className={counter.kitNotice}>Si una entrega quedó interrumpida, confirma con el encargado si el kit se entregó físicamente antes de repetirla.</p>}
       {loadError && <p role="alert" className="rounded bg-amber-50 p-4 text-amber-900">{loadError}</p>}
       <p role="status" className={deliveryNotice ? 'actv-feedback rounded-lg bg-green-50 p-3 font-semibold text-green-900' : 'sr-only'}>{deliveryNotice}</p>
       {cargando ? (
         <p role="status" className="px-4 py-6 text-slate-700">Consultando kits…</p>
       ) : (
         <>
+          {!loadError && <div className={counter.kitCount} role="status">{totalRegistros} {vistaActual === 'pendientes' ? (totalRegistros === 1 ? 'kit pendiente' : 'kits pendientes') : (totalRegistros === 1 ? 'entrega registrada' : 'entregas registradas')}{busqueda.trim() && ' · Resultados de búsqueda'}</div>}
           <div className={station.kitQueue} aria-label="Kits de la carrera">
-            {filtradosPaginados.length > 0 && <div className={station.kitQueueHead} aria-hidden="true"><span>Folio</span><span>Participante</span><span>Kit y talla</span><span>Estado</span><span>Acción</span></div>}
+            {inscripciones.length > 0 && <div className={station.kitQueueHead} aria-hidden="true"><span>Folio</span><span>Participante</span><span>Kit y talla</span><span>Estado</span><span>Acción</span></div>}
             <ul className={station.kitQueueList}>
-              {filtradosPaginados.map(i => <li key={i.id} className={station.kitQueueRow}>
+              {inscripciones.map(i => <li key={i.id} className={station.kitQueueRow}>
                 <div className={station.kitFolio}><span>{i.folio_asignado}</span></div>
                 <div className={station.kitParticipant}>
                   <strong>{[i.atletas?.nombre, i.atletas?.apellido].filter(Boolean).join(' ') || 'Nombre no registrado'}</strong>
@@ -354,30 +387,30 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
                 </div>
               </li>)}
             </ul>
-            {filtradosGlobales.length === 0 && !loadError && <div className={station.kitQueueEmpty}>
+            {inscripciones.length === 0 && !loadError && <div className={station.kitQueueEmpty}>
               <p>{busqueda.trim() ? 'No encontramos un kit con ese folio o nombre en esta vista.' : vistaActual === 'pendientes' ? 'No hay kits pendientes.' : 'Todavía no hay entregas registradas.'}</p>
-              {busqueda.trim() && <button data-actv-command="secondary" type="button" onClick={() => {setVistaActual(vistaActual === 'pendientes' ? 'entregados' : 'pendientes');setPaginaActual(1);}}>{vistaActual === 'pendientes' ? 'Buscar en kits entregados' : 'Buscar en kits pendientes'}</button>}
+              {busqueda.trim() && <button data-actv-command="secondary" type="button" onClick={() => changeView(vistaActual === 'pendientes' ? 'entregados' : 'pendientes')}>{vistaActual === 'pendientes' ? 'Buscar en kits entregados' : 'Buscar en kits pendientes'}</button>}
             </div>}
           </div>
 
           {/* PAGINACIÓN */}
           {totalRegistros > itemsPorPagina && (
-            <div className="flex flex-col sm:flex-row justify-between items-center mt-8 bg-white p-5 rounded-3xl border border-slate-200 shadow-sm gap-4">
-              <p className="text-xs text-slate-500 font-bold">
-                Mostrando <span className="text-slate-900">{indexPrimerItem + 1}</span> a <span className="text-slate-900">{Math.min(indexUltimoItem, totalRegistros)}</span> de <span className="text-orange-600">{totalRegistros}</span> registros
+            <div className={counter.kitPager}>
+              <p>
+                {indexPrimerItem + 1}–{Math.min(indexUltimoItem, totalRegistros)} de {totalRegistros} registros
               </p>
               <div className="flex gap-2">
                 <button data-actv-command="text" aria-label="Página anterior"
-                  onClick={() => setPaginaActual(prev => Math.max(prev - 1, 1))}
+                  onClick={() => changePage(Math.max(paginaActual - 1, 1))}
                   disabled={paginaActual === 1}
                 >
                   <ChevronLeft className="w-4 h-4 md:mr-1" /> <span className="hidden md:inline">Anterior</span>
                 </button>
-                <div className="flex items-center px-5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-black text-slate-700">
+                <div className={counter.kitPageNumber}>
                   {paginaActual} de {totalPaginas}
                 </div>
                 <button data-actv-command="text" aria-label="Página siguiente"
-                  onClick={() => setPaginaActual(prev => Math.min(prev + 1, totalPaginas))}
+                  onClick={() => changePage(Math.min(paginaActual + 1, totalPaginas))}
                   disabled={paginaActual === totalPaginas}
                 >
                   <span className="hidden md:inline">Siguiente</span> <ChevronRight className="w-4 h-4 md:ml-1" />

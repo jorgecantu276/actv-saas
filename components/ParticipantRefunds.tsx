@@ -102,9 +102,14 @@ function RefundBody({ orderId, registrationId, onChanged, readOnly }: RefundProp
   <h3>Reembolsos por participante</h3>
   {loadState !== 'ready' && <p role="status">{loadState === 'error' ? 'No se pudo actualizar el pedido. Las acciones de devolución están pausadas.' : 'Actualizando reembolsos…'}</p>}
   {loadState === 'error' && <button data-actv-command="secondary" type="button" onClick={refreshDetail}>Volver a consultar el pedido</button>}
-  <p>Cobrado {money(data.financial.captured)} · Devuelto {money(data.financial.refunded)} · Pendiente {money(data.financial.pending)}</p>
+  <dl className={styles.refundTotals}>
+   <div><dt>Cobrado</dt><dd>{money(data.financial.captured)}</dd></div>
+   <div><dt>Devuelto</dt><dd>{money(data.financial.refunded)}</dd></div>
+   <div><dt>Pendiente</dt><dd>{money(data.financial.pending)}</dd></div>
+  </dl>
   {data.financial.hold && <p>Pedido retenido para revisión. Las devoluciones sin correspondencia y los contracargos requieren conciliación.</p>}
   <p>El importe se calcula por participante. Se conservan los lugares y el historial de asistencia.</p>
+  {data.requests.length > 0 && <h4>Historial de devoluciones</h4>}
   {data.requests.map((r) => <div className={styles.refundHistory} key={r.id}><strong>{money(r.amount)} · {refundStatus[r.status] ?? r.status}</strong><p>{r.reason}</p><code>{r.id}</code>
    <ul>{data.items.filter(item => r.item_ids.includes(item.id)).map(item => <li key={item.id}>{participantLabel(item)} · {item.name} · {money(item.amount)}</li>)}</ul>
    <p>{r.participant_scoped ? 'Decisión registrada: conservar acceso de participantes no devueltos.' : 'Revisión de acceso del pedido completo.'}</p>

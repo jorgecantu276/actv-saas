@@ -65,14 +65,16 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
   const [ticketReciente, setTicketReciente] = useState<SaleReceiptData | null>(null);
 
   const [cobroEnCurso, setCobroEnCurso] = useState(false);
-  const lockSelection = React.useCallback((locked: boolean) => {
+  const [durableDraft, setDurableDraft] = useState(false);
+  const lockSelection = React.useCallback((locked: boolean, durable = locked) => {
     if (locked && !cashLocked.current) selectionGeneration.current++;
     cashLocked.current = locked;
     setCobroEnCurso(locked);
+    setDurableDraft(durable);
   }, []);
   useEffect(() => {
-    onSelectionPending?.((atletasSeleccionados.length > 0 || checkingIds.length > 0 || enviando) && !cobroEnCurso);
-  }, [atletasSeleccionados.length, checkingIds.length, enviando, cobroEnCurso, onSelectionPending]);
+    onSelectionPending?.((atletasSeleccionados.length > 0 || checkingIds.length > 0 || enviando) && !durableDraft);
+  }, [atletasSeleccionados.length, checkingIds.length, enviando, durableDraft, onSelectionPending]);
   const [usedCapacity, setUsedCapacity] = useState<number | null>(null);
   const remainingCapacity = event.cupo_maximo != null && usedCapacity !== null ? Math.max(0, Number(event.cupo_maximo) - usedCapacity) : null;
   const selectionLimit = orderSelectionLimit(remainingCapacity);
@@ -376,7 +378,7 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
   return (
     <section className={`actv-reveal ${station.workspace}`} aria-labelledby="sale-title">
       <h2 id="sale-title" className="sr-only">Punto de venta</h2>
-      <CajaCobros eventId={event.id} userId={userId} cart={soldOut || exceedsCapacity || checkingIds.length ? null : carrito} estimate={totalEstimado} remainingCapacity={remainingCapacity} onLock={lockSelection} onReceipt={mostrarRecibo} onDuplicate={reviewDuplicate}
+      <CajaCobros eventId={event.id} userId={userId} cart={soldOut || exceedsCapacity || checkingIds.length ? null : carrito} participantNames={Object.fromEntries(atletasSeleccionados.map(athlete => [athlete.id, [athlete.nombre, athlete.apellido].filter(Boolean).join(' ')]))} estimate={totalEstimado} remainingCapacity={remainingCapacity} onLock={lockSelection} onReceipt={mostrarRecibo} onDuplicate={reviewDuplicate}
         saleBlock={exceedsCapacity ? `La disponibilidad cambió. Quita ${atletasSeleccionados.length-selectionLimit} participantes para continuar.` : soldOut ? 'No hay lugares disponibles para una nueva orden.' : checkingIds.length ? 'Consultando inscripciones existentes…' : undefined}
         receiptLookup={
         <div className={station.receiptLookup}>
@@ -416,13 +418,13 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
             ) : (
               <div className="mt-2">
                 {sharedContactResults && <p data-console-shared-contact role="status"><strong>{searchResult.total} perfiles encontrados con ese teléfono</strong><span>Un teléfono puede pertenecer a una familia o equipo. Comprueba quién es cada participante y agrega los que necesitas.</span></p>}
-              <ul aria-label="Resultados de participantes" className="max-h-60 divide-y divide-slate-100 overflow-auto rounded-lg border border-slate-200">
+              <ul aria-label="Resultados de participantes" className={station.searchResults}>
                 {searchResult.rows.map(athlete => {
                   const added = atletasSeleccionados.some(selected => selected.id === athlete.id);
                   return <li key={athlete.id}>
-                    <button data-actv-command="row" type="button" disabled={added || checkingIds.includes(athlete.id) || selectionAtLimit} onClick={() => void agregarAtletaLista(athlete)} className="w-full">
-                      <span className="min-w-0 break-words"><strong>{athlete.nombre} {athlete.apellido}</strong><small className="block text-slate-600">{[athlete.telefono, athlete.talla_playera && 'Talla ' + athlete.talla_playera, athlete.club].filter(Boolean).join(' · ')}</small>{searchResult.rows.some(other => other.id !== athlete.id && sameAthleteName(other, athlete)) && athlete.fecha_nacimiento && <small className="block text-slate-600">Nacimiento {athlete.fecha_nacimiento}</small>}</span>
-                      {added ? <span className="flex shrink-0 items-center gap-1 whitespace-nowrap"><Check size={18} aria-hidden="true"/>Agregado</span> : <span className="flex shrink-0 items-center gap-1 whitespace-nowrap"><PlusCircle size={19} aria-hidden="true"/>{checkingIds.includes(athlete.id)?'Consultando…':'Agregar'}</span>}
+                    <button data-actv-command="row" type="button" disabled={added || checkingIds.includes(athlete.id) || selectionAtLimit} onClick={() => void agregarAtletaLista(athlete)} className={station.searchResult}>
+                      <span className={station.searchIdentity}><strong>{athlete.nombre} {athlete.apellido}</strong><small>{[athlete.telefono, athlete.talla_playera && 'Talla ' + athlete.talla_playera, athlete.club].filter(Boolean).join(' · ')}</small>{searchResult.rows.some(other => other.id !== athlete.id && sameAthleteName(other, athlete)) && athlete.fecha_nacimiento && <small>Nacimiento {athlete.fecha_nacimiento}</small>}</span>
+                      {added ? <span className={station.searchAction}><Check size={18} aria-hidden="true"/>Agregado</span> : <span className={station.searchAction}><PlusCircle size={19} aria-hidden="true"/>{checkingIds.includes(athlete.id)?'Consultando…':'Agregar'}</span>}
                     </button>
                   </li>;
                 })}
@@ -434,19 +436,6 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
               </div>}
               </div>
             ))}
-            {atletasSeleccionados.length > 1 && (
-              <label className="actv-choice mt-3">
-                <input
-                  type="checkbox"
-                  checked={esRelevo}
-                  onChange={(e) => {
-                    setEsRelevo(e.target.checked);
-                    setPaquetesAtletas({});
-                  }}
-                />
-                <span>Relevo · folios con sufijo A, B…</span>
-              </label>
-            )}
           </div>
 
           {duplicateNotice && <section className={station.duplicateNotice} aria-label="Inscripciones existentes">
@@ -459,14 +448,21 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
           </section>}
 
           {cobroEnCurso && atletasSeleccionados.length === 0 && <div className="py-3"><h3 className="font-semibold">Orden recuperada</h3><p className="text-sm text-slate-600 mt-1">Consulta o confirma el cobro original. Los folios se muestran en su recibo.</p></div>}
+          {!cobroEnCurso && !atletasSeleccionados.length && !soldOut && <div className={station.emptySelection}><h3>Participantes de la orden</h3><p>Busca un atleta registrado o da de alta uno nuevo para empezar.</p></div>}
           {atletasSeleccionados.length > 0 && (
             <div className="actv-reveal">
-              <h3 className="mb-2 font-semibold text-slate-900" aria-live="polite">{cobroEnCurso ? 'Participantes de la orden' : `${atletasSeleccionados.length} ${atletasSeleccionados.length === 1 ? 'participante seleccionado' : 'participantes seleccionados'}`}</h3>
+              <div className={station.selectionHeading}>
+                <h3 className="font-semibold" aria-live="polite">{cobroEnCurso ? 'Participantes de la orden' : `${atletasSeleccionados.length} ${atletasSeleccionados.length === 1 ? 'participante seleccionado' : 'participantes seleccionados'}`}</h3>
+                {!cobroEnCurso && atletasSeleccionados.length > 1 && <label className="actv-choice">
+                  <input type="checkbox" checked={esRelevo} onChange={e => { setEsRelevo(e.target.checked); setPaquetesAtletas({}); }}/>
+                  <span>Relevo · folios con sufijo A, B…</span>
+                </label>}
+              </div>
 
               <div className={station.participantList}>
                 {atletasSeleccionados.map((a, index) => {
                   const currentPkg = paquete(a.id, index);
-                  const labelRelevo = index === 0 ? 'Capitán / Titular (Costo Base)' : `Corredor ${index + 1} (Relevo Adicional)`;
+                  const labelRelevo = index === 0 ? 'Capitán del relevo' : `Integrante ${index + 1} del relevo`;
 
                   return (
                     <div key={a.id} className={station.participantRow}>
@@ -477,6 +473,12 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
                         {!cobroEnCurso && <button data-actv-command="danger" data-actv-icon type="button" aria-label={`Quitar a ${a.nombre} ${a.apellido}`} onClick={() => {
                           selectedParticipants.current.delete(a.id);
                           setAtletasSeleccionados(rows => rows.filter(row => row.id !== a.id));
+                          setPaquetesAtletas(previous => {
+                            const next = {...previous};
+                            delete next[a.id];
+                            return next;
+                          });
+                          if (atletasSeleccionados.length <= 2) setEsRelevo(false);
                           participantSearch.current?.focus();
                         }}><X size={18} aria-hidden="true"/></button>}
                       </div>

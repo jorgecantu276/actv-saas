@@ -131,7 +131,9 @@ do $$ declare h jsonb; q jsonb; begin
     where e.scenario=3 and (x->>'review')::boolean)=1;
   assert (select count(*) from jsonb_array_elements(q) x join expected_health_queue e on e.order_id=(x->>'order_id')::uuid
     where e.scenario=5 and (x->>'mp_pending')::boolean and not (x->>'expired')::boolean)=1;
-  assert not exists(select from jsonb_array_elements(q) x where (select count(*) from jsonb_object_keys(x))<>7);
+  assert not exists(select from jsonb_array_elements(q) x where (select count(*) from jsonb_object_keys(x))<>10);
+  assert (select count(*) from jsonb_array_elements(q) x join expected_health_queue e on e.order_id=(x->>'order_id')::uuid
+    where x->>'event_name'='Health backlog fixture' and (x->>'amount')::bigint=10000 and x->>'currency'='mxn')=3;
   assert not exists(select from jsonb_array_elements(public.actv_payment_health(true)->'backlog_queue'->'orders') x
     join expected_health_queue e on e.order_id=(x->>'order_id')::uuid);
 end $$;

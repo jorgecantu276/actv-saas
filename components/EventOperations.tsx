@@ -29,7 +29,7 @@ const TabUsuarios=dynamic(()=>import('./TabUsuarios'));
 const TabCotizaciones=dynamic(()=>import('./TabCotizaciones'));
 const KitEvidenceMaintenance=dynamic(()=>import('./KitEvidenceMaintenance'));
 const PrivacyPolicyAdmin=dynamic(()=>import('./PrivacyPolicyAdmin'));
-export type OperationsEvent=RaceEvent&{imagen_url?:string|null;can_sell:boolean;can_manage:boolean;can_edit_logistics?:boolean;public_details?:{venue:string|null;start_time:string|null;pickup_details:string|null};live_mode:boolean;online_enabled:boolean;slug:string|null;reader_id?:string|null;ready:boolean};
+export type OperationsEvent=RaceEvent&{edit_revision?:string|null;imagen_url?:string|null;can_sell:boolean;can_manage:boolean;can_edit_logistics?:boolean;public_details?:{venue:string|null;start_time:string|null;pickup_details:string|null};live_mode:boolean;online_enabled:boolean;slug:string|null;reader_id?:string|null;ready:boolean};
 /** Existing race artwork helps staff distinguish similarly named events. */
 function RaceThumbnail({source}: {source?: string | null}) {
   const [failed,setFailed] = useState<string>();
@@ -166,7 +166,8 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
   loginPath?: string;
 }){
   const router = useRouter();
-  const [session,setSession]=useState<Session|null|undefined>(undefined),[context,setContext]=useState<Context|null>(null),[error,setError]=useState('');
+  const [session,setSession]=useState<Session|null|undefined>(undefined),[context,setContext]=useState<Context|null>(null);
+  const [contextError,setContextError]=useState(''),[eventError,setEventError]=useState(''),[listError,setListError]=useState(''),[actionError,setActionError]=useState('');
   const [eventId,setEventId]=useState(initialView==='create' ? '' : initialEventId),[event,setEvent]=useState<OperationsEvent|null>(null),[events,setEvents]=useState<Page<OperationsEvent>>({rows:[],total:0});
   const [capacityByEvent, setCapacityByEvent]=useState<Record<string,number>>({});
   const [query,setQuery]=useState(''),[offset,setOffset]=useState(0),[revision,setRevision]=useState(0),[requestedTab,setTab]=useState<OperationsWorkspaceView>(initialView==='create' ? 'roster' : initialView),[loading,setLoading]=useState(true),[creating,setCreating]=useState(initialView==='create');
@@ -174,7 +175,17 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
   const needsStaffAccess = ['athletes','intake','clubs'].includes(requestedTab);
   const needsManagerAccess = ['quotes','calendar','users','evidence','privacy'].includes(requestedTab);
   const deniedWorkspace = Boolean(context && (needsStaffAccess && !context.staff || needsManagerAccess && !context.manager || creating && !context.can_create_event));
+  const deniedEventStation = Boolean(event && (needsSalesAccess && !event.can_sell || requestedTab === 'settings' && !event.can_manage && !event.can_edit_logistics));
   const tab = deniedWorkspace || (needsSalesAccess && !event?.can_sell) || (requestedTab === 'settings' && !event?.can_manage && !event?.can_edit_logistics) ? 'roster' : requestedTab;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const stationLocation = `${eventId}:${requestedTab}:${creating}`;
+  const previousLocation = useRef(stationLocation);
+  useEffect(() => {
+    if (previousLocation.current === stationLocation) return;
+    previousLocation.current = stationLocation;
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    headingRef.current?.focus({ preventScroll: true });
+  }, [stationLocation]);
   const [mobileMenu,setMobileMenu]=useState(false);
   const portalMenu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -202,7 +213,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
       const nextIdentity=current?current.user.id+':'+(current.user.email??''):null;
       // Refreshing the same account must preserve an operator's open detail,
       // draft and recovery request. Every session update still reloads authority.
-      if(identity!==nextIdentity){setContext(null);setEvent(null);setCapacityByEvent({});setEvents({rows:[],total:0});setOffset(0);setLoading(true);setCashStationOpened(false);setPendingSelection(false);setRaceSwitch(undefined);setExitRequest(undefined);setAthleteIntakeOpened(false);setDirectoryQuery('');setQuotesOpened(false);}
+      if(identity!==nextIdentity){setContext(null);setEvent(null);setCapacityByEvent({});setEvents({rows:[],total:0});setOffset(0);setLoading(true);setCashStationOpened(false);setPendingSelection(false);setRaceSwitch(undefined);setExitRequest(undefined);setAthleteIntakeOpened(false);setDirectoryQuery('');setQuotesOpened(false);setContextError('');setEventError('');setListError('');setActionError('');}
       identity=nextIdentity;setSession(current?{...current}:null);
     }
     const {data}=supabase.auth.onAuthStateChange((_event,current)=>{authEvents++;publish(current);});
@@ -213,7 +224,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
   useEffect(() => {
     if (session && paymentReturn) router.replace(paymentReturn);
   }, [session, paymentReturn, router]);
-  useEffect(()=>{if(!session)return;const controller=new AbortController();void supabase.rpc('actv_operations_context').abortSignal(controller.signal).then(({data,error})=>{if(controller.signal.aborted)return;setContext(error?null:data as Context);setError(error?.message??'');});return()=>controller.abort();},[session,revision,tab]);
+  useEffect(()=>{if(!session)return;const controller=new AbortController();void supabase.rpc('actv_operations_context').abortSignal(controller.signal).then(({data,error})=>{if(controller.signal.aborted)return;setContext(error?null:data as Context);setContextError(error?'No fue posible verificar tu acceso. Vuelve a consultar.':'');});return()=>controller.abort();},[session,revision,tab]);
   useEffect(() => {
     if (!session || eventId || (creating && !deniedWorkspace) || tab !== 'roster') return;
     const controller = new AbortController();
@@ -231,11 +242,11 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
         }
         setEvents({rows,total:rows.length});
         setOffset(current => Math.min(current, Math.max(0, Math.floor((rows.length-1)/20)*20)));
-        setError('');
-      } catch (failure) {
+        setListError('');
+      } catch {
         if (!controller.signal.aborted) {
           setEvents({rows:[],total:0});
-          setError((failure as {message?: string}).message ?? 'No se pudieron consultar las carreras.');
+          setListError('No fue posible consultar las carreras. Revisa tu conexión y vuelve a consultar.');
         }
       } finally {
         if (!controller.signal.aborted) setLoading(false);
@@ -243,7 +254,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
     },180);
     return () => {clearTimeout(timer);controller.abort();};
   },[session,query,revision,eventId,creating,tab,deniedWorkspace]);
-  useEffect(()=>{if(!session||!eventId){return;}const controller=new AbortController();void supabase.rpc('actv_operations_event',{p_event_id:eventId}).abortSignal(controller.signal).then(({data,error})=>{if(controller.signal.aborted)return;setEvent(error?null:data as OperationsEvent);setError(error?.message??'');});return()=>controller.abort();},[session,eventId,revision]);
+  useEffect(()=>{if(!session||!eventId){return;}const controller=new AbortController();void supabase.rpc('actv_operations_event',{p_event_id:eventId}).abortSignal(controller.signal).then(({data,error})=>{if(controller.signal.aborted)return;setEvent(error?null:data as OperationsEvent);setEventError(error?(error.code==='42501'?'Tu cuenta no tiene acceso a esta carrera.':'No fue posible consultar esta carrera.') : data?'':'No se encontró esta carrera.');});return()=>controller.abort();},[session,eventId,revision]);
   function selectEvent(id: string, view: OperationsWorkspaceView = 'roster', create = false) {
     if (pendingSelection && id !== eventId) {
       setRaceSwitch({id,view,create});
@@ -253,15 +264,17 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
   }
   const changeEvent = useCallback((id: string, view: OperationsWorkspaceView, create: boolean, writeHistory = true) => {
     setMobileMenu(false);
+    setActionError('');
     setDirectoryQuery('');
     if (id !== eventId) {
       setPendingSelection(false);
       setEvent(null);
+      setEventError('');
       setCashStationOpened(view === 'sales');
     } else if (view === 'sales') setCashStationOpened(true);
     setEventId(id);
     setTab(view);
-    if (!id) setLoading(true);
+    if (!id && (id !== eventId || view !== requestedTab || create !== creating)) setLoading(true);
     setKitTarget(undefined);
     setRosterTarget(undefined);
     setCreating(create);
@@ -269,7 +282,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
       const path = operationsStationPath(id || undefined, create ? 'create' : view);
       if (path !== window.location.pathname + window.location.search) window.history.pushState(null,'',path);
     }
-  }, [eventId]);
+  }, [eventId, requestedTab, creating]);
   useEffect(() => {
     function restoreStation() {
       if (window.location.pathname !== '/operaciones') return;
@@ -305,7 +318,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
     click.stopPropagation();
     requestExit(anchor.pathname+anchor.search+anchor.hash);
   }
-  async function signOut(){const {error}=await supabase.auth.signOut({scope:'local'});if(error)setError('No fue posible cerrar la sesión.');else{setContext(null);setEvent(null);setSession(null);}}
+  async function signOut(){const {error}=await supabase.auth.signOut({scope:'local'});if(error)setActionError('No fue posible cerrar la sesión. Intenta nuevamente.');else{setContext(null);setEvent(null);setSession(null);}}
   const role=context?.staff ? context.manager ? 'Administrador' : ['PDV ACTV','Cajero','Moderador'].includes(context.staff_label ?? '') ? context.staff_label : 'Personal' : context?.organizer ? 'Organizador' : null;
   const needsAssignment = context?.assignment_required ?? Boolean(context && !context.staff && ['Cajero','Moderador'].includes(context.staff_label ?? ''));
   const globalTabs=context?.staff?[['athletes','Atletas'],['intake','Alta de atleta'],['clubs','Clubes'],...(context.manager?[['quotes','Clientes y cotizaciones'],['calendar','Calendario comunitario'],['users','Usuarios y asignaciones'],['evidence','Evidencias de kits'],['privacy','Privacidad y ARCO'],['finance','Conciliación financiera']]:[])]:[];
@@ -314,9 +327,10 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
   const eventTabs=[...coreTabs,...settingsTabs];
   const managementTabs=[...settingsTabs,...globalTabs];
   const eventWorkspace = Boolean(event && eventTabs.some(([key]) => key === tab));
-  const title = creating && !deniedWorkspace ? 'Nueva carrera' : tab === 'sales' ? 'Caja' : tab === 'athletes' ? 'Atletas' : event && tab === 'roster' ? 'Folios y asistencia' : [...eventTabs, ...managementTabs].find(([key])=>key===tab)?.[1] ?? 'Carreras asignadas';
+  const title = creating && !deniedWorkspace ? 'Nueva carrera' : tab === 'sales' ? 'Caja' : tab === 'athletes' ? 'Atletas' : eventId && tab === 'roster' ? 'Folios y asistencia' : [...eventTabs, ...managementTabs].find(([key])=>key===tab)?.[1] ?? 'Carreras asignadas';
   function chooseTab(key:string, athleteQuery = ''){
     setMobileMenu(false);
+    setActionError('');
     setDirectoryQuery(key === 'athletes' ? athleteQuery : '');
     if (key === 'finance') {
       requestExit(paymentPath(event ? { eventId: event.id } : undefined));
@@ -367,6 +381,15 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
   const businessTabs = globalTabs.filter(([key]) => !communityTabs.some(([communityKey]) => communityKey === key));
   const navigationIcons = { roster: ClipboardCheck, sales: WalletCards, kits: PackageCheck, reports: BarChart3, settings: Settings, athletes: Users, intake: UserPlus, clubs: UsersRound, quotes: FileText, calendar: CalendarDays, users: ShieldCheck, evidence: Camera, privacy: ShieldCheck, finance: CreditCard };
   const HeadingIcon = creating ? CalendarPlus : !eventId && tab === 'roster' ? CalendarDays : navigationIcons[tab as keyof typeof navigationIcons] ?? CalendarDays;
+  function renderNavigationItem([key, label]: string[], station = false) {
+    const Icon = navigationIcons[key as keyof typeof navigationIcons];
+    const displayLabel = navigationLabels[key] ?? label;
+    return <button key={key} type="button" data-actv-nav-item="rail" aria-label={label} aria-current={tab===key ? 'page' : undefined} onClick={() => chooseTab(key)}>
+      <Icon size={20} aria-hidden="true" />
+      {station ? <><span data-console-desktop-label>{displayLabel}</span><span data-console-mobile-label aria-hidden="true">{key==='roster' ? 'Folios' : key==='kits' ? 'Kits' : displayLabel}</span></> : <span>{displayLabel}</span>}
+    </button>;
+  }
+
   return <div className={actvDisplay.variable + ' ' + styles.surface} data-actv-page-shell data-actv-december data-actv-motion data-actv-console="staff" onClickCapture={guardPortalLink}>
     <ActvMasthead suite="Operaciones" href="/operaciones" skipTo="contenido-operaciones" actions={<nav aria-label="Cuenta y portales">
       <details ref={portalMenu} className={styles.portals} data-console-portals onKeyDown={event => {
@@ -399,32 +422,32 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
         </nav>
         {event && <nav aria-label="Secciones de esta carrera" data-console-nav data-console-stations>
           <h2><button type="button" data-console-race-switch aria-label="Cambiar carrera" onClick={() => selectEvent('')}><RaceThumbnail source={event.imagen_evento || event.imagen_url}/><span data-console-race-switch-name><small>Carrera seleccionada</small><strong>{event.nombre_carrera}</strong></span><Repeat2 size={18} aria-hidden="true" /></button></h2>
-          {coreTabs.map(([key,label])=> { const Icon = navigationIcons[key as keyof typeof navigationIcons]; return <button key={key} type="button" data-actv-nav-item="rail" aria-label={label} aria-current={tab===key ? 'page' : undefined} onClick={()=>{chooseTab(key);if(window.matchMedia('(max-width: 800px)').matches)window.scrollTo({top:0});}}><Icon size={20} aria-hidden="true" /><span data-console-desktop-label>{navigationLabels[key] ?? label}</span><span data-console-mobile-label aria-hidden="true">{key==='roster' ? 'Folios' : key==='kits' ? 'Kits' : navigationLabels[key] ?? label}</span></button>;})}
+          {coreTabs.map(item => renderNavigationItem(item, true))}
         </nav>}
         {settingsTabs.length > 0 && <details data-console-secondary open={settingsTabs.some(([key])=>key===tab)}>
           <summary><Settings size={19} aria-hidden="true" /><span>Administrar carrera</span><ChevronDown size={16} data-actv-chevron aria-hidden="true" /></summary>
           <nav aria-label="Administrar carrera" data-console-nav>
-            {settingsTabs.map(([key,label])=> { const Icon = navigationIcons[key as keyof typeof navigationIcons]; return <button key={key} type="button" data-actv-nav-item="rail" aria-current={tab===key ? 'page' : undefined} onClick={()=>{chooseTab(key);if(window.matchMedia('(max-width: 800px)').matches)window.scrollTo({top:0});}}><Icon size={20} aria-hidden="true" /><span>{label}</span></button>;})}
+            {settingsTabs.map(item => renderNavigationItem(item))}
           </nav>
         </details>}
         {communityTabs.length > 0 && <details data-console-secondary open={communityTabs.some(([key])=>key===tab)}>
           <summary><UsersRound size={19} aria-hidden="true" /><span>Atletas y clubes</span><ChevronDown size={16} data-actv-chevron aria-hidden="true" /></summary>
           <nav aria-label="Atletas y clubes" data-console-nav>
-            {communityTabs.map(([key,label])=> { const Icon = navigationIcons[key as keyof typeof navigationIcons]; return <button key={key} type="button" data-actv-nav-item="rail" aria-label={label} aria-current={tab===key ? 'page' : undefined} onClick={()=>{chooseTab(key);if(window.matchMedia('(max-width: 800px)').matches)window.scrollTo({top:0});}}><Icon size={20} aria-hidden="true" /><span>{navigationLabels[key] ?? label}</span></button>;})}
+            {communityTabs.map(item => renderNavigationItem(item))}
           </nav>
         </details>}
         {businessTabs.length > 0 && <details data-console-secondary open={businessTabs.some(([key])=>key===tab)}>
           <summary><FileText size={19} aria-hidden="true" /><span>Administración ACTV</span><ChevronDown size={16} data-actv-chevron aria-hidden="true" /></summary>
           <nav aria-label="Administración y reportes" data-console-nav>
-            {businessTabs.map(([key,label])=> { const Icon = navigationIcons[key as keyof typeof navigationIcons]; return <button key={key} type="button" data-actv-nav-item="rail" aria-label={label} aria-current={tab===key ? 'page' : undefined} onClick={()=>{chooseTab(key);if(window.matchMedia('(max-width: 800px)').matches)window.scrollTo({top:0});}}><Icon size={20} aria-hidden="true" /><span>{navigationLabels[key] ?? label}</span></button>;})}
+            {businessTabs.map(item => renderNavigationItem(item))}
           </nav>
         </details>}
       </aside>
       <div data-console-content>
-      <div className={styles.eventHeader} data-window-heading data-console-heading data-station-heading={Boolean(event && coreTabs.some(([key]) => key === tab)) || undefined}>
+      <div className={styles.eventHeader} data-window-heading data-console-heading data-station-heading={eventWorkspace || undefined}>
       <div>
         {eventWorkspace && event && <p className={styles.eventContext}>{event.nombre_carrera}</p>}
-        <h1 key={title} tabIndex={-1}><HeadingIcon data-console-section-icon size={25} aria-hidden="true" /><span>{title}</span></h1>
+        <h1 ref={headingRef} tabIndex={-1}><HeadingIcon data-console-section-icon size={25} aria-hidden="true" /><span>{title}</span></h1>
         {eventWorkspace && event && <p className={styles.eventMeta}>
           {event.fecha && <time dateTime={event.fecha}>{raceDate(event.fecha)}</time>}
           {event.distancia && <span>{event.distancia}</span>}
@@ -436,16 +459,16 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
       </div>
     </div>
       <div className={styles.workArea} data-tool={creating ? 'settings' : tab}>
-      {error&&<p className={styles.error} role="alert">{error}</p>}
+      {actionError&&<p className={styles.error} role="alert">{actionError}</p>}
       {needsAssignment&&<p className={styles.notice} role="status">Tu acceso de personal necesita una carrera asignada. Solicita la asignación a un administrador de ACTV.</p>}
       <div key={tab} className="actv-reveal">
-      {deniedWorkspace && <p className={styles.notice} role="status">Tu cuenta no tiene acceso a esa sección.</p>}
+      {(deniedWorkspace || deniedEventStation) && <p className={styles.notice} role="status">Tu cuenta no tiene acceso a esa sección.</p>}
       {tab==='roster' && !eventId && (!creating || deniedWorkspace) && <section className={styles.roster} aria-label="Carreras asignadas">
         <div className={styles.recordEditor}>
           <label>Buscar carrera<span data-console-race-search><Search size={19} aria-hidden="true" /><input className="actv-control" type="search" maxLength={120} placeholder="Nombre de la carrera" value={query} onChange={e=>{setLoading(true);setQuery(e.target.value);setOffset(0);}}/></span></label>
         </div>
         {loading && <p role="status" className={styles.rosterCount}>Consultando carreras…</p>}
-        {!loading && events.total > 0 && <p data-console-race-count>{events.total} carreras asignadas · {upcomingRaces.length} de hoy o próximas</p>}
+        {!loading && events.total > 0 && <p data-console-race-count>{events.total} {events.total === 1 ? 'carrera asignada' : 'carreras asignadas'} · {upcomingRaces.length} {upcomingRaces.length === 1 ? 'de hoy o próxima' : 'de hoy o próximas'}</p>}
         {raceGroups.map(({label,rows}) => rows.length > 0 && <section key={label} aria-label={label} data-console-race-group>
           <h2>{label}</h2>
           <ul data-console-race-list aria-busy={loading}>{rows.map((item,index) => {const capacity=availability(item);const sameDateCount=dateCounts.get(item.fecha) ?? 0; return <li key={item.id} data-console-race-sold-out={capacity?.remaining===0 || undefined}>
@@ -462,7 +485,8 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
             </div>
           </li>;})}</ul>
         </section>)}
-        {!loading && events.total === 0 && <p className={styles.muted}>{query ? 'No hay coincidencias. Prueba con otro nombre.' : 'No hay carreras asignadas. Pide acceso a un administrador o crea un perfil de organizador.'}</p>}
+        {!loading && listError && <div className={styles.error} role="alert">{listError} <button data-actv-command="secondary" type="button" onClick={reload}>Volver a consultar</button></div>}
+        {!loading && !listError && events.total === 0 && <p className={styles.muted}>{query ? 'No hay coincidencias. Prueba con otro nombre.' : 'No hay carreras asignadas. Pide acceso a un administrador o crea un perfil de organizador.'}</p>}
         {events.total > 20 && <div className={styles.pager}>
           <button data-actv-command="text" className={styles.rosterAction} disabled={loading || offset === 0} onClick={()=>setOffset(Math.max(0,offset-20))}>Anterior</button>
           <span>{offset+1}–{Math.min(offset+20,events.total)} de {events.total}</span>
@@ -470,7 +494,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
         </div>}
       </section>}
       {creating&&context.can_create_event&&<EventOperationsSettings event={null} manager={context.manager} onSaved={id=>{selectEvent(id);reload();}}/>}
-      {!!eventId&&!event&&tab==='roster'&&<p className={styles.notice}>Consulta o actualiza los permisos de la carrera. <button data-actv-command="text" className={styles.button} onClick={reload}>Volver a consultar</button></p>}
+      {!!eventId&&!event&&tab==='roster'&&(eventError ? <p className={styles.notice} role="alert">{eventError} <button data-actv-command="secondary" className={styles.button} onClick={reload}>Volver a consultar</button></p> : <p className={styles.notice} role="status">Consultando carrera…</p>)}
       {event&&eventTabs.some(([key])=>key===tab)&&<>
         {tab==='roster'&&<EventOperationsRoster key={event.id} eventId={event.id} eventDate={event.fecha ?? undefined} initialFolio={rosterTarget} manager={context.manager}
           onReviewKit={event.can_sell ? (folio, delivered) => {
@@ -503,9 +527,42 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
       </div>
       </div>
     </div>}
-    {session&&!context&&!error&&<p role="status">Consultando permisos…</p>}
-    {session&&!context&&error&&<p className={styles.error} role="alert">{error}</p>}
+    {session&&!context&&!contextError&&<p role="status">Consultando permisos…</p>}
+    {session&&!context&&contextError&&<div className={styles.error} role="alert">{contextError} <button data-actv-command="secondary" type="button" onClick={reload}>Volver a consultar</button></div>}
   </main></div>;
 }
 
-function AllEventsForUsers(){const [events,setEvents]=useState<OperationsEvent[]>([]),[error,setError]=useState(''),[loading,setLoading]=useState(true);useEffect(()=>{const controller=new AbortController();void(async()=>{try{let rows:OperationsEvent[]=[];for(let offset=0;;offset+=100){const {data,error}=await supabase.rpc('actv_operations_events',{p_offset:offset,p_limit:100}).abortSignal(controller.signal);if(error)throw error;if(controller.signal.aborted)return;const page=data as Page<OperationsEvent>;rows=rows.concat(page.rows);if(rows.length>=page.total||!page.rows.length)break;}setEvents(rows);}catch(e){if(!controller.signal.aborted)setError(String((e as {message?:string}).message));}finally{if(!controller.signal.aborted)setLoading(false);}})();return()=>controller.abort();},[]);return loading?<p role="status">Cargando carreras para asignación…</p>:error?<p className={styles.error} role="alert">{error}</p>:<TabUsuarios eventos={events}/>;}
+function AllEventsForUsers() {
+  const [events, setEvents] = useState<OperationsEvent[]>([]);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [revision, setRevision] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const rows: OperationsEvent[] = [];
+        for (let offset = 0; ; offset += 100) {
+          const { data, error } = await supabase.rpc('actv_operations_events', { p_offset: offset, p_limit: 100 }).abortSignal(controller.signal);
+          if (controller.signal.aborted) return;
+          if (error) throw error;
+          const page = data as Page<OperationsEvent>;
+          rows.push(...page.rows);
+          if (rows.length >= page.total || !page.rows.length) break;
+        }
+        setEvents(rows);
+      } catch {
+        if (!controller.signal.aborted) setError('No se pudieron cargar las carreras para asignación.');
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [revision]);
+
+  if (loading) return <p role="status">Cargando carreras para asignación…</p>;
+  if (error) return <div className={styles.error} role="alert">{error} <button data-actv-command="secondary" type="button" onClick={() => { setError(''); setLoading(true); setRevision(value => value + 1); }}>Volver a consultar</button></div>;
+  return <TabUsuarios eventos={events}/>;
+}

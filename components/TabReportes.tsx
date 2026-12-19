@@ -13,7 +13,7 @@ import { supabase } from '../lib/supabase';
 import { readExportSnapshot, spreadsheetCell } from '../lib/complete-export';
 import SaleReceipt from './SaleReceipt';
 import { loadSaleReceipt, type SaleReceipt as SaleReceiptData } from '../lib/sale-receipt';
-import { Search, Download, UserCheck, ArrowUpDown, FileSpreadsheet, Printer, ChevronLeft, ChevronRight, ChevronDown, History, Calendar } from 'lucide-react';
+import { Search, Download, ArrowUpDown, FileSpreadsheet, Printer, ChevronLeft, ChevronRight, ChevronDown, History, Calendar } from 'lucide-react';
 import { describePago, puedeReimprimir } from '../lib/eligibilidadFolio';
 import { ageOnCivilDate } from '../lib/civil-age';
 
@@ -62,6 +62,7 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
   const [busqueda, setBusqueda] = useState('');
   const [orden, setOrden] = useState('fecha_desc');
   const [loadedQuery, setLoadedQuery] = useState('');
+  const [revision, setRevision] = useState(0);
 
   const [paginaActual, setPaginaActual] = useState(1);
   const inscripcionesPorPagina = 25;
@@ -79,7 +80,7 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
 
   const event = eventos.find((item) => item.id === filtroEvento) ?? eventos[0];
   const eventId = event?.id ?? '';
-  const query = JSON.stringify([eventId, busqueda, orden, paginaActual]);
+  const query = JSON.stringify([eventId, busqueda, orden, paginaActual, revision]);
   const cargando = query !== loadedQuery;
   const consultarDatosSeguros = useCallback(async (offset = 0, limit = 25, signal?: AbortSignal) => {
     if (!eventId) return { rows: [] as Registration[], total: 0, stats: null };
@@ -91,19 +92,23 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
     return data as { rows: Registration[]; total: number; stats?: RaceStats | null };
   }, [eventId, busqueda, orden]);
   useEffect(() => {
-    let active = true;
-    void consultarDatosSeguros((paginaActual - 1) * inscripcionesPorPagina).then(data => {
-      if (!active) return;
+    const controller = new AbortController();
+    void consultarDatosSeguros((paginaActual - 1) * inscripcionesPorPagina, inscripcionesPorPagina, controller.signal).then(data => {
+      if (controller.signal.aborted) return;
+      const lastPage = Math.max(1, Math.ceil(data.total / inscripcionesPorPagina));
+      if (paginaActual > lastPage) { setPaginaActual(lastPage); return; }
       setInscripciones(data.rows); setServerTotal(data.total); setRaceStats(data.stats ?? null); setLoadError('');
       setLoadedQuery(query);
-    }).catch(error => { if (active) { setInscripciones([]); setServerTotal(0); setRaceStats(null); setLoadError(error.message); setLoadedQuery(query); } });
-    return () => { active = false; };
+    }).catch(() => {
+      if (controller.signal.aborted) return;
+      setInscripciones([]); setServerTotal(0); setRaceStats(null);
+      setLoadError('No fue posible consultar el reporte. Revisa tu conexión.'); setLoadedQuery(query);
+    });
+    return () => controller.abort();
   }, [consultarDatosSeguros, paginaActual, query]);
-  const inscritosProcesados = inscripciones;
   const totalPaginas = Math.ceil(serverTotal / inscripcionesPorPagina);
   const indexUltimaInscripcion = paginaActual * inscripcionesPorPagina;
   const indexPrimeraInscripcion = indexUltimaInscripcion - inscripcionesPorPagina;
-  const inscritosPaginados = inscritosProcesados;
   // LOGICA PARA EL HISTORIAL DEL ATLETA
   const verHistorial = (id: string, atleta: Registration['atletas']) => {
     setOrdenHistorial('reciente');
@@ -151,7 +156,7 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
     finally { exportController.current = null; if (!controller.signal.aborted) setExporting(false); }
   };
   const exportarCSV = () => exportReport('csv');
-  const exportarXLSX = () => exportReport('xls');
+  const exportarExcel = () => exportReport('xls');
 
   const reimprimirTicket = async (inscripcion: Registration) => {
     try {
@@ -162,41 +167,30 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
 
 
   return (
-    <section className="actv-reveal space-y-8">
+    <section className="space-y-5" aria-label="Reporte de inscripciones">
       {actionError && !atletaHistorial && <p role="alert" className="actv-feedback" data-console-feedback="error">{actionError}</p>}
 
 
 
-      {userRole === 'Administrador' && event && <Link href={paymentPath({ eventId: event.id }, true)} data-actv-nav-item="tabs" className="no-print w-fit px-2 text-sm font-semibold text-[var(--actv-focus)]">
-        Ver pagos de esta carrera <span aria-hidden="true">↗</span>
-      </Link>}
-
-      {loadError && <p role="alert" className="rounded-xl bg-red-50 p-4 text-red-800">{loadError}</p>}
       {exporting && <p role="status">Preparando el reporte completo…</p>}
       <div className="no-print">
-        <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-6">
+        <div className="flex flex-wrap justify-between items-start gap-3">
           <div>
-            <h2 data-actv-work-heading>Inscripciones</h2>
+            <h2 className="text-base font-semibold">Inscripciones</h2>
             {eventos.length !== 1 && <p className="mt-1 text-sm font-semibold">{event?.nombre_carrera ?? 'No hay una carrera disponible'}</p>}
-            {event && <p className="mt-1 text-sm text-slate-600">La exportación incluye todos los resultados de esta carrera que coinciden con la búsqueda.</p>}
+            {(userRole === 'Administrador' || userRole === 'Moderador') && event && <p className="mt-1 text-sm text-slate-600">La exportación incluye todas las inscripciones que coinciden con la búsqueda.</p>}
           </div>
-
-          <div className="flex flex-wrap gap-3 w-full xl:w-auto">
-            {(userRole === 'Administrador' || userRole === 'Moderador') && (
-              <>
-                <button data-actv-command="secondary" disabled={exporting || cargando || !serverTotal || Boolean(loadError)} onClick={() => void exportarCSV()} className="flex-1 md:flex-none">
-                  <Download className="w-4 h-4 mr-2 text-green-600" /> Exportar CSV
-                </button>
-                <button data-actv-command="secondary" disabled={exporting || cargando || !serverTotal || Boolean(loadError)} onClick={() => void exportarXLSX()} className="flex-1 md:flex-none">
-                  <FileSpreadsheet className="w-4 h-4 mr-2 text-indigo-600" /> Exportar Excel
-                </button>
-              </>
-            )}
+          <div className="flex flex-wrap items-center gap-2">
+            {userRole === 'Administrador' && event && <Link href={paymentPath({ eventId: event.id }, true)} data-actv-command="secondary" className="text-sm">Ver pagos de esta carrera <span aria-hidden="true">↗</span></Link>}
+            {(userRole === 'Administrador' || userRole === 'Moderador') && <>
+              <button data-actv-command="secondary" disabled={exporting || cargando || !serverTotal || Boolean(loadError)} onClick={() => void exportarCSV()}><Download size={16} aria-hidden="true" /> Exportar CSV</button>
+              <button data-actv-command="secondary" disabled={exporting || cargando || !serverTotal || Boolean(loadError)} onClick={() => void exportarExcel()}><FileSpreadsheet size={16} aria-hidden="true" /> Exportar Excel</button>
+            </>}
           </div>
         </div>
 
         {/* FILTROS */}
-        <div className={`grid grid-cols-1 ${eventos.length > 1 ? "md:grid-cols-3" : "md:grid-cols-2"} gap-4 mt-8`}>
+        <div className={`grid grid-cols-1 ${eventos.length > 1 ? "md:grid-cols-3" : "md:grid-cols-2"} gap-3 mt-4`}>
           <div className="relative group">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 group-focus-within:text-slate-900 transition-colors" />
             <input data-actv-field
@@ -245,43 +239,44 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
         <h3 className="text-sm font-semibold mb-3">Totales de la carrera</h3>
         <dl className="grid grid-cols-2 gap-x-4 gap-y-4 md:grid-cols-4">
           <div><dt className="text-sm text-slate-600">Inscripciones</dt><dd className="text-2xl font-bold tabular-nums">{raceStats.registrations}</dd></div>
-          <div><dt className="text-sm text-slate-600">Kits entregados registrados</dt><dd className="text-2xl font-bold tabular-nums">{raceStats.kits}</dd></div>
-          <div><dt className="text-sm text-slate-600">Asistencias registradas</dt><dd className="text-2xl font-bold tabular-nums">{raceStats.attended}</dd></div>
-          <div><dt className="text-sm text-slate-600">Inscripciones históricas sin validar</dt><dd className="text-2xl font-bold tabular-nums">{raceStats.legacy_unknown}</dd></div>
+          <div><dt className="text-sm text-slate-600">Kits entregados</dt><dd className="text-2xl font-bold tabular-nums">{raceStats.kits}</dd></div>
+          <div><dt className="text-sm text-slate-600">Asistencias</dt><dd className="text-2xl font-bold tabular-nums">{raceStats.attended}</dd></div>
+          <div><dt className="text-sm text-slate-600">Históricas sin validar</dt><dd className="text-2xl font-bold tabular-nums">{raceStats.legacy_unknown}</dd></div>
         </dl>
       </section>}
       {cargando ? (
-        <div role="status" className="py-20 text-center text-slate-600 text-sm">Consultando inscripciones…</div>
+        <div role="status" className="py-8 text-slate-600 text-sm">Consultando inscripciones…</div>
+      ) : loadError ? (
+        <div role="alert" className="actv-feedback" data-console-feedback="error">{loadError} <button data-actv-command="secondary" type="button" disabled={exporting} onClick={() => setRevision(value => value + 1)}>Volver a consultar</button></div>
       ) : (
         <>
-          {/* TABLA ESTILO ENTERPRISE */}
-          <div className="bg-white rounded-3xl ring-1 ring-slate-200 overflow-hidden shadow-sm no-print">
+          <div className="border-y border-slate-200 no-print">
             <div data-actv-record-region className="overflow-x-auto">
               <table data-actv-records role="table" aria-label="Resultados del reporte de inscripciones" className="w-full text-left text-sm ">
                 <thead role="rowgroup">
                   <tr role="row" className="bg-slate-50/50 border-b border-slate-100">
 
-                    <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Folio</th>
-                    <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Corredor</th>
+                    <th role="columnheader" className="px-3 py-3 font-semibold text-slate-700 text-xs">Folio</th>
+                    <th role="columnheader" className="px-3 py-3 font-semibold text-slate-700 text-xs">Corredor</th>
 
-                    <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Club</th>
-                    <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Contacto</th>
-                    <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Talla</th>
-                    <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Paquete / Pago</th>
-                    <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Registro</th>
-                    <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest text-right">Acciones</th>
+                    <th role="columnheader" className="px-3 py-3 font-semibold text-slate-700 text-xs">Club</th>
+                    <th role="columnheader" className="px-3 py-3 font-semibold text-slate-700 text-xs">Contacto</th>
+                    <th role="columnheader" className="px-3 py-3 font-semibold text-slate-700 text-xs">Talla</th>
+                    <th role="columnheader" className="px-3 py-3 font-semibold text-slate-700 text-xs">Paquete / Pago</th>
+                    <th role="columnheader" className="px-3 py-3 font-semibold text-slate-700 text-xs">Registro</th>
+                    <th role="columnheader" className="px-3 py-3 font-semibold text-slate-700 text-xs text-right">Acciones</th>
                   </tr>
                 </thead>
                 <tbody role="rowgroup" className="divide-y divide-slate-50">
-                  {inscritosPaginados.map((i) => {
+                  {inscripciones.map((i) => {
                     const edadNumerica = ageOnCivilDate(i.atletas?.fecha_nacimiento, i.eventos?.fecha);
                     const categoriaTxt = obtenerCategoria(edadNumerica);
 
                     return (
                     <tr role="row" key={i.id} className="hover:bg-slate-50/80 transition-colors group">
 
-                      <td role="cell" className="px-6 py-4 font-black text-red-600 text-base"><span data-record-label aria-hidden="true">Folio</span>{i.folio_asignado}</td>
-                      <td data-record-cell="title" role="cell" className="px-6 py-4">
+                      <td role="cell" className="px-3 py-3 font-mono font-semibold text-slate-900 text-sm"><span data-record-label aria-hidden="true">Folio</span>{i.folio_asignado}</td>
+                      <td data-record-cell="title" role="cell" className="px-3 py-3">
                         <button data-actv-command="text"
                           onClick={event => { event.currentTarget.focus({ preventScroll: true }); verHistorial(i.atleta_id, i.atletas); }}
                         >
@@ -290,29 +285,29 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
                         <p className="text-xs text-slate-600 mt-1">{[edadNumerica !== null ? `${edadNumerica} años` : null, categoriaTxt, i.atletas?.genero].filter(Boolean).join(' · ')}</p>
                       </td>
 
-                      <td role="cell" className="px-6 py-4 text-slate-700 font-bold"><span data-record-label aria-hidden="true">Club</span>{i.atletas?.club || 'Libre'}</td>
-                      <td role="cell" className="px-6 py-4 text-slate-600 font-medium"><span data-record-label aria-hidden="true">Contacto</span>
+                      <td role="cell" className="px-3 py-3 text-slate-700 font-bold"><span data-record-label aria-hidden="true">Club</span>{i.atletas?.club || 'Libre'}</td>
+                      <td role="cell" className="px-3 py-3 text-slate-600 font-medium"><span data-record-label aria-hidden="true">Contacto</span>
                         {i.atletas?.telefono || '-'}
-                        <span className="block text-[9px] text-red-500 font-bold uppercase mt-1">Emer: {i.atletas?.telefono_emergencia || '-'}</span>
+                        <span className="block text-xs text-slate-600 mt-1">Emer: {i.atletas?.telefono_emergencia || '-'}</span>
                       </td>
-                      <td role="cell" className="px-6 py-4"><span data-record-label aria-hidden="true">Talla</span>
+                      <td role="cell" className="px-3 py-3"><span data-record-label aria-hidden="true">Talla</span>
                         <p className="font-bold text-slate-900">{i.atletas?.talla_playera || '-'}</p>
 
                       </td>
-                      <td role="cell" className="px-6 py-4"><span data-record-label aria-hidden="true">Paquete y pago</span>
+                      <td role="cell" className="px-3 py-3"><span data-record-label aria-hidden="true">Paquete y pago</span>
                         <span className="text-slate-700 font-medium block line-clamp-1">{i.paquete_comprado}</span>
-                        <span className="text-[10px] text-slate-600 font-black mt-1 block">{describePago(i)}</span>
+                        <span className="text-xs text-slate-600 mt-1 block">{describePago(i)}</span>
                       </td>
 
-                      <td role="cell" className="px-6 py-4 text-xs text-slate-600"><span data-record-label aria-hidden="true">Registro</span>
+                      <td role="cell" className="px-3 py-3 text-xs text-slate-600"><span data-record-label aria-hidden="true">Registro</span>
                         {i.perfiles?.nombre_completo || (i.monto_pagado === 'WP / Online' ? 'WordPress / Online' : 'Sin responsable registrado')}
                         <p className="mt-1">{new Date(i.created_at).toLocaleDateString('es-MX')}</p>
                       </td>
 
-                      <td data-record-cell="actions" role="cell" className="px-6 py-4 text-right">
+                      <td data-record-cell="actions" role="cell" className="px-3 py-3 text-right">
                         <div className="flex justify-end gap-2">
-                          <button data-actv-command="icon" disabled={!puedeReimprimir(i)} onClick={() => reimprimirTicket(i)} title="Consultar recibo" aria-label={`Consultar recibo del folio ${i.folio_asignado}`}>
-                            <Printer className="w-4 h-4" />
+                          <button data-actv-command="secondary" disabled={!puedeReimprimir(i)} onClick={() => reimprimirTicket(i)} aria-label={`Consultar recibo del folio ${i.folio_asignado}`}>
+                            <Printer size={16} aria-hidden="true" /> Recibo
                           </button>
                         </div>
                       </td>
@@ -321,21 +316,18 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
                 </tbody>
               </table>
             </div>
-            {inscritosProcesados.length === 0 && (
-              <div className="px-4 py-8 text-center">
-                <UserCheck className="w-12 h-12 text-slate-200 mx-auto mb-4" />
-                <p className="text-slate-400 font-bold tracking-tight">No hay registros que coincidan con tu búsqueda.</p>
-              </div>
+            {inscripciones.length === 0 && (
+              <p className="px-3 py-6 text-sm text-slate-600">{busqueda.trim() ? 'No hay registros que coincidan con tu búsqueda.' : 'Todavía no hay inscripciones registradas en esta carrera.'}</p>
             )}
           </div>
 
           {/* PAGINACIÓN */}
-          {inscritosProcesados.length > 0 && (
-            <div className="flex flex-col sm:flex-row justify-between items-center bg-white p-5 rounded-3xl ring-1 ring-slate-200 shadow-sm gap-4 no-print mt-6">
-              <p className="text-xs text-slate-500 font-bold">
-                Mostrando <span className="text-slate-900">{indexPrimeraInscripcion + 1}</span> a <span className="text-slate-900">{Math.min(indexUltimaInscripcion, serverTotal)}</span> de <span className="text-blue-600">{serverTotal}</span> inscripciones
+          {inscripciones.length > 0 && (
+            <div className="flex flex-wrap justify-between items-center gap-3 no-print mt-3">
+              <p className="text-sm text-slate-600">
+                Mostrando <span className="text-slate-900">{indexPrimeraInscripcion + 1}</span> a <span className="text-slate-900">{Math.min(indexUltimaInscripcion, serverTotal)}</span> de <span className="text-slate-900">{serverTotal}</span> inscripciones
               </p>
-              <div className="flex items-center gap-2">
+              {totalPaginas > 1 && <div className="flex items-center gap-2">
                 <button data-actv-command="icon" aria-label="Página anterior"
                   onClick={() => setPaginaActual(prev => Math.max(prev - 1, 1))}
                   disabled={paginaActual === 1}
@@ -343,13 +335,13 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
                   <ChevronLeft className="w-5 h-5" />
                 </button>
 
-                <div className="flex items-center bg-slate-50 border border-slate-200 rounded-xl px-3 py-1 text-[11px] font-black text-slate-700 tracking-widest uppercase">
+                <div className="flex items-center text-sm text-slate-700">
                   <span className="mr-2">Página</span>
                   <div className="relative">
                      <select data-actv-field aria-label="Página del reporte"
                       value={paginaActual}
                       onChange={(e) => setPaginaActual(Number(e.target.value))}
-                      className="bg-white border border-slate-200 rounded-lg py-1.5 pl-3 pr-7 text-xs font-bold text-slate-900 appearance-none cursor-pointer focus:border-slate-400 shadow-sm"
+                      className="actv-control pr-7 text-sm"
                     >
                       {Array.from({ length: totalPaginas }, (_, i) => (
                         <option key={i + 1} value={i + 1}>{i + 1}</option>
@@ -366,7 +358,7 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
                 >
                   <ChevronRight className="w-5 h-5" />
                 </button>
-              </div>
+              </div>}
             </div>
           )}
         </>
@@ -400,16 +392,16 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
                 : cargandoHistorial ? <p role="status" className="actv-feedback py-8 text-sm">Consultando historial…</p>
                 : !historialProcesado.length ? <p className="py-8 text-sm">No hay carreras disponibles en este historial.</p>
                 : historialProcesado.map((insc) => (
-                <div key={insc.id} className="bg-slate-50 border border-slate-200 p-4 rounded-2xl flex flex-col hover:border-slate-300 transition-colors">
+                <div key={insc.id} className="border-b border-slate-200 py-3 flex flex-col gap-2">
                   <div className="flex justify-between items-start mb-2">
                     <h4 className="font-bold text-slate-900 text-sm leading-tight pr-2">{insc.eventos?.nombre_carrera}</h4>
-                    <span className="font-black text-red-600 text-sm bg-white px-2 py-0.5 rounded border border-slate-100 shadow-sm">{insc.folio_asignado}</span>
+                    <span className="font-mono font-semibold text-slate-900 text-sm">{insc.folio_asignado}</span>
                   </div>
-                  <div className="flex items-center text-[10px] text-slate-500 font-bold uppercase tracking-wider mb-2">
+                  <div className="flex items-center text-xs text-slate-600">
                     <Calendar className="w-3 h-3 mr-1" />
                     {insc.eventos?.fecha ? new Date(insc.eventos?.fecha + 'T12:00:00').toLocaleDateString('es-MX', {day: '2-digit', month: 'short', year: 'numeric'}) : 'Sin fecha'}
                   </div>
-                  <div className="flex justify-between items-end text-xs mt-auto pt-3 border-t border-slate-200">
+                  <div className="flex justify-between items-center text-sm">
                     <div>
                       <span className="text-slate-600 font-medium block">{insc.paquete_comprado}</span>
                       <span className="font-bold text-slate-600 mt-0.5 block">{describePago(insc)}</span>

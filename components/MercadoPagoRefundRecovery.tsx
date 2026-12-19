@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { paymentFunction } from '@/app/_pagos/api';
 import styles from './AdminPayments.module.css';
 
@@ -15,12 +15,14 @@ export default function MercadoPagoRefundRecovery({ orderId, request, disabled, 
   const [refundId, setRefundId] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const running = useRef(false);
   return <details className={styles.detailId}>
     <summary data-actv-disclosure>Vincular un reembolso de Mercado Pago</summary>
     <p>Busca la devolución en el movimiento del cobro en Mercado Pago. Usa la referencia de la devolución para verificarla y vincularla a esta solicitud.</p>
-    <form onSubmit={async (event) => {
+    <form className={styles.recoveryForm} onSubmit={async (event) => {
       event.preventDefault();
-      if (busy || disabled) return;
+      if (running.current || disabled) return;
+      running.current = true;
       setBusy(true);
       setMessage('');
       try {
@@ -32,10 +34,11 @@ export default function MercadoPagoRefundRecovery({ orderId, request, disabled, 
       } catch {
         setMessage('No se pudo verificar la devolución. Compara la referencia, el pago y el importe con Mercado Pago.');
       } finally {
+        running.current = false;
         setBusy(false);
       }
     }}>
-      <label>Referencia de la devolución<input inputMode="numeric" pattern="[1-9][0-9]{0,18}" maxLength={19}
+      <label>Referencia de la devolución<input className="actv-control" inputMode="numeric" pattern="[1-9][0-9]{0,18}" maxLength={19}
         required value={refundId} disabled={disabled || busy} onChange={event => setRefundId(event.target.value)} /></label>
       <button type="submit" data-actv-command="secondary" disabled={disabled || busy}>{busy ? 'Verificando…' : 'Verificar y vincular'}</button>
     </form>

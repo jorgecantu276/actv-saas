@@ -398,6 +398,7 @@ export async function runFullStaging() {
       ['operational_health','ops-health.sql'],
       ['online_relays','online-relays.sql'],
       ['public_schedule_providers','public-schedule-providers.sql'],
+      ['race_edit_concurrency','race-edit-concurrency.sql'],
     ]) {
       console.log('[full-staging] ' + name);
       await applySql(db, readFileSync(join(root, 'tests/staging', file), 'utf8'));

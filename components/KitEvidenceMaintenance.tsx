@@ -38,6 +38,11 @@ export default function KitEvidenceMaintenance() {
         setDays(next.policy.approved_days == null ? '' : String(next.policy.approved_days));
       }
       setLoading(false);
+    }, () => {
+      if (controller.signal.aborted) return;
+      setStatus(null);
+      setError('No se pudo consultar la conservación de fotos.');
+      setLoading(false);
     });
     return () => controller.abort();
   }, [revision]);

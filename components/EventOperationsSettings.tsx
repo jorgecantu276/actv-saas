@@ -77,6 +77,10 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
 }) {
   const [busy, setBusy] = useState<'event' | 'policy' | null>(null);
   const [eventError, setEventError] = useState('');
+  const [draftEvent, setDraftEvent] = useState(event);
+  const [formRevision, setFormRevision] = useState(0);
+  const [reloadRequired, setReloadRequired] = useState(false);
+  const [reloading, setReloading] = useState(false);
   const [eventNotice, setEventNotice] = useState('');
   const [policyError, setPolicyError] = useState('');
   const [policyNotice, setPolicyNotice] = useState('');
@@ -98,9 +102,36 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
     return () => controller.abort();
   }, [eventId, manager, policyRevision]);
 
+  async function reloadRace() {
+    if (!eventId || saving.current) return;
+    saving.current = true;
+    setReloading(true);
+    setEventError('');
+    setEventNotice('');
+    try {
+      const { data, error } = await supabase.rpc('actv_operations_event', { p_event_id: eventId });
+      if (error || !data?.can_manage || !data.edit_revision) throw error ?? new Error('No se confirmaron los datos.');
+      setDraftEvent(data as OperationsEvent);
+      setFormRevision(value => value + 1);
+      setReloadRequired(false);
+      setEventNotice('Datos actualizados. Revisa la carrera antes de guardar.');
+      onSaved(eventId);
+    } catch {
+      setEventError('No se pudo recargar la carrera. Intenta de nuevo.');
+    } finally {
+      saving.current = false;
+      setReloading(false);
+    }
+  }
+
   async function save(submission: FormEvent<HTMLFormElement>) {
     submission.preventDefault();
-    if (saving.current) return;
+    if (saving.current || reloadRequired) return;
+    if (eventId && !draftEvent?.edit_revision) {
+      setReloadRequired(true);
+      setEventError('No se pudo confirmar la versión de esta carrera. Recarga los datos antes de guardar.');
+      return;
+    }
     saving.current = true;
     setBusy('event');
     setEventError('');
@@ -121,7 +152,7 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
       const validation = raceConfigurationError(values, !eventId);
       if (validation) { setEventError(validation); return; }
       const image = String(form.get('image') ?? '').trim();
-      if (image && image !== (event?.imagen_evento ?? '').trim()) {
+      if (image && image !== (draftEvent?.imagen_evento ?? '').trim()) {
         const url = URL.parse(image);
         const historical = /^\/historico\/[a-z\d-]+\.jpg$/.test(image);
         if (!historical && (url?.protocol !== 'https:' || url.username || url.password)) {
@@ -130,20 +161,35 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
         }
       }
       const { mode, ...configuration } = values;
-      const { data, error } = await supabase.rpc('actv_operations_save_event', {
-        p_event_id: eventId ?? identity.current,
-        p_values: {
-          ...(manager ? { reader_id: String(form.get('reader_id') ?? '').trim() } : {}),
-          ...configuration,
-          description: form.get('description'), image,
-          live_mode: mode === 'live',
-        },
-      });
+      const p_values = {
+        ...(manager ? { reader_id: String(form.get('reader_id') ?? '').trim() } : {}),
+        ...configuration,
+        description: form.get('description'), image,
+        live_mode: mode === 'live',
+      };
+      const { data, error } = eventId
+        ? await supabase.rpc('actv_operations_save_event_guarded', {
+          p_event_id: eventId, p_expected_revision: draftEvent?.edit_revision, p_values,
+        })
+        : await supabase.rpc('actv_operations_save_event', { p_event_id: identity.current, p_values });
       if (error) throw error;
+      if (eventId) {
+        if (!data?.event?.edit_revision) {
+          setReloadRequired(true);
+          setEventError('No se confirmó la versión guardada. Recarga los datos para verificar el cambio.');
+          return;
+        }
+        setDraftEvent(data.event as OperationsEvent);
+        setFormRevision(value => value + 1);
+      }
       setEventNotice('Carrera guardada.');
       onSaved(data.event_id);
     } catch (failure) {
-      setEventError((failure as { message?: string }).message ?? 'No fue posible guardar la carrera.');
+      const rpcFailure = failure as { code?: string; message?: string };
+      if (rpcFailure.code === 'PT409') {
+        setReloadRequired(true);
+        setEventError('La carrera cambió en otra sesión. Recarga los datos, revisa los cambios y vuelve a editar.');
+      } else setEventError(rpcFailure.message ?? 'No fue posible guardar la carrera.');
     } finally {
       saving.current = false;
       setBusy(null);
@@ -180,64 +226,65 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
   return (
     <section className={styles.panel + ' actv-reveal'} aria-labelledby="race-settings-title">
       <h2 data-actv-work-heading id="race-settings-title">{event ? 'Configuración de la carrera' : 'Nueva carrera'}</h2>
-      <form className="mt-4 space-y-3" onSubmit={save} aria-label="Datos y ajustes de la carrera" aria-busy={busy === 'event'}
+      <form key={formRevision} className="mt-4 space-y-3" onSubmit={save} aria-label="Datos y ajustes de la carrera" aria-busy={busy === 'event'}
         onInvalid={validation => {
           const section = (validation.target as HTMLElement).closest('details');
           if (section) section.open = true;
         }}>
         <details className={group} open>
-          <summary data-actv-disclosure className={sectionTitle}><CalendarDays size={19} aria-hidden="true" /><span data-console-setting-label><strong>Datos de la carrera</strong>{event && <small>{raceDate(event.fecha)} · {event.distancia} · {event.cupo_maximo} lugares</small>}</span></summary>
+          <summary data-actv-disclosure className={sectionTitle}><CalendarDays size={19} aria-hidden="true" /><span data-console-setting-label><strong>Datos de la carrera</strong>{draftEvent && <small>{raceDate(draftEvent.fecha)} · {draftEvent.distancia} · {draftEvent.cupo_maximo} lugares</small>}</span></summary>
           <div className={grid}>
-            <label className={controlLabel}>Nombre<input className="actv-control" name="name" defaultValue={event?.nombre_carrera ?? ''} required minLength={3} maxLength={100}/></label>
-            <label className={controlLabel}>Fecha<input className="actv-control" name="date" type="date" defaultValue={event?.fecha ?? ''} min={!event ? bounds.min : undefined} max={!event ? bounds.max : undefined} required/></label>
-          <label className={controlLabel}>Distancia (opcional)<input className="actv-control" name="distance" defaultValue={event?.distancia ?? ''} placeholder="Ej. 5 km" maxLength={45}/></label>
-            <label className={controlLabel}>Cupo<input className="actv-control" name="capacity" type="number" min={1} max={20000} defaultValue={event?.cupo_maximo ?? 100} required/></label>
-            {!event && <label className={controlLabel}>Primer folio<input className="actv-control" name="folio_start" type="number" min={1} max={99999999} defaultValue={1} required/></label>}
+            <label className={controlLabel}>Nombre<input className="actv-control" name="name" defaultValue={draftEvent?.nombre_carrera ?? ''} required minLength={3} maxLength={100}/></label>
+            <label className={controlLabel}>Fecha<input className="actv-control" name="date" type="date" defaultValue={draftEvent?.fecha ?? ''} min={!draftEvent ? bounds.min : undefined} max={!draftEvent ? bounds.max : undefined} required/></label>
+          <label className={controlLabel}>Distancia (opcional)<input className="actv-control" name="distance" defaultValue={draftEvent?.distancia ?? ''} placeholder="Ej. 5 km" maxLength={45}/></label>
+            <label className={controlLabel}>Cupo<input className="actv-control" name="capacity" type="number" min={1} max={20000} defaultValue={draftEvent?.cupo_maximo ?? 100} required/></label>
+            {!draftEvent && <label className={controlLabel}>Primer folio<input className="actv-control" name="folio_start" type="number" min={1} max={99999999} defaultValue={1} required/></label>}
           </div>
         </details>
-        <details className={group} open={!event || undefined}>
-          <summary data-actv-disclosure className={sectionTitle}><Package size={19} aria-hidden="true" /><span data-console-setting-label><strong>Paquetes y precios</strong>{event && <small>{event.nombre_precio_1} · ${event.precio_1} MXN{event.nombre_precio_2 && event.precio_2 ? ` / ${event.nombre_precio_2} · $${event.precio_2} MXN` : ""}</small>}</span></summary>
+        <details className={group} open={!draftEvent || undefined}>
+          <summary data-actv-disclosure className={sectionTitle}><Package size={19} aria-hidden="true" /><span data-console-setting-label><strong>Paquetes y precios</strong>{draftEvent && <small>{draftEvent.nombre_precio_1} · ${draftEvent.precio_1} MXN{draftEvent.nombre_precio_2 && draftEvent.precio_2 ? ` / ${draftEvent.nombre_precio_2} · $${draftEvent.precio_2} MXN` : ""}</small>}</span></summary>
           <div className={grid}>
-            <label className={controlLabel}>Paquete 1<input className="actv-control" name="package_name" defaultValue={event?.nombre_precio_1 ?? 'Individual'} required maxLength={100}/></label>
-            <label className={controlLabel}>Precio 1 (MXN)<input className="actv-control" name="price" type="number" min={racePriceLimits.min} max={racePriceLimits.max} step="0.01" defaultValue={event?.precio_1 ?? ''} required/></label>
-            <label className={controlLabel}>Paquete 2 (opcional)<input className="actv-control" name="package_name2" defaultValue={event?.nombre_precio_2 ?? ''} maxLength={100}/></label>
-            <label className={controlLabel}>Precio 2 (MXN)<input className="actv-control" name="price2" type="number" min={racePriceLimits.min} max={racePriceLimits.max} step="0.01" defaultValue={event?.precio_2 ?? ''}/></label>
+            <label className={controlLabel}>Paquete 1<input className="actv-control" name="package_name" defaultValue={draftEvent?.nombre_precio_1 ?? 'Individual'} required maxLength={100}/></label>
+            <label className={controlLabel}>Precio 1 (MXN)<input className="actv-control" name="price" type="number" min={racePriceLimits.min} max={racePriceLimits.max} step="0.01" defaultValue={draftEvent?.precio_1 ?? ''} required/></label>
+            <label className={controlLabel}>Paquete 2 (opcional)<input className="actv-control" name="package_name2" defaultValue={draftEvent?.nombre_precio_2 ?? ''} maxLength={100}/></label>
+            <label className={controlLabel}>Precio 2 (MXN)<input className="actv-control" name="price2" type="number" min={racePriceLimits.min} max={racePriceLimits.max} step="0.01" defaultValue={draftEvent?.precio_2 ?? ''}/></label>
           </div>
         </details>
-        <details className={group} open={!event || undefined}>
-          <summary data-actv-disclosure className={sectionTitle}><CreditCard size={19} aria-hidden="true" /><span data-console-setting-label><strong>Entorno de cobro y publicación</strong>{event && <small>{event.live_mode ? "Producción" : "Pruebas"} · Inscripción online {event.online_enabled ? "habilitada" : "deshabilitada"}</small>}</span></summary>
+        <details className={group} open={!draftEvent || undefined}>
+          <summary data-actv-disclosure className={sectionTitle}><CreditCard size={19} aria-hidden="true" /><span data-console-setting-label><strong>Entorno de cobro y publicación</strong>{draftEvent && <small>{draftEvent.live_mode ? "Producción" : "Pruebas"} · Ver publicación en Organizadores</small>}</span></summary>
           <div className={grid}>
             <fieldset className="sm:col-span-2">
               <legend className="mb-2 text-sm font-semibold">Entorno de cobro</legend>
               <div className="flex flex-wrap gap-2">
-                <label className="actv-choice"><input type="radio" name="mode" value="test" required defaultChecked={event?.live_mode === false}/><span>Pruebas</span></label>
-                <label className="actv-choice"><input type="radio" name="mode" value="live" required defaultChecked={event?.live_mode === true}/><span>Real</span></label>
+                <label className="actv-choice"><input type="radio" name="mode" value="test" required defaultChecked={draftEvent?.live_mode === false}/><span>Pruebas</span></label>
+                <label className="actv-choice"><input type="radio" name="mode" value="live" required defaultChecked={draftEvent?.live_mode === true}/><span>Real</span></label>
               </div>
               <p className="mt-2 text-sm text-slate-600">La inscripción en línea requiere una cuenta de cobro verificada en el entorno elegido.</p>
             </fieldset>
             {manager && <label className={controlLabel}>Terminal de este entorno (opcional)
-              <input className="actv-control" name="reader_id" defaultValue={event?.reader_id ?? ''} pattern="tmr_[A-Za-z0-9]+"/>
+              <input className="actv-control" name="reader_id" defaultValue={draftEvent?.reader_id ?? ''} pattern="tmr_[A-Za-z0-9]+"/>
               <span className="text-sm font-normal text-slate-600">Cambiar el entorno retira la terminal anterior. Vuelve a comprobarla antes de asignarla.</span>
             </label>}
-            <label className={controlLabel}>Dirección pública<input className="actv-control" name="slug" defaultValue={event?.slug ?? ''} maxLength={80} placeholder="mi-carrera"/></label>
-            <label className="actv-choice"><input name="online" type="checkbox" defaultChecked={event?.online_enabled ?? false}/><span>Habilitar inscripciones en línea</span></label>
-            {event && <Link className="self-center text-sm font-semibold underline" href={`/organizadores?evento=${event.id}#cobros-stripe`}>Conexión y estado de cobros</Link>}
-            {event && <Link className="self-center text-sm font-semibold underline" href={`/organizadores?evento=${event.id}&inscripcion=1`}>Configurar modalidad de inscripción y relevos</Link>}
+            <label className={controlLabel}>Dirección pública<input className="actv-control" name="slug" defaultValue={draftEvent?.slug ?? ''} maxLength={80} placeholder="mi-carrera"/></label>
+            <label className="actv-choice"><input name="online" type="checkbox" defaultChecked={draftEvent?.online_enabled ?? false}/><span>Habilitar inscripciones con Stripe</span></label>
+            {draftEvent && <Link className="self-center text-sm font-semibold underline" href={`/organizadores?evento=${draftEvent.id}&reanudar=1`}>Conexión y estado de cobros</Link>}
+            {draftEvent && <Link className="self-center text-sm font-semibold underline" href={`/organizadores?evento=${draftEvent.id}&inscripcion=1`}>Gestionar inscripción en línea y relevos</Link>}
           </div>
         </details>
         <details className={group}>
-          <summary data-actv-disclosure className={sectionTitle}><Globe size={19} aria-hidden="true" /><span data-console-setting-label><strong>Contenido de la página pública</strong>{event && <small>{event.descripcion ? "Descripción registrada" : "Sin descripción"} · {event.imagen_evento ? "Foto registrada" : "Sin foto"}</small>}</span></summary>
+          <summary data-actv-disclosure className={sectionTitle}><Globe size={19} aria-hidden="true" /><span data-console-setting-label><strong>Contenido de la página pública</strong>{draftEvent && <small>{draftEvent.descripcion ? "Descripción registrada" : "Sin descripción"} · {draftEvent.imagen_evento ? "Foto registrada" : "Sin foto"}</small>}</span></summary>
           <div className="mt-3 grid gap-3">
-            <label className={controlLabel}>Descripción<textarea className="actv-control" name="description" defaultValue={event?.descripcion ?? ''} maxLength={10000} rows={3}/></label>
+            <label className={controlLabel}>Descripción<textarea className="actv-control" name="description" defaultValue={draftEvent?.descripcion ?? ''} maxLength={10000} rows={3}/></label>
             <label className={controlLabel}>Imagen pública de la carrera
-              <input className="actv-control" name="image" inputMode="url" defaultValue={event?.imagen_evento ?? ''} maxLength={2000} placeholder="https://…"/>
+              <input className="actv-control" name="image" inputMode="url" defaultValue={draftEvent?.imagen_evento ?? ''} maxLength={2000} placeholder="https://…"/>
               <span className="text-sm font-normal text-slate-600">Usa una foto de esta carrera del archivo de ACTV o una dirección HTTPS pública.</span>
             </label>
           </div>
         </details>
         {eventError && <p className={styles.error} role="alert">{eventError}</p>}
+        {reloadRequired && <button data-actv-command="secondary" type="button" disabled={reloading || Boolean(busy)} onClick={() => void reloadRace()}>{reloading ? 'Recargando…' : 'Recargar y revisar datos'}</button>}
         <p role="status" className={eventNotice ? styles.success + ' actv-feedback' : 'sr-only'}>{eventNotice}</p>
-        <button data-actv-command="primary" className={styles.button} disabled={Boolean(busy)}>{busy === 'event' ? 'Guardando…' : 'Guardar carrera'}</button>
+        <button data-actv-command="primary" className={styles.button} disabled={Boolean(busy) || reloading || reloadRequired}>{busy === 'event' ? 'Guardando…' : 'Guardar carrera'}</button>
       </form>
       {event?.can_edit_logistics && <div className="mt-5"><EventRaceLogistics embedded event={event} onSaved={()=>onSaved(event.id)}/></div>}
       {event && <details data-actv-task>

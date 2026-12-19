@@ -363,10 +363,11 @@ export default function CommunityCalendarEditor() {
           </label>
         </div>
         <div className={calendar.toolbarActions}>
-          <Link data-actv-command="text" href="/carreras#calendario-comunitario">Ver calendario público</Link>
           <button type="button" data-actv-command="primary" onClick={() => { setFeedback(''); setEditing(null); }}><Plus size={17} aria-hidden="true" /> Agregar carrera</button>
+          <Link data-actv-command="text" href="/carreras#calendario-comunitario">Ver calendario público</Link>
         </div>
       </div>
+      {!error && filtered && total > 0 && <p className={calendar.count} role="status">{total > 20 ? `${pageOffset + 1}–${Math.min(pageOffset + 20, total)} de ` : ''}{total} {total === 1 ? 'carrera' : 'carreras'}</p>}
       {error ? <p className={styles.error} role="alert">No pudimos cargar el calendario. <button type="button" data-actv-command="text" onClick={refresh}>Volver a cargar</button></p>
         : !filtered ? <p role="status">Cargando calendario…</p>
           : filtered.length === 0 ? <p className={styles.muted} role="status">{search ? 'No hay carreras que coincidan con la búsqueda.' : flyerFilter === 'missing' ? 'No hay carreras sin flyer.' : flyerFilter === 'attached' ? 'No hay carreras con flyer.' : 'No hay carreras que mostrar.'}</p> : (
@@ -406,10 +407,9 @@ export default function CommunityCalendarEditor() {
               ))}
             </div>
           )}
-      {!error && filtered && total > 0 && <div className={styles.pager}>
-        {total > 20 && <button type="button" data-actv-command="text" disabled={pageOffset === 0} onClick={() => setOffset(pageOffset - 20)}>Anterior</button>}
-        <span role="status">{total > 20 ? `${pageOffset + 1}–${Math.min(pageOffset + 20, total)} de ` : ''}{total} {total === 1 ? 'carrera' : 'carreras'}</span>
-        {total > 20 && <button type="button" data-actv-command="text" disabled={pageOffset + 20 >= total} onClick={() => setOffset(pageOffset + 20)}>Siguiente</button>}
+      {!error && filtered && total > 20 && <div className={styles.pager}>
+        <button type="button" data-actv-command="text" disabled={pageOffset === 0} onClick={() => { setOffset(pageOffset - 20); window.scrollTo({top:0, behavior:'instant'}); }}>Anterior</button>
+        <button type="button" data-actv-command="text" disabled={pageOffset + 20 >= total} onClick={() => { setOffset(pageOffset + 20); window.scrollTo({top:0, behavior:'instant'}); }}>Siguiente</button>
       </div>}
     </>}
   </section>;

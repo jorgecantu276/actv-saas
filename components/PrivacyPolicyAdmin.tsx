@@ -17,6 +17,7 @@ export default function PrivacyPolicyAdmin() {
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
   const [busy,setBusy]=useState(false);
+  const [loading,setLoading]=useState(true);
   const [approved,setApproved]=useState(false);
   const [confirmWithdrawal,setConfirmWithdrawal]=useState(false);
   const [reload,setReload]=useState(0);
@@ -26,7 +27,7 @@ export default function PrivacyPolicyAdmin() {
     const controller=new AbortController();
     void supabase.rpc('actv_admin_privacy_policy').abortSignal(controller.signal).then(({data,error})=>{
       if(controller.signal.aborted)return;
-      if(error || !data){setError('No se pudo consultar el aviso.');return;}
+      if(error || !data){setState(null);setError('No se pudo consultar el aviso.');setLoading(false);return;}
       const loaded=data as PrivacyAdminState;
       setState(loaded);
       setFields(loaded.latest ? {
@@ -35,7 +36,8 @@ export default function PrivacyPolicyAdmin() {
       } : emptyFields);
       setApproved(false);
       setError('');
-    },()=>{if(!controller.signal.aborted)setError('No se pudo consultar el aviso.');});
+      setLoading(false);
+    },()=>{if(!controller.signal.aborted){setState(null);setError('No se pudo consultar el aviso.');setLoading(false);}});
     return ()=>controller.abort();
   },[reload]);
 
@@ -45,7 +47,7 @@ export default function PrivacyPolicyAdmin() {
   }
 
   async function save(action:'draft'|'publish'|'withdraw') {
-    if(saving.current || !state)return;
+    if(saving.current || loading || !state)return;
     if(action==='publish' && !approved)return;
     saving.current=true;
     setBusy(true); setNotice(''); setError('');
@@ -70,11 +72,13 @@ export default function PrivacyPolicyAdmin() {
 
   return <section className={styles.maintenanceDesk} aria-label="Aviso de privacidad y ARCO">
     <p className={styles.muted}>Identidad y contacto oficial del responsable de los datos. Usa un documento validado por ACTV y un correo que la persona responsable haya comprobado.</p>
+    {loading && <p role="status" className={styles.muted}>Consultando aviso de privacidad…</p>}
     {state && <>
       <p className={styles.notice}>{state.published ? 'Aviso vigente. Versión ACTV-'+state.published.revision : 'Pendiente de publicación. Las nuevas inscripciones reales requieren un aviso vigente.'}</p>
       {state.published && <p><Link href="/privacidad" target="_blank" rel="noopener noreferrer" className="underline">Consultar aviso publicado</Link></p>}
       {state.latest && state.latest.action==='draft' && <p className={styles.muted}>Borrador guardado, revisión {state.latest.revision}.</p>}
-      <form className={styles.recordEditor} onSubmit={event=>{event.preventDefault();void save('draft');}}>
+      <form className={styles.recordEditor} aria-busy={busy || loading} onSubmit={event=>{event.preventDefault();void save('draft');}}>
+        <fieldset disabled={busy || loading} className={styles.recordEditor + ' min-w-0'}>
         <label>Responsable (nombre o razón social)
           <input className="actv-control" maxLength={250} value={fields.controller_name} onChange={event=>update('controller_name',event.target.value)} />
         </label>
@@ -99,11 +103,12 @@ export default function PrivacyPolicyAdmin() {
           <button data-actv-command="primary" type="button" disabled={busy || !approved || !readyToPublish} onClick={()=>void save('publish')}>Publicar aviso</button>
           {state.published && <button data-actv-command="danger" type="button" disabled={busy} onClick={()=>setConfirmWithdrawal(true)}>Retirar aviso</button>}
         </div>
+        </fieldset>
       </form>
     </>}
     {notice && <p className={styles.recordMessage} role="status">{notice}</p>}
     {error && <p className={styles.error} role="alert">{error}</p>}
-    <button data-actv-command="text" type="button" disabled={busy} onClick={()=>setReload(value=>value+1)}>Volver a consultar</button>
+    <button data-actv-command="text" type="button" disabled={busy || loading} onClick={()=>{setLoading(true);setError('');setReload(value=>value+1);}}>Volver a consultar</button>
     {confirmWithdrawal && <OperationsConfirm label="Retirar aviso publicado"
       description="La página dejará de mostrar el aviso y las nuevas inscripciones reales quedarán pausadas. Podrás seguir consultando y recuperando órdenes existentes."
       action="Retirar aviso" onDismiss={()=>setConfirmWithdrawal(false)} onConfirm={()=>save('withdraw')}/>}

@@ -370,8 +370,6 @@ dialog[data-console-dialog] [data-actv-command="confirm-danger"]:hover:not(:disa
 [data-actv-console] [data-console-cash-change] { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; padding: 12px; border-left: 3px solid #377244; background: #edf4eb; color: #234c2d; font-size: .875rem; font-weight: 650; }
 [data-actv-console] [data-console-cash-change] strong { font-size: 1.4rem; }
 [data-actv-console] [data-console-cash-change][data-short="true"] { background: #fff4dd; border-left-color: #af7627; color: #765120; }
-[data-actv-console="organizer"] [data-organizer-race-row] { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 8px 16px; }
-[data-actv-console="organizer"] [data-organizer-race-row] > a:last-child { min-height: 44px; padding-inline: 12px; }
 [data-actv-console="organizer"] [data-organizer-overview][hidden], [data-actv-console="organizer"] [data-organizer-overview-back][hidden] { display: none; }
 [data-actv-console="organizer"] [data-organizer-overview-back]:not([hidden]) { display: inline-flex; min-height: 44px; margin-bottom: 14px; }
 [data-actv-console="organizer"] [data-organizer-operation] { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: start; gap: 16px 24px; padding: 20px 0; border-bottom: 1px solid var(--actv-rule); }
@@ -389,8 +387,6 @@ dialog[data-console-dialog] [data-actv-command="confirm-danger"]:hover:not(:disa
   [data-actv-console="organizer"] [data-organizer-operation] > :is(a,button), [data-actv-console="organizer"] [data-organizer-operation-actions] > button { justify-content: flex-start; }
 }
 @media(max-width:480px) {
-  [data-actv-console="organizer"] [data-organizer-race-row] { grid-template-columns: minmax(0,1fr); }
-  [data-actv-console="organizer"] [data-organizer-race-row] > a:last-child { justify-self: start; margin-inline-start: 5px; margin-bottom: 8px; }
 }
 [data-actv-console] [data-console-quote-heading] { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--actv-rule); }
 [data-actv-console] [data-console-quote-heading] h2 { font-size: 1.2rem; font-weight: 700; }
@@ -431,7 +427,7 @@ dialog[data-console-dialog] [data-actv-command="confirm-danger"]:hover:not(:disa
 [data-actv-console] [data-console-sidebar] [data-console-nav] { gap: 3px; }
 [data-actv-console] [data-console-nav] h2 { font-size: .79rem; letter-spacing: .005em; color: #a9aaad; padding: 12px 10px 5px; }
 [data-actv-console] [data-console-sidebar] [data-console-secondary] { border-top-color: #333436; padding-top: 4px; }
-[data-actv-console] [data-console-secondary] > summary { color: #b6b7b9; font-size: .86rem; font-weight: 580; min-height: 42px; border-radius: 6px; }
+[data-actv-console] [data-console-secondary] > summary { padding-inline: 8px; gap: 7px; color: #b6b7b9; font-size: .86rem; font-weight: 580; min-height: 42px; border-radius: 6px; }
 [data-actv-console] [data-console-secondary][open] > summary { color: #f0f0f0; }
 [data-actv-console] [data-console-nav] :is(button,a)[data-actv-nav-item] { font-size: .875rem; min-height: 42px; border-radius: 6px; padding: 9px 10px; font-weight: 570; color: #d4d5d6; }
 [data-actv-console] [data-console-nav] :is(button,a)[data-actv-nav-item] svg { stroke-width: 1.8; color: #b8b9bc; }
@@ -608,4 +604,13 @@ dialog[data-console-dialog] [data-actv-command="primary"] { border-radius: 7px; 
   [data-actv-console="staff"] [data-console-sidebar][data-mobile-open="false"] [data-console-stations] :is(button,a)[data-actv-nav-item] svg { width: 17px; height: 17px; flex-basis: 17px; }
   [data-actv-console] [data-console-sidebar][data-mobile-open="true"] [data-console-identity] { display: flex; margin-top: 4px; }
   [data-actv-console="staff"] [data-console-layout]:has([data-console-stations]) [data-console-content] :is(input,button,select,textarea,summary,[id]) { scroll-margin-top: calc(var(--console-header) + 145px); }
+}
+
+/* Staff can return to any race or station without losing the working context. */
+[data-actv-console="staff"] [data-console-heading] h1:focus { outline: none; }
+@media(max-width:540px) {
+  [data-actv-console="staff"] [data-console-race-list] > li { padding-block: 12px; gap: 8px; }
+  [data-actv-console="staff"] [data-console-race-actions] { gap: 5px; }
+  [data-actv-console="staff"] [data-console-race-actions] > [data-actv-command="text"] { flex: 0 1 auto; min-width: 44px; }
+  [data-actv-console="staff"] [data-console-race-actions] > button { font-size: .8rem; }
 }

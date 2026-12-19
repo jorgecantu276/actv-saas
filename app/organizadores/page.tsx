@@ -11,6 +11,6 @@ export default async function OrganizersPage({ searchParams }: {
   const { evento, inscripcion, reanudar, mercadopago, auth_error, error_code } = await searchParams;
   const eventId = typeof evento === 'string' ? evento : '';
   const mercadoPagoReturn = mercadopago === 'conectado' || mercadopago === 'error' ? mercadopago : undefined;
-  return <Organizers key={eventId + ':' + (mercadoPagoReturn ?? '')} initialEventId={eventId} shouldResume={reanudar === '1'} initialPublication={inscripcion === '1'}
+  return <Organizers key={[eventId, mercadoPagoReturn, reanudar === '1', inscripcion === '1'].join(':')} initialEventId={eventId} shouldResume={reanudar === '1'} initialPublication={inscripcion === '1'}
     mercadoPagoReturn={mercadoPagoReturn} linkFailed={auth_error === '1' || typeof error_code === 'string'} />;
 }
