@@ -178,26 +178,54 @@ export async function submitMercadoPagoDirect(order: DirectOrder, input: Record<
     capture: true,
     binary_mode: false,
   };
-  let payment;
+  let submitted;
   try {
-    payment = await submitMercadoPagoSandboxPayment(config.accessToken, payload, attempt.id);
+    submitted = await submitMercadoPagoSandboxPayment(config.accessToken, payload, attempt.id);
   } catch (error) {
-    if (!(error instanceof HttpError) || error.code !== 'mercadopago_card_input_rejected') throw error;
+    const diagnostic = error instanceof HttpError ? error.diagnostic : undefined;
+    const isCardInput = error instanceof HttpError && error.code === 'mercadopago_card_input_rejected';
+    const status = diagnostic?.providerStatus;
+    const outcome = isCardInput ? 'card_input_rejected'
+      : status === 0 ? 'transport_error'
+      : typeof status === 'number' && status >= 400 ? 'provider_response_error'
+      : typeof status === 'number' && status >= 200 && status < 300 ? 'invalid_response' : 'unclassified_failure';
+    await noteSubmission(order, attempt.id, outcome, status || null, diagnostic?.providerError, diagnostic?.providerCauseCodes);
+    if (!isCardInput) throw error;
     const rejected = await rpc<boolean>('actv_reject_mp_submission', {
       p_attempt_id: attempt.id, p_live_mode: order.live_mode,
     });
     const current = await getMercadoPagoDirectState(order);
     return { ...current, cardInputRejected: rejected && current.retryAllowed };
   }
+  const { payment, httpStatus } = submitted;
   const paymentId = providerId(payment.id);
-  if (!paymentId) throw new HttpError(503, 'mercadopago_payment_pending');
+  if (!paymentId) {
+    await noteSubmission(order, attempt.id, 'invalid_response', httpStatus);
+    throw new HttpError(503, 'mercadopago_payment_pending');
+  }
   const challenge = payment.status_detail === 'pending_challenge' ? readChallenge(payment.three_ds_info) : undefined;
   // Persist even if the provider's subsequent authenticated read is temporarily unavailable.
-  await rpc('actv_record_mp_direct_notice', {
-    p_attempt_id: attempt.id, p_payment_id: paymentId, p_live_mode: order.live_mode,
-    p_challenge_url: challenge?.url, p_challenge_request: challenge?.creq,
-  });
+  try {
+    await rpc('actv_record_mp_direct_notice', {
+      p_attempt_id: attempt.id, p_payment_id: paymentId, p_live_mode: order.live_mode,
+      p_challenge_url: challenge?.url, p_challenge_request: challenge?.creq,
+    });
+  } finally {
+    await noteSubmission(order, attempt.id, 'payment_received', httpStatus);
+  }
   return getMercadoPagoDirectState(order);
+}
+
+async function noteSubmission(order: DirectOrder, attemptId: string, outcome: string, httpStatus: number | null,
+  providerError?: string, causeCodes?: string[]) {
+  try {
+    await rpc('actv_note_mp_submission_outcome', { p_attempt_id: attemptId, p_live_mode: order.live_mode,
+      p_outcome: outcome, p_http_status: httpStatus, p_provider_error: providerError ?? null, p_cause_codes: causeCodes ?? [] });
+  } catch {
+    // Failure to retain diagnostics never changes the financial handling or causes another provider POST.
+    console.error(JSON.stringify({ component: 'actv-mercadopago-direct', code: 'submission_diagnostic_write_failed',
+      attemptId }));
+  }
 }
 
 export async function getMercadoPagoDirectState(order: DirectOrder) {

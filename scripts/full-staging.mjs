@@ -88,7 +88,7 @@ async function waitForRestSchema(context, identity) {
   const serviceRequired = ['actv_evidence_adopt_legacy', 'actv_sale_receipt', 'actv_staff_recent_orders',
     'actv_registration_record', 'actv_correct_registration', 'actv_operations_roster', 'actv_operations_clubs',
     'actv_my_participant_links','actv_participant_refund_detail','actv_transition_event','actv_correct_attendance',
-    'actv_operations_athletes_page','actv_public_community_calendar','actv_pending_quote_requests','actv_save_community_event','actv_operations_export','actv_quote_inbox','actv_set_quote_request_archived','actv_quote_history','actv_public_privacy_policy', 'actv_public_capture_status', 'actv_queue_bound_mp_direct_notice', 'actv_operational_health'];
+    'actv_operations_athletes_page','actv_public_community_calendar','actv_pending_quote_requests','actv_save_community_event','actv_operations_export','actv_quote_inbox','actv_set_quote_request_archived','actv_quote_history','actv_public_privacy_policy', 'actv_public_capture_status', 'actv_queue_bound_mp_direct_notice', 'actv_operational_health', 'actv_note_mp_submission_outcome'];
   const authenticatedRequired = ['actv_admin_privacy_policy','actv_save_privacy_policy','actv_legacy_financial_summary','actv_quote_followup','actv_set_quote_followup','actv_quote_history','actv_set_online_relay'];
   const localClient = createClient(context.apiUrl, context.anonKey, {auth:{persistSession:false,autoRefreshToken:false}});
   const {data,error} = await localClient.auth.signInWithPassword({email:identity.email,password:identity.password});
@@ -396,6 +396,7 @@ export async function runFullStaging() {
       ['public_capture_boundary','public-capture-boundary.sql'],
       ['operational_health','ops-health.sql'],
       ['online_relays','online-relays.sql'],
+      ['public_schedule_providers','public-schedule-providers.sql'],
     ]) {
       console.log('[full-staging] ' + name);
       await applySql(db, readFileSync(join(root, 'tests/staging', file), 'utf8'));

@@ -52,6 +52,7 @@ const rpcArguments: Record<string, string[]> = {
   actv_apply_mp_chargeback: ['p_case','p_version','p_lease','p_collector','p_payments','p_coverage'],
   actv_claim_mp_direct: ['p_order_id','p_live_mode'],
   actv_note_mp_direct_lookup: ['p_attempt_id','p_checked_at','p_notice_version','p_failure'],
+  actv_note_mp_submission_outcome: ['p_attempt_id','p_live_mode','p_outcome','p_http_status','p_provider_error','p_cause_codes'],
   actv_apply_mp_direct: ['p_attempt_id','p_payment_id','p_state','p_refunded','p_fee','p_notice_version'],
   actv_mp_attempt_state: ['p_order_id'],
   actv_authorize_provider_attempt: ['p_order_id','p_kind','p_attempt'],
@@ -81,7 +82,7 @@ async function rpcResponse(path: string, request: Request) {
   const data = await request.json();
   // The chargeback RPC takes a PostgreSQL text array. Other array inputs here are JSONB.
   const values = rpcArguments[name].map(key =>
-    Array.isArray(data[key]) && key !== 'p_payments' ? JSON.stringify(data[key]) : data[key] ?? null
+    Array.isArray(data[key]) && !['p_payments','p_cause_codes'].includes(key) ? JSON.stringify(data[key]) : data[key] ?? null
   );
   const sql = `select public.${name}(${values.map((_, index) => '$'+(index+1)).join(',')}) as result`;
   const client = await db.connect();
@@ -324,6 +325,29 @@ async function verifyMercadoPagoPayment() {
   const paymentInput = { action:'submit_mp', ...credentials, cardToken:'fixture-card-token', method:'visa' };
   assert.equal((await checkoutHandler(post('checkout', paymentInput))).status,503);
   assert.notEqual(mpAttempt,rejectedAttempt);
+  const diagnostics = (await db.query(`select id,state,submission_outcome,submission_http_status,submission_provider_error,
+    submission_cause_codes,submission_observed_at from actv_payments.mercadopago_attempts
+    where id=any($1::uuid[])`, [[rejectedAttempt,mpAttempt]])).rows;
+  const definite=diagnostics.find(row=>row.id===rejectedAttempt), uncertain=diagnostics.find(row=>row.id===mpAttempt);
+  assert(definite?.submission_observed_at && uncertain?.submission_observed_at);
+  assert.equal(definite.state,'rejected'); assert.equal(definite.submission_outcome,'card_input_rejected');
+  assert.equal(definite.submission_http_status,400); assert.deepEqual(definite.submission_cause_codes,['2062']);
+  assert.equal(uncertain.state,'processing'); assert.equal(uncertain.submission_outcome,'transport_error');
+  assert.equal(uncertain.submission_http_status,null); assert.equal(uncertain.submission_provider_error,'transport_error');
+  const watcher = (await db.query(`select user_id from actv_payments.staff where role='manager' limit 1`)).rows[0];
+  assert(watcher);
+  const managerDiagnostics=(await db.query('select public.actv_admin_mp_reconciliation($1,false,$2) as result',
+    [watcher.user_id,reserved.orderId])).rows[0].result;
+  assert.equal(managerDiagnostics.find((row: { id:string })=>row.id===mpAttempt).submission_outcome,'transport_error');
+  await assert.rejects(db.query('select public.actv_admin_mp_reconciliation($1,false,$2)',[crypto.randomUUID(),reserved.orderId]),/No autorizado/);
+  const noteRights=(await db.query(`select has_function_privilege('anon','public.actv_note_mp_submission_outcome(uuid,boolean,text,integer,text,text[])','execute') anon,
+    has_function_privilege('authenticated','public.actv_note_mp_submission_outcome(uuid,boolean,text,integer,text,text[])','execute') authenticated,
+    has_function_privilege('service_role','public.actv_note_mp_submission_outcome(uuid,boolean,text,integer,text,text[])','execute') service`)).rows[0];
+  assert.deepEqual(noteRights,{anon:false,authenticated:false,service:true});
+  const duplicateNote=(await db.query("select public.actv_note_mp_submission_outcome($1,false,'provider_response_error',400,'bad_request',array['2034']) as updated",[mpAttempt])).rows[0];
+  assert.equal(duplicateNote.updated,false);
+  await assert.rejects(db.query("select public.actv_note_mp_submission_outcome($1,false,'provider_response_error',400,'unsafe arbitrary text',array[]::text[])",[mpAttempt]),/Diagnostico/);
+
   await db.query('update actv_payments.mercadopago_attempts set checked_at=null where id=$1', [mpAttempt]);
   const submitted = await checkout(paymentInput);
   assert.deepEqual(submitted.folios, []);
@@ -408,6 +432,8 @@ async function verifyMercadoPagoPayment() {
     from actv_payments.orders o join actv_payments.items i on i.order_id=o.id
     join public.inscripciones r on r.actv_order_item_id=i.id where o.id=$1`, [reserved.orderId])).rows;
   assert.deepEqual(refund, [{ refunded:35000, folio_asignado:issued.folios[0], actv_eligible:false }]);
+  const remembered=(await db.query('select submission_outcome,submission_provider_error,last_lookup_error from actv_payments.mercadopago_attempts where id=$1',[mpAttempt])).rows[0];
+  assert.deepEqual(remembered,{submission_outcome:'transport_error',submission_provider_error:'transport_error',last_lookup_error:null});
   for (const name of Object.keys(environment)) Deno.env.delete(name);
   Deno.env.set('ACTV_APP_URL', 'http://localhost:3000');
 }

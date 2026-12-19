@@ -28,6 +28,7 @@ for (const fee of [0, 1500]) Deno.test(`integrated Mercado Pago reconciles a los
   let notices = 0;
   let throttleLookup = false;
   const lookupFailures: Array<string | null> = [];
+  const submissions: unknown[] = [];
   let attemptState = 'processing';
   let challenge = true;
   const attempt = { id: attemptId, payment_id: null, notice_payment_id: null, notice_version: 0,
@@ -73,6 +74,10 @@ for (const fee of [0, 1500]) Deno.test(`integrated Mercado Pago reconciles a los
         case 'actv_begin_mp_direct': return Response.json({ ...attempt, send: posts === 0 });
         case 'actv_claim_mp_direct': return Response.json(attempt);
         case 'actv_mp_attempt_state': return Response.json({ state: attemptState });
+        case 'actv_note_mp_submission_outcome': {
+          submissions.push(await request.json());
+          return Response.json(true);
+        }
         case 'actv_note_mp_direct_lookup': {
           const args = await request.json();
           assert.equal(args.p_attempt_id, attempt.id);
@@ -98,6 +103,8 @@ for (const fee of [0, 1500]) Deno.test(`integrated Mercado Pago reconciles a los
         cardToken: 'fake-token', method: 'visa', amount: 1 }),
     }));
     assert.equal((await call('submit_mp')).status, 503);
+    assert.deepEqual(submissions,[{ p_attempt_id:attemptId,p_live_mode:false,p_outcome:'transport_error',
+      p_http_status:null,p_provider_error:'transport_error',p_cause_codes:[] }]);
     throttleLookup = true;
     const throttled = await (await call('open_mp')).json();
     assert.equal(throttled.status, 'pending');

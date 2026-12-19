@@ -70,6 +70,11 @@ type Details = {
     payment_id: string | null;
     last_lookup_error: string | null;
     retry_after: string | null;
+    submission_observed_at?: string | null;
+    submission_outcome?: string | null;
+    submission_http_status?: number | null;
+    submission_provider_error?: string | null;
+    submission_cause_codes?: string[] | null;
     additional_charge: boolean;
     duplicate_refundable?: boolean;
     duplicate_amount?: number;
@@ -976,10 +981,25 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh, stale 
       <ul className={styles.adjustments}>
         {details.mercadoPagoReconciliation.map((attempt) => <li key={attempt.id}>
           <strong>{attempt.additional_charge ? 'Movimiento adicional en el pedido'
+            : attempt.submission_outcome === 'card_input_rejected' && !attempt.last_lookup_error ? 'Datos de tarjeta rechazados'
             : attempt.last_lookup_error === 'mercadopago_payment_not_found' ? 'Pago pendiente de localizar'
             : 'Pago pendiente de verificación'}</strong>
           <small>Intento <code>{attempt.id}</code></small>
           {attempt.payment_id && <small>Pago <code>{attempt.payment_id}</code></small>}
+          {attempt.submission_observed_at && <small>
+            Envío inicial del {formatDate(attempt.submission_observed_at)}. {
+              attempt.submission_outcome === 'card_input_rejected' ? 'Datos de tarjeta rechazados'
+                : attempt.submission_outcome === 'payment_received' ? 'Respuesta de pago recibida'
+                  : attempt.submission_outcome === 'transport_error' ? 'Respuesta del proveedor no recibida'
+                    : attempt.submission_outcome === 'invalid_response' ? 'Respuesta incompleta'
+                      : 'Resultado inicial por verificar'
+            }{attempt.submission_http_status != null && ' (HTTP ' + attempt.submission_http_status + ')'}.
+            {attempt.submission_provider_error && <> Código <code>{attempt.submission_provider_error}</code>.</>}
+            {!!attempt.submission_cause_codes?.length && <> Causas <code>{attempt.submission_cause_codes.join(', ')}</code>.</>}
+          </small>}
+          {attempt.last_lookup_error && attempt.submission_outcome !== 'card_input_rejected' && <small>
+            La consulta posterior presentó un error. Conserva la referencia del intento hasta verificar su resultado.
+          </small>}
           {attempt.retry_after && <small>Se vuelve a consultar a partir del {formatDate(attempt.retry_after)}</small>}
           {attempt.additional_charge && <DuplicateRefund orderId={payment.id} attempt={attempt} refresh={refresh} disabled={readOnly} />}
         </li>)}

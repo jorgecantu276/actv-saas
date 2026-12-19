@@ -213,6 +213,12 @@
       "scope": "2026-12-18_online_relays_station_recovery_and_logical_restore",
       "reference": "Native PostgreSQL rehearsal 2d13eea6-b1ed-4083-af94-bfc1ca1e4e6b; migration 176; tests/staging/online-relays.sql; tests/kit-handover-recovery.test.mjs; tests/public-registration-policy.test.mjs; tests/staging/auth-mail-contracts.mjs; docs/registration-operations.md",
       "supports": "Explicit event-scoped online relays reserve exact teams for both providers using per-participant prices, shared base and suffixes, original order recovery, mode and permission tests; ordinary groups retain independent folios. Native finance, platform and retained migration tests passed. Logical pg_dump/pg_restore restored 6013 synthetic registrations and 6014 captures with matching ledger fingerprints, original receipt and scoped privileges. Public availability, dedicated recovery UI, operator retry and station receipt controls have source and focused synthetic coverage. The separate actual local SMTP, browser, and Storage API acceptance is recorded by exact-source CI; hosted/device and real legal approval remain pending."
+    },
+    {
+      "id": "E24",
+      "scope": "2026-12-18_authorized_hosted_sandbox_and_followup_source",
+      "reference": "Exact candidate 25de945693b7dcd8f8bcc16aacbcef00e773364a, CI 50416677391, staging deployment 50417424718, isolated source rehearsal eaebead7-d967-4e34-9ced-0d03d0cdbdd2, migrations 177–178; tests/staging/public-schedule-providers.sql and tests/staging-edge.ts; hosted pilot evidence in review dossier",
+      "supports": "Approved ACTV-Staging deployment observed same app SHA and 80 migration ledger rows, 11 active candidate functions, synthetic capture enrollment, paused sales until controlled window. Actual synthetic cash sale issued original folio, shift balanced, receipt and kit recovered and duplicate handover blocked. Organizer own-event operation and foreign-event denial verified at 375 and 1440. Actual stage showed an MP-only race missing from public schedule despite direct checkout eligibility; migration 177 derives public schedule eligibility from shared catalog. Actual MP processing order demonstrated missing initial diagnostic; migration 178 preserves bounded immutable submission classification separately from lookup results, without changing retry authority. Source native finance, roles, recovery and new SQL tests passed. Provider capture, physical device delivery, alert ownership and legal approval are separate remaining acceptance. Stripe frictionless sandbox charge of 30000 minor units was captured once by the same connected account/payment identity; issued 041-A/B/C and original receipt recovered after reload. The fixture requested zero application fee. Separate 3DS test closed with no capture or folios; Mercado Pago attempt remains pending with zero folios, no duplicate submission. Global sandbox pause restored with all 16 pre-existing online flags and no live orders."
     }
   ],
   "benchmark_method": {
@@ -270,7 +276,8 @@
         "E17",
         "E18",
         "E19",
-        "E23"
+        "E23",
+        "E24"
       ],
       "source_targets": [
         "components/TabEntregaKits.tsx",
@@ -429,7 +436,8 @@
         "E17",
         "E18",
         "E19",
-        "E22"
+        "E22",
+        "E24"
       ],
       "source_targets": [
         "supabase/migrations/20261114011400_actv_mercadopago.sql",
@@ -537,7 +545,8 @@
         "E6",
         "E17",
         "E22",
-        "E23"
+        "E23",
+        "E24"
       ],
       "source_targets": [
         "components/TabEntregaKits.tsx",
@@ -595,7 +604,8 @@
         "E19",
         "E21",
         "E22",
-        "E23"
+        "E23",
+        "E24"
       ],
       "source_targets": [
         "tests/staging-payments.mjs",
@@ -654,7 +664,8 @@
         "E17",
         "E18",
         "E19",
-        "E23"
+        "E23",
+        "E24"
       ],
       "source_targets": [
         "docs/wordpress-preservation.md",
@@ -704,7 +715,8 @@
         "E19",
         "E21",
         "E22",
-        "E23"
+        "E23",
+        "E24"
       ],
       "source_targets": [
         ".github/workflows/actv-pdv.yml",
@@ -745,7 +757,8 @@
         "E19",
         "E21",
         "E22",
-        "E23"
+        "E23",
+        "E24"
       ],
       "source_targets": [
         "supabase/functions/",
@@ -785,7 +798,8 @@
         "E6",
         "E17",
         "E22",
-        "E23"
+        "E23",
+        "E24"
       ],
       "source_targets": [
         "components/TabCaja.tsx",
@@ -827,7 +841,8 @@
         "E17",
         "E19",
         "E22",
-        "E23"
+        "E23",
+        "E24"
       ],
       "source_targets": [
         "supabase/operations/",
@@ -919,7 +934,8 @@
         "E19",
         "E21",
         "E22",
-        "E23"
+        "E23",
+        "E24"
       ],
       "source_targets": [
         "app/carreras/[slug]/checkout.tsx",
@@ -989,7 +1005,8 @@
         "E17",
         "E21",
         "E22",
-        "E23"
+        "E23",
+        "E24"
       ],
       "source_targets": [
         "app/carreras/[slug]/checkout.tsx",
@@ -1042,6 +1059,6 @@
     "ref": "codex/actv-december-redesign-22",
     "manifest": "ops/source-candidate.json",
     "verification_command": "npm run verify",
-    "scope": "Source candidate with migration set through 176, including published privacy policy and direct capture boundary, group invitation privacy, repeat athlete intake, historical reporting and quote follow-up, bound Mercado Pago notifications, aggregate operational heartbeat, event-scoped online relay teams, public availability and original-request recovery for accounts, provider state, attendance, kit and receipt. Native local logical database restore verified. Hosted, legal, policy, device, operator, provider and cutover acceptance remain unqualified."
+    "scope": "Source candidate with migration set through 178, including project capture authorization, original transaction recovery, relay teams, shared provider eligibility for public schedule, bounded Mercado Pago submission diagnostics, aggregate heartbeat and local database restore. First exact hosted synthetic release observed for SHA 25de945; subsequent candidate changes require exact verification and hosted readback. Full provider, device, legal and cutover acceptance remain unqualified."
   }
 }

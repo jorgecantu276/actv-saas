@@ -38,7 +38,9 @@
     "authenticated aggregate operational heartbeat",
     "operator recovery of original kit and receipt requests",
     "account email and password recovery",
-    "event-scoped online relay teams with shared folio base"
+    "event-scoped online relay teams with shared folio base",
+    "public race schedule aligned with both checkout providers",
+    "bounded initial Mercado Pago submission diagnostics"
   ],
   "excluded": [
     "new merchandise storefront",
@@ -125,7 +127,9 @@
     "20261218017300_actv_public_capture_boundary.sql",
     "20261218017400_actv_mp_bound_payment_notice.sql",
     "20261218017500_actv_operational_health.sql",
-    "20261218017600_actv_online_relays.sql"
+    "20261218017600_actv_online_relays.sql",
+    "20261218017700_actv_public_schedule_providers.sql",
+    "20261218017800_actv_mp_submission_outcome.sql"
   ],
   "functions": [
     "actv-checkout",
