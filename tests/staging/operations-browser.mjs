@@ -163,7 +163,25 @@ export async function verifyOperationsBrowser(context) {
     assert.equal(aggregate.mode,'sandbox');
     assert.equal(aggregate.status,'degraded');
     assert(aggregate.signals.includes('health_sampler_missing'));
-    assert.deepEqual(Object.keys(aggregate).sort(),['build','mode','observedAt','sampleAgeSeconds','signals','status']);
+    assert.deepEqual(Object.keys(aggregate).sort(),['backlog','build','mode','observedAt','sampleAgeSeconds','signals','status']);
+    const backlogCounts=['provider_orders_overdue','expired_orders_without_provider_reference','orders_require_review',
+      'mercadopago_attempts_overdue','mercadopago_lookup_unmatched_overdue'];
+    const backlogAges=['oldest_provider_order_age_seconds','oldest_expired_without_provider_reference_seconds',
+      'oldest_review_order_age_seconds'];
+    assert.deepEqual(Object.keys(aggregate.backlog).sort(),[...backlogCounts,...backlogAges].sort(),
+      'The authenticated monitor exposes only the eight numeric backlog fields');
+    const {rows:[{backlog:databaseBacklog}]}=await db.query('select actv_payments.payment_backlog(false) as backlog');
+    for(const key of backlogCounts){
+      assert(Number.isSafeInteger(aggregate.backlog[key])&&aggregate.backlog[key]>=0);
+      assert.equal(aggregate.backlog[key],databaseBacklog[key],'The app retains the sandbox backlog count for '+key);
+    }
+    for(const key of backlogAges){
+      const age=aggregate.backlog[key];
+      assert(age===null||(Number.isSafeInteger(age)&&age>=0));
+      assert.equal(age===null,databaseBacklog[key]===null,'The app retains missing age semantics for '+key);
+    }
+    const {rows:[{review_count}]}=await db.query("select count(*)::integer as review_count from actv_payments.orders where not live_mode and state='review'");
+    assert.equal(aggregate.backlog.orders_require_review,review_count);
     const signupPayload = {firstName:'Synthetic',lastName:'Pilot',email:'privacy-pilot@example.invalid',consent:true};
     const sendSignup = body => fetch(appOrigin + '/api/whatsapp-signup', {method:'POST',
       headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(90000)});
