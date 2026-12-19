@@ -56,7 +56,7 @@ export async function verifySalesContracts(context) {
   const staffInput=(athlete,channel='cash')=>({p_event_id:race,p_request_id:randomUUID(),p_channel:channel,p_items:[{athlete_id:athlete,package:1}],p_relay:false});
   const onlineInput=()=>({p_event_id:race,p_request_id:randomUUID(),p_channel:'online',p_items:[{
     nombre:'Synthetic',apellido:'Gate',telefono:'8685550100',telefono_emergencia:'8685550101',talla_playera:'M',package:1,
-  }],p_buyer_email:'synthetic@example.invalid',p_live_mode:false});
+  }],p_buyer_email:'synthetic-sales-'+randomUUID()+'@example.invalid',p_live_mode:false});
   await rpc(manager.client,'actv_set_sales_pause',{p_paused:false,p_reason:'Synthetic qualification opening'});
   equal((await rpc(seller.client,'actv_sales_status')).can_manage,false);
   await denied(seller.client,'actv_set_sales_pause',{p_paused:true,p_reason:'Unauthorized synthetic pause'});
@@ -66,7 +66,7 @@ export async function verifySalesContracts(context) {
   const cash=await rpc(seller.client,'actv_create_staff_order',originalInput);
   const terminal=await rpc(seller.client,'actv_create_staff_order',staffInput(athletes[1],'terminal'));
   const online=await rpc(admin,'actv_create_order',onlineInput());
-  const unstarted=await rpc(admin,'actv_create_order',{...onlineInput(),p_buyer_email:'unstarted-'+randomUUID()+'@example.invalid'});
+  const unstarted=await rpc(admin,'actv_create_order',onlineInput());
   const authorize=(order,kind,attempt='canonical')=>({p_order_id:order.order_id,p_kind:kind,p_attempt:attempt});
   await rpc(admin,'actv_authorize_provider_attempt',authorize(terminal,'terminal_intent'));
   await rpc(admin,'actv_authorize_provider_attempt',authorize(terminal,'terminal_reader','initial'));
