@@ -169,9 +169,22 @@ export async function verifyAuthMailContracts(context, retained) {
   });
   assert(!staffAccount.error && staffAccount.data.user?.id, 'Reserved staff identity creation failed');
   const staffId = staffAccount.data.user.id;
+  const managerEmail = newMail('staff-enrollment-manager');
+  const managerPassword = 'Synthetic-Staff-Manager-Aa1!-' + randomUUID();
+  const enrolledManager = await admin.auth.admin.createUser({
+    email: managerEmail, password: managerPassword, email_confirm: true,
+  });
+  assert(!enrolledManager.error && enrolledManager.data.user?.id);
+  const managerId = enrolledManager.data.user.id;
+  // Independent synthetic bootstrap. The retained manager intentionally has
+  // no authority until the later staff lifecycle contract exercises adoption.
+  await context.db.query("insert into actv_payments.staff(user_id,role,all_events) values($1,'manager',true)", [managerId]);
   const manager = visitor();
-  const managerLogin = await manager.auth.signInWithPassword({ email: retained.manager.email, password: retained.manager.password });
+  const managerLogin = await manager.auth.signInWithPassword({ email: managerEmail, password: managerPassword });
   assert(!managerLogin.error, 'Staff activation manager session required');
+  const managerContext = await manager.rpc('actv_operations_context');
+  assert(!managerContext.error && managerContext.data.manager && managerContext.data.staff_label === 'Administrador',
+    'Unconfirmed staff denial must be tested by an authorized manager');
   const staffAccess = { p_user: staffId, p_name: 'Synthetic pending staff', p_phone: '8685550100',
     p_role: 'Cajero', p_events: [retained.race], p_active: true };
   const denied = await manager.rpc('actv_set_staff_access', staffAccess);
@@ -199,6 +212,7 @@ export async function verifyAuthMailContracts(context, retained) {
   assert.equal(managerPasswordTarget.error?.code, '42501', 'Manager must not replace the holder credentials');
   const deactivated = await manager.rpc('actv_set_staff_access', { ...staffAccess, p_active: false });
   assert(!deactivated.error && deactivated.data.active === false, 'Synthetic staff fixture could not be revoked');
+  await context.db.query('delete from actv_payments.staff where user_id=any($1::uuid[])', [[staffId, managerId]]);
 
   // Verify the same recovery callback that the ACTV form requests.
   // No hosted SMTP is involved.
