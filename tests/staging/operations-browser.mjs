@@ -5,7 +5,6 @@ import { createHash, randomUUID } from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,16 +12,10 @@ import { createClient } from '@supabase/supabase-js';
 import { chromium } from 'playwright';
 import { verifyLinkingBrowser } from './linking-browser.mjs';
 import { verifyCheckoutReconnect } from './checkout-reconnect-browser.mjs';
+import { verifyAuthRecoveryBrowser } from './auth-mail-contracts.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const delay = milliseconds => new Promise(done => setTimeout(done, milliseconds));
-async function reservePort() {
-  const server = createServer();
-  await new Promise((done, fail) => { server.once('error', fail); server.listen(0, '127.0.0.1', done); });
-  const port = server.address().port;
-  await new Promise(done => server.close(done));
-  return port;
-}
 async function stopOwnedServer(server) {
   if (!server?.pid || server.exitCode !== null || server.signalCode !== null) return;
   const exited = once(server, 'exit');
@@ -129,18 +122,20 @@ export async function verifyOperationsBrowser(context) {
     const issued = await rpc(cashier.client, 'actv_confirm_cash', { p_order_id: order.order_id, p_shift_id: shift.id, p_received: 50000 });
     const registration = issued.registrations[0];
     await db.query("update public.atletas set nombre='Browser later profile',talla_playera='XL' where id=$1", [athlete]);
-    const port = await reservePort(), appOrigin = `http://127.0.0.1:${port}`;
+    const port = context.browserPort, appOrigin = `http://127.0.0.1:${port}`;
+    assert(Number.isInteger(port) && port>=1024 && port<=65535,'Browser port must be reserved by the owned staging fixture');
     // Next's documented source test hook avoids font API/file network requests.
     // Font rendering is explicitly synthetic and cannot qualify printed output.
     const fontMock = join(temporary, 'fonts.cjs');
     writeFileSync(fontMock, `module.exports=new Proxy({}, {get(_target,url){const family=new URL(url).searchParams.get('family').split(':')[0];if(!['Geist','Geist Mono','Barlow Condensed'].includes(family))throw Error('Unexpected test font');return "@font-face {font-family:'"+family+"';src:local('Arial');font-style:"+(family==='Barlow Condensed'?'italic':'normal')+";font-weight:100 900;}";}});`);
     const environment = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
       !/^(?:ACTV_|SUPABASE_|NEXT_PUBLIC_|STRIPE_|HOSTINGER_|AWS_|AZURE_|GOOGLE_|NEXT_FONT_|GH_TOKEN$|GITHUB_TOKEN$)/i.test(name)));
-    Object.assign(environment, { NEXT_PUBLIC_SUPABASE_URL: apiUrl, NEXT_PUBLIC_SUPABASE_ANON_KEY: anonKey,
+    const monitorToken='synthetic-'+randomUUID()+randomUUID();
+    Object.assign(environment, { ACTV_OPS_HEALTH_TOKEN:monitorToken, NEXT_PUBLIC_SUPABASE_URL: apiUrl, NEXT_PUBLIC_SUPABASE_ANON_KEY: anonKey,
       SUPABASE_URL: apiUrl, SUPABASE_SERVICE_ROLE_KEY: serviceKey,
       NEXT_TELEMETRY_DISABLED: '1', NEXT_FONT_GOOGLE_MOCKED_RESPONSES: fontMock,
       ACTV_VERIFY_BROWSER_ID: browserBuildId,
-      ACTV_STRIPE_MODE: 'test', ACTV_APP_URL: appOrigin, ACTV_STAFF_ORIGIN: appOrigin,
+      ACTV_STRIPE_MODE: 'test', ACTV_PUBLIC_RACE_MODE: 'test', ACTV_APP_URL: appOrigin, ACTV_STAFF_ORIGIN: appOrigin,
       ACTV_LEGACY_WORDPRESS_ORIGIN: 'https://example.invalid' });
     server = spawn(process.execPath, [join(root, 'node_modules/next/dist/bin/next'), 'dev', '--webpack', '--hostname', '127.0.0.1', '--port', String(port)], {
       cwd: root, env: environment, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'],
@@ -160,8 +155,33 @@ export async function verifyOperationsBrowser(context) {
       if (attempt === 119) throw Error('Owned browser-test server readiness timed out');
       await delay(500);
     }
+    const unauthorizedHealth=await fetch(appOrigin+'/api/ops-health',{signal:AbortSignal.timeout(90000)});
+    assert.equal(unauthorizedHealth.status,401);
+    const aggregateResponse=await fetch(appOrigin+'/api/ops-health',{headers:{Authorization:'Bearer '+monitorToken},signal:AbortSignal.timeout(90000)});
+    assert.equal(aggregateResponse.status,503,'An unscheduled sandbox must not report healthy');
+    const aggregate=await aggregateResponse.json();
+    assert.equal(aggregate.mode,'sandbox');
+    assert.equal(aggregate.status,'degraded');
+    assert(aggregate.signals.includes('health_sampler_missing'));
+    assert.deepEqual(Object.keys(aggregate).sort(),['build','mode','observedAt','sampleAgeSeconds','signals','status']);
+    const signupPayload = {firstName:'Synthetic',lastName:'Pilot',email:'privacy-pilot@example.invalid',consent:true};
+    const sendSignup = body => fetch(appOrigin + '/api/whatsapp-signup', {method:'POST',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(90000)});
+    const allowedSignup = await sendSignup(signupPayload);
+    assert.equal(allowedSignup.status,200);
+    assert.deepEqual(await allowedSignup.json(),{success:true,messageHtml:'<p>Suscripción simulada. No se enviaron tus datos al canal de WhatsApp.</p>'});
+    assert.equal((await sendSignup({...signupPayload,consent:false})).status,422);
+    await db.query('update actv_payments.public_capture_configuration set sandbox_enabled=false where singleton');
+    try {
+      assert.deepEqual(await (await fetch(appOrigin + '/api/privacy-status',{signal:AbortSignal.timeout(90000)})).json(),{allowed:false});
+      const blockedSignup = await sendSignup(signupPayload);
+      assert.equal(blockedSignup.status,503);
+      assert.deepEqual(await blockedSignup.json(),{success:false,code:'privacy_unavailable'});
+    } finally { await db.query('update actv_payments.public_capture_configuration set sandbox_enabled=true where singleton'); }
     browser = await chromium.launch({ headless: true });
     const browserVersion = browser.version();
+    browserPhase = 'auth recovery';
+    const authRecovery = await verifyAuthRecoveryBrowser({ context, browser, appOrigin });
     // Next dev recompiles shared client modules on the first public-route visit.
     // Finish those anonymous compilations before opening any staff draft/modal;
     // production builds serve precompiled routes and do not run this HMR path.
@@ -402,7 +422,7 @@ export async function verifyOperationsBrowser(context) {
     restoreNextEnv();
     if (productionBuild !== null) equal(readFileSync(buildFile, 'utf8'), productionBuild);
     equal(readFileSync(join(root, 'tsconfig.json'), 'utf8'), rootTypeScriptConfig);
-    return { assertions, linking, checkoutReconnect, browserVersion, actualBrowserAuthAndPostgrest: true, isolatedTemporaryBrowserContexts: true, publicRoutesWarmedAnonymously: true,
+    return { assertions, linking, checkoutReconnect, authRecovery, browserVersion, actualBrowserAuthAndPostgrest: true, isolatedTemporaryBrowserContexts: true, publicRoutesWarmedAnonymously: true,
       managerCorrectionAndReceipt: true, staffAndOrganizerBoundaries: true, activeRevocation: true,
       externalRequests: blockedExternal, externalProviderRequests, fontMode: 'synthetic_local_system_fallback',
       screenshots: ['operations-desktop.png', 'operations-tablet.png'].map(path => ({ path,

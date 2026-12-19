@@ -7,7 +7,7 @@ import test from 'node:test';
 import { digest, identityFor, validateCi, validateProductionAcceptance, validateTarget, validateW6Coverage } from '../scripts/releases/contract.mjs';
 import { prepareRelease } from '../scripts/releases/package.mjs';
 import { observeDeployment } from '../scripts/releases/probe.mjs';
-import { migrationTransaction } from '../scripts/releases/staging-backend.mjs';
+import { migrationTransaction, enrollSyntheticCapture } from '../scripts/releases/staging-backend.mjs';
 import { deployHostinger, validateAppEnvironment } from '../scripts/releases/hostinger.mjs';
 import { checkStagingHostingAccess, preflightStagingDeployment } from '../scripts/releases/hostinger-preflight.mjs';
 import { sha256 } from '../scripts/releases/contract.mjs';
@@ -141,6 +141,22 @@ test('every real committed migration accepts atomic ledger insertion without cha
   }
 });
 
+test('synthetic public capture enrollment verifies the target, paused gate and actual readback', async () => {
+  const queries=[];
+  const query=async sql=>{
+    queries.push(sql);
+    if(sql.startsWith('select paused'))return [{paused:true}];
+    if(sql.startsWith('update '))return [{sandbox_enabled:true}];
+    return [{capture:{sandbox_enabled:true,allowed:true}}];
+  };
+  await assert.rejects(()=>enrollSyntheticCapture(production,query), /synthetic staging/);
+  assert.equal(queries.length,0);
+  await assert.rejects(()=>enrollSyntheticCapture(staging,async()=>[{paused:false}]),/paused/);
+  assert.deepEqual(await enrollSyntheticCapture(staging,query),{sandboxEnabled:true,captureAllowed:true});
+  assert.equal(queries.length,3);
+  assert.match(queries[1],/sandbox_enabled=true where singleton/);
+  await assert.rejects(()=>enrollSyntheticCapture(staging,async sql=>sql.startsWith('select paused')?[{paused:true}]:[]),/singleton/);
+});
 test('application secrets cannot point staging at production or round-trip masked platform values', () => {
   const values = { NEXT_PUBLIC_SUPABASE_URL: `https://${staging.supabaseProjectRef}.supabase.co`,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: syntheticKey('anon'), SUPABASE_SERVICE_ROLE_KEY: syntheticKey('service_role'), ACTV_PUBLIC_RACE_MODE: 'test',
@@ -157,6 +173,8 @@ test('application secrets cannot point staging at production or round-trip maske
   assert.throws(() => validateAppEnvironment({ ...values, ACTV_STAFF_ORIGIN: 'https://other.invalid' }, staging));
   assert.throws(() => validateAppEnvironment({ ...values, NEXT_PUBLIC_SUPABASE_ANON_KEY: 'sb_publishable_' + 'x'.repeat(30) }, staging));
   assert.throws(() => validateAppEnvironment({ ...values, ACTV_PUBLIC_RACE_MODE: 'test' }, production));
+  assert.doesNotThrow(() => validateAppEnvironment({ ...values, ACTV_OPS_HEALTH_TOKEN: 'x'.repeat(40) }, staging));
+  assert.throws(() => validateAppEnvironment({ ...values, ACTV_OPS_HEALTH_TOKEN: 'short' }, staging), /health token/);
 });
 
 test('staging preflight requires reviewed target, hosting inventory and both read-only credentials', async () => {

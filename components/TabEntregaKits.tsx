@@ -8,7 +8,7 @@ import { createPortal } from 'react-dom';
 import station from './EventOperations.module.css';
 import { supabase } from '../lib/supabase';
 import { readExportSnapshot, spreadsheetCell } from '../lib/complete-export';
-import { handoverKit, recoverKitHandover, evidenceBlob, evidenceReference, kitEvidenceStatus } from '../lib/kit-evidence';
+import { handoverKit, recoverKitHandover, hasPendingKitHandover, evidenceBlob, evidenceReference, kitEvidenceStatus } from '../lib/kit-evidence';
 import { OperationsConfirm } from './OperationsDialog';
 import { Package, CheckCircle, X, Camera, Upload, Eye, ChevronLeft, ChevronRight, Download, FileCode2, Calendar, Clock3, ShieldAlert, RefreshCw } from 'lucide-react';
 
@@ -67,7 +67,7 @@ export default function TabEntregaKits(props: KitProps) {
   const selectedEvent = props.eventId || chosenEvent || props.eventos[0]?.id || '';
   return <KitEventBody key={selectedEvent} {...props} selectedEvent={selectedEvent} onSelectEvent={setChosenEvent} />;
 }
-function KitEventBody({ eventos, userRole, eventId, initialSelection, onReviewFolio, onOpenMaintenance, selectedEvent, onSelectEvent }: KitProps & { selectedEvent: string; onSelectEvent: (id: string) => void }) {
+function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, onReviewFolio, onOpenMaintenance, selectedEvent, onSelectEvent }: KitProps & { selectedEvent: string; onSelectEvent: (id: string) => void }) {
   const isMounted = useClientReady();
 
   const [inscripciones, setInscripciones] = useState<Registration[]>([]);
@@ -89,6 +89,7 @@ function KitEventBody({ eventos, userRole, eventId, initialSelection, onReviewFo
   const [procesando, setProcesando] = useState(false);
   const [deliveryError, setDeliveryError] = useState('');
   const [deliveryNotice, setDeliveryNotice] = useState('');
+  const [recoveryBusy, setRecoveryBusy] = useState<string | null>(null);
   const deliveryDialog = useRef<HTMLDialogElement>(null);
   const evidenceDialog = useRef<HTMLDialogElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
@@ -175,22 +176,37 @@ function KitEventBody({ eventos, userRole, eventId, initialSelection, onReviewFo
       const recovered = await recoverKitHandover(modalEntrega.id);
       if (!recovered) {
         if (!fotoArchivo) {
-          setDeliveryError('No encontramos una entrega pendiente. Toma una foto para registrar esta entrega.');
+          setDeliveryError('No hay una entrega recuperable con foto guardada. Si el kit aún no se ha entregado, toma una foto para registrar la entrega. Si tienes dudas, consulta al encargado.');
           return;
         }
         const fotoOptimizada = await comprimirImagen(fotoArchivo);
         await handoverKit(modalEntrega.id, fotoOptimizada);
       }
-      setDeliveryNotice('Entrega confirmada · Folio ' + modalEntrega.folio_asignado);
+      setDeliveryNotice(recovered
+        ? 'Registro recuperado · Folio ' + modalEntrega.folio_asignado + '. Confirma con el encargado si se entregó físicamente antes de entregar otro kit.'
+        : 'Entrega registrada · Folio ' + modalEntrega.folio_asignado + '. Entrega el kit una sola vez.');
       restoreSearch.current = true;
       deliveryDialog.current?.close();
       await cargarDatos();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      setDeliveryError('No se pudo confirmar la entrega. ' + message);
+      setDeliveryError('No se pudo confirmar el registro. No entregues otro kit hasta consultar el estado. ' + message);
     } finally {
       setProcesando(false);
     }
+  };
+
+  const recoverDelivered = async (registration: Registration) => {
+    if (recoveryBusy) return;
+    setRecoveryBusy(registration.id);
+    setDeliveryNotice('');
+    setStationFeedback(null);
+    try {
+      const recovered = await recoverKitHandover(registration.id);
+      setDeliveryNotice((recovered ? 'Registro recuperado' : 'El historial ya registra una entrega') + ' · Folio ' + registration.folio_asignado + '. Confirma con el encargado si se entregó físicamente antes de entregar otro kit.');
+    } catch (error) {
+      setStationFeedback({text: 'No repitas la entrega. ' + (error instanceof Error ? error.message : 'Consulta el folio con el encargado.'),error:true});
+    } finally { setRecoveryBusy(null); }
   };
 
   const cerrarModal = () => {
@@ -300,6 +316,7 @@ function KitEventBody({ eventos, userRole, eventId, initialSelection, onReviewFo
 
       </div>
 
+      {vistaActual === 'entregados' && <p className="actv-feedback">Si una entrega quedó interrumpida, confirma con el encargado si el kit se entregó físicamente antes de repetirla.</p>}
       {loadError && <p role="alert" className="rounded bg-amber-50 p-4 text-amber-900">{loadError}</p>}
       <p role="status" className={deliveryNotice ? 'actv-feedback rounded-lg bg-green-50 p-3 font-semibold text-green-900' : 'sr-only'}>{deliveryNotice}</p>
       {cargando ? (
@@ -329,6 +346,9 @@ function KitEventBody({ eventos, userRole, eventId, initialSelection, onReviewFo
                       <Eye size={18} aria-hidden="true" /> {evidenceBusy === i.id ? 'Consultando…' : 'Ver Evidencia'}
                     </button> : <p className={station.kitEvidenceStatus} data-evidence-state={kitEvidenceStatus(i).status}>{kitEvidenceStatus(i).label}</p>}
                   </>}
+                  {i.kit_entregado && isMounted && userId && hasPendingKitHandover(userId, i.id) && <button data-actv-command="secondary" type="button" disabled={recoveryBusy !== null} onClick={() => void recoverDelivered(i)}>
+                    {recoveryBusy === i.id ? 'Consultando…' : 'Recuperar intento anterior'}
+                  </button>}
                   {i.kit_entregado && onReviewFolio && <button data-actv-command="text" type="button" onClick={() => onReviewFolio(i.folio_asignado)}>Consultar folio</button>}
                   {isManager && kitEvidenceStatus(i).available && <button data-actv-command="text" type="button" disabled={evidenceBusy !== null} onClick={() => void consultarRetencion(i)}>Retención legal</button>}
                 </div>
@@ -394,7 +414,7 @@ function KitEventBody({ eventos, userRole, eventId, initialSelection, onReviewFo
             <form onSubmit={confirmarEntrega} aria-busy={procesando}>
               <div className="mb-5">
                 <p className="mb-2 font-semibold text-slate-900">Fotografía de evidencia</p>
-                <p className="mb-3 text-sm text-slate-600">Toma una foto de la identificación o del corredor para registrar una entrega nueva.</p>
+                <p className="mb-3 text-sm text-slate-600">Antes de entregar el kit, toma la fotografía de evidencia y espera la confirmación del registro. Si la operación anterior quedó interrumpida, recupera el registro primero.</p>
                 {/* The private preview is a browser-local object URL. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 {fotoPreview && <img src={fotoPreview} alt="Vista previa de la evidencia" className="mb-3 h-44 w-full rounded-lg object-cover" />}
@@ -409,7 +429,7 @@ function KitEventBody({ eventos, userRole, eventId, initialSelection, onReviewFo
               {deliveryError && <p role="alert" className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-900">{deliveryError}</p>}
               <button data-actv-command={fotoArchivo ? 'primary' : 'secondary'} type="submit" disabled={procesando}
                 className="w-full">
-                {procesando ? 'Consultando la entrega…' : fotoArchivo ? 'Confirmar entrega' : 'Recuperar una entrega anterior'}
+                {procesando ? 'Consultando la entrega…' : fotoArchivo ? 'Registrar entrega' : 'Recuperar una entrega anterior'}
               </button>
               {procesando && <p role="status" className="mt-3 text-sm text-slate-600">Espera la confirmación antes de repetir la entrega.</p>}
             </form>

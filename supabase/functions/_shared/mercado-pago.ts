@@ -89,11 +89,19 @@ export async function listMercadoPagoRefunds(accessToken: string, paymentId: str
   return value as Data[];
 }
 
-async function mercadoPagoResponse(accessToken: string, path: string, body?: Data, idempotencyKey?: string, caller?: string): Promise<unknown> {
+// Only the sandbox direct-payment adapter uses this entry point. The adapter has resolved
+// a credential from the immutable sandbox order (or an isolated local fixture).
+export async function submitMercadoPagoSandboxPayment(accessToken: string, payload: Data, idempotencyKey: string): Promise<Data> {
+  const value = record(await mercadoPagoResponse(accessToken, '/v1/payments', payload, idempotencyKey, undefined, true));
+  if (!value) throw new HttpError(503, 'mercadopago_provider_unavailable');
+  return value;
+}
+
+async function mercadoPagoResponse(accessToken: string, path: string, body?: Data, idempotencyKey?: string, caller?: string,
+  diagnoseSandboxPayment = false): Promise<unknown> {
   if (!accessToken || !/^[A-Za-z0-9._~+/=-]+$/.test(accessToken)) {
     throw new HttpError(503, 'mercadopago_credentials_required');
   }
-  const diagnoseSandboxPayment = path === '/v1/payments' && body && accessToken.startsWith('TEST-');
   let response: Response;
   try {
     response = await fetch(api + path, {

@@ -29,7 +29,7 @@ async function reservePorts() {
   const servers = [];
   try {
     const ports = [];
-    for (let index = 0; index < 4; index++) {
+    for (let index = 0; index < 5; index++) {
       const server = createServer(); servers.push(server);
       await new Promise((done, fail) => { server.once('error', fail); server.listen(0, '127.0.0.1', done); });
       ports.push(server.address().port);
@@ -88,8 +88,8 @@ async function waitForRestSchema(context, identity) {
   const serviceRequired = ['actv_evidence_adopt_legacy', 'actv_sale_receipt', 'actv_staff_recent_orders',
     'actv_registration_record', 'actv_correct_registration', 'actv_operations_roster', 'actv_operations_clubs',
     'actv_my_participant_links','actv_participant_refund_detail','actv_transition_event','actv_correct_attendance',
-    'actv_operations_athletes_page','actv_public_community_calendar','actv_pending_quote_requests','actv_save_community_event','actv_operations_export','actv_quote_inbox','actv_set_quote_request_archived','actv_quote_history','actv_public_privacy_policy'];
-  const authenticatedRequired = ['actv_admin_privacy_policy','actv_save_privacy_policy','actv_legacy_financial_summary','actv_quote_followup','actv_set_quote_followup','actv_quote_history'];
+    'actv_operations_athletes_page','actv_public_community_calendar','actv_pending_quote_requests','actv_save_community_event','actv_operations_export','actv_quote_inbox','actv_set_quote_request_archived','actv_quote_history','actv_public_privacy_policy', 'actv_public_capture_status', 'actv_queue_bound_mp_direct_notice', 'actv_operational_health'];
+  const authenticatedRequired = ['actv_admin_privacy_policy','actv_save_privacy_policy','actv_legacy_financial_summary','actv_quote_followup','actv_set_quote_followup','actv_quote_history','actv_set_online_relay'];
   const localClient = createClient(context.apiUrl, context.anonKey, {auth:{persistSession:false,autoRefreshToken:false}});
   const {data,error} = await localClient.auth.signInWithPassword({email:identity.email,password:identity.password});
   assert.equal(error,null,'Synthetic authenticated schema probe sign-in');
@@ -286,10 +286,10 @@ export async function runFullStaging() {
   const migrate = async () => { for (const name of migrations) await applySql(db, readFileSync(join(root, 'supabase/migrations', name), 'utf8')); };
   try {
     assert.equal(JSON.parse(readFileSync(join(root, 'node_modules/supabase/package.json'), 'utf8')).version, '3.1.0');
-    const [apiPort, dbPort, shadowPort, mailPort] = await reservePorts();
+    const [apiPort, dbPort, shadowPort, mailPort, browserPort] = await reservePorts();
     mkdirSync(join(contextDirectory, 'supabase'));
     const replacements = { __PROJECT_ID__: projectId, __API_PORT__: apiPort, __DB_PORT__: dbPort,
-      __SHADOW_PORT__: shadowPort, __MAIL_PORT__: mailPort };
+      __SHADOW_PORT__: shadowPort, __MAIL_PORT__: mailPort, __BROWSER_PORT__: browserPort };
     let configuration = readFileSync(join(root, 'tests/staging/config.toml'), 'utf8');
     for (const [key, value] of Object.entries(replacements)) configuration = configuration.replaceAll(key, String(value));
     assert(!configuration.includes('env('));
@@ -348,7 +348,7 @@ export async function runFullStaging() {
     assert.deepEqual(await platformResetFingerprint(db), platformBaseline, 'Clean reset restores global defaults and managed Storage state');
     evidence.baseline.managedPlatformResetRestored = true;
     const { seedLegacyState, verifyStaffLifecycle } = await import('../tests/staging/staff-contracts.mjs');
-    const context = { db, apiUrl: status.API_URL, anonKey: status.ANON_KEY, serviceKey: status.SERVICE_ROLE_KEY };
+    const context = { db, apiUrl: status.API_URL, anonKey: status.ANON_KEY, serviceKey: status.SERVICE_ROLE_KEY, mailUrl: 'http://127.0.0.1:'+mailPort, browserPort };
     console.log('[full-staging] Retained-data adoption and actual Auth/Storage lifecycle contracts');
     const retained = await seedLegacyState(context);
     await migrate();
@@ -360,6 +360,8 @@ export async function runFullStaging() {
     assert.equal((await db.query('select paused from actv_payments.sales_control')).rows[0].paused, true);
     await db.query('update actv_payments.sales_control set paused=false');
     for (const [name, modulePath, entry] of [
+      ['direct_privacy_capture', '../tests/staging/privacy-capture-contracts.mjs', 'verifyPrivacyCaptureContracts'],
+      ['auth_email_delivery', '../tests/staging/auth-mail-contracts.mjs','verifyAuthMailContracts'],
       ['private_evidence_and_cleanup', '../tests/staging/evidence-contracts.mjs', 'verifyEvidenceContracts'],
       ['shared_sale_receipts', '../tests/staging/receipt-contracts.mjs', 'verifyReceiptContracts'],
       ['sales_pause_and_recovery', '../tests/staging/sales-contracts.mjs', 'verifySalesContracts'],
@@ -391,6 +393,9 @@ export async function runFullStaging() {
       ['privacy_policy','privacy-policy.sql'],
       ['legacy_financial_summary','legacy-financial-summary.sql'],
       ['quote_followup','quote-followup.sql'],
+      ['public_capture_boundary','public-capture-boundary.sql'],
+      ['operational_health','ops-health.sql'],
+      ['online_relays','online-relays.sql'],
     ]) {
       console.log('[full-staging] ' + name);
       await applySql(db, readFileSync(join(root, 'tests/staging', file), 'utf8'));

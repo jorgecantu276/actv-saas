@@ -88,7 +88,12 @@ payment webhooks for the test application. Deploy `actv-mercadopago-reconcile` w
 `actv_mp_reconcile_secret` in sandbox Vault and apply `supabase/operations/schedule-mercadopago-reconciliation.sql`.
 The organizer selects Mercado Pago, links a Mexican test seller, then opens online sales for the event.
 Each seller's encrypted access and refresh tokens are bound to its organizer and test mode; an ambiguous
-refresh requires a fresh authorization. A seller from another event cannot receive the payment. The sandbox
+refresh requires a fresh authorization. A seller from another event cannot receive the payment.
+Checkout API test credentials can use either a TEST or APP_USR prefix. ACTV requests test OAuth tokens,
+rejects explicit live-mode responses, and verifies the returned collector is the matching Mexican test
+user through /users/me before storing a token. The direct adapter processes sandbox validation failures
+using the established sandbox context. [Mercado Pago credentials](https://www.mercadopago.com.mx/developers/es/docs/checkout-api-payments/additional-content/your-integrations/credentials)
+and [OAuth token reference](https://www.mercadopago.com.mx/developers/en/reference/authentication/oauth/_oauth_token/post). The sandbox
 adapter is explicitly unavailable in live mode. Hosted Supabase projects require organizer OAuth for
 new integrated purchases. The older single-seller variables remain for local fixtures.
 Match the OAuth callback to `ACTV_APP_URL` and the webhook destination to the enrolled `SUPABASE_URL`.
@@ -98,7 +103,10 @@ The runner stays on the race page using MercadoPago.js hosted card fields and, w
 from Postgres, and recovers ambiguous outcomes through `/v1/payments` and the attempt's external reference.
 Only a verified rejection or cancellation enables another attempt on that order. A registered webhook queues
 the payment identity for read-only reconciliation. The Mercado Pago schedule checks that queue independently of
-Stripe. Test a correct payment, a lost response, a rejection, a challenge and a late webhook; verify actual
+Stripe. Application-level payment notifications that omit the attempt_id parameter may requeue an already-bound
+payment through the service-only RPC added in migration 174. For an unresolved attempt, the scheduled worker
+continues to search by its original external reference. In both cases it verifies the provider payment before changing
+folios, admission or refunds. Test a correct payment, a lost response, a rejection, a challenge and a late webhook; verify actual
 commission credit with the [Split 1:1 sales report](https://www.mercadopago.com.mx/developers/es/docs/split-payments/split-1-1/additional-content/reports/sales-report/report-fields).
 Provision the scheduler explicitly in staging and production. This repository does not install credentials, a
 hosted event destination, or a cron schedule by itself.

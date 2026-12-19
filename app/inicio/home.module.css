@@ -124,6 +124,7 @@
 .scheduleRace p { margin-top: .35rem; }
 .scheduleEmpty { padding-block: 1rem; border-bottom: 1px solid #ffffff45; }
 .salesNote { padding-block-start: .85rem; }
+.salesNote a { color: inherit; text-decoration: underline; text-underline-offset: .15em; }
 .registrationLink {
   display: inline-flex;
   align-items: center;

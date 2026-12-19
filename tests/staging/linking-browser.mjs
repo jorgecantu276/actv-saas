@@ -120,8 +120,14 @@ export async function verifyLinkingBrowser({ managerPage, browser, appOrigin, ap
     await attendance.locator('select[name="present"]').selectOption('false');
     await attendance.getByLabel('Motivo', { exact: true }).fill('Synthetic browser observation corrected after verification');
     await attendance.getByRole('button', { name: 'Registrar corrección auditada', exact: true }).click();
+    await attendance.getByRole('alert').filter({ hasText: 'Otra persona cambió la asistencia' }).waitFor();
+    check(await attendance.getByRole('button', { name: 'Registrar corrección auditada', exact: true }).isDisabled());
+    await attendance.getByRole('button', { name: 'Actualizar asistencia', exact: true }).click();
     await attendance.getByText('Asistencia confirmada · Revisión 1', { exact: true }).waitFor();
+    await attendance.getByText('Revisa el estado actual y tu corrección antes de guardar.', { exact: true }).waitFor();
     check(await attendance.locator('select[name="present"]').isEnabled());
+    check(await attendance.locator('select[name="present"]').inputValue() === 'false');
+    check(await attendance.getByLabel('Motivo', { exact: true }).inputValue() === 'Synthetic browser observation corrected after verification');
     await attendance.locator('select[name="present"]').selectOption('false');
     await attendance.getByLabel('Motivo', { exact: true }).fill('Synthetic browser observation corrected after stale revision recovery');
     await attendance.getByRole('button', { name: 'Registrar corrección auditada', exact: true }).click();

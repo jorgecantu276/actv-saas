@@ -42,6 +42,7 @@ interface Catalog {
   payment_providers?: ('stripe' | 'mercadopago')[];
   packages: Array<{ package: number; name: string; amount: number; currency?: string }>;
   registration_policy?: Record<string, unknown>;
+  online_relay_size?: number | null;
 }
 
 type PublicRaceInfo = {
@@ -156,6 +157,7 @@ export const checkoutHandler = handler('actv-checkout', async (request) => {
         description,
         available,
         registrationPolicy: catalog.registration_policy,
+        onlineRelaySize: catalog.online_relay_size ?? null,
         stripeElementsAvailable: stripeElementsAvailable(),
         paymentProviders: availableProviders.filter((provider) =>
           provider === 'stripe' || mercadoPagoAvailable

@@ -1,6 +1,7 @@
 import 'server-only';
 import { createClient } from '@supabase/supabase-js';
 import { verifyPublicRegistration } from '../_pagos/public-registration';
+import { registrationClosed, type RegistrationVerification } from '@/lib/public-registration-policy';
 import { calendarFlyerBucket, type CommunityEvent } from '@/lib/community-calendar';
 
 type CalendarOptionRow = {
@@ -12,12 +13,11 @@ type CalendarOptionRow = {
 };
 
 type CalendarRow = CommunityEvent & { checkout_slug: string | null; registration_options?: CalendarOptionRow[] | null };
-export type PublicRegistrationOption = {
+export type PublicRegistrationOption = RegistrationVerification & {
   eventId: string;
   name: string;
   distance: string | null;
   eventDate: string;
-  purchaseUrl: string | null;
 };
 type OpenRegistrationOption = PublicRegistrationOption & { purchaseUrl: string };
 export type PublicCommunityEvent = CommunityEvent & { flyerUrl: string | null; registrationOptions: PublicRegistrationOption[] };
@@ -39,8 +39,8 @@ async function loadRegistrationOptions(row: CalendarRow): Promise<PublicRegistra
   const distinct = [...new Map(source.filter(option => option.event_id).map(option => [option.event_id, option])).values()];
   return Promise.all(distinct.map(async option => ({
     eventId: option.event_id, name: option.name, distance: option.distance, eventDate: option.event_date,
-    purchaseUrl: row.status === 'scheduled' && option.event_date === row.event_date && option.checkout_slug
-      ? await verifyPublicRegistration({ eventId: option.event_id, slug: option.checkout_slug, date: row.event_date }) : null,
+    ...(row.status === 'scheduled' && option.event_date === row.event_date && option.checkout_slug
+      ? await verifyPublicRegistration({ eventId: option.event_id, slug: option.checkout_slug, date: row.event_date }) : registrationClosed),
   })));
 }
 

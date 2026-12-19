@@ -42,6 +42,20 @@ export function migrationTransaction(sql, path, expectedHash) {
   return startsTransaction ? sql.replace(/commit;\s*$/i, ledger + '\ncommit;') : `begin;\n${sql}\n${ledger}\ncommit;`;
 }
 
+export async function enrollSyntheticCapture(target, query) {
+  validateTarget(target);
+  if (target.environment !== 'staging' || target.supabaseProjectRef !== enrolledRef || !target.syntheticOnly) {
+    throw Error('Only the enrolled synthetic staging backend can enable test capture');
+  }
+  if ((await query('select paused from actv_payments.sales_control'))[0]?.paused !== true) {
+    throw Error('Staging sales must remain paused during capture enrollment');
+  }
+  const updated = await query('update actv_payments.public_capture_configuration set sandbox_enabled=true where singleton returning sandbox_enabled');
+  if (updated.length !== 1 || updated[0].sandbox_enabled !== true) throw Error('Synthetic capture enrollment did not update its singleton');
+  const observed = (await query('select public.actv_public_capture_status() as capture'))[0]?.capture;
+  if (observed?.sandbox_enabled !== true || observed?.allowed !== true) throw Error('Synthetic capture enrollment readback differs');
+  return { sandboxEnabled: true, captureAllowed: true };
+}
 export async function updateStagingBackend({ target, sourceSha, output, environment = process.env, fetcher = fetch }) {
   validateTarget(target);
   if (target.environment !== 'staging' || target.supabaseProjectRef !== enrolledRef) throw Error('Only the enrolled synthetic staging backend is writable');
@@ -119,6 +133,9 @@ export async function updateStagingBackend({ target, sourceSha, output, environm
   }
   const controls = (await query('select paused from actv_payments.sales_control'))[0];
   if (controls?.paused !== true) throw Error('Staging sales gate must remain paused');
+  record('configuration', 'synthetic-public-capture', 'started');
+  const publicCapture = await enrollSyntheticCapture(target, query);
+  record('configuration', 'synthetic-public-capture', 'acknowledged');
   const cli = join(root, 'node_modules/supabase/dist/supabase.js');
   const env = { ...environment, SUPABASE_ACCESS_TOKEN: token };
   const run = args => {
@@ -151,7 +168,7 @@ export async function updateStagingBackend({ target, sourceSha, output, environm
     return { name, id: observed.id, version: observed.version, status: observed.status };
   });
   const ledger = await query('select path,sha256 from actv_release.migrations order by path');
-  const observation = { projectRef: enrolledRef, ledger, functions, salesPaused: true };
+  const observation = { projectRef: enrolledRef, ledger, functions, salesPaused: true, publicCapture };
   const receipt = { format: 'actv-backend-receipt-v1', sourceSha, sourceTree: source.sourceTree, supabaseProjectRef: enrolledRef,
     contractSha256: digest(source.inputs), status: 'contract_deployed', salesPaused: true, observedAt: new Date().toISOString(),
     evidenceSha256: digest(observation), observation, providerAcceptance: 'not_run', scheduledJobs: 'not_enrolled', productionQualified: false };

@@ -18,7 +18,7 @@ const provider = new Stripe(testApiKey);
 const eventId = crypto.randomUUID();
 const fixtures = new Map<string, Record<string, unknown>>();
 const originalFetch = globalThis.fetch;
-const mpSellerToken = 'TEST-staging-seller-fixture';
+const mpSellerToken = 'APP_USR-staging-seller-fixture';
 const mpCollector = '86206342';
 const mpPaymentId = '234567890';
 const mpCase = '233000061680860001';
@@ -27,6 +27,7 @@ const mpWorkerSecret = 'mercado-pago-reconciliation-worker-fixture';
 let mpAttempt: string | undefined;
 let mpPosts = 0;
 let mpCaptured = false;
+let mpRefunded = false;
 let stripeIntentPosts = 0;
 
 const rpcArguments: Record<string, string[]> = {
@@ -44,6 +45,7 @@ const rpcArguments: Record<string, string[]> = {
   actv_begin_mp_direct: ['p_order_id'],
   actv_reject_mp_submission: ['p_attempt_id','p_live_mode'],
   actv_record_mp_direct_notice: ['p_attempt_id','p_payment_id','p_live_mode','p_challenge_url','p_challenge_request'],
+  actv_queue_bound_mp_direct_notice: ['p_payment_id','p_live_mode'],
   actv_queue_mp_chargeback: ['p_case','p_payment','p_collector'],
   actv_claim_mp_chargeback: [],
   actv_note_mp_chargeback: ['p_case','p_version','p_lease','p_error'],
@@ -131,8 +133,9 @@ globalThis.fetch = async (input, init) => {
       id: mpPaymentId, collector_id: mpCollector, external_reference: mpAttempt,
       live_mode: false, currency_id: 'MXN', transaction_amount: 350, installments: 1,
       payment_type_id: 'credit_card', captured: mpCaptured,
-      status: mpCaptured ? 'approved' : 'pending',
-      status_detail: mpCaptured ? 'accredited' : 'pending_challenge',
+      status: mpRefunded ? 'refunded' : mpCaptured ? 'approved' : 'pending',
+      status_detail: mpRefunded ? 'refunded' : mpCaptured ? 'accredited' : 'pending_challenge',
+      transaction_amount_refunded: mpRefunded ? 350 : 0,
       three_ds_info: mpCaptured ? undefined : {
         external_resource_url: 'https://bank.fixture.invalid/challenge', creq: 'Y2hhbGxlbmdl',
       },
@@ -304,7 +307,7 @@ async function verifyMercadoPagoPayment() {
   const refresh = await encryptOAuthSecret('fixture-refresh-token', key, organizer, false);
   await db.query(`insert into actv_payments.mercadopago_credentials
     (organizer_id,live_mode,collector_id,public_key,access_ciphertext,refresh_ciphertext,expires_at)
-    values($1,false,$2,'TEST-fixture-public-key',$3,$4,now()+interval '1 hour')`, [organizer, mpCollector, access, refresh]);
+    values($1,false,$2,'APP_USR-fixture-public-key',$3,$4,now()+interval '1 hour')`, [organizer, mpCollector, access, refresh]);
   const request = { eventId: race, idempotencyKey: crypto.randomUUID() };
   const reserved = await checkout({ action:'reserve_mp', ...request, buyerEmail:'mercado-pago@example.invalid',
     participants:[{ nombre:'Participante', apellido:'Sintético', telefono:'8685550100',
@@ -337,6 +340,17 @@ async function verifyMercadoPagoPayment() {
   const notify = (hash: string) => mercadoPagoWebhook(post(`webhook?attempt_id=${mpAttempt}&data.id=${mpPaymentId}&type=payment`,
     { data:{ id:mpPaymentId }, type:'payment' }, { 'x-request-id':requestId, 'x-signature':`ts=${ts},v1=${hash}` }));
   assert.notEqual((await notify('0'.repeat(64))).status, 200);
+  const notifyBound = (hash: string) => mercadoPagoWebhook(post(`webhook?data.id=${mpPaymentId}&type=payment`,
+    { data:{ id:mpPaymentId }, type:'payment' }, { 'x-request-id':requestId, 'x-signature':`ts=${ts},v1=${hash}` }));
+  assert.notEqual((await notifyBound('0'.repeat(64))).status, 200);
+  const rights = (await db.query(`select has_function_privilege('anon','public.actv_queue_bound_mp_direct_notice(text,boolean)','execute') anon,
+    has_function_privilege('authenticated','public.actv_queue_bound_mp_direct_notice(text,boolean)','execute') authenticated,
+    has_function_privilege('service_role','public.actv_queue_bound_mp_direct_notice(text,boolean)','execute') service`)).rows[0];
+  assert.deepEqual(rights, { anon:false, authenticated:false, service:true });
+  const misrouted = (await db.query("select public.actv_queue_bound_mp_direct_notice($1,true) as queued", [mpPaymentId])).rows[0];
+  assert.equal(misrouted.queued, false);
+  const unknown = (await db.query("select public.actv_queue_bound_mp_direct_notice('999999999999999999',false) as queued")).rows[0];
+  assert.equal(unknown.queued, false);
   assert.deepEqual(await (await notify(signature)).json(), { received:true, queued:true });
   const runWorker = async () => {
     // The preceding financial SQL suite leaves unrelated synthetic attempts in
@@ -356,7 +370,7 @@ async function verifyMercadoPagoPayment() {
   assert.equal(status.receipt.items[0].folio, issued.folios[0]);
   assert.equal(status.receipt.items[0].entryAllowed, true);
   assert.equal((await db.query("select last_run_healthy from actv_payments.worker_health where not live_mode and worker='mercadopago_reconciliation'")).rows[0].last_run_healthy, true);
-  await notify(signature);
+  assert.deepEqual(await (await notifyBound(signature)).json(), { received:true, queued:true });
   await runWorker();
   assert.deepEqual((await checkout({ action:'open_mp', ...credentials })).folios, issued.folios);
   const { count, fee, provider_payments } = (await db.query(`select count(distinct c.order_id)::int as count,
@@ -383,6 +397,17 @@ async function verifyMercadoPagoPayment() {
     join public.inscripciones r on r.actv_order_item_id=i.id where o.id=$1`, [reserved.orderId])).rows;
   assert.deepEqual(afterChargeback, [{ state:'review', folio_asignado:issued.folios[0], actv_eligible:false }]);
   assert.equal((await db.query('select count(*)::int n from actv_payments.mercadopago_chargebacks')).rows[0].n, 1);
+  // A later dashboard payment notification can omit the custom attempt_id.
+  // Only the bound payment is queued, and its verified refund preserves the folio.
+  mpRefunded = true;
+  for (let repeat = 0; repeat < 2; repeat++) {
+    assert.deepEqual(await (await notifyBound(signature)).json(), { received:true, queued:true });
+    await runWorker();
+  }
+  const refund = (await db.query(`select o.mercadopago_refunded::int refunded,r.folio_asignado,r.actv_eligible
+    from actv_payments.orders o join actv_payments.items i on i.order_id=o.id
+    join public.inscripciones r on r.actv_order_item_id=i.id where o.id=$1`, [reserved.orderId])).rows;
+  assert.deepEqual(refund, [{ refunded:35000, folio_asignado:issued.folios[0], actv_eligible:false }]);
   for (const name of Object.keys(environment)) Deno.env.delete(name);
   Deno.env.set('ACTV_APP_URL', 'http://localhost:3000');
 }

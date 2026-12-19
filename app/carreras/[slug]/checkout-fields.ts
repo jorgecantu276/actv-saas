@@ -24,14 +24,19 @@ export function createParticipant(options: Race['options']): ParticipantForm {
   };
 }
 
+export function initialParticipants(race: Race) {
+  return race.options.length ? Array.from({ length: race.onlineRelaySize ?? 1 }, () => createParticipant(race.options)) : [];
+}
+
 const draftLifetime = 20 * 60 * 1000;
 
 export function restoreCheckoutDraft(key: string, race: Race) {
   try {
     const saved = sessionStorage.getItem(key);
     if (!saved) return null;
-    const { savedAt, buyerEmail, rows, packages } = JSON.parse(saved);
+    const { savedAt, buyerEmail, rows, packages, onlineRelaySize } = JSON.parse(saved);
     if (!Number.isFinite(savedAt) || savedAt > Date.now() || Date.now() - savedAt >= draftLifetime ||
+      (onlineRelaySize ?? null) !== (race.onlineRelaySize ?? null) || (race.onlineRelaySize != null && rows?.length !== race.onlineRelaySize) ||
       typeof buyerEmail !== 'string' || !Array.isArray(rows) || rows.length < 1 || rows.length > 20 || !Array.isArray(packages)) {
       sessionStorage.removeItem(key);
       return null;
@@ -59,7 +64,7 @@ export function saveCheckoutDraft(key: string, race: Race, buyerEmail: string, p
     const fields = Object.fromEntries(participantFields.map(([key]) => [key, row[key]]));
     return { ...fields, package: row.package };
   });
-  try { sessionStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), buyerEmail, rows, packages: race.options })); }
+  try { sessionStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), buyerEmail, rows, packages: race.options, onlineRelaySize: race.onlineRelaySize ?? null })); }
   catch { /* The in-memory form remains usable when browser storage is disabled. */ }
 }
 

@@ -6,11 +6,11 @@ export const metadata: Metadata = {
 };
 
 export default async function OrganizersPage({ searchParams }: {
-  searchParams: Promise<{ evento?: string | string[]; reanudar?: string | string[]; mercadopago?: string | string[]; auth_error?: string | string[]; error_code?: string | string[] }>;
+  searchParams: Promise<{ evento?: string | string[]; inscripcion?: string | string[]; reanudar?: string | string[]; mercadopago?: string | string[]; auth_error?: string | string[]; error_code?: string | string[] }>;
 }) {
-  const { evento, reanudar, mercadopago, auth_error, error_code } = await searchParams;
+  const { evento, inscripcion, reanudar, mercadopago, auth_error, error_code } = await searchParams;
   const eventId = typeof evento === 'string' ? evento : '';
   const mercadoPagoReturn = mercadopago === 'conectado' || mercadopago === 'error' ? mercadopago : undefined;
-  return <Organizers key={eventId + ':' + (mercadoPagoReturn ?? '')} initialEventId={eventId} shouldResume={reanudar === '1'}
+  return <Organizers key={eventId + ':' + (mercadoPagoReturn ?? '')} initialEventId={eventId} shouldResume={reanudar === '1'} initialPublication={inscripcion === '1'}
     mercadoPagoReturn={mercadoPagoReturn} linkFailed={auth_error === '1' || typeof error_code === 'string'} />;
 }

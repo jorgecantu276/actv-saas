@@ -56,6 +56,8 @@ type EventDetail = {
   capacity: number | null;
   live_mode: boolean;
   public_details?: RaceDetails;
+  online_relay_size?: number | null;
+  relay_configuration_locked?: boolean;
 };
 type OrganizerHomeData = {
   organizer_id: string | null;
@@ -334,18 +336,23 @@ function OrganizerHome() {
   );
 }
 
-export default function Organizers({ initialEventId, shouldResume, mercadoPagoReturn, linkFailed }: {
+export default function Organizers({ initialEventId, shouldResume, mercadoPagoReturn, linkFailed, initialPublication }: {
   initialEventId: string;
   shouldResume: boolean;
+  initialPublication?: boolean;
   mercadoPagoReturn?: 'conectado' | 'error';
   linkFailed?: boolean;
 }) {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
+  const activeUser = useRef<string | null>(null);
   const eventId = initialEventId;
   const [slug, setSlug] = useState('');
   const [connection, setConnection] = useState<ConnectionState | null>(null);
   const [mpStatus, setMpStatus] = useState<MercadoPagoStatus | null>(null);
+  const [providerLoading, setProviderLoading] = useState(true);
+  const [providerError, setProviderError] = useState(false);
   const [detail, setDetail] = useState<EventDetail | null>(null);
+  const [relayDraft, setRelayDraft] = useState('');
   const [detailError, setDetailError] = useState('');
   const [detailRefresh, setDetailRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -357,7 +364,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
   const [editingAddress, setEditingAddress] = useState(false);
   const [registrationChange, setRegistrationChange] = useState<'open' | 'close' | null>(null);
   const [mobileMenu, setMobileMenu] = useState(false);
-  const [publicationPane, setPublicationPane] = useState<PublicationPane | null>(mercadoPagoReturn === 'conectado' || shouldResume ? 'stripe' : null);
+  const [publicationPane, setPublicationPane] = useState<PublicationPane | null>(mercadoPagoReturn === 'conectado' || shouldResume ? 'stripe' : initialPublication ? 'publish' : null);
   const paneButtons = useRef<Partial<Record<PublicationPane, HTMLButtonElement | null>>>({});
   const paneBack = useRef<HTMLButtonElement>(null);
   const logisticsButton = useRef<HTMLButtonElement>(null);
@@ -370,11 +377,29 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
   const returnParams = new URLSearchParams();
   if (viewingEvent) returnParams.set('evento', initialEventId);
   if (shouldResume) returnParams.set('reanudar', '1');
+  if (initialPublication) returnParams.set('inscripcion', '1');
   if (mercadoPagoReturn) returnParams.set('mercadopago', mercadoPagoReturn);
   const returnPath = returnParams.size ? '/organizadores?' + returnParams : '/organizadores';
 
   useEffect(() => {
-    const { data } = supabase.auth.onAuthStateChange((_event, current) => setSession(current));
+    const { data } = supabase.auth.onAuthStateChange((_event, current) => {
+      const nextUser = current?.user.id ?? null;
+      if (activeUser.current !== nextUser) {
+        activeUser.current = nextUser;
+        setDetail(null);
+        setConnection(null);
+        setMpStatus(null);
+        setDetailError('');
+        setProviderError(false);
+        setProviderLoading(true);
+        setFeedback(null);
+        setError('');
+        setEditingLogistics(false);
+        setEditingAddress(false);
+        setRegistrationChange(null);
+      }
+      setSession(current);
+    });
     return () => data.subscription.unsubscribe();
   }, []);
 
@@ -386,21 +411,43 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
         const { data, error } = await supabase.rpc('actv_organizer_event_detail', { p_event_id: initialEventId }).abortSignal(controller.signal);
         if (controller.signal.aborted) return;
         if (error || !data) {
+          setDetail(null);
+          setConnection(null);
+          setMpStatus(null);
+          setProviderLoading(false);
           setDetailError(error?.code === '42501' ? 'Tu cuenta no tiene acceso a esta carrera.' : 'No se pudo cargar esta carrera.');
           return;
         }
         const result = data as EventDetail;
-        const mp = await supabase.rpc('actv_mp_organizer_status', { p_event_id: initialEventId }).abortSignal(controller.signal);
-        if (controller.signal.aborted) return;
-        setMpStatus(mp.error ? null : mp.data as MercadoPagoStatus);
         setDetail(result);
+        setRelayDraft(result.online_relay_size?.toString() ?? '');
         setConnection({
           accountId: result.account_id, ready: result.ready,
           onlineEnabled: result.online_enabled, slug: result.slug, eventName: result.event_name,
         });
         setDetailError('');
+        try {
+          const mp = await supabase.rpc('actv_mp_organizer_status', { p_event_id: initialEventId }).abortSignal(controller.signal);
+          if (controller.signal.aborted) return;
+          const status = mp.data as MercadoPagoStatus | null;
+          const valid = !mp.error && status && [null, 'stripe', 'mercadopago'].includes(status.provider)
+            && typeof status.ready === 'boolean' && typeof status.online_enabled === 'boolean'
+            && status.live_mode === result.live_mode;
+          setMpStatus(valid ? status : null);
+          setProviderError(!valid);
+        } catch {
+          if (controller.signal.aborted) return;
+          setMpStatus(null);
+          setProviderError(true);
+        } finally {
+          if (!controller.signal.aborted) setProviderLoading(false);
+        }
       } catch {
         if (controller.signal.aborted) return;
+        setDetail(null);
+        setConnection(null);
+        setMpStatus(null);
+        setProviderLoading(false);
         setDetailError('No se pudo cargar esta carrera.');
       }
     }
@@ -429,6 +476,8 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
       setSession(null);
       setConnection(null);
       setMpStatus(null);
+      setProviderLoading(true);
+      setProviderError(false);
       setDetail(null);
       setDetailError('');
       setSlug('');
@@ -444,6 +493,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
   }
 
   async function stripeAction(action: 'status' | 'onboard') {
+    if (!providerVerified || usesMercadoPago || busy || signingOut) return;
     if (!isEventUuid(eventId.trim())) { setError('Escribe el ID del evento.'); return; }
     setBusy(true);
     setFeedback(null);
@@ -460,18 +510,19 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
   }
 
   async function chooseProvider(provider: 'stripe' | 'mercadopago') {
+    if (!providerVerified || busy || signingOut) return;
     setBusy(true); setError(''); setFeedback(null);
+    setRegistrationChange(null);
     try {
       const { error } = await supabase.rpc('actv_set_organizer_payment_provider', { p_event_id: eventId, p_provider: provider });
       if (error) throw error;
-      setDetailRefresh(value => value + 1);
-      setFeedback({ target: 'provider', text: 'Proveedor actualizado para todas tus carreras.' });
-    } catch { setError('No se pudo actualizar el proveedor de pago.'); }
-    finally { setBusy(false); }
+      setFeedback({ target: 'provider', text: 'Proveedor actualizado para todas tus carreras. Consultando la conexión.' });
+    } catch { setError('No se confirmó el cambio de proveedor. Revisa la conexión antes de reintentar.'); }
+    finally { reloadProvider(); setBusy(false); }
   }
 
   async function connectMercadoPago() {
-    if (!session?.access_token) return;
+    if (!session?.access_token || !providerVerified || !usesMercadoPago || busy || signingOut) return;
     setBusy(true); setError('');
     try {
       const response = await fetch('/api/mercadopago/start', { method: 'POST',
@@ -486,7 +537,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
   }
 
   async function configureRegistration(onlineEnabled: boolean | null, address?: string) {
-    if (busy || signingOut) return;
+    if (busy || signingOut || (onlineEnabled !== null && !providerVerified)) return;
     setBusy(true);
     setFeedback(null);
     try {
@@ -507,6 +558,10 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
         setFeedback({ target: 'registration', error: true, text: configError?.code === '23505' ? 'Esa dirección ya pertenece a otra carrera.'
           : configError?.message === 'La edición ya tiene obligaciones; conserva nombre, fecha, dirección y entorno' ? 'La dirección ya no se puede cambiar porque esta carrera tiene pedidos o inscripciones.'
           : 'No se confirmó el cambio. Revisa la conexión y el estado de la carrera antes de reintentar.' });
+        if (onlineEnabled !== null) {
+          setRegistrationChange(null);
+          reloadProvider();
+        }
         return;
       }
       setConnection((current) => ({
@@ -525,6 +580,10 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
       }
     } catch {
       setFeedback({ target: 'registration', text: 'No se confirmó el cambio. Vuelve a consultar el estado antes de reintentar.', error: true });
+      if (onlineEnabled !== null) {
+        setRegistrationChange(null);
+        reloadProvider();
+      }
     } finally {
       setBusy(false);
     }
@@ -564,17 +623,42 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
     }
   }
 
+  async function saveRelay(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!detail || detail.relay_configuration_locked !== false) return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const { data, error } = await supabase.rpc('actv_set_online_relay', {
+        p_event_id: eventId, p_team_size: relayDraft === '' ? null : Number(relayDraft),
+      });
+      if (error || !data) throw error ?? new Error('Missing race details');
+      const result = data as EventDetail;
+      setDetail(result);
+      setRelayDraft(result.online_relay_size?.toString() ?? '');
+      setFeedback({target: 'registration', text: 'Modalidad de inscripción guardada.'});
+    } catch {
+      setFeedback({target: 'registration', text: 'No se pudo confirmar la modalidad. Consulta el estado actualizado de la carrera.', error: true});
+      reloadProvider();
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const usesMercadoPago = mpStatus?.provider === 'mercadopago';
+  const providerVerified = !providerLoading && !providerError && mpStatus !== null;
   const providerName = usesMercadoPago ? 'Mercado Pago' : 'Stripe';
-  const ready = usesMercadoPago ? Boolean(mpStatus.ready) : connection?.ready ?? Boolean(connection?.chargesEnabled && connection.payoutsEnabled);
+  const ready = providerVerified && (usesMercadoPago ? Boolean(mpStatus.ready) : connection?.ready ?? Boolean(connection?.chargesEnabled && connection.payoutsEnabled));
   const publicDetails = detail?.public_details;
-  const listed = Boolean(usesMercadoPago ? mpStatus.online_enabled : connection?.onlineEnabled);
+  const listed = providerVerified && Boolean(usesMercadoPago ? mpStatus.online_enabled : connection?.onlineEnabled);
   const paused = Boolean(publicDetails?.sales_paused);
   const cancelled = publicDetails?.phase === 'cancelled';
   const logisticsReady = Boolean(publicDetails?.venue && publicDetails.start_time && publicDetails.pickup_details);
   const openingBlocker = cancelled ? 'La carrera está cancelada.' : paused ? 'Las ventas se pausaron en Operaciones.'
+    : !providerVerified ? 'Consulta el estado del proveedor antes de cambiar las inscripciones.'
     : !ready ? `Completa la conexión con ${providerName} para abrir las inscripciones.` : null;
   const registrationStatus = cancelled ? 'Carrera cancelada' : paused ? 'Ventas pausadas'
+    : !providerVerified ? 'Estado de inscripción sin verificar'
     : listed && ready ? (detail?.live_mode ? 'Inscripciones abiertas' : 'Inscripciones de prueba abiertas')
     : listed ? `Cobros bloqueados por ${providerName}` : 'Inscripciones cerradas';
   const savedAddress = connection?.slug || eventId;
@@ -582,9 +666,25 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
   const activePane = publicationPane;
   const panes = [
     { id: 'details', title: 'Datos para participantes', status: logisticsReady ? 'Completo' : 'Datos pendientes', tone: logisticsReady ? 'good' : 'pending', icon: CalendarDays },
-    { id: 'publish', title: 'Inscripción en línea', status: cancelled ? 'Cancelada' : paused ? 'Pausada' : listed && ready ? 'Abierta' : listed ? 'Cobros bloqueados' : 'Cerrada', tone: listed && ready && !cancelled && !paused ? 'good' : 'pending', icon: ClipboardList },
-    { id: 'stripe', title: 'Cobros', status: ready ? 'Conectado' : 'Sin conectar', tone: ready ? 'good' : 'pending', icon: WalletCards },
+    { id: 'publish', title: 'Inscripción en línea', status: cancelled ? 'Cancelada' : paused ? 'Pausada' : !providerVerified ? 'Sin verificar' : listed && ready ? 'Abierta' : listed ? 'Cobros bloqueados' : 'Cerrada', tone: listed && ready && !cancelled && !paused ? 'good' : 'pending', icon: ClipboardList },
+    { id: 'stripe', title: 'Cobros', status: !providerVerified ? 'Sin verificar' : ready ? 'Conectado' : 'Sin conectar', tone: ready ? 'good' : 'pending', icon: WalletCards },
   ] as const;
+
+  function reloadProvider() {
+    setProviderLoading(true);
+    setProviderError(false);
+    setMpStatus(null);
+    setDetailRefresh(value => value + 1);
+  }
+
+  function providerReadNotice() {
+    if (providerVerified) return null;
+    return <div className={styles.fields}>
+      {providerLoading ? <p className={styles.muted} role="status">Consultando el estado de cobros…</p>
+        : <><p className={styles.fieldError} role="alert">No se pudo consultar el proveedor de pago. El estado de inscripción puede haber cambiado.</p>
+          <button data-actv-command="secondary" type="button" disabled={busy || signingOut} onClick={reloadProvider}><RefreshCw size={15} aria-hidden="true" /> Reintentar consulta</button></>}
+    </div>;
+  }
 
   function openPane(pane: PublicationPane) {
     setPublicationPane(pane);
@@ -692,7 +792,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
             {viewingEvent && !detail && (detailError
               ? <div className={styles.notice}>
                 <p role="alert">{detailError}</p>
-                <button data-actv-command="text" type="button" onClick={() => { setDetailError(''); setDetailRefresh((current) => current + 1); }}>Reintentar</button>
+                <button data-actv-command="text" type="button" onClick={() => { setDetailError(''); reloadProvider(); }}>Reintentar</button>
               </div>
               : <p className={styles.notice} role="status">Cargando la carrera…</p>)}
             {viewingEvent && detail && (
@@ -709,7 +809,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                           <strong>{detail.capacity == null ? 'Por definir' : detail.capacity.toLocaleString('es-MX')}</strong>
                           <span>{detail.capacity == null ? 'Cupo de la carrera' : 'Lugares configurados'}</span>
                         </div>
-                        <p>Consulta participantes, folios y el estado de entrega de kits de esta carrera.</p>
+                        <p>Consulta participantes, folios, paquetes, tallas y asistencia de esta carrera.</p>
                       </div>
                       <Link data-actv-command="primary" href={operationsStationPath(eventId)}><ClipboardList size={18} aria-hidden="true" /> Consultar folios <ArrowRight size={17} aria-hidden="true" /></Link>
                     </div>
@@ -727,15 +827,17 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                       <div>
                         <h2 className={styles.operationTitle}><WalletCards aria-hidden="true" size={21} /> Inscripción en línea</h2>
                         <p className={styles.paymentState}><strong>{registrationStatus}</strong></p>
-                        <p>{ready ? 'Cuenta de cobro conectada.' : 'Configura los cobros si contrataste la venta de folios en línea.'}</p>
+                        <p>{!providerVerified ? 'Consulta el estado de cobros.' : ready ? 'Cuenta de cobro conectada.' : 'Configura los cobros si contrataste la venta de folios en línea.'}</p>
                       </div>
                       <div data-organizer-operation-actions>
                         <button data-actv-command="secondary" type="button" onClick={() => openPane('publish')}>Gestionar inscripción</button>
-                        <button data-actv-command="text" type="button" onClick={() => openPane('stripe')}><WalletCards size={18} aria-hidden="true" /> {ready ? 'Consultar cobros' : 'Configurar cobros'}</button>
+                        <button data-actv-command="text" type="button" onClick={() => openPane('stripe')}><WalletCards size={18} aria-hidden="true" /> {ready || !providerVerified ? 'Consultar cobros' : 'Configurar cobros'}</button>
                       </div>
                     </div>
                   </section>
                   <div className={styles.paneSlot} data-actv-pane hidden={activePane !== 'stripe'}>
+                  {providerReadNotice()}
+                  {providerVerified && <>
                   {mercadoPagoReturn === 'conectado' && mpStatus && <p className={styles.savedFeedback} role="status">
                     {mpStatus.ready ? 'Cuenta de Mercado Pago vinculada y verificada.' : 'La cuenta de Mercado Pago todavía no está lista para cobrar.'}
                   </p>}
@@ -774,6 +876,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                     </div>
                     {showFeedback('stripe')}
                   </section>}
+                  </>}
                   </div>
                   <div className={styles.paneSlot} data-actv-pane hidden={activePane !== 'details'}>
                   <section className={styles.fields} aria-labelledby="public-race-data">
@@ -808,6 +911,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                   <div className={styles.paneSlot} data-actv-pane hidden={activePane !== 'publish'}>
                   <section className={styles.fields} aria-labelledby="registration-page-title">
                     <h2 id="registration-page-title">Página de inscripción</h2>
+                    {providerReadNotice()}
                     {editingAddress ? <form className={`${styles.fields} actv-reveal`} onSubmit={saveAddress}>
                       <label>Dirección de inscripción
                         <input ref={addressField} disabled={busy || signingOut} value={slug} onChange={(event) => setSlug(event.target.value)}
@@ -835,21 +939,37 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                         </Link>}
                       </div>
                     </>}
+                    {detail?.relay_configuration_locked !== undefined && <section className={styles.fields} aria-labelledby="relay-configuration-title">
+                      <h3 id="relay-configuration-title">Modalidad de inscripción en línea</h3>
+                      <p className={styles.muted}>Los relevos usan un folio base compartido y una letra por integrante. El cupo y el precio se cuentan por corredor.</p>
+                      {detail.relay_configuration_locked ? <>
+                        <p>{detail.online_relay_size ? `Relevo de ${detail.online_relay_size} integrantes` : 'Folios individuales, también en compras grupales'}</p>
+                        <p className={styles.muted}>Cierra las inscripciones para definir la modalidad antes del primer pedido en línea.</p>
+                      </> : <form onSubmit={saveRelay} className={styles.fields}>
+                        <label>Tipo de pedido
+                          <select className={paymentInput} value={relayDraft} onChange={event => setRelayDraft(event.target.value)} disabled={busy || signingOut}>
+                            <option value="">Folios individuales</option>
+                            {Array.from({length: Math.min(20, detail.capacity ?? 20)-1}, (_, index) => index+2).map(size => <option key={size} value={size}>Relevo de {size} integrantes</option>)}
+                          </select>
+                        </label>
+                        <button data-actv-command="secondary" type="submit" disabled={busy || signingOut || relayDraft === (detail.online_relay_size?.toString() ?? '')}>Guardar modalidad</button>
+                      </form>}
+                    </section>}
                     <div className={styles.registrationControls}>
                       {openingBlocker && <p className={styles.muted}>{openingBlocker}</p>}
                       {!registrationChange ? <button data-actv-command={listed ? 'danger' : 'primary'} ref={registrationButton} type="button"
-                        disabled={busy || signingOut || editingAddress || (!listed && Boolean(openingBlocker))} onClick={() => {
+                        disabled={!providerVerified || busy || signingOut || editingAddress || (!listed && Boolean(openingBlocker))} onClick={() => {
                           setFeedback(null); setRegistrationChange(listed ? 'close' : 'open');
                         }}>{registrationLabel}</button> : <form onSubmit={(event) => {
                           event.preventDefault();
-                          if (registrationChange === 'close' || !openingBlocker) void configureRegistration(registrationChange === 'open');
+                          if (providerVerified && (registrationChange === 'close' || !openingBlocker)) void configureRegistration(registrationChange === 'open');
                         }} className={`${styles.registrationReview} actv-reveal`} aria-labelledby="registration-confirmation">
                           <h4 id="registration-confirmation" ref={confirmationTitle} tabIndex={-1}>Confirmar {registrationChange === 'open' ? 'apertura' : 'cierre'}</h4>
                           <p>{registrationChange === 'open' ? (detail.live_mode ? 'La carrera aceptará nuevas inscripciones y cobros reales.'
                             : 'La carrera aceptará nuevas inscripciones de prueba.') : 'Se detendrán las nuevas inscripciones en línea. Los pedidos existentes se conservarán.'}</p>
                           <div className={styles.actions}>
                             <button data-actv-command={registrationChange === 'close' ? 'confirm-danger' : 'primary'} type="submit"
-                              disabled={busy || signingOut || (registrationChange === 'open' && Boolean(openingBlocker))}>{busy ? 'Confirmando…'
+                              disabled={!providerVerified || busy || signingOut || (registrationChange === 'open' && Boolean(openingBlocker))}>{busy ? 'Confirmando…'
                                 : registrationChange === 'open' ? registrationLabel : 'Confirmar cierre'}</button>
                             <button data-actv-command="text" type="button" className={styles.textLink} disabled={busy || signingOut} onClick={() => {
                               setFeedback(null); setRegistrationChange(null); requestAnimationFrame(() => registrationButton.current?.focus());

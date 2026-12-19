@@ -32,6 +32,14 @@ export async function loadPrivacyPolicy(): Promise<{ policy: PublishedPrivacyPol
 }
 
 export async function publicCaptureAllowed(): Promise<boolean> {
-  if(process.env.ACTV_PUBLIC_RACE_MODE!=='live')return true;
-  return (await loadPrivacyPolicy()).policy!==null;
+  const db=privacyPublicClient();
+  if(!db)return false;
+  try {
+    const {data,error}=await db.rpc('actv_public_capture_status').abortSignal(AbortSignal.timeout(3000));
+    // A mismatched deployment mode is not a reason to collect data.
+    const sandbox=process.env.ACTV_PUBLIC_RACE_MODE!=='live';
+    return !error && data?.sandbox_enabled===sandbox && data?.allowed===true;
+  } catch {
+    return false;
+  }
 }

@@ -17,7 +17,7 @@ import styles from '../../_pagos/race-journey.module.css';
 import { consentFor } from '../../../lib/registration-contract';
 import { paymentRouteId } from '@/lib/actv-payment-paths';
 import {
-  clearCheckoutDraft, createParticipant, editableFields, emailId, normalizedBirthDate, participantInputId,
+  clearCheckoutDraft, createParticipant, initialParticipants, editableFields, emailId, normalizedBirthDate, participantInputId,
   restoreCheckoutDraft, saveCheckoutDraft,
   participantName, validateBuyer, validateParticipant, type FieldIssue, type ParticipantForm,
 } from './checkout-fields';
@@ -228,7 +228,7 @@ export default function Checkout({ slug }: { slug: string }) {
           setEntryStarted(true);
           setDraftRestored(true);
         }
-        setParticipants(rows => restored?.participants ?? (rows.length ? rows.map(row => {
+        setParticipants(rows => restored?.participants ?? (rows.length && (previous?.onlineRelaySize ?? null) === (event.onlineRelaySize ?? null) ? rows.map(row => {
           const oldOption = previous?.options.find(option => option.id === row.package);
           const option = event.options.find(option => option.id === row.package);
           const unchanged = oldOption && option && oldOption.name === option.name &&
@@ -239,7 +239,7 @@ export default function Checkout({ slug }: { slug: string }) {
             noticeAccepted: noticeUnchanged && row.noticeAccepted,
             waiverAccepted: waiverUnchanged && row.waiverAccepted,
           };
-        }) : event.options.length ? [createParticipant(event.options)] : []));
+        }) : initialParticipants(event)));
         setError('');
         setNeedsRefresh(false);
         if (reload) {
@@ -270,7 +270,8 @@ export default function Checkout({ slug }: { slug: string }) {
     setParticipants((current) => current.map((item) => item.rowId === rowId ? { ...item, ...change } : item));
   }
 
-  const maxParticipants = Math.min(race?.limits?.maxParticipants ?? 20, race?.available ?? Infinity);
+  const relaySize = race?.onlineRelaySize ?? null;
+  const maxParticipants = Math.min(relaySize ?? race?.limits?.maxParticipants ?? 20, race?.available ?? Infinity);
   const providers = (race?.paymentProviders ?? ['stripe'] as OnlineProvider[]).filter(value =>
     value !== 'stripe' || race?.stripeElementsAvailable !== false);
   const selectedProvider = providerLocked || providers.includes(provider) ? provider : providers[0];
@@ -301,7 +302,7 @@ export default function Checkout({ slug }: { slug: string }) {
   }, [race]);
 
   const canRegister = race && !needsRefresh && (!race.phase || race.phase === 'scheduled') && !race.sales_paused &&
-    race.options.length > 0 && maxParticipants > 0 && providers.length > 0;
+    race.options.length > 0 && maxParticipants >= (relaySize ?? 1) && providers.length > 0;
   const orderPhase = order?.race?.phase ?? race?.phase;
 
   function focus(target: string) {
@@ -325,7 +326,7 @@ export default function Checkout({ slug }: { slug: string }) {
   }
 
   function addParticipant() {
-    if (!race || submittedPayload.current !== null || needsRefresh || loading || participants.length >= maxParticipants) return;
+    if (!race || relaySize !== null || submittedPayload.current !== null || needsRefresh || loading || participants.length >= maxParticipants) return;
     const participant = createParticipant(race.options);
     setParticipants(rows => [...rows, participant]);
     setEntryStarted(true);
@@ -336,7 +337,7 @@ export default function Checkout({ slug }: { slug: string }) {
   }
 
   function removeParticipant() {
-    if (!active || participants.length <= 1 || submittedPayload.current !== null) return;
+    if (!active || relaySize !== null || participants.length <= 1 || submittedPayload.current !== null) return;
     const next = participants.filter(row => row.rowId !== active.rowId);
     setParticipants(next);
     pickParticipant(next[Math.min(activePosition - 1, next.length - 1)].rowId);
@@ -345,7 +346,7 @@ export default function Checkout({ slug }: { slug: string }) {
   function discardDraft() {
     clearCheckoutDraft(draftKey);
     setBuyerEmail('');
-    setParticipants(race?.options.length ? [createParticipant(race.options)] : []);
+    setParticipants(race ? initialParticipants(race) : []);
     setEntryStarted(false);
     setDraftRestored(false);
     setActiveParticipantId(undefined);
@@ -379,7 +380,7 @@ export default function Checkout({ slug }: { slug: string }) {
 
   async function startCheckout(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!race || !selectedProvider || recovering || recoveryFailed || order || needsRefresh || loading || paymentInProgress.current || participants.length > maxParticipants) return;
+    if (!race || !selectedProvider || recovering || recoveryFailed || order || needsRefresh || loading || paymentInProgress.current || participants.length > maxParticipants || (relaySize !== null && participants.length !== relaySize)) return;
     setEntryStarted(true);
     if (issues.length) {
       setReviewing(false);
@@ -409,6 +410,7 @@ export default function Checkout({ slug }: { slug: string }) {
         ])),
         talla_playera: participant.talla_playera,
         package: participant.package,
+        ...(relaySize !== null && { relay_size: relaySize }),
         consent: consentFor(race.registrationPolicy ?? null, participant.noticeAccepted, participant.waiverAccepted),
       })),
     };
@@ -613,7 +615,7 @@ export default function Checkout({ slug }: { slug: string }) {
             <>
               {!race.sales_paused && race.phase !== 'cancelled' && <p className={styles.notice}>{needsRefresh ? 'Consulta la disponibilidad actualizada para continuar tu inscripción.' : race.phase === 'postponed'
                 ? 'Las inscripciones están cerradas mientras la carrera está aplazada.'
-                : race.available === 0 ? 'No hay lugares disponibles para inscripción en línea.' : 'La inscripción en línea no está disponible en este momento.'}</p>}
+                : relaySize !== null && maxParticipants < relaySize ? 'No hay lugares suficientes para un equipo completo de relevos.' : race.available === 0 ? 'No hay lugares disponibles para inscripción en línea.' : 'La inscripción en línea no está disponible en este momento.'}</p>}
               {error && <p role="alert" className={styles.error}>{error}</p>}
               {race.phase !== 'cancelled' && <button data-actv-command="text" type="button" id="checkout-refresh-availability" className={styles.outline} onClick={refreshRace} disabled={loading}>Actualizar disponibilidad</button>}
             </>
@@ -626,7 +628,7 @@ export default function Checkout({ slug }: { slug: string }) {
                 {race.options.map(option => <li key={option.id}><span>{option.name}</span><strong>{formattedPrice(option.amountMinor, option.currency)} {option.currency.toUpperCase()}</strong></li>)}
               </ul>
               <div className={styles.packageActions}>
-                <p>Inscríbete sin cuenta. Puedes agregar acompañantes.</p>
+                <p>{relaySize ? `Relevo de ${relaySize} participantes. Cada integrante elige su paquete y recibe el mismo folio base con una letra propia. Inscribe al equipo completo.` : 'Inscríbete sin cuenta. Puedes agregar acompañantes.'}</p>
                 <button id={beginEntryId} data-actv-command="primary" type="button" className={styles.action} onClick={beginEntry}>
                   Empezar inscripción <ArrowRight size={19} aria-hidden="true" />
                 </button>
@@ -661,13 +663,14 @@ export default function Checkout({ slug }: { slug: string }) {
                     </li>;
                   })}
                 </ul>
-                {!providerLocked && participants.length < maxParticipants && <button data-actv-command="secondary" type="button" className={styles.outline} onClick={addParticipant}>
+                {!providerLocked && relaySize === null && participants.length < maxParticipants && <button data-actv-command="secondary" type="button" className={styles.outline} onClick={addParticipant}>
                   Agregar participante <Plus size={15} aria-hidden="true" />
                 </button>}
               </section> : <section key="entry" className={`${styles.fields} actv-reveal`} aria-labelledby={formHeadingId}>
                 <h2 id={formHeadingId} className={styles.workflowTitle} tabIndex={-1}>
                   {reviewEdit === 'contact' ? 'Edita el correo de contacto' : '1. Datos de inscripción'}
                 </h2>
+                {relaySize !== null && <p className={styles.notice}>Equipo de {relaySize} integrantes. Completa los datos de cada integrante. Los precios corresponden a cada participante.</p>}
                 <p className={styles.notice}><Link href="/privacidad" target="_blank" rel="noopener noreferrer" className="underline">Aviso de privacidad y derechos ARCO</Link></p>
                 {visibleIssues.length > 0 && <div id={errorSummaryId} className={styles.errorSummary} tabIndex={-1}>
                   <div role="alert">
@@ -685,7 +688,7 @@ export default function Checkout({ slug }: { slug: string }) {
                 </div>}
                 {refreshNotice && <p role="status" className={styles.notice}>{refreshNotice}</p>}
                 {participants.length > maxParticipants && <p role="alert" className={styles.error}>
-                  Quedan {maxParticipants} lugares. Quita participantes para continuar.
+                  {relaySize !== null ? `Se necesitan ${relaySize} lugares para el equipo. Actualiza la disponibilidad.` : `Quedan ${maxParticipants} lugares. Quita participantes para continuar.`}
                 </p>}
                 {reviewEdit !== 'participant' && <div className={styles.emailField}>
                   <label htmlFor={emailId}>Correo de contacto para el pedido</label>
@@ -709,7 +712,7 @@ export default function Checkout({ slug }: { slug: string }) {
                 </div>}
                 {reviewEdit !== 'contact' && active && <ParticipantEditor participant={active} position={activePosition}
                   race={race} issues={issuesByField} onChange={values => updateParticipant(active.rowId, values)}
-                  onRemove={participants.length > 1 && !removeRequested ? () => {
+                  onRemove={relaySize === null && participants.length > 1 && !removeRequested ? () => {
                     setRemoveRequested(true);
                     focus('checkout-confirm-remove');
                   } : undefined} />}
@@ -718,7 +721,7 @@ export default function Checkout({ slug }: { slug: string }) {
                   <button data-actv-command="confirm-danger" id="checkout-confirm-remove" type="button" className={styles.outline} onClick={removeParticipant}>Sí, quitar</button>
                   <button data-actv-command="text" type="button" className={styles.textButton} onClick={() => pickParticipant(active.rowId)}>Conservar</button>
                 </div>}
-                {!reviewEdit && participants.length < maxParticipants && <button data-actv-command="secondary" type="button" className={styles.outline + ' ' + styles.add}
+                {!reviewEdit && relaySize === null && participants.length < maxParticipants && <button data-actv-command="secondary" type="button" className={styles.outline + ' ' + styles.add}
                   onClick={addParticipant} disabled={needsRefresh || loading}>Agregar participante <Plus size={15} aria-hidden="true" /></button>}
               </section>}
               <aside className={styles.summary} aria-labelledby={reviewEdit ? undefined : 'order-summary'}>
@@ -743,7 +746,7 @@ export default function Checkout({ slug }: { slug: string }) {
                   </fieldset>}
                   {error && <p id={paymentErrorId} role="alert" tabIndex={-1} className={styles.error}>{error}</p>}
                   {needsRefresh && <button data-actv-command="text" type="button" className={styles.outline} onClick={refreshRace} disabled={loading}>Actualizar disponibilidad</button>}
-                  {!needsRefresh && <button data-actv-command="primary" type="submit" className={styles.action} disabled={submitting || loading || participants.length > maxParticipants}>
+                  {!needsRefresh && <button data-actv-command="primary" type="submit" className={styles.action} disabled={submitting || loading || participants.length > maxParticipants || (relaySize !== null && participants.length !== relaySize)}>
                     {submitting ? 'Abriendo pago…' : reviewing && providerLocked ? 'Reintentar el mismo pago' : reviewing ? `Continuar a ${providerLabels[selectedProvider ?? provider]}` : reviewEdit ? 'Guardar y volver a la revisión' : 'Revisar inscripción'} <ArrowRight size={19} aria-hidden="true" />
                   </button>}
                 </div>

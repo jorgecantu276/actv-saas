@@ -32,14 +32,19 @@
     "recipient-scoped group invitation contact and receipt sharing",
     "repeat athlete identity review and staff intake",
     "manager historical nominal financial inventory",
-    "audited quotation followup"
+    "audited quotation followup",
+    "project-scoped privacy capture boundary",
+    "bound Mercado Pago payment notification recovery",
+    "authenticated aggregate operational heartbeat",
+    "operator recovery of original kit and receipt requests",
+    "account email and password recovery",
+    "event-scoped online relay teams with shared folio base"
   ],
   "excluded": [
     "new merchandise storefront",
     "external timing/results imports",
     "external historical migration",
-    "Mercado Pago production checkout activation",
-    "online relay team checkout"
+    "Mercado Pago production checkout activation"
   ],
   "migrations": [
     "20261114010000_actv_paid_folios.sql",
@@ -116,7 +121,11 @@
     "20261218016900_actv_group_invitation_privacy.sql",
     "20261218017000_actv_staff_athlete_identity.sql",
     "20261218017100_actv_legacy_financial_summary.sql",
-    "20261218017200_actv_quote_followup.sql"
+    "20261218017200_actv_quote_followup.sql",
+    "20261218017300_actv_public_capture_boundary.sql",
+    "20261218017400_actv_mp_bound_payment_notice.sql",
+    "20261218017500_actv_operational_health.sql",
+    "20261218017600_actv_online_relays.sql"
   ],
   "functions": [
     "actv-checkout",
@@ -136,6 +145,7 @@
     "NEXT_PUBLIC_SUPABASE_ANON_KEY",
     "ACTV_LEGACY_WORDPRESS_ORIGIN",
     "ACTV_PUBLIC_RACE_MODE",
+    "ACTV_OPS_HEALTH_TOKEN",
     "ACTV_APP_URL",
     "ACTV_STRIPE_MODE",
     "ACTV_STRIPE_SECRET_KEY",

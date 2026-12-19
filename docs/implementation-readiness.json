@@ -201,6 +201,18 @@
       "scope": "2026-12-18_transaction_behavior_privacy_and_management_followup",
       "reference": "docs/platform-access.md; docs/registration-operations.md; migrations 168–172; tests/staging/{privacy-policy,legacy-financial-summary,quote-followup}.sql; receipt-message and linking/club contracts; native PostgreSQL rehearsal 6649b8da-c3ea-41a6-b85c-667eb5012290",
       "supports": "Local isolated native financial, privacy, access, historic and quote contracts, retained schema and row preservation all passed. Synthetic UI verified creation readiness, privacy information and ARCO contact, recipient-selected group receipt, quote stale/retry/filter, and historical financial pages. ACTV confirmed organizer receives payment directly and ACTV charges commission. Source technical evidence does not establish fiscal classification, approved notice text, hosted providers, authorization configuration or physical acceptance."
+    },
+    {
+      "id": "E22",
+      "scope": "2026-12-18_source_candidate_capture_notifications_monitor_and_recovery",
+      "reference": "Native PostgreSQL 09ef3a2f-8e9e-4b30-a295-3076af0ea6ee; migrations 173–175; tests/staging/{public-capture-boundary,ops-health}.sql; tests/staging/privacy-capture-contracts.mjs; tests/staging-edge.ts; docs/platform-access.md; docs/mercado-pago.md; docs/actv-go-live.md; exact-source CI evidence",
+      "supports": "Direct Auth and quote inserts default closed pending a published notice, explicit synthetic project enrollment, bound Mercado Pago notices and payment-mode restrictions, aggregate independent heartbeat and recovery of original actions. Native finance, access and retained-state contracts passed. Synthetic UI audits capture uncertain provider and attendance corrections. Hosted provider and privacy configuration, real mail and alert routing, physical equipment, legal responsibilities and cutover remain separate acceptance."
+    },
+    {
+      "id": "E23",
+      "scope": "2026-12-18_online_relays_station_recovery_and_logical_restore",
+      "reference": "Native PostgreSQL rehearsal 2d13eea6-b1ed-4083-af94-bfc1ca1e4e6b; migration 176; tests/staging/online-relays.sql; tests/kit-handover-recovery.test.mjs; tests/public-registration-policy.test.mjs; tests/staging/auth-mail-contracts.mjs; docs/registration-operations.md",
+      "supports": "Explicit event-scoped online relays reserve exact teams for both providers using per-participant prices, shared base and suffixes, original order recovery, mode and permission tests; ordinary groups retain independent folios. Native finance, platform and retained migration tests passed. Logical pg_dump/pg_restore restored 6013 synthetic registrations and 6014 captures with matching ledger fingerprints, original receipt and scoped privileges. Public availability, dedicated recovery UI, operator retry and station receipt controls have source and focused synthetic coverage. The separate actual local SMTP, browser, and Storage API acceptance is recorded by exact-source CI; hosted/device and real legal approval remain pending."
     }
   ],
   "benchmark_method": {
@@ -257,7 +269,8 @@
         "E4",
         "E17",
         "E18",
-        "E19"
+        "E19",
+        "E23"
       ],
       "source_targets": [
         "components/TabEntregaKits.tsx",
@@ -315,7 +328,8 @@
         "E17",
         "E18",
         "E19",
-        "E21"
+        "E21",
+        "E23"
       ],
       "source_targets": [
         "components/TabCaja.tsx",
@@ -414,7 +428,8 @@
         "E2",
         "E17",
         "E18",
-        "E19"
+        "E19",
+        "E22"
       ],
       "source_targets": [
         "supabase/migrations/20261114011400_actv_mercadopago.sql",
@@ -467,7 +482,8 @@
         "E6",
         "E17",
         "E18",
-        "E19"
+        "E19",
+        "E22"
       ],
       "source_targets": [
         "components/TabEventos.tsx",
@@ -519,7 +535,9 @@
       "existing_evidence": [
         "E4",
         "E6",
-        "E17"
+        "E17",
+        "E22",
+        "E23"
       ],
       "source_targets": [
         "components/TabEntregaKits.tsx",
@@ -575,7 +593,9 @@
         "E17",
         "E18",
         "E19",
-        "E21"
+        "E21",
+        "E22",
+        "E23"
       ],
       "source_targets": [
         "tests/staging-payments.mjs",
@@ -633,7 +653,8 @@
         "E6",
         "E17",
         "E18",
-        "E19"
+        "E19",
+        "E23"
       ],
       "source_targets": [
         "docs/wordpress-preservation.md",
@@ -681,7 +702,9 @@
         "E17",
         "E18",
         "E19",
-        "E21"
+        "E21",
+        "E22",
+        "E23"
       ],
       "source_targets": [
         ".github/workflows/actv-pdv.yml",
@@ -720,7 +743,9 @@
         "E17",
         "E18",
         "E19",
-        "E21"
+        "E21",
+        "E22",
+        "E23"
       ],
       "source_targets": [
         "supabase/functions/",
@@ -736,7 +761,12 @@
           "pass_when": "Individual/group/relay online, cash and qualified actual reader use one ledger. Stripe and Mercado Pago each pass hosted end-to-end tests with their own organizer accounts, verified webhooks, and one folio per funded registration. Verify both live-mode contracts before launch. MX/US/CA-in-MXN and 3DS success/abandonment/decline, refunds/disputes and missed notices pass; guest and counter restart recover originals. Actual test email/folio delivery, organizer settlement ownership and cash close/deposit matching are demonstrated. ACTV admins resolve discrepancies and authorize refunds."
         }
       ],
-      "closure_evidence": []
+      "closure_evidence": [],
+      "decision": {
+        "status": "OPEN",
+        "owner_role": "actv_operations",
+        "required": "ACTV confirmed online relay teams with a shared base folio and per-member suffixes for the pilot on 2026-12-18. Verify exact event member count, per-runner package pricing, capacity and original-order recovery on both payment providers. Ordinary group purchases remain independent folios; bulk payment without member names remains unconfirmed. Hosted organizer accounts, test mail delivery and physical station acceptance remain open."
+      }
     },
     {
       "id": "F3",
@@ -753,7 +783,9 @@
       ],
       "existing_evidence": [
         "E6",
-        "E17"
+        "E17",
+        "E22",
+        "E23"
       ],
       "source_targets": [
         "components/TabCaja.tsx",
@@ -793,7 +825,9 @@
         "E7",
         "E16",
         "E17",
-        "E19"
+        "E19",
+        "E22",
+        "E23"
       ],
       "source_targets": [
         "supabase/operations/",
@@ -883,7 +917,9 @@
         "E17",
         "E18",
         "E19",
-        "E21"
+        "E21",
+        "E22",
+        "E23"
       ],
       "source_targets": [
         "app/carreras/[slug]/checkout.tsx",
@@ -900,7 +936,7 @@
       "decision": {
         "status": "OPEN",
         "owner_role": "actv_legal_reviewer",
-        "required": "Identify actual controller(s), purposes and data classes, consent or documented exception, privacy contact, retained-store boundary, vendor/organizer roles and cross-border treatment. Decide minor admission/representation and the 2026 decree's scope against actual features, including public sharing. No new social, biometric or age-service feature is presumed. ACTV decided 2026-12-18 that organizer membership exposes only participant name, folio, package, shirt size and attendance for owned races; assigned staff authority remains separate. Other privacy/legal decisions remain open. ACTV confirmed an approved prior notice exists; its exact text, responsible entity, domicile and contact must be recovered or supplied and verified before publication. Application capture readiness gates do not independently control direct Supabase Auth and anonymous quote RPC calls."
+        "required": "Identify actual controller(s), purposes and data classes, consent or documented exception, privacy contact, retained-store boundary, vendor/organizer roles and cross-border treatment. Decide minor admission/representation and the 2026 decree's scope against actual features, including public sharing. No new social, biometric or age-service feature is presumed. ACTV decided 2026-12-18 that organizer membership exposes only participant name, folio, package, shirt size and attendance for owned races; assigned staff authority remains separate. Other privacy/legal decisions remain open. ACTV confirmed an approved prior notice exists; its exact text, responsible entity, domicile and contact must be recovered or supplied and verified before publication. Migration 173 enforces project-scoped capture at auth.users and quote inserts; enrollment is restricted to the explicitly verified synthetic project. Actual hosted configuration, existing WordPress data collection and approved policy remain pending."
       },
       "invariants": [
         "Preserve private personal race history; optional public sharing starts private and is separately revocable. A sport waiver is not automatically privacy consent, guardian authority or consent to publish kit evidence.",
@@ -951,7 +987,9 @@
         "E2",
         "E8",
         "E17",
-        "E21"
+        "E21",
+        "E22",
+        "E23"
       ],
       "source_targets": [
         "app/carreras/[slug]/checkout.tsx",
@@ -1004,6 +1042,6 @@
     "ref": "codex/actv-december-redesign-22",
     "manifest": "ops/source-candidate.json",
     "verification_command": "npm run verify",
-    "scope": "Source candidate with migration set through 172 including privacy policy and live-sale publication gates, limited group-invitation contact, repeat athlete identity review, manager historical nominal reporting and audited quote follow-up. Hosted, legal, policy, device, operator, provider and cutover acceptance remain unqualified."
+    "scope": "Source candidate with migration set through 176, including published privacy policy and direct capture boundary, group invitation privacy, repeat athlete intake, historical reporting and quote follow-up, bound Mercado Pago notifications, aggregate operational heartbeat, event-scoped online relay teams, public availability and original-request recovery for accounts, provider state, attendance, kit and receipt. Native local logical database restore verified. Hosted, legal, policy, device, operator, provider and cutover acceptance remain unqualified."
   }
 }

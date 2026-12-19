@@ -78,9 +78,8 @@ export default async function PublicHome() {
               {calendarUnavailable ? 'El calendario no está disponible en este momento.' : 'Por ahora no hay próximas fechas publicadas.'}
             </p>}
             {next.some(event => event.reference) && <p className={styles.salesNote}>Fechas del cartel de referencia, sujetas a cambios.</p>}
-            {!hasOpenRegistration && <p className={styles.salesNote}>
-              {salesUnavailable ? 'No pudimos comprobar las inscripciones de ACTV.' : 'Por ahora no hay inscripciones abiertas en ACTV.'}
-            </p>}
+            {salesUnavailable && <p className={styles.salesNote} role="status">{hasOpenRegistration ? 'No pudimos comprobar todas las inscripciones de ACTV.' : 'No pudimos comprobar las inscripciones de ACTV.'} <Link href="/carreras#upcoming-races">Volver a consultar</Link></p>}
+            {!hasOpenRegistration && !salesUnavailable && <p className={styles.salesNote}>Por ahora no hay inscripciones abiertas en ACTV.</p>}
           </div>
         </div>
       </section>

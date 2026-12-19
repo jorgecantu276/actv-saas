@@ -10,6 +10,7 @@ import { actvDisplay } from './public-type';
 import { RacePhoto } from './race-art';
 import { actvPhotography } from './race-photography';
 import { useClientReady } from '@/lib/use-client-ready';
+import { passwordRecoveryPath } from '@/lib/auth-recovery-path';
 import { publicCaptureAllowed, usePrivacyCapture } from '@/lib/use-privacy-capture';
 import styles from './account-entry.module.css';
 
@@ -28,7 +29,7 @@ const copy = {
   },
 } as const;
 
-type Mode = 'signup' | 'login' | 'password';
+type Mode = 'signup' | 'login' | 'password' | 'recovery';
 
 function localMailbox() {
   const address = process.env.NEXT_PUBLIC_ACTV_LOCAL_MAIL_URL;
@@ -86,6 +87,15 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
         if (result.error) setError('Revisa tu correo y contraseña, o pide un enlace de acceso.');
         return;
       }
+      if (mode === 'recovery') {
+        const result = await supabase.auth.resetPasswordForEmail(address, {
+          redirectTo: new URL(passwordRecoveryPath(returnPath), window.location.origin).href,
+        });
+        if (result.error?.status === 429) setError('Espera un minuto antes de pedir otro enlace.');
+        else if (result.error) setError('No pudimos enviar el enlace. Vuelve a intentarlo.');
+        else setSentTo(address);
+        return;
+      }
       if(mode==='signup' && !await publicCaptureAllowed()){
         setError('Por el momento no podemos crear cuentas nuevas. Puedes iniciar sesión si ya tienes una cuenta.');
         return;
@@ -135,15 +145,20 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
                   <EntryHeading id="account-entry-title">Revisa tu correo</EntryHeading>
                   {mode === 'signup'
                     ? <p>Enviamos un enlace a <strong>{sentTo}</strong>. Ábrelo para confirmar tu correo y entrar.</p>
-                    : <p>Si hay una cuenta con el correo <strong>{sentTo}</strong>, recibirás un enlace para entrar.</p>}
+                    : mode === 'recovery'
+                      ? <p>Si hay una cuenta con el correo <strong>{sentTo}</strong>, recibirás un enlace para cambiar tu contraseña.</p>
+                      : <p>Si hay una cuenta con el correo <strong>{sentTo}</strong>, recibirás un enlace para entrar.</p>}
                 </div>
                 {mailbox && <a data-actv-command="primary" className={styles.submit} href={mailbox} target="_blank" rel="noreferrer">Abrir buzón de prueba <MoveUpRight size={16} aria-hidden /></a>}
                 <button data-actv-command="text" className={styles.textButton} type="button" onClick={() => select(mode)}><ArrowLeft size={15} aria-hidden /> Cambiar correo o pedir otro enlace</button>
               </div>
             ) : (
               <>
-                <EntryHeading id="account-entry-title">{mode === 'signup' ? labels.signupTitle : labels.loginTitle}</EntryHeading>
-                <p>{mode === 'password' ? 'Usa el correo y la contraseña de tu cuenta de ACTV.' : mode === 'signup' ? 'Te enviaremos un enlace para confirmar tu correo y crear tu cuenta.' : 'Te enviaremos un enlace de acceso al correo de tu cuenta.'}</p>
+                <EntryHeading id="account-entry-title">{mode === 'signup' ? labels.signupTitle : mode === 'recovery' ? 'Recupera tu contraseña' : labels.loginTitle}</EntryHeading>
+                <p>{mode === 'password' ? 'Usa el correo y la contraseña de tu cuenta de ACTV.'
+                  : mode === 'recovery' ? 'Escribe el correo de tu cuenta para solicitar un enlace de recuperación.'
+                  : mode === 'signup' ? 'Te enviaremos un enlace para confirmar tu correo y crear tu cuenta.'
+                  : 'Te enviaremos un enlace de acceso al correo de tu cuenta.'}</p>
                 {audience === 'runner' && <p>{hasInvitation
                   ? 'Entra con el correo de la invitación. Encontrarás el folio en Invitaciones.'
                   : 'Para recuperar un folio, usa el correo de tu pedido.'}</p>}
@@ -161,14 +176,18 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
                   )}
                   {error && <p className={styles.error} role="alert">{error}</p>}
                   <button data-actv-command="primary" className={styles.submit} type="submit" disabled={pending || (mode==='signup' && privacyAllowed!==true)}>
-                    {pending ? 'Un momento…' : mode === 'password' ? 'Entrar' : mode === 'signup' ? 'Enviar enlace de confirmación' : 'Enviar enlace de acceso'} <ArrowRight size={18} aria-hidden />
+                    {pending ? 'Un momento…' : mode === 'password' ? 'Entrar' : mode === 'signup' ? 'Enviar enlace de confirmación' : mode === 'recovery' ? 'Enviar enlace de recuperación' : 'Enviar enlace de acceso'} <ArrowRight size={18} aria-hidden />
                   </button>
                 </form>
-                {audience === 'organizer' && mode !== 'signup' && (
+                {(mode === 'login' || mode === 'password') && (
                   <button data-actv-command="text" className={styles.textButton} type="button" onClick={() => select(mode === 'password' ? 'login' : 'password')} disabled={pending}>
                     {mode === 'password' ? 'Entrar con enlace por correo' : 'Entrar con contraseña'}
                   </button>
                 )}
+                {mode === 'password' && <button data-actv-command="text" className={styles.textButton} type="button"
+                  onClick={() => select('recovery')} disabled={pending}>¿Olvidaste tu contraseña?</button>}
+                {mode === 'recovery' && <button data-actv-command="text" className={styles.textButton} type="button"
+                  onClick={() => select('password')} disabled={pending}>Volver a iniciar sesión</button>}
               </>
             )}
             {audience === 'organizer' && <div className={styles.accountAlternative}>

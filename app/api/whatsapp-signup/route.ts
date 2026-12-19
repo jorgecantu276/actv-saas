@@ -40,6 +40,12 @@ export async function POST(request: Request) {
     return Response.json({ success: false }, { status: 422 });
   }
 
+  // The retained WordPress site is shared with the old live operation. A
+  // synthetic pilot must exercise validation without sending real leads.
+  if (process.env.ACTV_PUBLIC_RACE_MODE !== 'live') {
+    return Response.json({ success: true, messageHtml: '<p>Suscripción simulada. No se enviaron tus datos al canal de WhatsApp.</p>' });
+  }
+
   const referrer = new URL('/', wordpressOrigin);
   const form = new FormData();
   form.set('action', 'elementor_pro_forms_send_form');

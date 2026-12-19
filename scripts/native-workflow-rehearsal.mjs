@@ -91,9 +91,47 @@ try {
   run('edge-postgres', process.execPath, ['node_modules/deno/bin.cjs','run','--allow-env',`--allow-net=127.0.0.1:${port}`,
     '--config','supabase/functions/deno.json','tests/staging-edge.ts'], { extraEnvironment: stagingEnv, timeout: 240000 });
 
+  // A real logical backup and restore of the synthetic payment ledger. Do
+  // not retain the dump or use any production data. The Storage API byte
+  // recovery is a separate local full-stack contract.
+  const restoreTables = ['auth.users','public.eventos','public.atletas','public.inscripciones','storage.objects',
+    'actv_payments.orders','actv_payments.items','actv_payments.captures','actv_payments.adjustments',
+    'actv_payments.shifts','actv_payments.events','actv_payments.provider_events','actv_payments.refund_requests',
+    'actv_payments.mercadopago_attempts','actv_payments.registration_snapshots','actv_payments.kit_evidence',
+    'actv_payments.public_capture_configuration'];
+  const fingerprintSql = 'select jsonb_build_object(' + restoreTables.map(table => `'${table}',(select jsonb_build_object('count',count(*),`+
+    `'hash',md5(coalesce(string_agg(to_jsonb(t)::text,chr(10) order by to_jsonb(t)::text),''))) from ${table} t)`).join(',') + ')';
+  const receiptSql = `select set_config('request.jwt.claim.sub',(select user_id::text from actv_payments.staff where role='manager' and all_events order by user_id limit 1),false);
+    select md5(public.actv_sale_receipt(p_order_id=>o.id)::text) from actv_payments.orders o
+    join actv_payments.captures c on c.order_id=o.id where o.state='issued' order by o.id limit 1;`;
+  const fingerprint = (phase,database) => JSON.parse(psql(phase,database,['-At','-c',fingerprintSql]));
+  const receiptFingerprint = (phase,database) => {
+    const value = psql(phase,database,['-At','-c',receiptSql]).split(/\r?\n/).at(-1);
+    if (!/^[a-f0-9]{32}$/.test(value ?? '')) throw Error('Synthetic receipt could not be recovered');
+    return value;
+  };
+  const beforeRestore = fingerprint('backup-ledger-fingerprint','actv_payment_staging');
+  const originalReceipt = receiptFingerprint('backup-original-receipt','actv_payment_staging');
+  if (beforeRestore['actv_payments.captures'].count<1 || beforeRestore['public.inscripciones'].count<1) throw Error('Empty backup fixture');
+  const dumpPath = join(owned,'payment-rehearsal.dump');
+  run('backup-database',executable('pg_dump'),[...connection,'-Fc','-f',dumpPath,'actv_payment_staging']);
+  const dumpSha256 = createHash('sha256').update(readFileSync(dumpPath)).digest('hex');
   dropDatabase('actv_payment_staging');
+  createDatabase('actv_restore_rehearsal');
+  run('restore-database',executable('pg_restore'),[...connection,'--exit-on-error','-d','actv_restore_rehearsal',dumpPath]);
+  const afterRestore = fingerprint('restored-ledger-fingerprint','actv_restore_rehearsal');
+  const restoredReceipt = receiptFingerprint('restored-original-receipt','actv_restore_rehearsal');
+  if (JSON.stringify(beforeRestore)!==JSON.stringify(afterRestore) || originalReceipt!==restoredReceipt) throw Error('Restored ledger or original receipt differs');
+  psql('restored-access-contract','actv_restore_rehearsal',['-c',`do $$ begin
+    assert not has_function_privilege('anon','public.actv_operational_health(boolean)','execute');
+    assert has_function_privilege('service_role','public.actv_operational_health(boolean)','execute');
+    assert not has_table_privilege('authenticated','actv_payments.public_capture_configuration','update');
+  end $$;`]);
+  evidence.databaseRestore = { dumpSha256, tableCounts:Object.fromEntries(Object.entries(afterRestore).map(([table,value])=>[table,value.count])),
+    matchingLedger:true, matchingOriginalReceipt:true, accessChecked:true, scope:'local_synthetic_database_only' };
+  dropDatabase('actv_restore_rehearsal');
   psql('platform-role','postgres',['-c','create role supabase_admin nologin']);
-  const platformTests = ['platform-access.sql','directory-pages.sql','organizer-participant-scope.sql','community-options.sql','legacy-access-acl.sql','scoped-operational-writes.sql','consistent-operational-exports.sql','quote-inbox.sql','kit-evidence-display.sql','manager-club-delete.sql','pilot-staff-permissions.sql','privacy-policy.sql','legacy-financial-summary.sql','quote-followup.sql'];
+  const platformTests = ['platform-access.sql','directory-pages.sql','organizer-participant-scope.sql','community-options.sql','legacy-access-acl.sql','scoped-operational-writes.sql','consistent-operational-exports.sql','quote-inbox.sql','kit-evidence-display.sql','manager-club-delete.sql','pilot-staff-permissions.sql','privacy-policy.sql','legacy-financial-summary.sql','quote-followup.sql','public-capture-boundary.sql','ops-health.sql','online-relays.sql'];
   for (const database of ['actv_native_platform','actv_native_retained']) {
     createDatabase(database);
     psql(`${database}-base`,database,['-f','tests/staging/native-platform-base.sql']);
@@ -101,6 +139,7 @@ try {
     if (database === 'actv_native_retained') psql('retained-seed',database,['-f','tests/staging/legacy-adoption-seed.sql']);
     for (const migration of manifest.migrations) psql(`${database}-${migration.slice(0,14)}`,database,
       ['-f',`supabase/migrations/${migration}`]);
+    psql('enroll-synthetic-capture',database,['-c','update actv_payments.public_capture_configuration set sandbox_enabled=true where singleton']);
     if (database === 'actv_native_retained') psql('retained-invariants',database,['-f','tests/staging/legacy-adoption-verify.sql']);
     else for (const test of platformTests) psql(test.replace('.sql',''),database,['-f',`tests/staging/${test}`]);
     dropDatabase(database);

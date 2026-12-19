@@ -41,7 +41,7 @@ export default function SaleReceipt({ receipt, reprint = true, onClose }: {
 
   async function verifyReceipt() {
     const current = await loadSaleReceipt(receipt.order_id ? { p_order_id: receipt.order_id }
-      : { p_registration_id: receipt.receipt_id });
+      : { p_registration_id: receipt.receipt_id }, AbortSignal.timeout(15000));
     if (JSON.stringify(current) !== JSON.stringify(receipt)) {
       throw new Error('El recibo cambió. Cierra y vuelve a consultar la orden original.');
     }
@@ -49,12 +49,15 @@ export default function SaleReceipt({ receipt, reprint = true, onClose }: {
   }
 
   const requestPrint = async () => {
+    if (busy) return;
     setBusy(true);
     try {
       // Recheck scope, payment and unchanged issued identity immediately before print.
       await verifyReceipt();
-      setMessage('Impresión solicitada; salida en papel sin confirmar. Puedes repetir este mismo recibo sin crear otra venta.');
-      window.print();
+      if (!dialog.current?.open) return;
+      setMessage('Impresión solicitada; salida en papel sin confirmar. Si falló, revisa el papel y la conexión de la impresora y vuelve a imprimir este mismo recibo.');
+      try { window.print(); }
+      catch { setMessage('No se pudo abrir la impresión. Revisa la conexión de la impresora y vuelve a imprimir este mismo recibo.'); }
     } catch (error) { setMessage(error instanceof Error ? error.message : 'No fue posible consultar el recibo.'); }
     finally { setBusy(false); }
   };
@@ -115,11 +118,11 @@ export default function SaleReceipt({ receipt, reprint = true, onClose }: {
         #actv-sale-paper article { break-inside:avoid; }
       }
     `}</style>
-    <dialog data-actv-december data-console-dialog="receipt" data-console-receipt ref={dialog} aria-label="Recibo de inscripción" onClose={onClose}
+    <dialog data-actv-december data-console-dialog="receipt" data-console-receipt ref={dialog} aria-label="Recibo de inscripción" onClose={onClose} onCancel={event => { if (busy) event.preventDefault(); }}
       className={`actv-reveal no-print ${station.receiptDialog}`}>
       <header className={station.receiptHeader} data-console-dialog-heading>
         <div data-console-dialog-title><Printer size={23} aria-hidden="true" /><div><h2>Recibo de inscripción</h2><p>{receipt.event_name} · {receipt.event_date ? raceDate(receipt.event_date) : 'Fecha desconocida'}</p></div></div>
-        <button data-actv-command="secondary" data-console-dialog-close type="button" aria-label="Cerrar" onClick={() => dialog.current?.close()}>
+        <button data-actv-command="secondary" data-console-dialog-close type="button" aria-label="Cerrar" disabled={busy} onClick={() => dialog.current?.close()}>
           <X size={18} aria-hidden="true" /> Cerrar
         </button>
       </header>

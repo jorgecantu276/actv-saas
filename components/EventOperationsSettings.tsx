@@ -222,6 +222,7 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
             <label className={controlLabel}>Dirección pública<input className="actv-control" name="slug" defaultValue={event?.slug ?? ''} maxLength={80} placeholder="mi-carrera"/></label>
             <label className="actv-choice"><input name="online" type="checkbox" defaultChecked={event?.online_enabled ?? false}/><span>Habilitar inscripciones en línea</span></label>
             {event && <Link className="self-center text-sm font-semibold underline" href={`/organizadores?evento=${event.id}#cobros-stripe`}>Conexión y estado de cobros</Link>}
+            {event && <Link className="self-center text-sm font-semibold underline" href={`/organizadores?evento=${event.id}&inscripcion=1`}>Configurar modalidad de inscripción y relevos</Link>}
           </div>
         </details>
         <details className={group}>

@@ -1,5 +1,5 @@
 import { field, HttpError, liveMode, rpc } from './http.ts';
-import { getMercadoPagoPayment, providerId, requestMercadoPago, toMinor, verifyMercadoPagoTestSeller } from './mercado-pago.ts';
+import { getMercadoPagoPayment, providerId, requestMercadoPago, submitMercadoPagoSandboxPayment, toMinor, verifyMercadoPagoTestSeller } from './mercado-pago.ts';
 import { checkoutReservationFailure, type Order } from './orders.ts';
 import { connectedMercadoPago } from './mercado-pago-oauth.ts';
 
@@ -180,7 +180,7 @@ export async function submitMercadoPagoDirect(order: DirectOrder, input: Record<
   };
   let payment;
   try {
-    payment = await requestMercadoPago(config.accessToken, '/v1/payments', payload, attempt.id);
+    payment = await submitMercadoPagoSandboxPayment(config.accessToken, payload, attempt.id);
   } catch (error) {
     if (!(error instanceof HttpError) || error.code !== 'mercadopago_card_input_rejected') throw error;
     const rejected = await rpc<boolean>('actv_reject_mp_submission', {

@@ -3,7 +3,7 @@
 import { useClientReady } from '@/lib/use-client-ready';
 import { usePrivacyCapture } from '@/lib/use-privacy-capture';
 import { useRef, useState, type FormEvent } from 'react';
-import { ArrowRight, ArrowUpRight } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import styles from './whatsapp-signup.module.css';
 
 type SignupResponse = {
@@ -13,7 +13,7 @@ type SignupResponse = {
   code?: string;
 };
 
-export function WhatsAppSignup({ originalHref }: { originalHref: string }) {
+export function WhatsAppSignup() {
   const ready = useClientReady();
   const privacyAllowed = usePrivacyCapture();
   const [pending, setPending] = useState(false);
@@ -93,7 +93,6 @@ export function WhatsAppSignup({ originalHref }: { originalHref: string }) {
         </div>}
         {result?.success === false && <div className={styles.feedback} role="alert">
           <p>{result.code==='privacy_unavailable'?'La suscripción no está disponible temporalmente.':'No pudimos confirmar el envío.'}</p>
-          {result.code!=='privacy_unavailable' && privacyAllowed===true && <a href={originalHref}>Abrir el formulario original <ArrowUpRight size={14} aria-hidden="true" /></a>}
         </div>}
         <noscript><p>Habilita JavaScript para comprobar si la suscripción está disponible.</p></noscript>
       </form>

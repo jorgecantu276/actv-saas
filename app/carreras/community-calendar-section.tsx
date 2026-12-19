@@ -42,7 +42,8 @@ export function CommunityCalendar({ entries, terms = [] }: { entries: PublicComm
                   <h3>{race.name}</h3>
                   {logistics && <p>{logistics}</p>}
                   {race.status !== 'scheduled' && <p className={styles.communityStatus}>{calendarStatuses[race.status]}</p>}
-                  {race.status === 'scheduled' && purchases.length === 0 && <p>Fecha programada · Compra de folio no disponible aquí</p>}
+                  {race.status === 'scheduled' && race.registrationOptions.some(option => option.verificationUnavailable) && <p>No pudimos comprobar todas las inscripciones.</p>}
+                  {race.status === 'scheduled' && purchases.length === 0 && !race.registrationOptions.some(option => option.verificationUnavailable) && <p>Fecha programada · Compra de folio no disponible aquí</p>}
                 </div>
                 {(race.flyerUrl || purchases.length > 0) && <div className={styles.communityActions}>
                   {race.flyerUrl && <a className={styles.communityFlyer} href={race.flyerUrl} aria-label={'Ver flyer de ' + race.name}>

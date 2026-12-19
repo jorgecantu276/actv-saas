@@ -71,7 +71,7 @@ export function getOrder(orderId: string, statusToken: string | null, userId: st
 // Idempotency mismatches and provider failures must keep their original request key.
 const reservationChanges: Readonly<Record<string, readonly string[]>> = {
   P0001: ['Cupo agotado', 'Evento no disponible', 'Evento no configurado', 'Modo de pago no disponible', 'Canal no disponible', 'Precio no disponible'],
-  '23514': ['Las ventas de esta carrera están pausadas'],
+  '23514': ['Las ventas de esta carrera están pausadas', 'Modalidad de inscripción cambió'],
   '22023': ['Confirma los documentos vigentes para cada participante'],
 };
 
@@ -136,6 +136,11 @@ export function parseItems(value: unknown, staff: boolean): unknown[] {
     }
     const accepted = consent ? { consent } : {};
     if (staff) return { athlete_id: uuid(item.athlete_id), package: item.package, ...accepted };
+    // The marker expresses the modality shown to the buyer; the event's SQL config is authoritative.
+    if (item.relay_size !== undefined && (!Number.isInteger(item.relay_size) || item.relay_size < 2 || item.relay_size > 20)) {
+      throw new HttpError(400, 'invalid_participants');
+    }
+    const relay = item.relay_size === undefined ? {} : { relay_size: item.relay_size };
     const extra: Record<string, string> = {};
     for (const [key, max] of [['fecha_nacimiento', 10], ['genero', 30], ['ciudad', 100], ['club', 120], ['email', 254]] as const) {
       if (item[key] !== undefined) extra[key] = field(item[key], max, false);
@@ -148,6 +153,7 @@ export function parseItems(value: unknown, staff: boolean): unknown[] {
       talla_playera: field(item.talla_playera, 30),
       package: item.package,
       ...extra,
+      ...relay,
       ...accepted,
     };
   });

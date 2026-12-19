@@ -25,6 +25,7 @@ export type Race = RaceDetails & {
   paymentProviders?: OnlineProvider[];
   stripeElementsAvailable?: boolean;
   limits?: { maxParticipants?: number };
+  onlineRelaySize?: number | null;
   options: { id: PackageNumber; name: string; amountMinor: number; currency: string }[];
   registrationPolicy?: RegistrationPolicy;
 };

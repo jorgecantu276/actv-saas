@@ -14,12 +14,15 @@ export function parseAppEnvironment(input) {
 
 export function validateAppEnvironment(values, target) {
   const permitted = ['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY',
-    'ACTV_LEGACY_WORDPRESS_ORIGIN', 'ACTV_PUBLIC_RACE_MODE', 'ACTV_STAFF_ORIGIN', 'NEXT_TELEMETRY_DISABLED'];
+    'ACTV_LEGACY_WORDPRESS_ORIGIN', 'ACTV_PUBLIC_RACE_MODE', 'ACTV_STAFF_ORIGIN', 'NEXT_TELEMETRY_DISABLED', 'ACTV_OPS_HEALTH_TOKEN'];
   if (!values || Object.keys(values).some(key => !permitted.includes(key)) ||
     values.NEXT_PUBLIC_SUPABASE_URL !== `https://${target.supabaseProjectRef}.supabase.co` ||
     !values.NEXT_PUBLIC_SUPABASE_ANON_KEY || !values.SUPABASE_SERVICE_ROLE_KEY || values.ACTV_PUBLIC_RACE_MODE !== target.stripeMode ||
     Object.values(values).some(value => typeof value !== 'string' || /[\r\n\0]/.test(value) || value === '********')) {
     throw Error('Full, real target-bound application configuration is required');
+  }
+  if (values.ACTV_OPS_HEALTH_TOKEN !== undefined && (values.ACTV_OPS_HEALTH_TOKEN.length < 32 || /\s/.test(values.ACTV_OPS_HEALTH_TOKEN))) {
+    throw Error('Invalid dedicated operational health token');
   }
   const publicKey = values.NEXT_PUBLIC_SUPABASE_ANON_KEY, serverKey = values.SUPABASE_SERVICE_ROLE_KEY;
   const legacyRole = (key, role) => {

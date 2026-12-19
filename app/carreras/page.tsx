@@ -6,6 +6,7 @@ import { ArrowDown, ArrowRight, ArrowUpRight } from 'lucide-react';
 import { PublicSite, raceDate } from '../_pagos/public-site';
 import { loadPublicRaces, type PublicRace } from '../_pagos/public-races';
 import { verifyPublicRegistration } from '../_pagos/public-registration';
+import { registrationClosed, type RegistrationVerification } from '@/lib/public-registration-policy';
 import { EditorialCover } from '../_pagos/editorial-cover';
 import { EditorialClose, PassageHeading, PassagePhoto } from '../_pagos/editorial-passage';
 import { calendarPhotos, clubPhotos } from '../_pagos/race-photography';
@@ -23,13 +24,14 @@ const price = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN
 const monthLabel = new Intl.DateTimeFormat('es-MX', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const shortMonth = new Intl.DateTimeFormat('es-MX', { month: 'short', timeZone: 'UTC' });
 
-type Registration = PublicRace & { purchaseUrl: string | null };
+type Registration = PublicRace & RegistrationVerification;
 
 function raceAvailability(race: Registration) {
   if (race.phase === 'cancelled') return 'Cancelada';
   if (race.phase === 'postponed') return 'Aplazada';
   if (race.sales_paused) return 'Inscripciones pausadas';
   if (race.available <= 0) return 'Sin lugares disponibles';
+  if (race.verificationUnavailable) return 'No pudimos comprobar la inscripción en línea';
   if (!race.purchaseUrl) return 'Inscripción en línea no disponible';
   return `Desde ${price.format(race.price / 100)}`;
 }
@@ -51,13 +53,15 @@ export default async function RacesPage({ searchParams }: { searchParams: Promis
   const visibleCommunityRaces = communityRaces.filter(race => (!year || race.event_date.startsWith(year)) && calendarMatches(terms, race.name, race.organizer, race.distance, race.venue, race.event_date, raceDate(race.event_date), ...race.registrationOptions.filter(option => option.eventDate === race.event_date).flatMap(option => [option.name, option.distance])));
   const registrations: Registration[] = await Promise.all(results.map(async race => ({
     ...race,
-    purchaseUrl: race.available > 0 && !race.sales_paused && (!race.phase || race.phase === 'scheduled')
-      ? await verifyPublicRegistration({ eventId: race.event_id, slug: race.slug, date: race.date }) : null,
+    ...(race.available > 0 && !race.sales_paused && (!race.phase || race.phase === 'scheduled')
+      ? await verifyPublicRegistration({ eventId: race.event_id, slug: race.slug, date: race.date }) : registrationClosed),
   })));
   const firstCommunitySale = visibleCommunityRaces.find(race => openRegistrationOptions(race.registrationOptions).length > 0);
+  const communityVerificationUnavailable = community === null || visibleCommunityRaces.some(race => race.registrationOptions.some(option => option.verificationUnavailable));
+  const verificationUnavailable = communityVerificationUnavailable || registrations.some(race => race.verificationUnavailable);
   const registrationEmpty = firstCommunitySale
     ? 'Las fechas con folios se señalan en el calendario comunitario.'
-    : community === null ? 'No pudimos comprobar las inscripciones del calendario comunitario.'
+    : communityVerificationUnavailable ? 'No pudimos comprobar las inscripciones del calendario comunitario.'
       : search ? `No hay inscripciones que coincidan con «${search}».` : 'Por ahora no hay inscripciones abiertas en ACTV.';
   const months = Map.groupBy(registrations, race => race.date.slice(0, 7));
   const filtersActive = Boolean(search || year);
@@ -104,6 +108,14 @@ export default async function RacesPage({ searchParams }: { searchParams: Promis
             )}
           </div>
           <div className={styles.registrationList} data-editorial-enter>
+            {!unavailable && verificationUnavailable && <div className={styles.notice}>
+              <p role="status">No pudimos comprobar todas las inscripciones. Puedes volver a consultar.</p>
+              <form action="/carreras#upcoming-races" method="get">
+                {search && <input type="hidden" name="q" value={search} />}
+                {year && <input type="hidden" name="year" value={year} />}
+                <button className={styles.inlineAction} type="submit">Volver a cargar</button>
+              </form>
+            </div>}
             {!unavailable && registrations.length > 0 && <p className={styles.count}>{registrations.length} {registrations.length === 1 ? 'carrera de ACTV' : 'carreras de ACTV'}</p>}
             {unavailable ? (
               <div className={styles.notice}>
@@ -114,10 +126,8 @@ export default async function RacesPage({ searchParams }: { searchParams: Promis
                   <button className={styles.inlineAction} type="submit">Volver a cargar</button>
                 </form>
               </div>
-            ) : races.length === 0 ? (
-              <p className={styles.notice}>{registrationEmpty}</p>
             ) : registrations.length === 0 ? (
-              <p className={styles.notice}>{firstCommunitySale ? registrationEmpty : search ? `No hay inscripciones que coincidan con «${search}».` : 'No hay inscripciones para estas fechas.'}</p>
+              (firstCommunitySale || !verificationUnavailable) && <p className={styles.notice}>{races.length === 0 || firstCommunitySale ? registrationEmpty : search ? `No hay inscripciones que coincidan con «${search}».` : 'No hay inscripciones para estas fechas.'}</p>
             ) : (
               Array.from(months, ([month, entries]) => (
                 <section key={month} aria-labelledby={'race-month-' + month} className={styles.month}>

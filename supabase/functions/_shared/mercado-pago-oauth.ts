@@ -37,15 +37,17 @@ export async function exchangeOAuthToken(input: Record<string, unknown>, priorPu
   const t = await response.json().catch(() => null);
   const collector = providerId(t?.user_id);
   const publicKey = t?.public_key ?? priorPublicKey;
-  // Some sandbox token responses omit the mode. Require sandbox keys and verify the test seller before saving.
+  // Checkout API test credentials may start with APP_USR. Reject explicit live
+  // mode and verify the Mexican test seller before returning credentials.
   if (t?.live_mode !== undefined && t.live_mode !== false) throw new HttpError(409, 'mercadopago_oauth_mode_mismatch');
-  if (!collector || t.token_type?.toLowerCase() !== 'bearer' ||
-    typeof t.access_token !== 'string' || !/^TEST-[A-Za-z0-9._~+/=-]+$/.test(t.access_token) ||
+  if (!collector || typeof t.token_type !== 'string' || t.token_type.toLowerCase() !== 'bearer' ||
+    typeof t.access_token !== 'string' || t.access_token.length > 8192 || !/^(?:TEST|APP_USR)-[A-Za-z0-9._~+/=-]+$/.test(t.access_token) ||
     typeof t.refresh_token !== 'string' || !/^[A-Za-z0-9._~+/=-]{8,4096}$/.test(t.refresh_token) ||
-    typeof publicKey !== 'string' || !/^TEST-[A-Za-z0-9_-]{8,512}$/.test(publicKey) ||
+    typeof publicKey !== 'string' || publicKey.length > 512 || !/^(?:TEST|APP_USR)-[A-Za-z0-9_-]{8,512}$/.test(publicKey) ||
     !Number.isSafeInteger(t.expires_in) || t.expires_in < 600 || t.expires_in > 32_000_000) {
     throw new HttpError(503, 'mercadopago_oauth_invalid_response');
   }
+  await verifyMercadoPagoTestSeller(t.access_token, collector);
   return { access: t.access_token, refresh: t.refresh_token, publicKey, collector,
     expiresAt: new Date(Date.now() + t.expires_in * 1000).toISOString() };
 }
@@ -70,7 +72,6 @@ export async function connectedMercadoPago(eventId: string | null, orderId: stri
       const refresh = await decryptOAuthSecret(c.refresh_ciphertext, oauthConfig().key, c.organizer_id, false);
       const t = await exchangeOAuthToken({ grant_type: 'refresh_token', refresh_token: refresh }, c.public_key);
       if (t.collector !== c.collector_id) throw new HttpError(409, 'mercadopago_seller_mismatch');
-      await verifyMercadoPagoTestSeller(t.access, c.collector_id);
       const sealed = await sealTokens(t, c.organizer_id);
       const saved = await rpc<boolean>('actv_mp_oauth_finish_refresh', {
         p_organizer: c.organizer_id, p_live_mode: false, p_collector: c.collector_id, p_claim: c.refresh_claim,

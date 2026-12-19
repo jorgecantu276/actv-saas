@@ -28,8 +28,9 @@ export interface SaleReceipt {
 export type ReceiptIdentity = { p_order_id: string } | { p_registration_id: string }
   | { p_event_id: string; p_folio: string };
 
-export async function loadSaleReceipt(identity: ReceiptIdentity): Promise<SaleReceipt> {
-  const { data, error } = await supabase.rpc('actv_sale_receipt', identity);
+export async function loadSaleReceipt(identity: ReceiptIdentity, signal?: AbortSignal): Promise<SaleReceipt> {
+  const request = supabase.rpc('actv_sale_receipt', identity);
+  const { data, error } = await (signal ? request.abortSignal(signal) : request);
   if (error) throw new Error(error.message);
   if (!data?.receipt_id || !Array.isArray(data.participants) || !data.participants.length) {
     throw new Error('Recibo no disponible; consulta la orden original.');

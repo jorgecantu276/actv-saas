@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import type { Registration } from './legacy-types';
+import { recoverStoredKitRequest, type KitEvidence } from './kit-handover-recovery';
 
 export function kitEvidenceStatus(row: Pick<Registration, 'evidence_state' | 'foto_evidencia'>) {
   // An older roster response has no verified state; never infer availability
@@ -12,11 +13,10 @@ export function kitEvidenceStatus(row: Pick<Registration, 'evidence_state' | 'fo
   return { status, label: labels[status], available: status === 'confirmed' };
 }
 
-type Evidence = { id: string; path: string; state: 'reserved' | 'committed' | 'rejected' | 'deleted'; legal_hold?: boolean };
-async function operation(registration: string, request: string, action: string): Promise<Evidence> {
+async function operation(registration: string, request: string, action: string): Promise<KitEvidence> {
   const { data, error } = await supabase.functions.invoke('actv-kit-evidence', { body: { registration, request, action } });
   if (error || !data?.state) throw new Error('No se pudo confirmar la operación. Reintenta para consultar su estado.');
-  return data as Evidence;
+  return data as KitEvidence;
 }
 
 export async function handoverKit(registration: string, file: File) {
@@ -54,16 +54,25 @@ export async function evidenceBlob(registration: string) {
 
 export function evidenceReference(registration: string) { return operation(registration, '', 'view'); }
 
+export function hasPendingKitHandover(userId: string, registration: string) {
+  try { return Boolean(localStorage.getItem(`actv-kit-request:${userId}:${registration}`)); }
+  catch { return false; }
+}
+
 export async function recoverKitHandover(registration: string) {
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session) return false;
+  const { data: { session }, error } = await supabase.auth.getSession();
+  if (error || !session) throw new Error('Inicia sesión antes de consultar una entrega.');
   const key = `actv-kit-request:${session.user.id}:${registration}`;
   const request = localStorage.getItem(key);
   if (!request) return false;
   // Reserve is idempotent even when the original reserve response was lost before
   // its transaction began; a status-only lookup could otherwise strand the key.
-  const evidence = await operation(registration, request, 'reserve');
-  if (evidence.state === 'committed') { localStorage.removeItem(key); return true; }
-  if (['rejected', 'deleted'].includes(evidence.state)) localStorage.removeItem(key);
-  return false;
+  return recoverStoredKitRequest(request, {
+    reserve: identity => operation(registration, identity, 'reserve'),
+    // HEAD reads only existence using current Storage authorization; no photo
+    // is downloaded. The SDK rejects uncertain non-missing responses.
+    exists: async path => (await supabase.storage.from('evidencias_kits').exists(path)).data,
+    finalize: identity => operation(registration, identity, 'finalize'),
+    clear: identity => { if (localStorage.getItem(key) === identity) localStorage.removeItem(key); },
+  });
 }

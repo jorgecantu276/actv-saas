@@ -1,4 +1,4 @@
-import { buyerEmail, HttpError, uuid } from './http.ts';
+import { buyerEmail, HttpError, liveMode, uuid } from './http.ts';
 import { parseItems, type Order } from './orders.ts';
 import { closeMercadoPagoDirect, getMercadoPagoDirectState, readMercadoPagoDirect,
   recoverMercadoPagoDirect, reserveMercadoPagoDirect, submitMercadoPagoDirect } from './mercado-pago-direct.ts';
@@ -6,6 +6,7 @@ import { closeMercadoPagoDirect, getMercadoPagoDirectState, readMercadoPagoDirec
 type OnlineStatus = (order: Order, checkoutUrl?: string) => Promise<Record<string, unknown>>;
 
 export async function handleMercadoPagoDirect(input: Record<string, unknown>, onlineStatus: OnlineStatus) {
+  if (liveMode()) throw new HttpError(503, 'mercadopago_not_available');
   if (input.action === 'reserve_mp' || input.action === 'recover_mp') {
     const requestId = uuid(input.idempotencyKey);
     const eventId = uuid(input.eventId);
@@ -17,7 +18,7 @@ export async function handleMercadoPagoDirect(input: Record<string, unknown>, on
   }
   if (input.action === 'open_mp' || input.action === 'submit_mp' || input.action === 'cancel_mp') {
     const order = await readMercadoPagoDirect(uuid(input.orderId), uuid(input.orderToken));
-    if (!order) throw new HttpError(404, 'record_not_found');
+    if (!order || order.live_mode || order.channel !== 'online') throw new HttpError(404, 'record_not_found');
     if (order.state !== 'pending') return onlineStatus(order);
     if (input.action === 'cancel_mp') return onlineStatus(await closeMercadoPagoDirect(order));
     const result = input.action === 'submit_mp' ? await submitMercadoPagoDirect(order, input)

@@ -75,6 +75,19 @@ export async function verifyEvidenceContracts(context, retained) {
   // Storage may return an empty success for RLS-filtered deletes. The object must survive.
   check(beforeDelete.error || beforeDelete.data.length === 0);
   equal((await admin.storage.from('evidencias_kits').download(reserved.path)).error, null);
+  // Rehearse restoring bytes from a separately held copy of this owned
+  // synthetic object. The committed handover, request and file path must
+  // retain their original identity, even while the object is unavailable.
+  const backup = Buffer.from(await (await admin.storage.from('evidencias_kits').download(reserved.path)).data.arrayBuffer());
+  equal(backup,image);
+  equal((await admin.storage.from('evidencias_kits').remove([reserved.path])).error,null);
+  check((await staff.client.storage.from('evidencias_kits').download(reserved.path)).error);
+  equal(await op(staff,registration,request,'status'),first);
+  equal((await admin.storage.from('evidencias_kits').upload(reserved.path,backup,{contentType:'image/jpeg'})).error,null);
+  equal(Buffer.from(await (await staff.client.storage.from('evidencias_kits').download(reserved.path)).data.arrayBuffer()),backup);
+  equal(await op(staff,registration,request,'status'),first);
+  check((await anon.storage.from('evidencias_kits').download(reserved.path)).error);
+  check((await unrelated.client.storage.from('evidencias_kits').download(reserved.path)).error);
   const edge = (deniedToken, allowedToken) => JSON.parse(execFileSync(process.execPath,
     ['node_modules/deno/bin.cjs', 'run', '--allow-env', '--allow-net=' + new URL(context.apiUrl).host,
       '--config', 'supabase/functions/deno.json', 'tests/staging/evidence-edge.ts'], {

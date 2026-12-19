@@ -28,7 +28,9 @@ export async function loadPublicRaces() {
       p_live_mode: process.env.ACTV_PUBLIC_RACE_MODE === 'live',
     }).abortSignal(AbortSignal.timeout(3000));
 
-    return { races: Array.isArray(data) ? data as PublicRace[] : [], unavailable: Boolean(error) };
+    return error || !Array.isArray(data)
+      ? { races: [], unavailable: true }
+      : { races: data as PublicRace[], unavailable: false };
   } catch {
     return { races: [], unavailable: true };
   }

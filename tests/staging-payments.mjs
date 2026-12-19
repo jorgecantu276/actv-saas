@@ -113,6 +113,7 @@ try {
   for (const path of (await readdir(migrations)).filter(name => name.endsWith('.sql')).sort()) {
     await db.query(await readFile(new URL(path, migrations), 'utf8'));
   }
+  await db.query('update actv_payments.public_capture_configuration set sandbox_enabled=true where singleton');
   await checkWorkerHealth();
   // The candidate installs paused. Only this owned synthetic workload opens it.
   assert.equal((await db.query('select paused from actv_payments.sales_control')).rows[0].paused, true);

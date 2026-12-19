@@ -1,7 +1,6 @@
 import { body, handler, HttpError, operator, rpc, uuid } from '../_shared/http.ts';
 import { createOAuthProof, decryptOAuthSecret, encryptOAuthSecret, oauthHash, oauthRandom } from '../_shared/mercado-pago-oauth-crypto.ts';
 import { exchangeOAuthToken, oauthConfig, sealTokens } from '../_shared/mercado-pago-oauth.ts';
-import { verifyMercadoPagoTestSeller } from '../_shared/mercado-pago.ts';
 
 type Context = { organizer_id: string; live_mode: boolean };
 type State = { organizer_id: string; event_id: string; operator_id: string; generation: string; verifier_ciphertext: string };
@@ -37,7 +36,6 @@ export const mercadoPagoConnectHandler = handler('actv-mercadopago-connect', asy
     const verifier = await decryptOAuthSecret(state.verifier_ciphertext, config.key, state.organizer_id, false);
     const token = await exchangeOAuthToken({ grant_type: 'authorization_code', code: input.code,
       code_verifier: verifier, redirect_uri: config.redirect });
-    await verifyMercadoPagoTestSeller(token.access, token.collector);
     const sealed = await sealTokens(token, state.organizer_id);
     await rpc('actv_mp_oauth_save', { p_operator: state.operator_id, p_event_id: state.event_id,
       p_organizer: state.organizer_id, p_live_mode: false, p_collector: token.collector,

@@ -44,6 +44,18 @@ export const webhookHandler = handler('actv-mercadopago-webhook', async (request
     });
     return { received: true, queued };
   }
+  if (!params.has('order_id')) {
+    // Application-level payment notifications can omit ACTV's attempt reference.
+    // Requeue only a payment already bound to our direct ledger; unresolved
+    // attempts are independently searched by the scheduled reconciliation worker.
+    const config = mercadoPagoWebhookConfig();
+    if (!config) throw new HttpError(503, 'mercadopago_not_available');
+    const notice = await verifyMercadoPagoWebhook(request, config.webhookSecret);
+    const queued = await rpc<boolean>('actv_queue_bound_mp_direct_notice', {
+      p_payment_id: notice.paymentId, p_live_mode: liveMode(),
+    });
+    return { received: true, queued };
+  }
   const { webhookSecret } = mercadoPagoConfig();
   const notice = await verifyMercadoPagoWebhook(request, webhookSecret);
   const references = new URL(request.url).searchParams.getAll('order_id');

@@ -18,7 +18,9 @@ export async function handleStripeElements(input: Record<string, unknown>, onlin
   }
   if (input.action === 'open_elements' || input.action === 'cancel_elements') {
     let order = await getOrder(uuid(input.orderId), uuid(input.orderToken), null);
-    if (!order.stripe_elements) throw new HttpError(404, 'record_not_found');
+    if (!order.stripe_elements || order.channel !== 'online' || order.live_mode !== liveMode()) {
+      throw new HttpError(404, 'record_not_found');
+    }
     if (order.state !== 'pending') return onlineStatus(order);
     const account = providerContext(order, 'online');
     const stripe = stripeClient();

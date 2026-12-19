@@ -81,3 +81,49 @@ Deno.test('chargeback reads are seller-scoped and use only a matching sandbox ca
     globalThis.fetch = nativeFetch;
   }
 });
+
+Deno.test('an application payment notification queues only the signed payment identity', async () => {
+  const env = {
+    ACTV_STRIPE_MODE: 'test', SUPABASE_URL: origin, SUPABASE_SERVICE_ROLE_KEY: 'fixture-service-key',
+    ACTV_MP_TEST_WEBHOOK_SECRET: secret, ACTV_MP_TEST_WEBHOOK_URL: origin + '/functions/v1/actv-mercadopago-webhook',
+  };
+  const saved = new Map(Object.keys(env).map(name => [name, Deno.env.get(name)]));
+  const nativeFetch = globalThis.fetch;
+  let queued = true;
+  const received: unknown[] = [];
+  try {
+    for (const [name, value] of Object.entries(env)) Deno.env.set(name, value);
+    globalThis.fetch = async (input, init) => {
+      const req = new Request(input, init);
+      assert.equal(req.url, origin + '/rest/v1/rpc/actv_queue_bound_mp_direct_notice');
+      received.push(await req.json());
+      return Response.json(queued);
+    };
+    const ts = String(Date.now());
+    const requestId = 'fixture-payment-request';
+    const encoder = new TextEncoder();
+    const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const hash = new Uint8Array(await crypto.subtle.sign('HMAC', key,
+      encoder.encode('id:' + paymentId + ';request-id:' + requestId + ';ts:' + ts + ';')));
+    const hex = Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('');
+    const run = (id = paymentId) => webhookHandler(new Request(origin + '/functions/v1/actv-mercadopago-webhook?' +
+      new URLSearchParams({ 'data.id': id, type: 'payment' }), {
+      method: 'POST', headers: { 'x-request-id': requestId, 'x-signature': 'ts=' + ts + ',v1=' + hex },
+      // The signed query payment ID is authoritative. Body fields cannot select an order or seller.
+      body: JSON.stringify({ type: 'payment', data: { id: '9999' }, user_id: '1234' }),
+    }));
+    assert.equal((await run('111111')).status, 401);
+    assert.deepEqual(await (await run()).json(), { received: true, queued: true });
+    queued = false;
+    assert.deepEqual(await (await run()).json(), { received: true, queued: false });
+    Deno.env.set('ACTV_STRIPE_MODE', 'live');
+    assert.equal((await run()).status, 503);
+    assert.deepEqual(received, Array.from({ length: 2 }, () => ({ p_payment_id: paymentId, p_live_mode: false })));
+  } finally {
+    globalThis.fetch = nativeFetch;
+    for (const [name, value] of saved) {
+      if (value === undefined) Deno.env.delete(name);
+      else Deno.env.set(name, value);
+    }
+  }
+});

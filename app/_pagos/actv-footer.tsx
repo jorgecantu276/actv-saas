@@ -7,9 +7,7 @@ import { WhatsAppSignup } from './whatsapp-signup';
 
 export function ActvFooter({ workspaceHref, editorial = false, runner = false, compact = false, task = false }: { workspaceHref?: string; editorial?: boolean; runner?: boolean; compact?: boolean; task?: boolean }) {
   const showSignup = editorial && !runner && !workspaceHref && !task;
-  const originalSignup = wordpressSite + '/#:~:text=' + encodeURIComponent('Suscríbete a nuestro canal oficial de WhatsApp');
-
-  const signup = showSignup && <WhatsAppSignup originalHref={originalSignup} />;
+  const signup = showSignup && <WhatsAppSignup />;
 
   return (
     <footer className={styles.footer} data-editorial-footer={editorial || undefined} data-runner-footer={runner || undefined}

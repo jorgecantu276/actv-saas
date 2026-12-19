@@ -20,6 +20,8 @@ Deno.test('OAuth links one test organizer and refreshes its rotating token once'
   let exchanges = 0;
   let refreshes = 0;
   let explicitLiveMode = false;
+  let sellerTags = ['test_user'];
+  let sellerId = 123456;
   try {
     for (const [key, value] of Object.entries(environment)) Deno.env.set(key, value);
     globalThis.fetch = async (input, init) => {
@@ -37,11 +39,12 @@ Deno.test('OAuth links one test organizer and refreshes its rotating token once'
         }
         return Response.json({ user_id: 123456, ...(explicitLiveMode ? { live_mode: true } : refreshes ? { live_mode: false } : {}),
           token_type: 'bearer', expires_in: 3600,
-          access_token: refreshes ? 'TEST-access-two' : 'TEST-access-one',
-          refresh_token: refreshes ? 'refresh-fixture-two' : 'refresh-fixture-one', public_key: 'TEST-public-key-123' });
+          access_token: refreshes ? 'APP_USR-access-two' : 'TEST-access-one',
+          refresh_token: refreshes ? 'refresh-fixture-two' : 'refresh-fixture-one',
+          public_key: refreshes ? 'APP_USR-public-key-123' : 'TEST-public-key-123' });
       }
       if (url.hostname === 'api.mercadopago.com' && url.pathname === '/users/me') {
-        return Response.json({ id: 123456, country_id: 'MX', tags: ['test_user'] });
+        return Response.json({ id: sellerId, country_id: 'MX', tags: sellerTags });
       }
       const data = await request.json();
       switch (url.pathname.split('/').at(-1)) {
@@ -86,11 +89,20 @@ Deno.test('OAuth links one test organizer and refreshes its rotating token once'
     assert.equal(exchanges, 1);
     const connected = await connectedMercadoPago(event, null);
     assert.equal(connected?.collectorId, '123456');
-    assert.equal(connected?.accessToken, 'TEST-access-two');
+    assert.equal(connected?.accessToken, 'APP_USR-access-two');
+    assert.equal(connected?.publicKey, 'APP_USR-public-key-123');
     assert.equal(refreshes, 1);
     explicitLiveMode = true;
     await assert.rejects(exchangeOAuthToken({ grant_type: 'refresh_token', refresh_token: 'refresh-fixture-one' }),
       /mercadopago_oauth_mode_mismatch/);
+    explicitLiveMode = false;
+    sellerTags = [];
+    await assert.rejects(exchangeOAuthToken({ grant_type: 'refresh_token', refresh_token: 'refresh-fixture-one' }),
+      /mercadopago_test_seller_required/);
+    sellerTags = ['test_user'];
+    sellerId = 654321;
+    await assert.rejects(exchangeOAuthToken({ grant_type: 'refresh_token', refresh_token: 'refresh-fixture-one' }),
+      /mercadopago_test_seller_required/);
   } finally {
     globalThis.fetch = original;
     for (const [key, value] of saved) {
@@ -158,9 +170,10 @@ Deno.test('only sandbox payment failures return sanitized provider diagnostics',
       error: 'bad_request', message: 'Invalid payer alice@example.invalid',
       cause: [{ code: 2034, description: 'Private payment token value123' }, { code: 'untrusted provider text' }],
     }, { status: 400 }));
-    const { requestMercadoPago } = await import('../_shared/mercado-pago.ts');
+    const { requestMercadoPago, submitMercadoPagoSandboxPayment } = await import('../_shared/mercado-pago.ts');
     const { HttpError } = await import('../_shared/http.ts');
-    await assert.rejects(requestMercadoPago('TEST-sandbox', '/v1/payments', {}), (error: unknown) => {
+    for (const credential of ['TEST-sandbox', 'APP_USR-sandbox']) await assert.rejects(
+      submitMercadoPagoSandboxPayment(credential, {}, 'fixture-attempt'), (error: unknown) => {
       assert(error instanceof HttpError);
       assert.equal(error.code, 'mercadopago_provider_unavailable');
       assert.deepEqual(error.diagnostic, {
@@ -169,11 +182,15 @@ Deno.test('only sandbox payment failures return sanitized provider diagnostics',
       });
       return true;
     });
-    await assert.rejects(requestMercadoPago('APP_USR-live', '/v1/payments', {}), (error: unknown) => {
+    for (const credential of ['TEST-sandbox', 'APP_USR-live']) await assert.rejects(
+      requestMercadoPago(credential, '/v1/payments', {}), (error: unknown) => {
       assert(error instanceof HttpError);
       assert.equal(error.diagnostic, undefined);
       return true;
     });
+    globalThis.fetch = () => Promise.resolve(Response.json({ error: 'bad_request', cause: [{ code: 2062 }] }, { status: 400 }));
+    await assert.rejects(submitMercadoPagoSandboxPayment('APP_USR-sandbox', {}, 'fixture-attempt'),
+      /mercadopago_card_input_rejected/);
   } finally {
     globalThis.fetch = original;
   }
