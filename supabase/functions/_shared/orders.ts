@@ -71,11 +71,14 @@ export function getOrder(orderId: string, statusToken: string | null, userId: st
 // Idempotency mismatches and provider failures must keep their original request key.
 const reservationChanges: Readonly<Record<string, readonly string[]>> = {
   P0001: ['Cupo agotado', 'Evento no disponible', 'Evento no configurado', 'Modo de pago no disponible', 'Canal no disponible', 'Precio no disponible'],
-  '23514': ['Las ventas de esta carrera están pausadas', 'Modalidad de inscripción cambió'],
+  '23514': ['Las ventas de esta carrera están pausadas', 'Modalidad de inscripción cambió', 'Inscripción no habilitada para el piloto', 'El organizador seleccionó otro proveedor de pago'],
   '22023': ['Confirma los documentos vigentes para cada participante'],
 };
 
 export function checkoutReservationFailure(error: { code: string; message: string }) {
+  if (error.code === 'PT429' && ['Ya hay una reserva activa con este correo', 'Hay cupo temporalmente reservado sin pagar'].includes(error.message)) {
+    return new HttpError(429, 'checkout_hold_budget');
+  }
   if (reservationChanges[error.code]?.includes(error.message)) {
     return new HttpError(409, 'checkout_reservation_changed');
   }

@@ -93,7 +93,7 @@ export async function verifyLinkingContracts(context, retained) {
       p_waiver_version: 'link-waiver', p_waiver_text: 'Synthetic participation waiver only.' });
     const consent = { policy_revision: policy.revision, notice_version: 'link-notice', notice_accepted: true, waiver_version: 'link-waiver', waiver_accepted: true };
     const order = await rpc(admin, 'actv_create_order', { p_event_id: race, p_request_id: randomUUID(), p_channel: 'online', p_live_mode: false,
-      p_buyer_email: buyer.email, p_items: [0, 1, 2, 3].map(n => ({ nombre: 'Synthetic ' + n, apellido: 'Link', telefono: '8685550100',
+      p_buyer_email: wrong.email, p_items: [0, 1, 2, 3].map(n => ({ nombre: 'Synthetic ' + n, apellido: 'Link', telefono: '8685550100',
         telefono_emergencia: '8685550101', talla_playera: 'M', package: 1, consent })) });
     await rpc(admin, 'actv_attach_provider', { p_order_id: order.order_id, p_account_id: account, p_live_mode: false, p_session_id: 'cs_link', p_payment_id: 'pi_link' });
     const paid = await rpc(admin, 'actv_confirm_stripe', { p_order_id: order.order_id, p_account_id: account, p_live_mode: false,
@@ -101,6 +101,16 @@ export async function verifyLinkingContracts(context, retained) {
     const registrations = paid.registrations.map(r => r.id);
     const input = invitation(registrations[0], wrong, 'buyer_contact');
     await denied(recipient.client, 'actv_create_participant_invitation', input);
+    await denied(wrong.client, 'actv_create_participant_invitation', input);
+    equal((await rpc(wrong.client, 'actv_my_online_orders', { p_live_mode: false })).orders, []);
+    equal((await rpc(wrong.client, 'actv_runner_dashboard')).registrations, []);
+    const claim = { p_order_id: order.order_id, p_status_token: order.status_token };
+    await denied(wrong.client, 'actv_claim_online_order', { ...claim, p_status_token: randomUUID() });
+    await denied(unconfirmed.client, 'actv_claim_online_order', claim);
+    equal(await rpc(buyer.client, 'actv_claim_online_order', claim), true);
+    equal(await rpc(buyer.client, 'actv_claim_online_order', claim), true);
+    await denied(wrong.client, 'actv_claim_online_order', claim);
+    equal((await rpc(buyer.client, 'actv_my_online_orders', { p_live_mode: false })).orders[0].status_path, '/registro/estado?orden='+order.order_id+'#token='+order.status_token);
     const ownInvitation = await rpc(buyer.client, 'actv_create_participant_invitation', input);
     equal(ownInvitation.recipient_email, wrong.email);
     equal(ownInvitation.can_revoke, true);
@@ -153,6 +163,29 @@ export async function verifyLinkingContracts(context, retained) {
     const raced = await Promise.all([contender, pending].map(v => wrong.client.rpc('actv_accept_participant_invitation', { p_token: v.p_token })));
     equal(raced.filter(v => !v.error).length, 1); equal(raced.filter(v => v.error?.code === '23514').length, 1);
     equal((await db.query('select count(*)::int n from actv_payments.runner_entries where event_id=$1 and user_id=$2', [race, wrong.id])).rows[0].n, 1);
+    const recoveredBuyer = await identity();
+    const recovery = { p_order_id: order.order_id, p_recipient_email: recoveredBuyer.email,
+      p_proof: 'provider_receipt', p_reason: 'Verified original synthetic receipt with payment reference' };
+    await denied(wrong.client, 'actv_manager_link_online_order', recovery);
+    await denied(manager.client, 'actv_manager_link_online_order', { ...recovery, p_proof: 'typed_email' }, '22023');
+    equal(await rpc(manager.client, 'actv_manager_link_online_order', recovery), true);
+    const newToken = (await db.query('select status_token from actv_payments.orders where id=$1', [order.order_id])).rows[0].status_token;
+    check(newToken !== order.status_token);
+    equal(await rpc(manager.client, 'actv_manager_link_online_order', recovery), true);
+    equal((await db.query('select status_token from actv_payments.orders where id=$1', [order.order_id])).rows[0].status_token, newToken);
+    await denied(buyer.client, 'actv_claim_online_order', claim);
+    equal((await rpc(buyer.client, 'actv_my_online_orders', { p_live_mode: false })).orders, []);
+    equal((await rpc(recoveredBuyer.client, 'actv_my_online_orders', { p_live_mode: false })).orders[0].status_path, '/registro/estado?orden='+order.order_id+'#token='+newToken);
+    equal((await rpc(buyer.client, 'actv_runner_dashboard')).registrations.find(r => r.event_id === race)?.personal, true);
+    const correctedRecipient = await identity();
+    const correction = { p_registration_id: registrations[0], p_recipient_email: correctedRecipient.email,
+      p_reason: 'Verified synthetic unique participant identity independent of contact' };
+    await denied(recoveredBuyer.client, 'actv_manager_correct_participant_owner', correction);
+    equal(await rpc(manager.client, 'actv_manager_correct_participant_owner', correction), true);
+    equal((await db.query('select user_id from actv_payments.runner_entries where registration_id=$1', [registrations[0]])).rows[0].user_id, correctedRecipient.id);
+    equal((await rpc(correctedRecipient.client, 'actv_runner_dashboard')).registrations.find(r => r.event_id === race)?.personal, true);
+    await denied(recipient.client, 'actv_accept_participant_invitation', { p_token: final.p_token }, 'P0002');
+    equal((await db.query('select count(*)::int n from actv_payments.identity_recovery_audit where order_id=$1 or registration_id=$2', [order.order_id, registrations[0]])).rows[0].n, 3);
     check((await db.query("select count(*)::integer n from actv_payments.participant_link_audit where action='linked'")).rows[0].n >= 3);
     return { assertions, verifiedRecipientRequired: true, buyerAndCompanionSeparated: true, independentInvitationContactPrivate: true, independentStaffVerificationCannotBeRevokedByBuyer: true, singleUseAndIdempotent: true,
       concurrentAcceptance: true, eventUserRace: true, contactCorrectionDoesNotRetarget: true, revocationAndExpiry: true, unknownLegacyPaymentPreserved: true, privateBoundedInventory: true,

@@ -11,6 +11,7 @@ import { supabase } from '../lib/supabase';
 import { readExportSnapshot, spreadsheetCell } from '../lib/complete-export';
 import { handoverKit, recoverKitHandover, hasPendingKitHandover, evidenceBlob, evidenceReference, kitEvidenceStatus } from '../lib/kit-evidence';
 import { OperationsConfirm } from './OperationsDialog';
+import KitCustodyCorrection from './KitCustodyCorrection';
 import { Package, CheckCircle, X, Camera, Upload, Eye, ChevronLeft, ChevronRight, Download, FileCode2, Calendar, Clock3, ShieldAlert, RefreshCw } from 'lucide-react';
 
 // ==========================================
@@ -110,6 +111,8 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
 
 
   const [modalEntrega, setModalEntrega] = useState<Registration | null>(null);
+  const [custodyTarget, setCustodyTarget] = useState<Registration | null>(null);
+  const [pendingCounts, setPendingCounts] = useState<{ eligible:number; review:number } | null>(null);
   const [fotoArchivo, setFotoArchivo] = useState<File | null>(null);
   const [fotoPreview, setFotoPreview] = useState<string | null>(null);
   const [procesando, setProcesando] = useState(false);
@@ -162,14 +165,14 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
   const cargarDatos = useCallback(async (signal?: AbortSignal) => {
     const generation = ++loadGeneration.current;
     setCargando(true); setLoadError('');
-    if (!selectedEvent) { setInscripciones([]); setTotalRegistros(0); setCargando(false); return; }
+    if (!selectedEvent) { setInscripciones([]); setTotalRegistros(0); setPendingCounts(null); setCargando(false); return; }
     const request = supabase.rpc('actv_operations_roster', {
       p_event_id: selectedEvent, p_query: busqueda.trim(), p_offset: (paginaActual - 1) * itemsPorPagina,
       p_limit: itemsPorPagina, p_filter: vistaActual === 'pendientes' ? 'pending' : 'delivered',
     });
     const { data, error } = await (signal ? request.abortSignal(signal) : request);
     if (signal?.aborted || generation !== loadGeneration.current) return;
-    if (error || !data?.can_sell) { setInscripciones([]); setTotalRegistros(0); setLoadError(error?.message || 'Sin acceso actual a la entrega de kits.'); }
+    if (error || !data?.can_sell) { setInscripciones([]); setTotalRegistros(0); setPendingCounts(null); setLoadError(error?.message || 'Sin acceso actual a la entrega de kits.'); }
     else {
       const lastPage = Math.max(1, Math.ceil(data.total / itemsPorPagina));
       if (paginaActual > lastPage) {
@@ -179,9 +182,10 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
       }
       setInscripciones(data.rows as Registration[]);
       setTotalRegistros(data.total);
+      setPendingCounts(typeof data.stats?.kit_pending_eligible==='number' && typeof data.stats?.kit_pending_review==='number' ? { eligible:data.stats.kit_pending_eligible, review:data.stats.kit_pending_review } : null);
     }
     setCargando(false);
-  }, [selectedEvent, busqueda, paginaActual, vistaActual]);
+  }, [selectedEvent, busqueda, paginaActual, vistaActual, setPendingCounts]);
   useEffect(() => {
     const request = new AbortController();
     const timer = setTimeout(() => { void cargarDatos(request.signal); }, 180);
@@ -313,7 +317,7 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
 
         <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,28rem)_minmax(0,16rem)]">
           <label className="grid gap-1 text-sm font-semibold">Folio, nombre o teléfono para entrega de kit
-            <input ref={kitSearch} type="search" className="actv-control" disabled={exporting} placeholder="Ej. ACTV-042, Ana Torres o teléfono"
+            <input ref={kitSearch} type="search" className="actv-control" disabled={exporting} placeholder="Escanea QR o busca folio, nombre o teléfono"
               maxLength={120} value={busqueda} onChange={e => changeQuery(e.target.value)}/>
           </label>
           {!eventId && <label className="grid gap-1 text-sm font-semibold">Carrera para entrega de kits
@@ -348,6 +352,7 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
 
       </div>
 
+      {busqueda.trim() && !busqueda.startsWith('ACTV1|') && <p className={counter.kitNotice}>Comprueba el nombre y la carrera si usas un folio manual o antiguo.</p>}
       {vistaActual === 'entregados' && <p className={counter.kitNotice}>Si una entrega quedó interrumpida, confirma con el encargado si el kit se entregó físicamente antes de repetirla.</p>}
       {loadError && <p role="alert" className="rounded bg-amber-50 p-4 text-amber-900">{loadError}</p>}
       <p role="status" className={deliveryNotice ? 'actv-feedback rounded-lg bg-green-50 p-3 font-semibold text-green-900' : 'sr-only'}>{deliveryNotice}</p>
@@ -355,7 +360,7 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
         <p role="status" className="px-4 py-6 text-slate-700">Consultando kits…</p>
       ) : (
         <>
-          {!loadError && <div className={counter.kitCount} role="status">{totalRegistros} {vistaActual === 'pendientes' ? (totalRegistros === 1 ? 'kit pendiente' : 'kits pendientes') : (totalRegistros === 1 ? 'entrega registrada' : 'entregas registradas')}{busqueda.trim() && ' · Resultados de búsqueda'}</div>}
+          {!loadError && <div className={counter.kitCount} role="status">{totalRegistros} {vistaActual === 'pendientes' ? (totalRegistros === 1 ? 'inscripción sin entrega' : 'inscripciones sin entrega') : (totalRegistros === 1 ? 'entrega registrada' : 'entregas registradas')}{busqueda.trim() && ' · Resultados de búsqueda'}{vistaActual==='pendientes' && !busqueda.trim() && pendingCounts && <span className="block mt-1 text-sm">{pendingCounts.eligible} con acceso vigente · {pendingCounts.review} por revisar</span>}</div>}
           <div className={station.kitQueue} aria-label="Kits de la carrera">
             {inscripciones.length > 0 && <div className={station.kitQueueHead} aria-hidden="true"><span>Folio</span><span>Participante</span><span>Kit y talla</span><span>Estado</span><span>Acción</span></div>}
             <ul className={station.kitQueueList}>
@@ -377,12 +382,13 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
                   </button> : <>
                     {kitEvidenceStatus(i).available ? <button data-actv-command="secondary" type="button" disabled={evidenceBusy !== null} onClick={() => void abrirEvidencia(i.id)}>
                       <Eye size={18} aria-hidden="true" /> {evidenceBusy === i.id ? 'Consultando…' : 'Ver Evidencia'}
-                    </button> : <p className={station.kitEvidenceStatus} data-evidence-state={kitEvidenceStatus(i).status}>{kitEvidenceStatus(i).label}</p>}
+                    </button> : <p className={station.kitEvidenceStatus} data-evidence-state={kitEvidenceStatus(i).status}>{i.kit_exception ? 'Entrega excepcional · Sin foto' : kitEvidenceStatus(i).label}</p>}
                   </>}
                   {i.kit_entregado && isMounted && userId && hasPendingKitHandover(userId, i.id) && <button data-actv-command="secondary" type="button" disabled={recoveryBusy !== null} onClick={() => void recoverDelivered(i)}>
                     {recoveryBusy === i.id ? 'Consultando…' : 'Recuperar intento anterior'}
                   </button>}
                   {i.kit_entregado && onReviewFolio && <button data-actv-command="text" type="button" onClick={() => onReviewFolio(i.folio_asignado)}>Consultar folio</button>}
+                  {isManager && (i.kit_entregado || i.entry_allowed===true) && <button data-actv-command="text" type="button" disabled={cargando || evidenceBusy!==null} onClick={()=>setCustodyTarget(i)}>{i.kit_entregado ? 'Corregir entrega' : 'Entrega excepcional'}</button>}
                   {isManager && kitEvidenceStatus(i).available && <button data-actv-command="text" type="button" disabled={evidenceBusy !== null} onClick={() => void consultarRetencion(i)}>Retención legal</button>}
                 </div>
               </li>)}
@@ -421,6 +427,7 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
         </>
       )}
 
+      {isManager && custodyTarget && <KitCustodyCorrection row={custodyTarget} eventId={selectedEvent} onDismiss={()=>setCustodyTarget(null)} onSaved={()=>{setCustodyTarget(null);setDeliveryNotice('Corrección del kit registrada.');void cargarDatos();}}/>}
       {isManager && holdTarget && <OperationsConfirm label="Retención legal" description={holdTarget.legalHold ? `El folio ${holdTarget.folio} tiene retención legal. Retirarla permite aplicar la política de eliminación vigente.` : `La foto del folio ${holdTarget.folio} quedará protegida de la eliminación automática.`}
         action={holdTarget.legalHold ? 'Retirar retención' : 'Activar retención'} onDismiss={()=>setHoldTarget(null)} onConfirm={async()=>{
           const {error}=await supabase.rpc('actv_evidence_hold',{p_evidence:holdTarget.id,p_hold:!holdTarget.legalHold});

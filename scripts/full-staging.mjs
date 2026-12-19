@@ -399,6 +399,11 @@ export async function runFullStaging() {
       ['online_relays','online-relays.sql'],
       ['public_schedule_providers','public-schedule-providers.sql'],
       ['race_edit_concurrency','race-edit-concurrency.sql'],
+      ['online_hold_budget','online-hold-budget.sql'],
+      ['provider_change_confirmation','provider-change-confirmation.sql'],
+      ['pilot_online_cohort','pilot-online-cohort.sql'],
+      ['cash_custody','cash-custody.sql'],
+      ['kit_custody_qr','kit-custody-qr.sql'],
     ]) {
       console.log('[full-staging] ' + name);
       await applySql(db, readFileSync(join(root, 'tests/staging', file), 'utf8'));

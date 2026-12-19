@@ -36,6 +36,7 @@ begin
   shift_data:=public.actv_open_shift(0);
   order_data:=public.actv_create_staff_order('b1710000-0000-4000-8000-000000000002',gen_random_uuid(),'cash',
     '[{"athlete_id":"c1710000-0000-4000-8000-000000000002","package":1}]'::jsonb,false);
+  perform public.actv_prepare_cash_tender((order_data->>'order_id')::uuid,(shift_data->>'id')::uuid,99900);
   assert public.actv_confirm_cash((order_data->>'order_id')::uuid,(shift_data->>'id')::uuid,99900)->>'state'='issued';
   -- A newly captured order in the same event must not enter legacy totals.
   result:=public.actv_legacy_financial_summary('Historical 171 fixture',0,1,null);

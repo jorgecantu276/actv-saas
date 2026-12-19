@@ -1,0 +1,71 @@
+'use client';
+
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { ShieldCheck } from 'lucide-react';
+import { supabase } from '../lib/supabase';
+import type { Registration } from '../lib/legacy-types';
+import OperationsDialog from './OperationsDialog';
+
+type Audit = { action: 'reset' | 'confirm_without_photo'; reason: string; recorded_at: string; actor_name: string | null; prior_photo: boolean };
+
+export default function KitCustodyCorrection({ row, eventId, onDismiss, onSaved }: {
+  row: Registration; eventId: string; onDismiss: () => void; onSaved: () => void;
+}) {
+  const action = row.kit_entregado ? 'reset' : 'confirm_without_photo';
+  const [reason, setReason] = useState('');
+  const [verified, setVerified] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [attemptStarted, setAttemptStarted] = useState(false);
+  const [error, setError] = useState('');
+  const [history, setHistory] = useState<Audit[] | null>(null);
+  const [historyError, setHistoryError] = useState(false);
+  const attempt = useRef<{ id: string; reason: string } | null>(null);
+  const saving = useRef(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void supabase.rpc('actv_kit_delivery_history', { p_event_id: eventId, p_registration_id: row.id }).abortSignal(controller.signal).then(({data,error}) => {
+      if (controller.signal.aborted) return;
+      if (error || !Array.isArray(data)) setHistoryError(true);
+      else setHistory(data as Audit[]);
+    }, () => { if (!controller.signal.aborted) setHistoryError(true); });
+    return () => controller.abort();
+  }, [eventId, row.id]);
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (saving.current || !verified || reason.trim().length < 8) return;
+    attempt.current ??= { id: crypto.randomUUID(), reason: reason.trim() };
+    saving.current = true;
+    setAttemptStarted(true);
+    setBusy(true); setError('');
+    try {
+      const { data, error } = await supabase.rpc('actv_correct_kit_delivery', {
+        p_event_id: eventId, p_registration_id: row.id, p_request_id: attempt.current.id,
+        p_action: action, p_reason: attempt.current.reason,
+        p_expected_delivered: row.kit_entregado, p_expected_reference: row.foto_evidencia ?? null,
+        p_expected_revision: row.kit_revision ?? null,
+      });
+      if (error || data?.recorded !== true) throw new Error(error?.message || 'No se confirmó el cambio. Reintenta la misma corrección o actualiza el historial.');
+      onSaved();
+    } catch (failure) { setError(failure instanceof Error ? failure.message : 'No se confirmó la corrección.'); }
+    finally { saving.current = false; setBusy(false); }
+  }
+
+  return <OperationsDialog label={row.kit_entregado ? 'Corregir entrega de kit' : 'Entrega excepcional sin foto'} icon={ShieldCheck}
+    subtitle={`${row.folio_asignado} · ${[row.atletas?.nombre,row.atletas?.apellido].filter(Boolean).join(' ')}`} busy={busy} error={error} onDismiss={onDismiss}>
+    <form className="space-y-4" onSubmit={save}>
+      <p>{row.kit_entregado ? 'Restablece la entrega únicamente si comprobaste que el kit permanece con ACTV o fue devuelto. La evidencia original se conserva según la política vigente.' : 'Registra una entrega comprobada físicamente por administración cuando no fue posible tomar una fotografía. El historial indicará que no hay evidencia fotográfica.'}</p>
+      <label className="grid gap-1 text-sm font-semibold">Motivo de la corrección<textarea className="actv-control" rows={3} value={reason} minLength={8} maxLength={500} required disabled={busy || attemptStarted} onChange={event => setReason(event.target.value)} /></label>
+      <label className="actv-choice"><input type="checkbox" checked={verified} disabled={busy || attemptStarted} onChange={event => setVerified(event.target.checked)} required /> {row.kit_entregado ? 'Comprobé que ACTV aún tiene el kit o lo recibió de vuelta.' : 'Comprobé la entrega física al participante correcto.'}</label>
+      <div data-console-dialog-actions><button data-actv-command="secondary" type="button" disabled={busy} onClick={onDismiss}>Cerrar</button><button data-actv-command="confirm-danger" type="submit" disabled={busy || !verified || reason.trim().length<8}>{busy ? 'Registrando…' : attemptStarted ? 'Reintentar misma corrección' : row.kit_entregado ? 'Restablecer entrega' : 'Confirmar entrega excepcional'}</button></div>
+    </form>
+    <section className="border-t border-slate-200 mt-4 pt-3" aria-label="Historial de correcciones de kit">
+      <h3 className="font-semibold text-sm">Historial de correcciones</h3>
+      {historyError ? <p className="text-sm">No fue posible consultar el historial.</p> : history === null ? <p role="status" className="text-sm">Consultando…</p> : !history.length ? <p className="text-sm text-slate-600">Sin correcciones registradas.</p> : <ul className="divide-y divide-slate-200">{history.map((item,index) => <li className="py-2 text-sm" key={item.recorded_at+index}>
+        <strong>{item.action==='reset' ? 'Entrega restablecida' : 'Entrega excepcional confirmada'}</strong>
+        <p>{item.reason}</p><p className="text-slate-600">{item.actor_name || 'Administración ACTV'} · {new Date(item.recorded_at).toLocaleString('es-MX')}{item.prior_photo && ' · Evidencia anterior registrada'}</p>
+      </li>)}</ul>}
+    </section>
+  </OperationsDialog>;
+}

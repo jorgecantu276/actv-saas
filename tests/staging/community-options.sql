@@ -120,4 +120,11 @@ do $$ begin
   assert not has_table_privilege(current_user,'public.actv_community_event_registration_options','SELECT');
   assert public.actv_public_community_calendar(false) @> '[{"name":"Evento comunidad fixture","registration_options":[{"checkout_slug":"fixture-community-10k"}]}]'::jsonb;
 end $$;
+reset role;
+insert into actv_payments.event_lifecycle(event_id,phase,sales_paused,public_message)
+values ('b8000000-0000-4000-8000-000000000002','cancelled',true,'Synthetic cancellation');
+set local role anon;
+do $$ begin
+  assert public.actv_public_community_calendar(false) @> '[{"name":"Evento comunidad fixture","registration_options":[{"event_id":"b8000000-0000-4000-8000-000000000002","phase":"cancelled","public_notice":"Synthetic cancellation","checkout_slug":null}]}]'::jsonb;
+end $$;
 rollback;

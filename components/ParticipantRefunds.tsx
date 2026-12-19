@@ -32,6 +32,9 @@ function RefundBody({ orderId, registrationId, onChanged, readOnly }: RefundProp
  const [message, setMessage] = useState('');
  const [revision, setRevision] = useState(0);
  const [requestId, setRequestId] = useState<string | null>(null);
+ const [cashResolution, setCashResolution] = useState<{ id: string; delivered: boolean } | null>(null);
+ const [cashReason, setCashReason] = useState('');
+ const [cashConfirmed, setCashConfirmed] = useState(false);
  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
  const intent = useRef<RefundIntent | null>(null);
  const submitting = useRef(false);
@@ -83,15 +86,25 @@ function RefundBody({ orderId, registrationId, onChanged, readOnly }: RefundProp
   setRequestId(prepared.id); submitting.current = true; setBusy(true); setMessage('');
   try {
    if (prepared.channel === 'cash') {
-    const { error } = await supabase.rpc('actv_cash_participant_refund', { p_order: prepared.order, p_request: prepared.id,
+    const { error } = await supabase.rpc('actv_prepare_cash_refund', { p_order: prepared.order, p_request: prepared.id,
      p_items: prepared.itemIds, p_reason: prepared.reason, p_participant_scoped: prepared.participantScoped,
-     p_shift: prepared.shiftId, p_disbursed: true });
+     p_shift: prepared.shiftId });
     if (error) throw error;
    } else await paymentFunction('actv-admin-payments', { action: 'participant-refund', provider: prepared.provider,
      orderId: prepared.order, requestId: prepared.id, itemIds: prepared.itemIds, reason: prepared.reason,
      participantScoped: prepared.participantScoped, refundCommission: prepared.refundCommission, confirmed: true });
-   setMessage('Solicitud consultada. Revisa el estado en el historial.'); clearIntent(); onChanged?.();
-  } catch { setMessage('No se confirmó la devolución. Recupera la misma solicitud; no crees otra ni vuelvas a entregar efectivo.'); }
+   setMessage(prepared.channel === 'cash' ? 'Salida preparada y reservada. Entrega efectivo únicamente tras verificar esta referencia; después confirma el resultado físico en el historial.' : 'Solicitud consultada. Revisa el estado en el historial.'); clearIntent(); onChanged?.();
+  } catch { setMessage('No se confirmó la solicitud. Consulta la misma referencia antes de entregar efectivo o iniciar otra devolución.'); }
+  finally { refreshDetail(); submitting.current = false; setBusy(false); }
+ }
+ async function resolveCash() {
+  if (!cashResolution || !cashConfirmed || cashReason.trim().length < 3 || submitting.current || !fresh) return;
+  submitting.current = true; setBusy(true); setMessage('');
+  try {
+   const {error} = await supabase.rpc('actv_resolve_prepared_cash_refund', {p_request: cashResolution.id, p_disbursed: cashResolution.delivered, p_reason: cashReason});
+   if (error) throw error;
+   setCashResolution(null); setCashReason(''); setCashConfirmed(false); setMessage('Resultado físico registrado.'); onChanged?.();
+  } catch (failure) { setMessage((failure as {message?: string})?.message ?? 'Consulta la solicitud original; no repitas la entrega física.'); }
   finally { refreshDetail(); submitting.current = false; setBusy(false); }
  }
  if (!data) return <div>
@@ -113,6 +126,18 @@ function RefundBody({ orderId, registrationId, onChanged, readOnly }: RefundProp
   {data.requests.map((r) => <div className={styles.refundHistory} key={r.id}><strong>{money(r.amount)} · {refundStatus[r.status] ?? r.status}</strong><p>{r.reason}</p><code>{r.id}</code>
    <ul>{data.items.filter(item => r.item_ids.includes(item.id)).map(item => <li key={item.id}>{participantLabel(item)} · {item.name} · {money(item.amount)}</li>)}</ul>
    <p>{r.participant_scoped ? 'Decisión registrada: conservar acceso de participantes no devueltos.' : 'Revisión de acceso del pedido completo.'}</p>
+   {!readOnly && data.channel === 'cash' && ['requested', 'pending', 'requires_action'].includes(r.status) && <div className="space-y-3">
+    <p>Confirma la salida física únicamente si la preparación original está registrada. Si ya entregaste efectivo, no lo entregues nuevamente.</p>
+    <div className="flex flex-wrap gap-2">
+      <button type="button" data-actv-command="secondary" disabled={busy || !fresh} onClick={() => { setCashResolution({id:r.id,delivered:true});setCashReason('');setCashConfirmed(false); }}>Registrar resultado físico</button>
+      <button type="button" data-actv-command="secondary" disabled={busy || !fresh} onClick={() => { setCashResolution({id:r.id,delivered:false});setCashReason('');setCashConfirmed(false); }}>Cancelar sin entregar efectivo</button>
+    </div>
+    {cashResolution?.id === r.id && <div className="space-y-2 border-t pt-3">
+      <label>Motivo de la resolución (queda en el historial)<textarea required minLength={3} maxLength={500} value={cashReason} disabled={busy} onChange={event => {setCashReason(event.target.value);setCashConfirmed(false);}} /></label>
+      <label className={styles.check}><input type="checkbox" checked={cashConfirmed} disabled={busy} onChange={event => setCashConfirmed(event.target.checked)} />{cashResolution.delivered ? `Confirmo que entregué ${money(r.amount)} en efectivo.` : 'Confirmo que no se entregó efectivo.'}</label>
+      <button type="button" data-actv-command="primary" disabled={busy || !fresh || !cashConfirmed || cashReason.trim().length < 3} onClick={() => void resolveCash()}>{cashResolution.delivered ? 'Registrar entrega de efectivo' : 'Confirmar cancelación sin entrega'}</button>
+    </div>}
+   </div>}
    {!readOnly && data.channel !== 'cash' && ['requested', 'pending', 'requires_action'].includes(r.status) && <button data-actv-command="text" type="button" className={styles.iconButton}
     disabled={busy || !fresh || (requestId !== null && requestId !== r.id)} onClick={() => void submit(r)}>Recuperar esta solicitud</button>}
    {!readOnly && data.provider === 'mercadopago' && ['requested', 'pending', 'requires_action'].includes(r.status) &&
@@ -137,12 +162,12 @@ function RefundBody({ orderId, registrationId, onChanged, readOnly }: RefundProp
    </fieldset>
    <label>Motivo del reembolso (queda en el historial)<textarea required minLength={3} maxLength={500} value={reason} disabled={busy || !fresh || Boolean(requestId)} onChange={(e) => { setReason(e.target.value); setConfirmed(false); }} /></label>
    {data.channel !== 'cash' && data.provider !== 'mercadopago' && <label className={styles.check}><input type="checkbox" checked={fee} disabled={busy || !fresh || Boolean(requestId)} onChange={(e) => { setFee(e.target.checked); setConfirmed(false); }} />Solicitar a Stripe la reversión proporcional de la comisión al organizador.</label>}
-   <p>{data.channel === 'cash' ? 'El gerente entrega el importe desde su caja abierta y registra la salida real para el corte.' :
+   <p>{data.channel === 'cash' ? 'Primero reserva el efectivo en una caja abierta. Después de la preparación, registra el resultado físico en el historial.' :
     'El proveedor devuelve el importe al medio de pago original. La devolución queda acreditada cuando el proveedor la confirma.'}</p>
-   <label className={styles.check}><input type="checkbox" checked={confirmed} disabled={busy || !fresh || Boolean(requestId)} onChange={(e) => setConfirmed(e.target.checked)} />{data.channel === 'cash' ? `Confirmo que entregué ${money(selectedAmount)} en efectivo.` : `Confirmo la devolución de ${money(selectedAmount)} a la tarjeta original para los participantes seleccionados.`}</label>
+   <label className={styles.check}><input type="checkbox" checked={confirmed} disabled={busy || !fresh || Boolean(requestId)} onChange={(e) => setConfirmed(e.target.checked)} />{data.channel === 'cash' ? `Confirmo que deseo preparar ${money(selectedAmount)} en efectivo.` : `Confirmo la devolución de ${money(selectedAmount)} a la tarjeta original para los participantes seleccionados.`}</label>
    {endedRequest ? <button disabled={busy || !fresh} data-actv-command="text" className={styles.iconButton} type="button" onClick={() => {
     clearIntent(); setMessage('Consulta el estado de la solicitud anterior en el historial.');
-   }}>Cerrar esta solicitud</button> : <button data-actv-command={requestId ? 'secondary' : 'confirm-danger'} className={styles.danger} type="submit" disabled={busy || !canSubmit || Boolean(recordedRequest)}>{busy ? 'Consultando…' : requestId ? 'Recuperar la misma solicitud' : data.channel === 'cash' ? 'Registrar entrega de efectivo' : 'Confirmar reembolso de participantes'}</button>}
+   }}>Cerrar esta solicitud</button> : <button data-actv-command={requestId ? 'secondary' : 'confirm-danger'} className={styles.danger} type="submit" disabled={busy || !canSubmit || Boolean(recordedRequest)}>{busy ? 'Consultando…' : requestId ? 'Recuperar la misma solicitud' : data.channel === 'cash' ? 'Preparar devolución de efectivo' : 'Confirmar reembolso de participantes'}</button>}
   </form>}
   {message && <p role="status">{message}</p>}
  </section>;

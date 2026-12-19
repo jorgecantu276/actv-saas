@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase';
 import styles from './EventOperations.module.css';
 
 type Invitation = { id: string; recipient_email: string | null; expires_at: string; state: string; can_revoke?: boolean };
-type Status = { linked: boolean; personal: boolean; can_invite: boolean; staff_verification: boolean; payment_known: boolean; invitation: Invitation | null };
+type Status = { linked: boolean; personal: boolean; can_invite: boolean; staff_verification: boolean; can_correct_owner?: boolean; payment_known: boolean; invitation: Invitation | null };
 
 export default function ParticipantLinking({ registrationId }: { registrationId: string }) {
   return <ParticipantLinkingForm key={registrationId} registrationId={registrationId} />;
@@ -15,6 +15,9 @@ function ParticipantLinkingForm({ registrationId }: { registrationId: string }) 
   const [status, setStatus] = useState<Status | null>(null);
   const [email, setEmail] = useState('');
   const [reason, setReason] = useState('');
+  const [correctEmail, setCorrectEmail] = useState('');
+  const [correctReason, setCorrectReason] = useState('');
+  const [correctVerified, setCorrectVerified] = useState(false);
   const [revokeReason, setRevokeReason] = useState('');
   const [method, setMethod] = useState('buyer_contact');
   const [busy, setBusy] = useState(false);
@@ -68,10 +71,39 @@ function ParticipantLinkingForm({ registrationId }: { registrationId: string }) 
     setLink(''); setRevokeReason(''); attempt.current = null; setMessage('Invitación revocada. El enlace anterior ya no puede vincular el folio.');
   }
 
+  async function correctOwner() {
+    if (!correctVerified || busy) return;
+    const current = generation.current;
+    setBusy(true); setMessage('');
+    try {
+      const { error } = await supabase.rpc('actv_manager_correct_participant_owner', {
+        p_registration_id: registrationId, p_recipient_email: correctEmail.trim(), p_reason: correctReason.trim(),
+      });
+      if (generation.current !== current) return;
+      if (error) throw error;
+      setCorrectEmail(''); setCorrectReason(''); setCorrectVerified(false);
+      const response = await supabase.rpc('actv_participant_link_status', { p_registration_id: registrationId });
+      if (generation.current !== current) return;
+      if (!response.error) setStatus(response.data);
+      setMessage('Titular corregido. El folio y la asistencia se conservaron. La invitación anterior queda como parte del historial.');
+    } catch {
+      if (generation.current === current) setMessage('No pudimos corregir el titular. Revisa la cuenta confirmada y sus folios de esta carrera.');
+    } finally { if (generation.current === current) setBusy(false); }
+  }
+
   return <section className={styles.recordSection} aria-label="Vinculación personal del participante">
     <header className={styles.recordSectionHead}><h3>Vinculación personal</h3></header>
     <p>Comprar o registrar un folio no lo agrega automáticamente al historial personal. La persona debe aceptar con su correo confirmado.</p>
-    {status?.linked && <p>Este folio ya tiene una persona vinculada. Una corrección de contacto no cambia su titular.</p>}
+     {status?.linked && <p>Este folio ya tiene una persona vinculada. Una corrección de contacto no cambia su titular.</p>}
+    {status?.can_correct_owner && <details data-actv-task>
+      <summary data-actv-disclosure>Corregir titular del folio</summary>
+      <form className={styles.recordEditor} onSubmit={event => { event.preventDefault(); void correctOwner(); }}>
+        <label>Correo confirmado del titular correcto <input className="actv-control" type="email" required maxLength={250} value={correctEmail} onChange={event => setCorrectEmail(event.target.value)} disabled={busy} autoComplete="off"/></label>
+        <label>Motivo y referencia de verificación <textarea className="actv-control" required minLength={15} maxLength={500} value={correctReason} onChange={event => setCorrectReason(event.target.value)} disabled={busy}/></label>
+        <label className="actv-choice"><input type="checkbox" required checked={correctVerified} onChange={event => setCorrectVerified(event.target.checked)} disabled={busy}/><span>Verifiqué la identidad del titular con evidencia independiente del correo registrado.</span></label>
+        <div><button type="submit" data-actv-command="primary" disabled={busy || !correctVerified}>Guardar titular correcto</button></div>
+      </form>
+    </details>}
     {status && !status.payment_known && <p>Registro histórico: esta verificación identifica al participante; no confirma un pago.</p>}
     {status?.invitation && <p>Invitación: {status.invitation.recipient_email ?? 'Contacto reservado'} · {status.invitation.state} · vence {new Date(status.invitation.expires_at).toLocaleString('es-MX')}</p>}
     {status?.invitation?.state === 'pending' && status.invitation.can_revoke === false && <p>Esta invitación proviene de una verificación independiente. El participante puede aceptarla con su correo confirmado; el personal responsable gestiona cualquier cambio.</p>}

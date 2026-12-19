@@ -71,11 +71,13 @@ export default function EventOperationsRoster({ eventId, eventDate, initialFolio
         if (controller.signal.aborted) return;
         const result = error ? null : data as Roster;
         setData(result);
-        if (initialFolio && query.trim() === initialFolio && !error) {
+        if (!error && query.trim().startsWith('ACTV1|') && result?.rows.length === 1) {
+          setSelectedId(result.rows[0].id);
+        } else if (initialFolio && query.trim() === initialFolio && !error) {
           const exact = result?.rows.filter(row => row.folio_asignado.toLowerCase() === initialFolio.toLowerCase());
           if (exact?.length === 1) setSelectedId(exact[0].id);
         }
-        setError(error ? 'No se pudieron consultar las inscripciones.' : '');
+        setError(error ? query.trim().startsWith('ACTV1|') && error.code==='22023' ? error.message : 'No se pudieron consultar las inscripciones.' : '');
         setLoading(false);
       });
     }, 180);
@@ -178,11 +180,12 @@ export default function EventOperationsRoster({ eventId, eventDate, initialFolio
       </div>
       <div className={styles.rosterSearch} data-query={Boolean(query)}>
         <Search className={styles.searchIcon} size={22} aria-hidden="true" />
-        <input ref={search} id="actv-roster-search" className="actv-control" type="search" value={query} maxLength={120} placeholder={data?.can_sell ? "Busca por folio, nombre o teléfono" : "Busca por folio o nombre"}
+        <input ref={search} id="actv-roster-search" className="actv-control" type="search" value={query} maxLength={120} placeholder={data?.can_sell ? "Escanea QR o busca por folio, nombre o teléfono" : "Escanea QR o busca por folio o nombre"}
           onChange={event => updateQuery(event.target.value)} />
         {query && <button data-actv-command="icon" type="button" className={styles.clearRosterSearch} aria-label="Limpiar búsqueda"
           onClick={() => { updateQuery(''); search.current?.focus(); }}><X size={19} aria-hidden="true" /></button>}
       </div>
+      {query.trim() && !query.startsWith('ACTV1|') && <p className={styles.muted}>Verifica el nombre y la carrera al consultar un folio manual o antiguo.</p>}
       {data?.can_sell && data.total > 1 && /^[+0-9(). -]+$/.test(query) && query.replace(/\D/g, '').length >= 7 && <p className={styles.muted}>Este número coincide con varios folios. Verifica el nombre antes de seleccionar.</p>}
       {data && !data.can_record && <p className={styles.rosterSchedule}><Clock3 size={16} aria-hidden="true" />
         {futureEvent && eventDate ? `Asistencia a partir del ${raceDate(eventDate)}` : 'Asistencia no disponible'}</p>}

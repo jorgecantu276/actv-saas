@@ -215,10 +215,13 @@ export async function verifyStaffLifecycle(context, retained) {
   await rpc(manager, 'actv_set_staff_access', access(pending, 'Cajero', [retained.otherRace]));
   equal(await rpc(pendingClient, 'actv_can_work_event', { p_event_id: retained.race }), false);
   equal(await rpc(pendingClient, 'actv_can_work_event', { p_event_id: retained.otherRace }), true);
+  equal((await rpc(pendingClient, 'actv_operations_context')).staff_label, 'Cajero');
   await rpc(manager, 'actv_set_staff_access', access(pending, 'PDV ACTV'));
   equal(await rpc(pendingClient, 'actv_can_work_event', { p_event_id: retained.race }), true);
   equal(await rpc(pendingClient, 'actv_is_payment_manager'), false);
+  equal((await rpc(pendingClient, 'actv_operations_context')).staff_label, 'PDV ACTV');
   await rpc(manager, 'actv_set_staff_access', access(pending, 'Moderador', [retained.race]));
+  equal((await rpc(pendingClient, 'actv_operations_context')).staff_label, 'Moderador');
   equal(await rpc(pendingClient, 'actv_can_work_event', { p_event_id: retained.race }), true);
   equal(await rpc(pendingClient, 'actv_can_work_event', { p_event_id: retained.otherRace }), false);
   await denied(pendingClient, 'actv_list_staff'); assertions++;
@@ -233,6 +236,7 @@ export async function verifyStaffLifecycle(context, retained) {
   await denied(pendingClient, 'actv_create_staff_order', staffOrder(retained.otherRace, cashAthlete)); assertions++;
   const shift = await rpc(pendingClient, 'actv_open_shift', { p_opening: 0 });
   const cashOrder = await rpc(pendingClient, 'actv_create_staff_order', staffOrder(retained.race, cashAthlete));
+  await rpc(pendingClient, 'actv_prepare_cash_tender', { p_order_id: cashOrder.order_id, p_shift_id: shift.id, p_received: 50000 });
   const issued = await rpc(pendingClient, 'actv_confirm_cash', { p_order_id: cashOrder.order_id, p_shift_id: shift.id, p_received: 50000 });
   equal(issued.state, 'issued'); equal(issued.registrations.length, 1);
   const pendingOrder = await rpc(pendingClient, 'actv_create_staff_order', staffOrder(retained.race, pendingAthlete));
@@ -250,7 +254,7 @@ export async function verifyStaffLifecycle(context, retained) {
   await denied(pendingClient, 'actv_staff_order_status', { p_order_id: terminalOrder.order_id }); assertions++;
   await rpc(manager, 'actv_set_staff_access', access(pending, 'Moderador', [retained.race]));
   equal((await rpc(pendingClient, 'actv_staff_order_status', { p_order_id: terminalOrder.order_id })).order_id, terminalOrder.order_id);
-  equal(await rpc(manager, 'actv_staff_password_target', { p_user: pending.id }), true);
+  await denied(manager, 'actv_staff_password_target', { p_user: pending.id }); assertions++;
   await rpc(manager, 'actv_set_staff_access', access(pending, 'Moderador', [retained.race], false));
   equal(await rpc(pendingClient, 'actv_is_payment_staff'), false);
   equal(await rpc(pendingClient, 'actv_can_work_event', { p_event_id: retained.race }), false);

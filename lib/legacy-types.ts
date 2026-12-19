@@ -72,7 +72,10 @@ export interface Registration {
   kit_entregado: boolean | null;
   foto_evidencia: string | null;
   evidence_state?: 'confirmed' | 'missing' | 'ambiguous' | 'historical_reference' | 'none';
+  kit_revision?: string | null;
+  kit_exception?: boolean;
   asistencia?: boolean | null;
+  attended?: boolean;
   atletas: ReceiptAthlete;
   eventos: Pick<RaceEvent, 'nombre_carrera' | 'fecha'>;
   perfiles?: { nombre_completo: string } | null;

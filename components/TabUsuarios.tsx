@@ -4,7 +4,7 @@
 import { OperationsConfirm } from './OperationsDialog';
 import { useClientReady } from '../lib/use-client-ready';
 import type { StaffProfile, StaffScreenProps } from '../lib/legacy-types';
-import { crearAccesoUsuario, vincularAccesoExistente, actualizarAccesoUsuario, desactivarAccesoUsuario, actualizarContrasenaUsuario } from '../app/actions/usuarios';
+import { crearAccesoUsuario, vincularAccesoExistente, actualizarAccesoUsuario, desactivarAccesoUsuario } from '../app/actions/usuarios';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { supabase } from '../lib/supabase';
@@ -29,7 +29,7 @@ function staffRole(role: string | null | undefined) {
 function staffStatus(user: StaffAccess) {
   return user.staff_active ? staffRole(user.rol) : user.staff_pending ? 'Pendiente de activación' : 'Sin acceso';
 }
-const emptyForm = { nombre_completo: '', telefono: '', email: '', password: '', confirmPassword: '', rol: 'Cajero', eventos_asignados: [] as string[] };
+const emptyForm = { nombre_completo: '', telefono: '', email: '', rol: 'Cajero', eventos_asignados: [] as string[] };
 
 export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'eventos'>) {
   // Para evitar errores de hidratación con createPortal en Next.js
@@ -65,8 +65,7 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
     nombre_completo: '',
     telefono: '',
     rol: '',
-    eventos_asignados: [] as string[],
-    nueva_contrasena: ''
+    eventos_asignados: [] as string[]
   });
 
   const cargarUsuarios = useCallback(async () => {
@@ -106,20 +105,15 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
     if (operation.current) return;
     setCreateFeedback(null);
 
-    if (!useExistingAccount && form.password !== form.confirmPassword) {
-      setCreateFeedback({text: "Las contraseñas no coinciden. Por favor, verifícalas.", error: true});
-      return;
-    }
-
     operation.current = true;
     setEnviando(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      const { nombre_completo, telefono, email, rol, eventos_asignados, password } = form;
+      const { nombre_completo, telefono, email, rol, eventos_asignados } = form;
       const profile = { nombre_completo, telefono, email, rol, eventos_asignados };
       const resultado = useExistingAccount
         ? await vincularAccesoExistente(profile, session?.access_token ?? '')
-        : await crearAccesoUsuario({ ...profile, password }, session?.access_token ?? '', pendingUserId);
+        : await crearAccesoUsuario(profile, session?.access_token ?? '', pendingUserId);
 
       if (resultado.success) {
         setCreateFeedback({text: scopedRole(form.rol) && !form.eventos_asignados.length
@@ -129,7 +123,9 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
         setForm(emptyForm);
       } else {
         if ('pendingUserId' in resultado && typeof resultado.pendingUserId === 'string') setPendingUserId(resultado.pendingUserId);
-        setCreateFeedback({text: "Error: " + resultado.error, error: true});
+        setCreateFeedback({text: 'pendingUserId' in resultado && resultado.pendingUserId
+          ? 'La cuenta está reservada. Pide al titular entrar con un enlace de correo desde Operaciones y completa el acceso después.'
+          : resultado.error, error: !('pendingUserId' in resultado && resultado.pendingUserId)});
       }
     } catch {
       setCreateFeedback({text: 'No se confirmó el acceso. Revisa las cuentas pendientes en la lista de personal antes de reintentar.', error: true});
@@ -169,8 +165,7 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
       nombre_completo: u.nombre_completo || '',
       telefono: u.telefono || '',
       rol: staffRole(u.rol),
-      eventos_asignados: u.eventos_asignados || [],
-      nueva_contrasena: ''
+      eventos_asignados: u.eventos_asignados || []
     });
   };
 
@@ -179,33 +174,19 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
     if (!editando || operation.current) return;
     setEditError('');
     setEditFeedback(null);
-    if (formEdit.nueva_contrasena && formEdit.nueva_contrasena.length < 8) {
-      setEditError('La nueva contraseña debe tener al menos 8 caracteres.');
-      return;
-    }
     operation.current = true;
     setEnviando(true);
-    let accessSaved = false;
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      const { nueva_contrasena, ...profile } = formEdit;
-      const accessResult = await actualizarAccesoUsuario(editando.id, profile, session?.access_token ?? '');
+      const accessResult = await actualizarAccesoUsuario(editando.id, formEdit, session?.access_token ?? '');
       if (!accessResult.success) {
         setEditError('No se confirmó el cambio de acceso: ' + accessResult.error);
         return;
       }
-      accessSaved = true;
-      if (nueva_contrasena.trim()) {
-        const resPwd = await actualizarContrasenaUsuario(editando.id, nueva_contrasena, session?.access_token ?? '');
-        setEditFeedback(resPwd.success
-          ? {text: 'Perfil y contraseña actualizados correctamente.', error: false}
-          : {text: 'Perfil actualizado, pero hubo un error al cambiar la contraseña: ' + resPwd.error, error: true});
-      } else {
-        setEditFeedback({text: 'Perfil actualizado correctamente.', error: false});
-      }
+      setEditFeedback({text: 'Acceso actualizado correctamente.', error: false});
       editDialog.current?.close();
     } catch {
-      setEditError(accessSaved ? 'El acceso se guardó. No se confirmó el cambio de contraseña. Consulta el perfil antes de volver a intentar.' : 'No se confirmó el cambio de acceso. Revisa la lista de personal antes de reintentar.');
+      setEditError('No se confirmó el cambio de acceso. Revisa la lista de personal antes de reintentar.');
     } finally {
       await cargarUsuarios();
       operation.current = false;
@@ -271,18 +252,8 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
               <label className="grid gap-1 text-sm font-semibold">Correo electrónico
                 <input className="actv-control" type="email" required aria-label="Correo electrónico" disabled={Boolean(pendingUserId)} value={form.email} onChange={e => setForm({...form, email: e.target.value})}/>
               </label>
-              <label className="actv-choice"><input type="checkbox" checked={useExistingAccount} disabled={Boolean(pendingUserId)} onChange={e => {
-                setUseExistingAccount(e.target.checked);
-                setForm(previous => ({ ...previous, password: '', confirmPassword: '' }));
-              }}/><span>Usar cuenta existente, sin cambiar su contraseña</span></label>
-              {!useExistingAccount && <div className="grid gap-3">
-                <label className="grid gap-1 text-sm font-semibold">Contraseña
-                  <input className="actv-control" type="password" required minLength={8} autoComplete="new-password" aria-label="Contraseña" value={form.password} onChange={e => setForm({...form, password: e.target.value})}/>
-                </label>
-                <label className="grid gap-1 text-sm font-semibold">Repetir contraseña
-                  <input className="actv-control" type="password" required minLength={8} autoComplete="new-password" aria-label="Repetir contraseña" value={form.confirmPassword} onChange={e => setForm({...form, confirmPassword: e.target.value})}/>
-                </label>
-              </div>}
+              <label className="actv-choice"><input type="checkbox" checked={useExistingAccount} disabled={Boolean(pendingUserId)} onChange={e => setUseExistingAccount(e.target.checked)}/><span>Usar cuenta existente, sin cambiar su contraseña</span></label>
+              {!useExistingAccount && <p className="text-sm text-slate-700">El titular confirma su correo al solicitar un enlace de acceso en Operaciones. Después puedes activar su rol.</p>}
             </fieldset>
             <div className="pt-4 border-t border-slate-100 mt-2 space-y-1.5">
               <label className="text-sm font-semibold text-slate-700">Rol de Usuario *</label>
@@ -470,13 +441,7 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
                 </div>
               )}
 
-              {/* RECUPERACIÓN DE CONTRASEÑA */}
-              <label className="grid gap-1 text-sm font-semibold pt-3 border-t border-[var(--actv-rule)]">Cambiar contraseña (opcional)
-                <input className="actv-control" type="password" minLength={8} autoComplete="new-password"
-                  aria-label="Nueva contraseña (opcional)" value={formEdit.nueva_contrasena}
-                  onChange={e => setFormEdit({...formEdit, nueva_contrasena: e.target.value})}/>
-                <span className="text-sm font-normal text-slate-600">Si la dejas en blanco, se conserva la contraseña actual.</span>
-              </label>
+              <p className="text-sm text-slate-600">El titular puede recuperar su acceso mediante un enlace por correo desde Operaciones.</p>
               </fieldset>
 
               <button data-actv-command="primary" type="submit" disabled={enviando} className="w-full mt-6">

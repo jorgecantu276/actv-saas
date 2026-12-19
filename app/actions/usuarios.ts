@@ -1,8 +1,9 @@
 'use server';
 
+import { randomBytes } from 'node:crypto';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { createClient } from '@supabase/supabase-js';
-import { provisionStaff, validateStaffProfile, validateStaffPassword, type StaffInput, type StaffProfileInput } from '@/lib/staff-provisioning';
+import { provisionStaff, validateStaffProfile, type StaffInput, type StaffProfileInput } from '@/lib/staff-provisioning';
 
 async function verifyManager(accessToken: string) {
   if (!accessToken) throw Error('Inicia sesión como administrador.');
@@ -25,14 +26,14 @@ async function setAccess(client: Awaited<ReturnType<typeof verifyManager>>, uid:
   if (error) throw Error(error.message);
 }
 
-export async function crearAccesoUsuario(formData: StaffInput, accessToken: string, retainedUserId?: string) {
+export async function crearAccesoUsuario(formData: Omit<StaffInput, 'password'>, accessToken: string, retainedUserId?: string) {
   try {
     let client: Awaited<ReturnType<typeof verifyManager>>;
-    return await provisionStaff(formData, {
+    return await provisionStaff({ ...formData, password: randomBytes(32).toString('hex') }, {
       authorize: async () => { client = await verifyManager(accessToken); },
       createIdentity: async input => {
         const { data, error } = await supabaseAdmin.auth.admin.createUser({
-          email: input.email, password: input.password, email_confirm: true,
+          email: input.email, password: input.password, email_confirm: false,
           // Only the trusted server sets this recoverable identity marker.
           // Neither app nor user metadata confers a role or event permission.
           app_metadata: { actv_staff_identity: true },
@@ -99,16 +100,6 @@ export async function desactivarAccesoUsuario(uid: string, formData: StaffProfil
   }
 }
 
-export async function actualizarContrasenaUsuario(uid: string, nuevaContrasena: string, accessToken: string) {
-  try {
-    validateStaffPassword(nuevaContrasena);
-    const client = await verifyManager(accessToken);
-    const { data, error: targetError } = await client.rpc('actv_staff_password_target', { p_user: uid });
-    if (targetError || data !== true) throw Error('Cuenta de personal no autorizada.');
-    const { error } = await supabaseAdmin.auth.admin.updateUserById(uid, { password: nuevaContrasena });
-    if (error) throw Error(error.message);
-    return { success: true as const };
-  } catch (error: unknown) {
-    return { success: false as const, error: error instanceof Error ? error.message : String(error) };
-  }
+export async function actualizarContrasenaUsuario() {
+  return { success: false as const, error: 'La persona titular puede recuperar su acceso desde la página de inicio de sesión.' };
 }

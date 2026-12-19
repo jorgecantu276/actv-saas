@@ -161,7 +161,7 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
                   : 'Te enviaremos un enlace de acceso al correo de tu cuenta.'}</p>
                 {audience === 'runner' && <p>{hasInvitation
                   ? 'Entra con el correo de la invitación. Encontrarás el folio en Invitaciones.'
-                  : 'Para recuperar un folio, usa el correo de tu pedido.'}</p>}
+                  : 'Vincula un pedido con su enlace privado original o acepta la invitación de tu folio.'}</p>}
                 <p><Link href="/privacidad" target="_blank" rel="noopener noreferrer" className="underline">Aviso de privacidad y derechos ARCO</Link></p>
                 {mode==='signup' && privacyAllowed===false && <p className={styles.error} role="status">Por el momento no podemos crear cuentas nuevas. Si ya tienes una cuenta, puedes iniciar sesión.</p>}
                 {mode==='signup' && privacyAllowed===null && <p role="status">Comprobando disponibilidad…</p>}

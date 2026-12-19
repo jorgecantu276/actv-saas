@@ -22,6 +22,7 @@ export async function verifyRefundContracts(context, retained) {
   for(let n=0;n<3;n++){const id=randomUUID();athletes.push(id);await db.query("insert into public.atletas(id,nombre,apellido,telefono,telefono_emergencia,talla_playera) values($1,$2,'Refund','8685550100','8685550101','M')",[id,'Refund runner '+n]);}
   const order=await rpc(manager.client,'actv_create_staff_order',{p_event_id:race,p_request_id:randomUUID(),p_channel:'cash',p_items:athletes.map(athlete_id=>({athlete_id,package:1})),p_relay:false});
   const shift=await rpc(manager.client,'actv_open_shift',{p_opening:0});
+  await rpc(manager.client,'actv_prepare_cash_tender',{p_order_id:order.order_id,p_shift_id:shift.id,p_received:150000});
   const issued=await rpc(manager.client,'actv_confirm_cash',{p_order_id:order.order_id,p_shift_id:shift.id,p_received:150000});
   const before=(await db.query('select r.id,r.folio_asignado,r.actv_order_item_id from public.inscripciones r join actv_payments.items i on i.id=r.actv_order_item_id where i.order_id=$1 order by i.number',[order.order_id])).rows;
   const lookup={p_operator:manager.id,p_live_mode:false,p_reference:null,p_order:null,p_event:null,p_state:null,p_offset:0};
@@ -45,6 +46,8 @@ export async function verifyRefundContracts(context, retained) {
    const {error}=await client.rpc('actv_cash_participant_refund',args);assert(error);assertions++;
   }
   const missingAck=await manager.client.rpc('actv_cash_participant_refund',{...args,p_disbursed:false});assert(missingAck.error);assertions++;
+  const unprepared=await manager.client.rpc('actv_cash_participant_refund',args);assert(unprepared.error);assertions++;
+  const prep={...args};delete prep.p_disbursed;await rpc(manager.client,'actv_prepare_cash_refund',prep);
   await rpc(manager.client,'actv_cash_participant_refund',args);await rpc(manager.client,'actv_cash_participant_refund',args);
   const after=await rpc(manager.client,'actv_participant_refund_detail',{p_order_id:order.order_id});
   equal(after.financial.refunded,50000);equal(after.financial.pending,0);equal(after.financial.hold,false);

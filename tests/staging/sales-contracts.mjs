@@ -66,7 +66,7 @@ export async function verifySalesContracts(context) {
   const cash=await rpc(seller.client,'actv_create_staff_order',originalInput);
   const terminal=await rpc(seller.client,'actv_create_staff_order',staffInput(athletes[1],'terminal'));
   const online=await rpc(admin,'actv_create_order',onlineInput());
-  const unstarted=await rpc(admin,'actv_create_order',onlineInput());
+  const unstarted=await rpc(admin,'actv_create_order',{...onlineInput(),p_buyer_email:'unstarted-'+randomUUID()+'@example.invalid'});
   const authorize=(order,kind,attempt='canonical')=>({p_order_id:order.order_id,p_kind:kind,p_attempt:attempt});
   await rpc(admin,'actv_authorize_provider_attempt',authorize(terminal,'terminal_intent'));
   await rpc(admin,'actv_authorize_provider_attempt',authorize(terminal,'terminal_reader','initial'));
@@ -100,6 +100,7 @@ export async function verifySalesContracts(context) {
   await denied(admin,'actv_authorize_provider_attempt',authorize(unstarted,'checkout'),'P0001');
   await db.query("update actv_payments.provider_attempts set authorized_at=now()-interval '24 hours' where order_id=$1 and kind='terminal_intent'",[terminal.order_id]);
   await denied(admin,'actv_authorize_provider_attempt',authorize(terminal,'terminal_intent'),'23514');
+  await rpc(seller.client,'actv_prepare_cash_tender',{p_order_id:cash.order_id,p_shift_id:shift.id,p_received:50000});
   const issued=await rpc(seller.client,'actv_confirm_cash',{p_order_id:cash.order_id,p_shift_id:shift.id,p_received:50000});
   equal(issued.state,'issued'); equal(issued.registrations.length,1);
   equal((await rpc(seller.client,'actv_confirm_cash',{p_order_id:cash.order_id,p_shift_id:shift.id,p_received:50000})).registrations,issued.registrations);

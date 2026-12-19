@@ -3,13 +3,15 @@ import { createClient } from '@supabase/supabase-js';
 import { verifyPublicRegistration } from '../_pagos/public-registration';
 import { registrationClosed, type RegistrationVerification } from '@/lib/public-registration-policy';
 import { calendarFlyerBucket, type CommunityEvent } from '@/lib/community-calendar';
-import { communityCheckoutExpectation, communityEventMetadata, type CalendarRow, type CommunityEventMetadata } from '@/lib/community-calendar-view';
+import { communityCheckoutExpectation, communityOperationalConflict, communityEventMetadata, type CalendarRow, type CommunityEventMetadata } from '@/lib/community-calendar-view';
 
 export type PublicRegistrationOption = RegistrationVerification & {
   eventId: string;
   name: string;
   distance: string | null;
   eventDate: string;
+  phase?:string;
+  publicNotice?:string;
 };
 type OpenRegistrationOption = PublicRegistrationOption & { purchaseUrl: string };
 export type PublicCommunityEvent = CommunityEvent & { flyerUrl: string | null; registrationOptions: PublicRegistrationOption[] };
@@ -51,6 +53,7 @@ async function loadRegistrationOptions(event: CommunityEventMetadata): Promise<P
     const expected = communityCheckoutExpectation(event, option);
     return {
       eventId: option.eventId, name: option.name, distance: option.distance, eventDate: option.eventDate,
+      phase:option.phase, publicNotice:option.publicNotice,
       ...(expected ? await verifyPublicRegistration(expected) : registrationClosed),
     };
   }));
@@ -76,7 +79,7 @@ export async function hydrateCommunityCalendar(rows: CommunityEventMetadata[], {
   ]);
   return rows.map((row, index) => ({
     ...row,
-    flyerUrl: (row.flyer_path && flyerUrls.get(row.flyer_path)) || null,
+    flyerUrl: row.registrationOptions.some(option=>communityOperationalConflict(row.event_date,option)) ? null : (row.flyer_path && flyerUrls.get(row.flyer_path)) || null,
     registrationOptions: options[index],
   }));
 }

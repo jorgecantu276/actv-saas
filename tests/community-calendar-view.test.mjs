@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {calendarMatches, calendarSearchTerms} from '../app/carreras/calendar-search.ts';
-import {communityCheckoutExpectation, communityEventMetadata, communityRegistrationKeys, visibleCommunityEvents} from '../lib/community-calendar-view.ts';
+import {communityCheckoutExpectation, communityOptionNotice, communityEventMetadata, communityRegistrationKeys, visibleCommunityEvents} from '../lib/community-calendar-view.ts';
 
 const option=(event_id,name,event_date,checkout_slug='venta')=>({event_id,name,event_date,checkout_slug,distance:'10K'});
 const row=(id,event_date,name,registration_options,fields={})=>({
@@ -56,4 +56,11 @@ test('malformed registration metadata is rejected before any hydration',()=>{
   assert.throws(()=>communityEventMetadata(row('invalid','2027-02-30','Invalid',[])));
   assert.throws(()=>communityEventMetadata(row('invalid','2027-02-20','Invalid',[null])));
   assert.throws(()=>communityEventMetadata(row('invalid','2027-02-20','Invalid',[option('a','Folio','2027-02-20',{})])));
+});
+
+test('linked race disruption suppresses its purchase and clarifies stale date independently of other options',()=>{
+  const meta=communityEventMetadata(row('race','2027-02-20','Carrera',[{...option('a','5K','2027-03-01'),phase:'postponed',public_notice:'Nueva fecha por confirmar'},{...option('b','10K','2027-02-20'),phase:'scheduled'}]));
+  assert.equal(communityCheckoutExpectation(meta,meta.registrationOptions[0]),null);
+  assert.match(communityOptionNotice(meta.event_date,meta.registrationOptions[0],date=>date),/Aplazada.*2027-03-01/);
+  assert.deepEqual(communityCheckoutExpectation(meta,meta.registrationOptions[1]),{eventId:'b',slug:'venta',date:'2027-02-20'});
 });

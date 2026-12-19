@@ -6,6 +6,8 @@ type CalendarOptionRow = {
   distance: string | null;
   event_date: string;
   checkout_slug: string | null;
+  phase?: string | null;
+  public_notice?: string | null;
 };
 
 export type CalendarRow = CommunityEvent & {
@@ -19,6 +21,8 @@ export type CommunityRegistrationMetadata = {
   distance: string | null;
   eventDate: string;
   checkoutSlug: string | null;
+  phase?: string;
+  publicNotice?: string;
 };
 
 export type CommunityEventMetadata = CommunityEvent & {
@@ -47,7 +51,7 @@ export function communityEventMetadata(row: CalendarRow): CommunityEventMetadata
     event_id: row.linked_event_id, name: row.name, distance: row.distance, event_date: row.event_date, checkout_slug,
   }] : [];
   if (source.some(option => !option || typeof option.event_id !== 'string' || !option.event_id ||
-    typeof option.name !== 'string' || !calendarDate(option.event_date) || !optionalText(option.distance) || !optionalText(option.checkout_slug))) {
+    typeof option.name !== 'string' || !calendarDate(option.event_date) || !optionalText(option.distance) || !optionalText(option.checkout_slug) || !optionalText(option.phase) || !optionalText(option.public_notice))) {
     throw new Error('Invalid calendar registration metadata');
   }
   const distinct = [...new Map(source.map(option => [option.event_id, option])).values()];
@@ -56,6 +60,8 @@ export function communityEventMetadata(row: CalendarRow): CommunityEventMetadata
     registrationOptions: distinct.map(option => ({
       eventId: option.event_id, name: option.name, distance: option.distance, eventDate: option.event_date,
       checkoutSlug: typeof option.checkout_slug === 'string' && option.checkout_slug ? option.checkout_slug : null,
+      ...(option.phase ? { phase:option.phase } : {}),
+      ...(option.public_notice ? { publicNotice:option.public_notice } : {}),
     })),
   };
 }
@@ -74,7 +80,17 @@ export function visibleCommunityEvents(entries: CommunityEventMetadata[], year: 
 }
 
 export function communityCheckoutExpectation(event: CommunityEventMetadata, option: CommunityRegistrationMetadata) {
-  return event.status === 'scheduled' && option.eventDate === event.event_date && option.checkoutSlug
+  return event.status === 'scheduled' && (!option.phase || option.phase==='scheduled') && option.eventDate === event.event_date && option.checkoutSlug
     ? { eventId: option.eventId, slug: option.checkoutSlug, date: event.event_date }
     : null;
+}
+
+export function communityOperationalConflict(calendarDate: string, option: Pick<CommunityRegistrationMetadata,'eventDate'|'phase'>): boolean {
+  return option.eventDate !== calendarDate || option.phase === 'cancelled' || option.phase === 'postponed';
+}
+
+export function communityOptionNotice(calendarDate: string, option: Pick<CommunityRegistrationMetadata,'name'|'eventDate'|'phase'|'publicNotice'>, formatDate: (date:string)=>string): string | null {
+  if (!communityOperationalConflict(calendarDate,option)) return null;
+  const status = option.phase==='cancelled' ? 'Cancelada' : option.phase==='postponed' ? 'Aplazada' : 'Fecha actualizada';
+  return `${option.name}: ${status}${option.phase==='cancelled' ? '' : ' · '+formatDate(option.eventDate)}${option.publicNotice ? ' · '+option.publicNotice : ''}`;
 }

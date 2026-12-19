@@ -97,6 +97,7 @@ export async function verifyClubContracts(context) {
     const order = await rpc(staff.client, 'actv_create_staff_order', { p_event_id: race, p_request_id: randomUUID(), p_channel: 'cash',
       p_items: [{ athlete_id: ids[0], package: 1 }], p_relay: false });
     const shift = await rpc(staff.client, 'actv_open_shift', { p_opening: 0 });
+    await rpc(staff.client, 'actv_prepare_cash_tender', { p_order_id: order.order_id, p_shift_id: shift.id, p_received: 50000 });
     const issued = await rpc(staff.client, 'actv_confirm_cash', { p_order_id: order.order_id, p_shift_id: shift.id, p_received: 50000 });
     equal(issued.state, 'issued');
     const registration = issued.registrations[0].id;

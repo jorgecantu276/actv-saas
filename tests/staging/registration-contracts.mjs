@@ -93,6 +93,7 @@ export async function verifyRegistrationContracts(context, retained) {
     await denied(cashier.client, 'actv_create_staff_order', { ...originalInput,
       p_items: [{ ...originalInput.p_items[0], consent: { ...consent, notice_version: 'notice-synthetic-v2' } }] }, 'P0001');
     const shift = await rpc(cashier.client, 'actv_open_shift', { p_opening: 0 });
+    await rpc(cashier.client, 'actv_prepare_cash_tender', { p_order_id: cash.order_id, p_shift_id: shift.id, p_received: 50000 });
     const issued = await rpc(cashier.client, 'actv_confirm_cash', { p_order_id: cash.order_id, p_shift_id: shift.id, p_received: 50000 });
     equal(issued.state, 'issued');
     const registration = issued.registrations[0].id;
@@ -167,28 +168,31 @@ export async function verifyRegistrationContracts(context, retained) {
     const guestInput = { p_event_id: race, p_request_id: randomUUID(), p_channel: 'online', p_items: [guest], p_buyer_email: buyer.email.toUpperCase(), p_live_mode: false };
     await denied(admin, 'actv_create_order', { ...guestInput, p_items: [{ ...guest, consent: {} }] }, '22023');
     await denied(admin, 'actv_create_order', { ...guestInput, p_items: [{ ...guest, fecha_nacimiento: null }] }, '22023');
-    const online = await rpc(admin, 'actv_create_order', guestInput);
     const reviewOrder = await rpc(admin, 'actv_create_order', { ...guestInput, p_request_id: randomUUID() });
     await db.query("update actv_payments.orders set state='review' where id=$1", [reviewOrder.order_id]);
+    const online = await rpc(admin, 'actv_create_order', guestInput);
     await rpc(admin, 'actv_create_order', { ...guestInput, p_request_id: randomUUID(), p_buyer_email: organizer.email });
     const unresolvedRpc = 'actv_my_unresolved_online_orders';
     const unresolvedArgs = { p_live_mode: false, p_offset: 0 };
     await denied(anonymous, unresolvedRpc, unresolvedArgs);
     equal(await rpc(manager.client, unresolvedRpc, unresolvedArgs), { orders: [], has_more: false });
     equal(await rpc(buyer.client, unresolvedRpc, { ...unresolvedArgs, p_live_mode: true }), { orders: [], has_more: false });
+    equal(await rpc(buyer.client, unresolvedRpc, unresolvedArgs), { orders: [], has_more: false });
+    for (const order of [online, reviewOrder]) equal(await rpc(buyer.client, 'actv_claim_online_order', {
+      p_order_id: order.order_id, p_status_token: order.status_token }), true);
     const recovered = await rpc(buyer.client, unresolvedRpc, unresolvedArgs);
     equal(recovered.has_more, false);
-    equal(recovered.orders.map(order => order.status), ['review', 'pending']);
+    equal(recovered.orders.map(order => order.status), ['pending', 'review']);
     equal(Object.keys(recovered.orders[0]).sort(), ['created_at', 'event_name', 'status', 'status_path']);
-    const pendingLink = new URL(recovered.orders[1].status_path, 'https://example.invalid');
+    const pendingLink = new URL(recovered.orders[0].status_path, 'https://example.invalid');
     equal(pendingLink.pathname, '/registro/estado');
     equal([...pendingLink.searchParams.keys()], ['orden']);
     equal(pendingLink.searchParams.get('orden'), online.order_id);
     check(pendingLink.hash === '#token=' + online.status_token);
-    const reviewedLink = new URL(recovered.orders[0].status_path, 'https://example.invalid');
+    const reviewedLink = new URL(recovered.orders[1].status_path, 'https://example.invalid');
     equal(reviewedLink.searchParams.get('orden'), reviewOrder.order_id);
     check(reviewedLink.hash === '#token=' + reviewOrder.status_token);
-    equal((await rpc(buyer.client, unresolvedRpc, { ...unresolvedArgs, p_offset: 1 })).orders.map(order => order.status), ['pending']);
+    equal((await rpc(buyer.client, unresolvedRpc, { ...unresolvedArgs, p_offset: 1 })).orders.map(order => order.status), ['review']);
     await db.query('update auth.users set email_confirmed_at=null where id=$1', [buyer.id]);
     await denied(buyer.client, unresolvedRpc, unresolvedArgs);
     await db.query('update auth.users set email_confirmed_at=now() where id=$1', [buyer.id]);

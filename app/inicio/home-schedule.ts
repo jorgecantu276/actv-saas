@@ -3,6 +3,8 @@ import { loadCommunityCalendar, openRegistrationOptions, type PublicRegistration
 import { flyerCalendar2027 } from '../carreras/flyer-calendar';
 import { loadPublicRaces } from '../_pagos/public-races';
 import { verifyPublicRegistration } from '../_pagos/public-registration';
+import { communityOptionNotice } from '@/lib/community-calendar-view';
+import { raceDate } from '../_pagos/race-date';
 
 type HomeEvent = {
   id: string;
@@ -41,10 +43,11 @@ export async function loadHomeSchedule() {
         if (option.verificationUnavailable) salesUnavailable = true;
       }
       if (event.status === 'cancelled' || event.status === 'postponed') continue;
+      const notices=event.registrationOptions.flatMap(option=>communityOptionNotice(event.event_date,option,raceDate)??[]);
       entries.push({
         id: event.id, name: event.name, date: event.event_date, registrationOptions: event.registrationOptions,
-        details: normalizeDetails(event.distance, event.venue, event.organizer),
-        tentative: event.status === 'tentative',
+        details: normalizeDetails(event.distance, event.venue, event.organizer,...notices),
+        tentative: event.status === 'tentative' || notices.length>0,
       });
     }
   }

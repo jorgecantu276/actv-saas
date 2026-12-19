@@ -48,6 +48,7 @@ export async function verifyOperationsContracts(context,retained) {
       values($1,$2,'Snapshot roster',$3,'8685550101','M')`,[athletes[n],`Ops participant ${n}`,phones[n]]);
     const order=await rpc(cashier.client,'actv_create_staff_order',{p_event_id:race,p_request_id:randomUUID(),p_channel:'cash',p_relay:false,p_items:athletes.map(athlete_id=>({athlete_id,package:1}))});
     const shift=await rpc(cashier.client,'actv_open_shift',{p_opening:0});
+    await rpc(cashier.client,'actv_prepare_cash_tender',{p_order_id:order.order_id,p_shift_id:shift.id,p_received:150000});
     const issued=await rpc(cashier.client,'actv_confirm_cash',{p_order_id:order.order_id,p_shift_id:shift.id,p_received:150000});
     const before=await rpc(cashier.client,'actv_operations_roster',{p_event_id:race,p_limit:1});
     const next=await rpc(cashier.client,'actv_operations_roster',{p_event_id:race,p_limit:1,p_offset:1});

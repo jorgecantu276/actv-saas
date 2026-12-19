@@ -28,6 +28,7 @@ export async function verifyLifecycleContracts(context) {
  const freshAthlete=randomUUID();await db.query("insert into public.atletas(id,nombre,apellido,telefono,telefono_emergencia,talla_playera) values($1,'New','Lifecycle','8685550100','8685550101','M')",[freshAthlete]);
  const shift=await rpc(manager.client,'actv_open_shift',{p_opening:0});
  const order=await rpc(manager.client,'actv_create_staff_order',{p_event_id:race,p_request_id:randomUUID(),p_channel:'cash',p_items:athletes.map(athlete_id=>({athlete_id,package:1})),p_relay:false});
+ await rpc(manager.client,'actv_prepare_cash_tender',{p_order_id:order.order_id,p_shift_id:shift.id,p_received:100000});
  await rpc(manager.client,'actv_confirm_cash',{p_order_id:order.order_id,p_shift_id:shift.id,p_received:100000});
  const regs=(await db.query('select r.id,r.folio_asignado,r.actv_order_item_id from public.inscripciones r join actv_payments.items i on i.id=r.actv_order_item_id where i.order_id=$1 order by i.number',[order.order_id])).rows;
  const token=randomBytes(32).toString('hex');await rpc(manager.client,'actv_create_participant_invitation',{p_registration_id:regs[0].id,p_recipient_email:runner.email,p_request_id:randomUUID(),p_token:token,p_reason:'Synthetic in-person identity check completed',p_verification_method:'in_person'});
@@ -63,7 +64,7 @@ export async function verifyLifecycleContracts(context) {
  equal((await db.query('select imagen_evento from public.eventos where id=$1',[race])).rows[0].imagen_evento,originalImage);
  const requestLate={p_event_id:race,p_request_id:randomUUID(),p_channel:'online',p_items:[{nombre:'Late',apellido:'Synthetic',telefono:'8685550100',telefono_emergencia:'8685550101',talla_playera:'M',package:1}],p_operator:null,p_relay:false,p_buyer_email:runner.email,p_live_mode:false};
  const late=await rpc(admin,'actv_create_order',requestLate);
- const unbound=await rpc(admin,'actv_create_order',{...requestLate,p_request_id:randomUUID()});
+ const unbound=await rpc(admin,'actv_create_order',{...requestLate,p_request_id:randomUUID(),p_buyer_email:outsider.email});
  const newAttempt={p_order_id:unbound.order_id,p_kind:'checkout',p_attempt:'canonical'};
  await rpc(admin,'actv_authorize_provider_attempt',{p_order_id:late.order_id,p_kind:'checkout',p_attempt:'canonical'});
  const suffix=randomUUID().replaceAll('-','');
@@ -102,6 +103,7 @@ export async function verifyLifecycleContracts(context) {
  equal(await rpc(admin,'actv_guest_payment_receipt',{...guestReceipt,p_status_token:randomUUID()}),null);
  const paidGuest=await rpc(admin,'actv_guest_payment_receipt',guestReceipt);
  equal([paidGuest.captured,paidGuest.refunded,paidGuest.admission,paidGuest.items[0].entryAllowed],[50000,0,'cancelled',false]);
+ equal(await rpc(runner.client,'actv_claim_online_order',{p_order_id:late.order_id,p_status_token:late.status_token}),true);
  equal((await rpc(runner.client,'actv_my_online_orders',{p_live_mode:false})).orders.find(row=>row.status_path.startsWith('/registro/estado?orden='+late.order_id+'#'))?.status,'review');
  equal((await rpc(outsider.client,'actv_my_online_orders',{p_live_mode:false})).orders,[]);
  equal((await db.query('select count(*)::integer n from actv_payments.captures where order_id=$1',[late.order_id])).rows[0].n,1);
@@ -112,7 +114,9 @@ export async function verifyLifecycleContracts(context) {
  equal((await rpc(runner.client,'actv_accept_participant_invitation',{p_token:token})).registration_id,regs[0].id);
  const receipt=await rpc(manager.client,'actv_sale_receipt',{p_order_id:order.order_id});equal(receipt.payment_status,'adjusted');equal(receipt.participants.map(p=>p.entry_allowed),[false,false]);
  const refund=await rpc(manager.client,'actv_participant_refund_detail',{p_order_id:order.order_id});
- await rpc(manager.client,'actv_cash_participant_refund',{p_order:order.order_id,p_request:randomUUID(),p_items:refund.items.map(i=>i.id),p_reason:'Synthetic cancellation full cash disbursement confirmed',p_participant_scoped:false,p_shift:shift.id,p_disbursed:true});
+ const cashRefund={p_order:order.order_id,p_request:randomUUID(),p_items:refund.items.map(i=>i.id),p_reason:'Synthetic cancellation full cash disbursement confirmed',p_participant_scoped:false,p_shift:shift.id};
+ await rpc(manager.client,'actv_prepare_cash_refund',cashRefund);
+ await rpc(manager.client,'actv_cash_participant_refund',{...cashRefund,p_disbursed:true});
  dashboard=await rpc(runner.client,'actv_runner_dashboard');equal(dashboard.attended_count,1);equal(dashboard.registrations.length,1);
  equal((await db.query('select * from actv_payments.attendance where registration_id=$1',[regs[0].id])).rows[0],original);
  equal((await db.query('select r.id,r.folio_asignado,r.actv_order_item_id from public.inscripciones r join actv_payments.items i on i.id=r.actv_order_item_id where i.order_id=$1 order by i.number',[order.order_id])).rows,regs);

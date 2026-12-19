@@ -15,6 +15,7 @@ import { operationsPath, paymentLoginPath } from '@/lib/actv-payment-paths';
 import { supabase } from '@/lib/supabase';
 import styles from './AdminPayments.module.css';
 import ParticipantRefunds from './ParticipantRefunds';
+import OrderOwnershipRecovery from './OrderOwnershipRecovery';
 import ConciliacionCobros from './ConciliacionCobros';
 
 type Payment = {
@@ -49,9 +50,11 @@ type EventLookup = { eventId: string; state?: string };
 type LookupQuery = { reference: string } | { orderId: string } | EventLookup;
 type Health = {
   observed_at: string;
-  counts: { captured_without_eligible_folios: number; failed_payouts: number };
+  counts: { captured_without_eligible_folios: number; refunded_without_eligible_folios?: number; failed_payouts: number };
+  monitor?: { notifications_enabled: boolean | null; last_delivery_state: string | null };
   backlog?: { provider_orders_overdue: number; orders_require_review: number; mercadopago_lookup_unmatched_overdue: number };
-  backlog_queue?: { total: number; orders: { order_id: string; created_at: string; payment_provider: string;
+  cash_custody?: { pending_tenders: number; prepared_refunds: number };
+  backlog_queue?: { total: number; offset?: number; limit?: number; orders: { order_id: string; created_at: string; payment_provider: string;
     event_name?: string; amount?: number; currency?: string;
     expired: boolean; review: boolean; mp_pending: boolean; mp_unmatched: boolean }[] };
   webhooks: {
@@ -484,7 +487,7 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
       {error && <p role="alert" className={styles.error}>{error}</p>}
       {notice && <p role="status" className={styles.notice}>{notice}</p>}
       {isHealth && environment !== undefined && <div className={styles.activity} data-split={Boolean(selection)}>
-        <HealthPanel liveMode={environment} disabled={loading} onInspect={inspectLinkedOrder} />
+        <HealthPanel key={String(environment)} liveMode={environment} disabled={loading} onInspect={inspectLinkedOrder} />
         {detailPanel}
       </div>}
       {isLegacy && <LegacyFinancialHistory initialEventId={scopedEventId} />}
@@ -706,6 +709,8 @@ function HealthPanel({ liveMode, disabled, onInspect }: {
   const [health, setHealth] = useState<Health | null>(null);
   const [error, setError] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const [offset, setOffset] = useState(0);
+  const pageSize = 20;
   useEffect(() => {
     const controller = new AbortController();
     let busy = false;
@@ -713,11 +718,17 @@ function HealthPanel({ liveMode, disabled, onInspect }: {
       if (busy || controller.signal.aborted || document.visibilityState === 'hidden') return;
       busy = true;
       try {
-        const { data, error } = await supabase.rpc('actv_payment_health', { p_live_mode: liveMode })
+        const { data, error } = await supabase.rpc('actv_payment_health', { p_live_mode: liveMode, p_offset: offset, p_limit: pageSize })
           .abortSignal(controller.signal);
         if (controller.signal.aborted) return;
         setError(Boolean(error || !data));
-        if (!error && data) setHealth(data as Health);
+        if (!error && data) {
+          const result = data as Health;
+          if (offset > 0 && offset >= (result.backlog_queue?.total ?? 0)) {
+            setOffset(Math.max(0, Math.floor(((result.backlog_queue?.total ?? 1) - 1) / pageSize) * pageSize));
+          }
+          setHealth(result);
+        }
       } catch {
         if (!controller.signal.aborted) setError(true);
       } finally {
@@ -733,12 +744,12 @@ function HealthPanel({ liveMode, disabled, onInspect }: {
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [liveMode, refresh]);
+  }, [liveMode, refresh, offset]);
 
   const groups = health ? [
     {
       name: 'Cobros sin folio', count: health.counts.captured_without_eligible_folios,
-      guidance: 'Si el evento está lleno, revisa el pedido con el organizador.',
+      guidance: 'Comprueba si corresponde devolver el importe restante o recuperar los folios. Las devoluciones completas registradas se contabilizan por separado.',
       rows: health.captured_without_eligible_folios.map((row) => ({
         id: row.order_id, orderId: row.order_id, label: `Pago de ${money(row.amount, row.currency)}`, date: row.captured_at,
       })),
@@ -770,6 +781,8 @@ function HealthPanel({ liveMode, disabled, onInspect }: {
   ] : [];
   const backlog = health?.backlog;
   const queue = health?.backlog_queue;
+  const pageOffset = queue?.offset ?? 0;
+  const pagePending = pageOffset !== offset;
 
   return <div className={`${styles.healthPanel} actv-reveal`}>
     <div className={styles.healthToolbar}>
@@ -779,6 +792,13 @@ function HealthPanel({ liveMode, disabled, onInspect }: {
     {error && <p className={styles.error} role="alert">No pudimos actualizar las incidencias.{health ? ' Mostramos la última consulta disponible.' : ''}</p>}
     {!health && !error && <p className={styles.empty} role="status">Consultando incidencias…</p>}
     {health && <>
+      {health.monitor?.notifications_enabled !== true && <p className={styles.audit} role="status">Avisos automáticos sin confirmar. Un responsable debe revisar esta bandeja durante la operación.</p>}
+      {(health.counts.refunded_without_eligible_folios ?? 0)>0 && <p className={styles.guidance}>{health.counts.refunded_without_eligible_folios} cobros sin folios vigentes con devolución completa registrada.</p>}
+      {health.cash_custody && (health.cash_custody.pending_tenders > 0 || health.cash_custody.prepared_refunds > 0) && <section className={styles.register}>
+        <h2 className={styles.tableTitle}>Custodia de efectivo</h2>
+        <p className={styles.guidance}>{health.cash_custody.pending_tenders} pedidos por verificar · {health.cash_custody.prepared_refunds} devoluciones preparadas por resolver.</p>
+        <Link data-actv-command="text" href="/operaciones?vista=caja">Abrir Caja y revisar incidencias <ArrowRight size={16} aria-hidden="true"/></Link>
+      </section>}
       {backlog && queue ? <section className={styles.register} aria-labelledby="pending-payment-queue">
         <h2 id="pending-payment-queue" className={styles.tableTitle}>Pagos por resolver <span className={styles.queueCount}>{queue.total}</span></h2>
         <p className={styles.guidance}>{backlog.provider_orders_overdue} {backlog.provider_orders_overdue === 1 ? 'pago vencido' : 'pagos vencidos'} · {backlog.orders_require_review} {backlog.orders_require_review === 1 ? 'pedido' : 'pedidos'} en revisión · {backlog.mercadopago_lookup_unmatched_overdue} {backlog.mercadopago_lookup_unmatched_overdue === 1 ? 'intento' : 'intentos'} de Mercado Pago sin localizar.</p>
@@ -798,11 +818,17 @@ function HealthPanel({ liveMode, disabled, onInspect }: {
               <strong>{order.amount != null ? money(order.amount, order.currency ?? 'mxn') : '—'}</strong>
               <small>Importe del pedido</small>
             </div>
-            <button data-actv-command="text" type="button" className={styles.rowAction} disabled={disabled || error}
+            <button data-actv-command="text" type="button" className={styles.rowAction} disabled={disabled || error || pagePending}
               aria-describedby={`incident-order-${order.order_id}`}
               onClick={event => onInspect(order.order_id, event.currentTarget)}>Abrir pago <ChevronRight size={15} aria-hidden="true" /></button>
           </li>)}</ul>
-          <footer className={styles.tableFooter}>{queue.orders.length} de {queue.total} pedidos · Más antiguos primero</footer>
+          <footer className={styles.tableFooter}>
+            <span>{pageOffset + 1}–{pageOffset + queue.orders.length} de {queue.total} pedidos · Más antiguos primero</span>
+            <div>
+              <button type="button" data-actv-command="text" disabled={pageOffset===0 || pagePending || error} onClick={() => setOffset(Math.max(0,pageOffset-pageSize))}><ChevronLeft size={16}/> Anteriores</button>
+              <button type="button" data-actv-command="text" disabled={pageOffset+queue.orders.length>=queue.total || pagePending || error} onClick={() => setOffset(pageOffset+pageSize)}>Siguientes <ChevronRight size={16}/></button>
+            </div>
+          </footer>
         </> : <p className={styles.guidance}>No hay pedidos en esta cola de recuperación.</p>}
       </section> : <p role="status" className={styles.guidance}>No se pudo comprobar la cola de pagos por resolver. Actualiza la consulta.</p>}
       <dl className={`${styles.ledger} ${styles.healthLedger}`}>
@@ -1009,6 +1035,7 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh, stale 
         {payment.provider_payment_id && <div><dt>Referencia del proveedor</dt><dd><code>{payment.provider_payment_id}</code></dd></div>}
       </dl>
     </details>
+    {payment.channel !== 'cash' && !readOnly && <OrderOwnershipRecovery orderId={payment.id} onRecovered={refresh}/>}
     {!!details.mercadoPagoReconciliation?.length && <section aria-label="Conciliación de Mercado Pago">
       <h3>Conciliación de Mercado Pago</h3>
       <ul className={styles.adjustments}>

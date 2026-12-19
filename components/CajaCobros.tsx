@@ -6,6 +6,8 @@ import { Banknote, ChevronDown, CreditCard, Printer, Wallet, Activity, RefreshCw
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { supabase } from '../lib/supabase';
 import RegistrationConsentFields from './RegistrationConsentFields';
+import CashCustodyDesk from './CashCustodyDesk';
+import PilotEnrollment from './PilotEnrollment';
 import { consentFor, type RegistrationConsent, type RegistrationPolicy } from '../lib/registration-contract';
 import { useClientReady } from '../lib/use-client-ready';
 
@@ -42,6 +44,8 @@ type Draft = {
   order?: StaffOrder;
   received?: number;
   shiftId?: string;
+  tenderPrepared?: boolean;
+  custodyRetained?: boolean;
   terminalTouched?: boolean;
   terminalRetry?: string;
 };
@@ -57,6 +61,11 @@ type Shift = {
 };
 
 type SalesStatus = { paused: boolean; reason: string; can_manage: boolean; changed_at: string };
+type OrderReview = {
+  complete: boolean;
+  amount: number;
+  items: { id: string; participant_name: string; shirt_size: string | null; package: string; amount: number }[];
+};
 type RecoverableOrder = StaffOrder & {
   request_id: string; channel: Channel; cart: Cart;
   shift_id: string | null; received: number | null; reader_attempt: string | null;
@@ -138,6 +147,21 @@ function CajaBody({ eventId, userId, cart, participantNames, estimate, remaining
   const ready = !restored.failed;
   const [draft, setDraft] = useState<Draft | null>(restored.draft);
   const [channel, setChannel] = useState<Channel>('cash');
+  const [review, setReview] = useState<{ id: string; data: OrderReview | null } | null>(null);
+  const [reviewedOrder, setReviewedOrder] = useState<string | null>(null);
+  const [reviewRevision, setReviewRevision] = useState(0);
+  const reviewOrderId = draft?.order?.state === 'pending' ? draft.order.order_id : null;
+  const currentReview = review?.id === reviewOrderId ? review : null;
+  const reviewAccepted = Boolean(currentReview?.data?.complete && reviewedOrder === reviewOrderId);
+  useEffect(() => {
+    if (!reviewOrderId) return;
+    let active = true;
+    void supabase.rpc('actv_staff_order_review', { p_order_id: reviewOrderId }).then(({ data, error }) => {
+      if (active) setReview({ id: reviewOrderId, data: error ? null : data as OrderReview });
+    }, () => { if (active) setReview({ id: reviewOrderId, data: null }); });
+    return () => { active = false; };
+  }, [reviewOrderId, reviewRevision]);
+
   const [shift, setShift] = useState<Shift | null>(null);
   const [shiftKnown, setShiftKnown] = useState(false);
   const [closedShift, setClosedShift] = useState<Shift | null>(null);
@@ -326,7 +350,21 @@ function CajaBody({ eventId, userId, cart, participantNames, estimate, remaining
   const refreshOrder = useCallback(async (current: Draft) => {
     const { data, error } = await supabase.rpc('actv_staff_order_status', { p_order_id: current.order?.order_id });
     if (error) throw error;
-    storeDraft({ ...current, order: readOrder(data as StaffOrder) });
+    const next = { ...current, order: readOrder(data as StaffOrder) };
+    if (current.channel === 'cash' && next.order.state === 'pending') {
+      const incident = await supabase.rpc('actv_cash_incident_status', { p_order_id: next.order.order_id });
+      if (!incident.error && ['prepared','retained'].includes(incident.data?.custody)) {
+        next.custodyRetained = incident.data.custody === 'retained';
+        next.tenderPrepared = true; next.received = incident.data.tendered; next.shiftId = incident.data.shift_id;
+        setTender((incident.data.tendered / 100).toFixed(2));
+      } else if (!incident.error && incident.data?.custody === null) {
+        // The server proved that no custody intent exists. A failed lookup
+        // preserves the local lock until it can be checked safely.
+        next.tenderPrepared = false; next.custodyRetained = false;
+        next.received = undefined; next.shiftId = undefined;
+      }
+    }
+    storeDraft(next);
   }, [storeDraft]);
 
   useEffect(() => {
@@ -345,30 +383,32 @@ function CajaBody({ eventId, userId, cart, participantNames, estimate, remaining
     return () => window.clearInterval(timer);
   }, [draft, refreshOrder]);
 
-  const confirmCash = () => void run(async () => {
-    if (!draft?.order) return;
-    const shiftId = draft.shiftId ?? shift?.id;
-    if (!shiftId) return;
-    const amount = draft.received ?? centavos(tender);
-    if (amount === null || amount < draft.order.amount) throw new Error('El efectivo recibido debe cubrir el total de la orden.');
-    if (amount > 100000000) throw new Error('El efectivo recibido supera el límite de caja.');
-    if (draft.received === undefined && Date.parse(draft.order.expires_at) <= Date.now()) throw new Error('La orden venció. Cancélala antes de preparar otra.');
-    const current = { ...draft, received: amount, shiftId };
+  const prepareCashTender = () => void run(async () => {
+    if (!draft?.order || !shift || !reviewAccepted) return;
+    const amount = centavos(tender);
+    if (amount === null || amount < draft.order.amount || amount > 100000000) throw new Error('Revisa el efectivo y el importe de la orden.');
+    const current = { ...draft, received: amount, shiftId: shift.id };
     storeDraft(current);
+    const { data, error } = await supabase.rpc('actv_prepare_cash_tender', {
+      p_order_id: draft.order.order_id, p_shift_id: shift.id, p_received: amount,
+    });
+    if (error) throw new Error(`${error.message}. No recibas efectivo hasta confirmar la preparación. Consulta la misma orden.`);
+    if (data.state !== 'prepared') { await refreshOrder(current); return; }
+    storeDraft({ ...current, tenderPrepared: true });
+    setMessage('Recepción preparada. Recibe el importe indicado, entrega el cambio y confirma una sola vez.');
+  });
+
+  const confirmCash = () => void run(async () => {
+    if (!draft?.order || !draft.tenderPrepared || draft.custodyRetained || draft.received === undefined || !draft.shiftId) return;
     const { data, error } = await supabase.rpc('actv_confirm_cash', {
-      p_order_id: draft.order.order_id,
-      p_shift_id: current.shiftId,
-      p_received: amount,
+      p_order_id: draft.order.order_id, p_shift_id: draft.shiftId, p_received: draft.received,
     });
     if (error) {
-      if (error.code === 'P0001' || error.code?.startsWith('22')) {
-        setMessage(`${error.message}. Consulta la orden y registra la incidencia antes de volver a cobrar.`);
-        await refreshOrder(current);
-        return;
-      }
-      throw error;
+      setMessage(`${error.message}. No vuelvas a cobrar ni entregues dinero sin revisar la orden con administración.`);
+      await refreshOrder(draft);
+      return;
     }
-    storeDraft({ ...current, order: readOrder(data as StaffOrder) });
+    storeDraft({ ...draft, order: readOrder(data as StaffOrder) });
     await readShift();
   });
 
@@ -380,7 +420,7 @@ function CajaBody({ eventId, userId, cart, participantNames, estimate, remaining
   });
 
   const terminal = (action: 'start' | 'status' | 'retry' | 'cancel') => void run(async () => {
-    if (!draft?.order) return;
+    if (!draft?.order || ((action === 'start' || action === 'retry') && !reviewAccepted)) return;
     const retryId = action === 'retry' ? (draft.terminalRetry ?? crypto.randomUUID()) : undefined;
     const current = {
       ...draft,
@@ -430,13 +470,19 @@ function CajaBody({ eventId, userId, cart, participantNames, estimate, remaining
   const recover = (id: string) => void run(async () => {
     if (draft) throw new Error('Resuelve la orden que está abierta antes de recuperar otra.');
     const { data, error } = await supabase.rpc('actv_staff_recover_order', { p_order_id: id.trim() });
-    if (error) throw error;
+    if (error) {
+      const incident = await supabase.rpc('actv_cash_incident_status', { p_order_id: id.trim() });
+      if (incident.error || !incident.data) throw error;
+      setMessage(`Orden de efectivo de otro operador: ${incident.data.race}, ${formatMoney(incident.data.amount)}. Estado: ${orderLabels[incident.data.state as State] ?? incident.data.state}. Comparte la referencia con administración para resolverla.`);
+      return;
+    }
     const recovered = data as RecoverableOrder;
-    storeDraft({ cart: recovered.cart, channel: recovered.channel, requestId: recovered.request_id,
+    const next: Draft = { cart: recovered.cart, channel: recovered.channel, requestId: recovered.request_id,
       order: readOrder(recovered), shiftId: recovered.shift_id ?? undefined,
       received: recovered.received ?? undefined, terminalTouched: recovered.channel === 'terminal',
-      terminalRetry: recovered.reader_attempt && recovered.reader_attempt !== 'initial' ? recovered.reader_attempt : undefined });
-    setTender(recovered.received === null ? '' : (recovered.received / 100).toFixed(2));
+      terminalRetry: recovered.reader_attempt && recovered.reader_attempt !== 'initial' ? recovered.reader_attempt : undefined };
+    if (recovered.channel === 'cash' && recovered.state === 'pending') await refreshOrder(next); else storeDraft(next);
+    if (recovered.channel !== 'cash' || recovered.state !== 'pending') setTender(recovered.received === null ? '' : (recovered.received / 100).toFixed(2));
     setReader({ status: null, provider: null });
     setTool(null);
     requestAnimationFrame(() => orderPanel.current?.focus());
@@ -618,11 +664,28 @@ function CajaBody({ eventId, userId, cart, participantNames, estimate, remaining
                 }}>{copiedOrder === order.order_id ? <Check size={17} aria-hidden="true" /> : <Copy size={17} aria-hidden="true" />} {copiedOrder === order.order_id ? 'Copiada' : 'Copiar'}</button>
               </div>
             </div>
+            {pending && <section className="space-y-2" aria-label="Datos aceptados de la orden">
+              <h4 className="font-semibold text-sm">Revisa la orden antes de cobrar</h4>
+              {!currentReview ? <p className="text-sm" role="status">Consultando participantes y paquetes�</p>
+                : !currentReview.data?.complete ? <p className="text-sm text-amber-900">{currentReview.data
+                  ? 'Esta orden no tiene todos los datos de aceptaci�n. Consulta con administraci�n antes de iniciar un cobro.'
+                  : 'No se pudieron consultar los datos de la orden.'} <button data-actv-command="text" type="button" onClick={() => { setReviewedOrder(null); setReview(null); setReviewRevision(value => value + 1); }}>Volver a consultar</button></p>
+                  : <>
+                    <ul className="divide-y">
+                      {currentReview.data.items.map(item => <li className="flex items-start justify-between gap-3 py-2 text-sm" key={item.id}>
+                        <div><strong>{item.participant_name}</strong><p>{item.package} � {item.shirt_size ? 'Talla ' + item.shirt_size : 'Sin talla registrada'}</p></div>
+                        <strong className="tabular-nums">{formatMoney(item.amount)}</strong>
+                      </li>)}
+                    </ul>
+                    {currentReview.data.amount !== estimate && !draft?.tenderPrepared && !draft?.terminalTouched && <p className="text-sm text-amber-900">Verifica el total confirmado por el servidor antes de recibir el pago.</p>}
+                    {!draft?.tenderPrepared && <label className="actv-choice"><input type="checkbox" checked={reviewAccepted} onChange={event => setReviewedOrder(event.target.checked ? reviewOrderId : null)} /><span>Revis� participantes, tallas, paquetes e importe.</span></label>}
+                  </>}
+            </section>}
             {pending && cash && (
               <>
                 <div data-console-cash-tender>
                   <label className="block text-sm font-semibold text-slate-700">
-                    Efectivo recibido (MXN)
+                    Efectivo a recibir (MXN)
                     <input className={field} value={tender} inputMode="decimal" disabled={loading || hasUnresolvedTender} onChange={event => setTender(event.target.value)} placeholder="0.00" />
                   </label>
                   <button data-actv-command="secondary" type="button" disabled={loading || hasUnresolvedTender || expired} onClick={() => setTender((order.amount / 100).toFixed(2))}>Pago exacto</button>
@@ -632,20 +695,21 @@ function CajaBody({ eventId, userId, cart, participantNames, estimate, remaining
                     : <>Faltan <strong>{formatMoney(order.amount - received)}</strong></>}
                 </p>}
                 <div className={station.tenderActions}>
-                  <button data-actv-command="primary" type="button" disabled={loading || (!shift && !draft?.shiftId) || received === null || received < order.amount || (expired && !hasUnresolvedTender)} onClick={confirmCash}>
-                    {hasUnresolvedTender ? 'Reintentar la misma confirmación' : 'Confirmar efectivo recibido'}
-                  </button>
+                  {!draft?.tenderPrepared ? <button data-actv-command="primary" type="button" disabled={loading || !reviewAccepted || !shift || received === null || received < order.amount || expired} onClick={prepareCashTender}>Preparar recepción de efectivo</button>
+                    : <button data-actv-command="primary" type="button" disabled={loading || expired || draft.custodyRetained} onClick={confirmCash}>Confirmar efectivo recibido</button>}
                   <button data-actv-command="danger" type="button" disabled={loading || hasUnresolvedTender} onClick={cancelCash}>Cancelar orden</button>
                 </div>
+                {draft?.tenderPrepared && <p className="text-sm text-amber-900">{draft.custodyRetained ? 'Administración registró efectivo retenido. Espera la resolución de esta orden.' : 'Si no se recibió o devolvió el efectivo, pide a administración resolver esta orden antes de continuar.'}</p>}
+                {hasUnresolvedTender && !draft?.tenderPrepared && <p className="text-sm text-amber-900">Consulta la recepción en el servidor antes de recibir efectivo.</p>}
               </>
             )}
             {pending && !cash && (
               <>
                 {readerLabel && <p className="text-sm text-slate-700">Estado de la terminal: {readerLabels[readerLabel] ?? 'Consulta el estado de la orden'}</p>}
                 <div className={station.tenderActions}>
-                  <button data-actv-command="primary" type="button" disabled={loading || expired || reader.status === 'in_progress' || reader.status === 'failed'} onClick={() => terminal('start')}>Enviar a la terminal</button>
+                  <button data-actv-command="primary" type="button" disabled={loading || !reviewAccepted || expired || reader.status === 'in_progress' || reader.status === 'failed'} onClick={() => terminal('start')}>Enviar a la terminal</button>
                   {reader.status === 'failed' && reader.provider === 'requires_payment_method' && (
-                    <button data-actv-command="secondary" type="button" disabled={loading || expired} onClick={() => terminal('retry')}>Reintentar en la misma orden</button>
+                    <button data-actv-command="secondary" type="button" disabled={loading || !reviewAccepted || expired} onClick={() => terminal('retry')}>Reintentar en la misma orden</button>
                   )}
                   <button data-actv-command="text" type="button" disabled={loading} onClick={() => terminal('status')}>Consultar terminal</button>
                   <button data-actv-command="danger" type="button" disabled={loading} onClick={() => terminal('cancel')}>Cancelar cobro</button>
@@ -666,6 +730,7 @@ function CajaBody({ eventId, userId, cart, participantNames, estimate, remaining
         )}
       </section>
       </div>
+      {sales?.can_manage && <CashCustodyDesk onResolved={() => { if (draft?.order) void run(() => refreshOrder(draft)); else void run(readRecovery); }} />}
       {sales?.can_manage && <details data-console-disclosure className={station.salesControl}>
         <summary data-actv-disclosure>
           <Activity size={20} aria-hidden="true" />
@@ -687,6 +752,7 @@ function CajaBody({ eventId, userId, cart, participantNames, estimate, remaining
           </label>
           <button data-actv-command={sales.paused ? 'primary' : 'danger'} type="submit" disabled={loading}>{sales.paused ? 'Reanudar ventas' : 'Pausar ventas nuevas'}</button>
         </form>
+        <PilotEnrollment eventId={eventId} paused={sales.paused} />
         </div>
       </details>}
     </div>

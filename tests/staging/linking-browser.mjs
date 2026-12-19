@@ -18,6 +18,7 @@ export async function verifyLinkingBrowser({ managerPage, browser, appOrigin, ap
   const order = await rpc(manager.client, 'actv_create_staff_order', { p_event_id: race, p_request_id: randomUUID(),
     p_channel: 'cash', p_items: [{ athlete_id: athlete, package: 1 }], p_relay: false });
   const shift = await rpc(manager.client, 'actv_open_shift', { p_opening: 50000 });
+  await rpc(manager.client, 'actv_prepare_cash_tender', { p_order_id: order.order_id, p_shift_id: shift.id, p_received: 50000 });
   const issued = await rpc(manager.client, 'actv_confirm_cash', { p_order_id: order.order_id, p_shift_id: shift.id, p_received: 50000 });
   const registration = issued.registrations[0];
   mark('staff invitation navigation');
@@ -141,9 +142,12 @@ export async function verifyLinkingBrowser({ managerPage, browser, appOrigin, ap
     await refund.getByLabel(/Browser Linking Participant/).check();
     await refund.getByRole('radio', { name: 'Conservar el acceso de los demás participantes.', exact: true }).check();
     await refund.getByLabel('Motivo del reembolso (queda en el historial)', { exact: true }).fill('Synthetic browser participant cancellation refund');
+    await refund.getByLabel(/^Confirmo que deseo preparar .* en efectivo\.$/).check();
+    await refund.getByRole('button', { name: 'Preparar devolución de efectivo', exact: true }).click();
+    await refund.getByRole('button', { name: 'Registrar resultado físico', exact: true }).click();
+    await refund.getByLabel('Motivo de la resolución (queda en el historial)', { exact: true }).fill('Synthetic actual cash handoff verified');
     await refund.getByLabel(/^Confirmo que entregué .* en efectivo\.$/).check();
     await refund.getByRole('button', { name: 'Registrar entrega de efectivo', exact: true }).click();
-    await refund.getByText('Solicitud consultada. Revisa el estado en el historial.', { exact: true }).waitFor();
     await refund.getByText(/500[.,]00.*Reembolso confirmado/).waitFor();
     check((await db.query('select count(*)::int n from actv_payments.runner_entries where registration_id=$1', [registration.id])).rows[0].n === 1);
     mark('staff refund detail close');

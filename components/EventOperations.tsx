@@ -5,7 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
-import { BarChart3, CalendarDays, Globe, UserRound, LayoutDashboard, CalendarPlus, Camera, ChevronDown, ClipboardCheck, CreditCard, FileText, Menu, PackageCheck, Repeat2, Search, Settings, ShieldCheck, UserPlus, Users, UsersRound, WalletCards } from 'lucide-react';
+import { BarChart3, CalendarDays, Globe, UserRound, LayoutDashboard, CalendarPlus, Camera, ChevronDown, LogOut, ClipboardCheck, CreditCard, FileText, Menu, PackageCheck, Repeat2, Search, Settings, ShieldCheck, UserPlus, Users, UsersRound, WalletCards } from 'lucide-react';
 import { actvDisplay } from '@/app/_pagos/public-type';
 import { ActvMasthead } from '@/app/_pagos/actv-masthead';
 import { supabase } from '@/lib/supabase';
@@ -213,7 +213,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
       const nextIdentity=current?current.user.id+':'+(current.user.email??''):null;
       // Refreshing the same account must preserve an operator's open detail,
       // draft and recovery request. Every session update still reloads authority.
-      if(identity!==nextIdentity){setContext(null);setEvent(null);setCapacityByEvent({});setEvents({rows:[],total:0});setOffset(0);setLoading(true);setCashStationOpened(false);setPendingSelection(false);setRaceSwitch(undefined);setExitRequest(undefined);setAthleteIntakeOpened(false);setDirectoryQuery('');setQuotesOpened(false);setContextError('');setEventError('');setListError('');setActionError('');}
+      if(identity!==nextIdentity){setContext(null);setEvent(null);setCapacityByEvent({});setEvents({rows:[],total:0});setQuery('');setRosterTarget(undefined);setKitTarget(undefined);setMobileMenu(false);setOffset(0);setLoading(true);setCashStationOpened(false);setPendingSelection(false);setRaceSwitch(undefined);setExitRequest(undefined);setAthleteIntakeOpened(false);setDirectoryQuery('');setQuotesOpened(false);setContextError('');setEventError('');setListError('');setActionError('');}
       identity=nextIdentity;setSession(current?{...current}:null);
     }
     const {data}=supabase.auth.onAuthStateChange((_event,current)=>{authEvents++;publish(current);});
@@ -319,8 +319,8 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
     requestExit(anchor.pathname+anchor.search+anchor.hash);
   }
   async function signOut(){const {error}=await supabase.auth.signOut({scope:'local'});if(error)setActionError('No fue posible cerrar la sesión. Intenta nuevamente.');else{setContext(null);setEvent(null);setSession(null);}}
-  const role=context?.staff ? context.manager ? 'Administrador' : ['PDV ACTV','Cajero','Moderador'].includes(context.staff_label ?? '') ? context.staff_label : 'Personal' : context?.organizer ? 'Organizador' : null;
-  const needsAssignment = context?.assignment_required ?? Boolean(context && !context.staff && ['Cajero','Moderador'].includes(context.staff_label ?? ''));
+  const needsAssignment = context?.assignment_required === true;
+  const role = context?.staff || needsAssignment ? context?.staff_label ?? 'Personal' : context?.organizer ? 'Organizador' : null;
   const globalTabs=context?.staff?[['athletes','Atletas'],['intake','Alta de atleta'],['clubs','Clubes'],...(context.manager?[['quotes','Clientes y cotizaciones'],['calendar','Calendario comunitario'],['users','Usuarios y asignaciones'],['evidence','Evidencias de kits'],['privacy','Privacidad y ARCO'],['finance','Conciliación financiera']]:[])]:[];
   const coreTabs=event?[...(event.can_sell?[['sales','Caja y recuperación']]:[]),['roster','Inscripciones y asistencia'],...(event.can_sell?[['kits','Entrega de kits']]:[])]:[];
   const settingsTabs=event?[...(event.can_sell?[['reports','Reportes']]:[]),...(event.can_manage || event.can_edit_logistics?[['settings',event.can_manage?'Configuración':'Datos de salida y kits']]:[])]:[];
@@ -402,7 +402,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
         <summary data-actv-nav-item="tabs">Portales <ChevronDown size={14} aria-hidden="true" data-actv-chevron /></summary>
         <div><Link data-actv-nav-item="rail" href="/inicio"><Globe size={18} aria-hidden="true" /> Inicio</Link><Link data-actv-nav-item="rail" href="/mi-actv"><UserRound size={18} aria-hidden="true" /> Mi ACTV</Link><Link data-actv-nav-item="rail" href="/organizadores"><LayoutDashboard size={18} aria-hidden="true" /> Organizadores</Link></div>
       </details>
-      {session&&<button data-actv-command="text" className={styles.rosterAction} onClick={()=>pendingSelection ? setExitRequest({signOut:true}) : void signOut()}>Cerrar sesión</button>}
+      {session&&<button data-actv-command="text" className={styles.rosterAction} title="Cerrar sesión para cambiar de operador" onClick={()=>pendingSelection ? setExitRequest({signOut:true}) : void signOut()}><LogOut size={16} aria-hidden="true"/> Cerrar sesión</button>}
     </nav>} /><main id="contenido-operaciones" tabIndex={-1} className={styles.body} data-actv-entry data-assigned-race={Boolean(event)}>
     {session===undefined&&<p role="status">Cargando sesión…</p>}{session===null&&<Login loginPath={loginPath}/>}
     {session && paymentReturn && <p role="status">Abriendo Pagos…</p>}

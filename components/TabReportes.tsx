@@ -127,22 +127,23 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
   // =======================================================
   // EXPORTAR A CSV (Capitalizado y Nombres Separados)
   // =======================================================
-  const exportReport = async (format: 'csv' | 'xls') => {
+  const exportReport = async (format: 'csv' | 'xls', startList = false) => {
     if (exportController.current) return;
     const controller = new AbortController();
     exportController.current = controller;
     setExporting(true);
     setActionError('');
     try {
+      const requestedAt = new Date().toISOString();
       const data = await readExportSnapshot<Registration>({ p_kind: 'roster', p_event_id: eventId,
-        p_query: busqueda, p_sort: orden }, controller.signal);
-      const headers = ['Folio', 'Fecha de Registro', 'Nombres', 'Apellidos', 'Fecha de Nacimiento', 'Edad al Evento', 'Categoría', 'Teléfono', 'Emergencia', 'Club/Equipo', 'Ciudad', 'Género', 'Talla', 'Paquete', 'Cajero', 'Importe registrado', 'Estado del pago', 'Carrera'];
-      const rows = data.map(i => {
+        p_query: startList ? '' : busqueda, p_sort: startList ? 'folio_asc' : orden }, controller.signal);
+      const headers = startList ? ['Folio', 'Nombres', 'Apellidos', 'Paquete', 'Talla', 'Asistencia', 'Kit', 'Carrera', 'Fecha de consulta UTC'] : ['Folio', 'Fecha de Registro', 'Nombres', 'Apellidos', 'Fecha de Nacimiento', 'Edad al Evento', 'Categoría', 'Teléfono', 'Emergencia', 'Club/Equipo', 'Ciudad', 'Género', 'Talla', 'Paquete', 'Cajero', 'Importe registrado', 'Estado del pago', 'Acceso a la carrera', 'Kit', 'Asistencia', 'Carrera', 'Fecha de consulta UTC'];
+      const rows = startList ? data.filter(i=>i.entry_allowed===true).map(i=>[i.folio_asignado, capitalizarNombres(i.atletas?.nombre), capitalizarNombres(i.atletas?.apellido), i.paquete_comprado??'', i.atletas?.talla_playera??'', i.attended ? 'Confirmada' : 'Sin confirmar', i.kit_entregado ? 'Entregado' : 'Sin entregar', i.eventos?.nombre_carrera??'', requestedAt]) : data.map(i => {
         const age = ageOnCivilDate(i.atletas?.fecha_nacimiento, i.eventos?.fecha);
         return [i.folio_asignado, new Date(i.created_at).toLocaleDateString('es-MX'), capitalizarNombres(i.atletas?.nombre), capitalizarNombres(i.atletas?.apellido),
           i.atletas?.fecha_nacimiento ?? 'N/A', age ?? 'N/A', obtenerCategoria(age), i.atletas?.telefono ?? '', i.atletas?.telefono_emergencia ?? '',
           i.atletas?.club ?? '', i.atletas?.ciudad ?? '', i.atletas?.genero ?? '', i.atletas?.talla_playera ?? '', i.paquete_comprado ?? '',
-          i.perfiles?.nombre_completo ?? 'No registrado', i.monto_pagado ?? '', i.actv_eligible === null ? 'Histórico sin validar' : i.actv_eligible ? 'Vigente' : 'No vigente', i.eventos?.nombre_carrera ?? ''];
+          i.perfiles?.nombre_completo ?? 'No registrado', i.monto_pagado ?? '', i.actv_eligible === null ? 'Histórico sin validar' : i.actv_eligible ? 'Vigente' : 'No vigente', i.entry_allowed === true ? 'Permitido' : 'No vigente', i.kit_entregado ? 'Entregado' : 'Sin entregar', i.attended === true ? 'Confirmada' : i.attended === false ? 'Sin confirmar' : 'Desconocida', i.eventos?.nombre_carrera ?? '', requestedAt];
       });
       const csv = [headers, ...rows].map(row => row.map(value => '"' + spreadsheetCell(value).replaceAll('"', '""') + '"').join(',')).join('\n');
       const html = (value: unknown) => spreadsheetCell(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
@@ -150,7 +151,7 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
       const blob = new Blob(['\uFEFF' + (format === 'csv' ? csv : table)], { type: format === 'csv' ? 'text/csv;charset=utf-8;' : 'application/vnd.ms-excel;charset=utf-8;' });
       const url = URL.createObjectURL(blob), link = document.createElement('a');
       const raceName = event?.nombre_carrera.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '');
-      link.href = url; link.download = 'Reporte_ACTV_' + (raceName || 'carrera') + '_' + Date.now() + '.' + format;
+      link.href = url; link.download = (startList ? 'Lista_de_salida_ACTV_' : 'Reporte_ACTV_') + (raceName || 'carrera') + '_' + Date.now() + '.' + format;
       document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
     } catch (error) { if (!controller.signal.aborted) setActionError(error instanceof Error ? error.message : 'No se pudo exportar.'); }
     finally { exportController.current = null; if (!controller.signal.aborted) setExporting(false); }
@@ -178,11 +179,12 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
           <div>
             <h2 className="text-base font-semibold">Inscripciones</h2>
             {eventos.length !== 1 && <p className="mt-1 text-sm font-semibold">{event?.nombre_carrera ?? 'No hay una carrera disponible'}</p>}
-            {(userRole === 'Administrador' || userRole === 'Moderador') && event && <p className="mt-1 text-sm text-slate-600">La exportación incluye todas las inscripciones que coinciden con la búsqueda.</p>}
+            {(userRole === 'Administrador' || userRole === 'Moderador') && event && <p className="mt-1 text-sm text-slate-600">CSV y Excel incluyen la búsqueda; la lista de salida incluye solo folios con acceso vigente de toda la carrera.</p>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {userRole === 'Administrador' && event && <Link href={paymentPath({ eventId: event.id }, true)} data-actv-command="secondary" className="text-sm">Ver pagos de esta carrera <span aria-hidden="true">↗</span></Link>}
             {(userRole === 'Administrador' || userRole === 'Moderador') && <>
+              <button data-actv-command="secondary" disabled={exporting || cargando || !event || Boolean(loadError)} onClick={() => void exportReport('csv',true)}><Download size={16} aria-hidden="true" /> Lista de salida</button>
               <button data-actv-command="secondary" disabled={exporting || cargando || !serverTotal || Boolean(loadError)} onClick={() => void exportarCSV()}><Download size={16} aria-hidden="true" /> Exportar CSV</button>
               <button data-actv-command="secondary" disabled={exporting || cargando || !serverTotal || Boolean(loadError)} onClick={() => void exportarExcel()}><FileSpreadsheet size={16} aria-hidden="true" /> Exportar Excel</button>
             </>}
@@ -297,6 +299,7 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
                       <td role="cell" className="px-3 py-3"><span data-record-label aria-hidden="true">Paquete y pago</span>
                         <span className="text-slate-700 font-medium block line-clamp-1">{i.paquete_comprado}</span>
                         <span className="text-xs text-slate-600 mt-1 block">{describePago(i)}</span>
+                        <span className={i.entry_allowed === true ? "text-xs text-green-800 block" : "text-xs text-amber-800 block"}>{i.entry_allowed === true ? 'Acceso vigente' : 'Acceso por revisar'}</span>
                       </td>
 
                       <td role="cell" className="px-3 py-3 text-xs text-slate-600"><span data-record-label aria-hidden="true">Registro</span>

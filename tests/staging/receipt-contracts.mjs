@@ -63,6 +63,7 @@ export async function verifyReceiptContracts(context, retained) {
       p_channel: 'cash', p_items: [{ athlete_id: athlete1, package: 1 }, { athlete_id: athlete2, package: 2 }], p_relay: false });
     await deny(cashier.client, { p_order_id: order.order_id });
     const shift = await rpc(cashier.client, 'actv_open_shift', { p_opening: 0 });
+    await rpc(cashier.client, 'actv_prepare_cash_tender', { p_order_id: order.order_id, p_shift_id: shift.id, p_received: 120000 });
     const issued = await rpc(cashier.client, 'actv_confirm_cash', { p_order_id: order.order_id, p_shift_id: shift.id, p_received: 120000 });
     eq(issued.state, 'issued');
     const receipt = await rpc(cashier.client, 'actv_sale_receipt', { p_order_id: order.order_id });

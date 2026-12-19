@@ -435,8 +435,9 @@ export default function Checkout({ slug }: { slug: string }) {
     } catch (cause) {
       const code = cause instanceof PaymentsError ? cause.code : undefined;
       const reservationChanged = code === 'checkout_reservation_changed';
+      const holdBudget = code === 'checkout_hold_budget';
       const invalidRegistration = code === 'checkout_registration_invalid' || code === 'invalid_participants' || code === 'invalid_email';
-      if (reservationChanged || invalidRegistration) {
+      if (reservationChanged || invalidRegistration || holdBudget) {
         sessionStorage.removeItem(storageKey);
         requestIdentity.current = null;
         submittedPayload.current = null;
@@ -446,13 +447,14 @@ export default function Checkout({ slug }: { slug: string }) {
         window.history.replaceState(window.history.state, '', url);
         setReviewing(false);
         setReviewEdit(code === 'invalid_email' ? 'contact' : undefined);
-        setNeedsRefresh(reservationChanged);
+        setNeedsRefresh(reservationChanged || holdBudget);
       }
-      const message = reservationChanged ? 'La carrera cambió antes de reservar. Actualiza la disponibilidad para revisar tus opciones.'
+      const message = holdBudget ? 'Hay lugares temporalmente reservados por compras pendientes. Si ya empezaste un pedido, continúa o cancélalo desde su enlace privado. Si no, actualiza la disponibilidad y vuelve a intentarlo más tarde.'
+        : reservationChanged ? 'La carrera cambió antes de reservar. Actualiza la disponibilidad para revisar tus opciones.'
         : invalidRegistration ? 'Revisa el correo, los datos y los documentos de cada participante. Puedes actualizarlos y volver a revisar.'
           : 'No pudimos confirmar que se abriera el pago. Reintenta este mismo pedido para recuperar el intento original.';
       setError(message);
-      if (!reservationChanged && !invalidRegistration && requestIdentity.current) setRecoveryRound(round => round + 1);
+      if (!reservationChanged && !invalidRegistration && !holdBudget && requestIdentity.current) setRecoveryRound(round => round + 1);
       focus(paymentErrorId);
     } finally {
       paymentInProgress.current = false;
@@ -695,7 +697,7 @@ export default function Checkout({ slug }: { slug: string }) {
                 </p>}
                 {reviewEdit !== 'participant' && <div className={styles.emailField}>
                   <label htmlFor={emailId}>Correo de contacto para el pedido</label>
-                  <p id={emailId + '-hint'} className={styles.inputHint}>Con este correo puedes consultar el pago y tus folios. El borrador se conserva en esta pestaña hasta 20 minutos.</p>
+                  <p id={emailId + '-hint'} className={styles.inputHint}>Revisa tu correo de contacto. Guarda el enlace privado del pedido después de pagar: lo necesitas para agregarlo a Mi ACTV. El borrador se conserva en esta pestaña hasta 20 minutos.</p>
                   <input id={emailId} name="buyer-email" autoComplete="email" autoCapitalize="none" spellCheck={false}
                     type="email" value={buyerEmail} onChange={event => { setEntryStarted(true); setBuyerEmail(event.target.value); }} className="actv-control"
                     aria-invalid={issuesByField.has(emailId) || undefined}

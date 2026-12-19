@@ -185,15 +185,15 @@ function RunnerHistory({ email, liveMode, recoverOrders, publishedRaces }: {
       {dashboard && (upcoming.length > 0
         ? rows(upcoming)
         : <div className={styles.empty}>
-          <p>No tienes inscripciones próximas con este correo.</p>
+          <p>No tienes inscripciones próximas vinculadas.</p>
           <Link data-actv-nav-item="tabs" href="/carreras" className={styles.textButton}>Encontrar una carrera <ArrowRight size={17} aria-hidden="true" /></Link>
         </div>)}
       {dashboard && <div className={styles.recoveryHelp}>
-        <p><strong>¿Falta un folio?</strong> Consulta tus <a href="#pedidos">pedidos en línea</a> con el correo del comprador o revisa tus <a href="#invitaciones">invitaciones</a> si alguien se inscribió por ti.</p>
+        <p><strong>¿Falta un folio?</strong> Consulta tus <a href="#pedidos">pedidos en línea</a> vinculados o revisa tus <a href="#invitaciones">invitaciones</a> si alguien se inscribió por ti.</p>
         <button data-actv-command="text" type="button" className={styles.textButton} onClick={retry}>Actualizar mis folios <RefreshCw size={16} aria-hidden="true" /></button>
       </div>}
     </section>
-    <PendingOrders liveMode={liveMode} refresh={refresh} />
+    <PendingOrders liveMode={liveMode} refresh={refresh} onLinked={retry} />
     <ParticipantInvitationInbox onLinked={retry}/>
     <section id="pasaporte" className={styles.passportSection} aria-labelledby="passport-title" data-editorial-reveal data-editorial-exit>
       <div className={styles.passportHeading}>

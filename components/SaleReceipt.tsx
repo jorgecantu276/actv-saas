@@ -212,7 +212,7 @@ export default function SaleReceipt({ receipt, reprint = true, onClose }: {
           {row.entry_allowed === false && <p><strong>ACCESO NO VIGENTE</strong>{row.refunded_minor ? ' · Participante reembolsado' : ' · Consulta operaciones'}</p>}
           {row.provenance !== 'accepted_order' && <p style={{ fontSize: '8pt' }}>Datos históricos observados; aceptación original incompleta.</p>}
           <p>Talla: {row.shirt_size ?? '—'}</p>
-          <div style={{ textAlign: 'center' }}><QRCode value={row.folio} size={100} /></div>
+          <div style={{ textAlign: 'center' }}><QRCode value={`ACTV1|${receipt.event_id}|${row.registration_id}`} size={132} /></div>
         </div>)}
         <p>{historical ? 'IMPORTE HISTÓRICO:' : 'PAGO TOTAL:'} {receiptAmount(receipt)}</p>
         {adjusted && <p>{adjustments}<br />Evento: {receipt.event_status}<br />El comprobante conserva el cobro original; consulta la vigencia de cada participante.</p>}

@@ -452,13 +452,14 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
           {atletasSeleccionados.length > 0 && (
             <div className="actv-reveal">
               <div className={station.selectionHeading}>
-                <h3 className="font-semibold" aria-live="polite">{cobroEnCurso ? 'Participantes de la orden' : `${atletasSeleccionados.length} ${atletasSeleccionados.length === 1 ? 'participante seleccionado' : 'participantes seleccionados'}`}</h3>
+                <h3 className="font-semibold" aria-live="polite">{cobroEnCurso ? 'Selecci�n previa' : `${atletasSeleccionados.length} ${atletasSeleccionados.length === 1 ? 'participante seleccionado' : 'participantes seleccionados'}`}</h3>
                 {!cobroEnCurso && atletasSeleccionados.length > 1 && <label className="actv-choice">
                   <input type="checkbox" checked={esRelevo} onChange={e => { setEsRelevo(e.target.checked); setPaquetesAtletas({}); }}/>
                   <span>Relevo · folios con sufijo A, B…</span>
                 </label>}
               </div>
 
+              {cobroEnCurso && <p className="mb-2 text-sm text-slate-600">Consulta los datos aceptados en el panel de cobro.</p>}
               <div className={station.participantList}>
                 {atletasSeleccionados.map((a, index) => {
                   const currentPkg = paquete(a.id, index);

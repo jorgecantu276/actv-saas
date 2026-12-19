@@ -1,4 +1,4 @@
-export type KitEvidence = { id: string; path: string; state: 'reserved' | 'committed' | 'rejected' | 'deleted'; legal_hold?: boolean };
+export type KitEvidence = { id: string; path: string; state: 'reserved' | 'committed' | 'rejected' | 'deleted' | 'superseded'; legal_hold?: boolean };
 
 type PendingKitRecovery = {
   reserve: (request: string) => Promise<KitEvidence>;
@@ -21,7 +21,7 @@ export async function recoverStoredKitRequest(request: string, operations: Pendi
     operations.clear(request);
     return true;
   }
-  if (evidence.state === 'rejected') {
+  if (evidence.state === 'rejected' || evidence.state === 'superseded') {
     operations.clear(request);
     throw new Error('La solicitud fue rechazada. Consulta el folio con el encargado antes de entregar el kit.');
   }

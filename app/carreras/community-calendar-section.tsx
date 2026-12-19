@@ -2,6 +2,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowUpRight, ChevronDown } from 'lucide-react';
 import { calendarStatuses } from '@/lib/community-calendar';
+import { communityOptionNotice } from '@/lib/community-calendar-view';
 import { raceDate } from '../_pagos/race-date';
 import styles from './calendar.module.css';
 import { openRegistrationOptions, registrationOptionLabel, type PublicCommunityEvent } from './community-calendar';
@@ -35,6 +36,7 @@ export function CommunityCalendar({ entries, terms = [] }: { entries: PublicComm
             {races.map(race => {
               const logistics = [race.organizer, race.distance, race.venue].filter(Boolean).join(' · ');
               const purchases = openRegistrationOptions(race.registrationOptions);
+              const notices = race.registrationOptions.flatMap(option=>communityOptionNotice(race.event_date,option,raceDate)??[]);
               const multiple = race.registrationOptions.length > 1;
               return <li data-multiple-registrations={multiple || undefined} className={styles.publishedRace + ' ' + styles.communityRace} key={race.id} id={'community-race-' + race.id}>
                 <time dateTime={race.event_date} aria-label={raceDate(race.event_date)}>{race.event_date.slice(-2)}</time>
@@ -43,7 +45,8 @@ export function CommunityCalendar({ entries, terms = [] }: { entries: PublicComm
                   {logistics && <p>{logistics}</p>}
                   {race.status !== 'scheduled' && <p className={styles.communityStatus}>{calendarStatuses[race.status]}</p>}
                   {race.status === 'scheduled' && race.registrationOptions.some(option => option.verificationUnavailable) && <p>No pudimos comprobar todas las inscripciones.</p>}
-                  {race.status === 'scheduled' && purchases.length === 0 && !race.registrationOptions.some(option => option.verificationUnavailable) && <p>Fecha programada · Compra de folio no disponible aquí</p>}
+                  {notices.length > 0 && <div className={styles.communityStatus}><p>Fecha del calendario por verificar. Consulta la información actualizada.</p>{notices.map((notice,index)=><p key={index}>{notice}</p>)}</div>}
+                  {race.status === 'scheduled' && notices.length === 0 && purchases.length === 0 && !race.registrationOptions.some(option => option.verificationUnavailable) && <p>Fecha programada · Compra de folio no disponible aquí</p>}
                 </div>
                 {(race.flyerUrl || purchases.length > 0) && <div className={styles.communityActions}>
                   {race.flyerUrl && <a className={styles.communityFlyer} href={race.flyerUrl} aria-label={'Ver flyer de ' + race.name}>

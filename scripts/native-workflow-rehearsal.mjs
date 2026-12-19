@@ -131,7 +131,7 @@ try {
     matchingLedger:true, matchingOriginalReceipt:true, accessChecked:true, scope:'local_synthetic_database_only' };
   dropDatabase('actv_restore_rehearsal');
   psql('platform-role','postgres',['-c','create role supabase_admin nologin']);
-  const platformTests = ['platform-access.sql','directory-pages.sql','organizer-participant-scope.sql','community-options.sql','legacy-access-acl.sql','scoped-operational-writes.sql','consistent-operational-exports.sql','quote-inbox.sql','kit-evidence-display.sql','manager-club-delete.sql','pilot-staff-permissions.sql','privacy-policy.sql','legacy-financial-summary.sql','quote-followup.sql','quote-money-integrity.sql','public-capture-boundary.sql','ops-health.sql','online-relays.sql','public-schedule-providers.sql','race-edit-concurrency.sql'];
+  const platformTests = ['platform-access.sql','directory-pages.sql','organizer-participant-scope.sql','community-options.sql','legacy-access-acl.sql','scoped-operational-writes.sql','consistent-operational-exports.sql','quote-inbox.sql','kit-evidence-display.sql','manager-club-delete.sql','pilot-staff-permissions.sql','privacy-policy.sql','legacy-financial-summary.sql','quote-followup.sql','quote-money-integrity.sql','public-capture-boundary.sql','ops-health.sql','online-relays.sql','public-schedule-providers.sql','race-edit-concurrency.sql','online-hold-budget.sql','provider-change-confirmation.sql','pilot-online-cohort.sql','cash-custody.sql','kit-custody-qr.sql'];
   for (const database of ['actv_native_platform','actv_native_retained']) {
     createDatabase(database);
     psql(`${database}-base`,database,['-f','tests/staging/native-platform-base.sql']);

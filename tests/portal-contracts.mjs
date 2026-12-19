@@ -87,6 +87,8 @@ try {
   await rpc('actv_attach_provider', [order.order_id, account, false, 'cs_portal' + suffix, 'pi_portal' + suffix], 'service_role');
   await rpc('actv_confirm_stripe', [order.order_id, account, false, 'pi_portal' + suffix, 100000, 'mxn', 'cs_portal' + suffix, 'ch_portal' + suffix], 'service_role');
 
+  assert.deepEqual((await rpc('actv_runner_dashboard', [], runner)).registrations, []);
+  await rpc('actv_claim_online_order', [order.order_id, order.status_token], runner);
   const bought = await rpc('actv_runner_dashboard', [], runner);
   assert.equal(bought.registrations.length, 2);
   assert.equal(bought.attended_count, 0);

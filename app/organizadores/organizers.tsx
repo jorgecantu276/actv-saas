@@ -29,6 +29,12 @@ type ConnectionState = {
   eventName?: string;
 };
 type PaymentProvider = 'stripe' | 'mercadopago';
+type ProviderChange = {
+  eventId: string;
+  selected: PaymentProvider;
+  previous: PaymentProvider | null;
+  affected: { id: string; name: string; date: string; live_mode: boolean }[];
+};
 type MercadoPagoStatus = { provider: PaymentProvider | null; ready: boolean;
   online_enabled: boolean; collector_id: string | null; live_mode: boolean };
 type PublicationPane = 'stripe' | 'publish' | 'details';
@@ -368,6 +374,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
   const [connection, setConnection] = useState<ConnectionState | null>(null);
   const [mpStatus, setMpStatus] = useState<MercadoPagoStatus | null>(null);
   const [providerDraft, setProviderDraft] = useState<PaymentProvider | null>(null);
+  const [providerChange, setProviderChange] = useState<ProviderChange | null>(null);
   const [providerLoading, setProviderLoading] = useState(true);
   const [providerError, setProviderError] = useState(false);
   const [detail, setDetail] = useState<EventDetail | null>(null);
@@ -410,6 +417,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
         setConnection(null);
         setMpStatus(null);
         setProviderDraft(null);
+        setProviderChange(null);
         setDetailError('');
         setProviderError(false);
         setProviderLoading(true);
@@ -456,6 +464,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
             && status.live_mode === result.live_mode;
           setMpStatus(valid ? status : null);
           setProviderDraft(valid ? status.provider : null);
+          setProviderChange(null);
           setProviderError(!valid);
         } catch {
           if (controller.signal.aborted) return;
@@ -531,17 +540,42 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
     }
   }
 
-  async function chooseProvider(provider: PaymentProvider) {
+  async function chooseProvider(provider: PaymentProvider, confirmation?: ProviderChange) {
     if (!providerVerified || busy || signingOut) return;
     setBusy(true); setError(''); setFeedback(null);
     setRegistrationChange(null);
     try {
-      const { error } = await supabase.rpc('actv_set_organizer_payment_provider', { p_event_id: eventId, p_provider: provider });
+      let change = confirmation;
+      if (!change) {
+        const { data, error } = await supabase.rpc('actv_preview_organizer_payment_provider', {
+          p_event_id: eventId, p_provider: provider,
+        });
+        if (error || !data) throw error ?? new Error('Missing provider preview');
+        change = { eventId, selected: provider, previous: data.provider, affected: data.affected_races };
+        if (change.affected.length) {
+          setProviderChange(change);
+          return;
+        }
+      }
+      if (change.eventId !== eventId || change.selected !== provider) {
+        setProviderChange(null);
+        return;
+      }
+      const { error } = await supabase.rpc('actv_set_organizer_payment_provider_guarded', {
+        p_event_id: eventId, p_provider: provider, p_expected_provider: change.previous,
+        p_confirm_unavailable: change.affected.map(race => race.id),
+      });
       if (error) throw error;
+      setProviderChange(null);
       setFeedback({ target: 'provider', text: 'Proveedor actualizado para todas tus carreras. Consultando la conexión.' });
-    } catch { setError('No se confirmó el cambio de proveedor. Revisa la conexión antes de reintentar.'); }
-    finally { reloadProvider(); setBusy(false); }
+      reloadProvider();
+    } catch {
+      setProviderChange(null);
+      setError('No se confirmó el cambio. Revisa las carreras y la conexión antes de reintentar.');
+      reloadProvider();
+    } finally { setBusy(false); }
   }
+
 
   async function connectMercadoPago() {
     if (!session?.access_token || !providerVerified || !usesMercadoPago || busy || signingOut) return;
@@ -877,14 +911,27 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                   {mpStatus && <section className={styles.fields} aria-label="Proveedor de pago">
                     <h3>Proveedor de pago del organizador</h3>
                     <p className={styles.muted}>La selección aplica a todas tus carreras. Los pedidos existentes conservan su proveedor.</p>
-                    <form className={styles.fields} onSubmit={event => { event.preventDefault(); if (providerDraft && providerDraft !== mpStatus.provider) void chooseProvider(providerDraft); }}>
+                    <form className={styles.fields} onSubmit={event => { event.preventDefault(); if (providerDraft && providerDraft !== mpStatus.provider) void chooseProvider(providerDraft, providerChange ?? undefined); }}>
                       <fieldset data-console-radio-group aria-label="Elegir proveedor de pago" disabled={busy || signingOut}>
-                        <label><input type="radio" name="payment-provider" value="stripe" checked={providerDraft === 'stripe'} onChange={() => setProviderDraft('stripe')} /> Stripe</label>
-                        <label><input type="radio" name="payment-provider" value="mercadopago" checked={providerDraft === 'mercadopago'} disabled={mpStatus.live_mode} onChange={() => setProviderDraft('mercadopago')} /> Mercado Pago de prueba</label>
+                        <label><input type="radio" name="payment-provider" value="stripe" checked={providerDraft === 'stripe'} onChange={() => { setProviderDraft('stripe'); setProviderChange(null); }} /> Stripe</label>
+                        <label><input type="radio" name="payment-provider" value="mercadopago" checked={providerDraft === 'mercadopago'} disabled={mpStatus.live_mode} onChange={() => { setProviderDraft('mercadopago'); setProviderChange(null); }} /> Mercado Pago de prueba</label>
                       </fieldset>
+                      {providerChange && providerChange.eventId === eventId && providerChange.selected === providerDraft && (
+                        <section className={styles.fields} aria-live="polite">
+                          <h4>Estas carreras perderán la inscripción en línea</h4>
+                          <p>Para volver a aceptar pedidos nuevos, configura el proveedor seleccionado en cada carrera. Los pedidos existentes conservan su proveedor.</p>
+                          <ul>
+                            {providerChange.affected.map(race => <li key={race.id}>
+                              <strong>{race.name}</strong> · {formatRaceDate(race.date)} · {race.live_mode ? 'Real' : 'Pruebas'}
+                            </li>)}
+                          </ul>
+                        </section>
+                      )}
                       {providerDraft !== mpStatus.provider && <div className={styles.actions}>
-                        <button data-actv-command="primary" type="submit" disabled={!providerDraft || busy || signingOut}>Guardar proveedor</button>
-                        <button data-actv-command="text" type="button" onClick={() => setProviderDraft(mpStatus.provider)} disabled={busy || signingOut}>Cancelar cambio</button>
+                        <button data-actv-command="primary" type="submit" disabled={!providerDraft || busy || signingOut}>
+                          {providerChange?.affected.length ? 'Confirmar cambio para todas las carreras' : 'Revisar cambio'}
+                        </button>
+                        <button data-actv-command="text" type="button" onClick={() => { setProviderDraft(mpStatus.provider); setProviderChange(null); }} disabled={busy || signingOut}>Cancelar cambio</button>
                       </div>}
                     </form>
                   </section>}

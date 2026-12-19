@@ -52,7 +52,7 @@ async function event(capacity) {
   return id;
 }
 function online(eventId, attempt = randomUUID()) {
-  return rpc('actv_create_order', [eventId, attempt, 'online', JSON.stringify([eventId === livePolicyRace ? { ...buyer, consent: liveConsent } : buyer]), null, false, 'buyer@example.invalid']);
+  return rpc('actv_create_order', [eventId, attempt, 'online', JSON.stringify([eventId === livePolicyRace ? { ...buyer, consent: liveConsent } : buyer]), null, false, `buyer-${attempt}@example.invalid`]);
 }
 function id(prefix, n) {
   return prefix + '_staging' + n;
@@ -200,7 +200,7 @@ try {
   assert.deepEqual(liveCatalog.packages.map(option => option.id), [1]);
   assert.equal(liveCatalog.registration_policy.notice_version,liveConsent.notice_version);
   await assert.rejects(rpc('actv_create_order', [liveRace, randomUUID(), 'online',
-    JSON.stringify([{ ...buyer, consent: liveConsent }, { ...buyer, package: 2, consent: liveConsent }]), null, false, 'buyer@example.invalid', true]), /mayor que la comisión/);
+    JSON.stringify([{ ...buyer, consent: liveConsent }, { ...buyer, package: 2, consent: liveConsent }]), null, false, 'commission-low@example.invalid', true]), /mayor que la comisión/);
   assert.equal((await staffOrder(liveRace, 'terminal', await athlete())).application_fee_amount, 1500);
   const liveCash = await rpc('actv_create_staff_order', [liveRace, randomUUID(), 'cash',
     JSON.stringify([{ athlete_id: await athlete(), package: 2, consent: liveConsent }]), false], cashier);
@@ -222,6 +222,8 @@ try {
   await assert.rejects(rpc('actv_confirm_cash', [stock.order_id, randomUUID(), 50000], cashier));
   const shift = await rpc('actv_open_shift', [10000], cashier);
   await assert.rejects(rpc('actv_confirm_cash', [stock.order_id, shift.id, 49999], cashier), /insuficiente/);
+  await assert.rejects(rpc('actv_confirm_cash', [stock.order_id, shift.id, 60000], cashier), /Prepara la recepción/);
+  await rpc('actv_prepare_cash_tender', [stock.order_id, shift.id, 60000], cashier);
   const cash = await rpc('actv_confirm_cash', [stock.order_id, shift.id, 60000], cashier);
   assert.equal(cash.state, 'issued');
   assert.equal(cash.registrations.length, 1);
@@ -340,7 +342,7 @@ try {
   const mpReversedId = '555000002';
   const mpRequest = randomUUID();
   const mpStart = (requestId) => rpc('actv_create_mercadopago_order', [
-    multigatewayRace, requestId, JSON.stringify([buyer]), 'buyer@example.invalid', false,
+    multigatewayRace, requestId, JSON.stringify([buyer]), `buyer-${requestId}@example.invalid`, false,
   ]);
   await assert.rejects(mpStart(mpRequest), /Canal no disponible/);
   await db.query(`insert into actv_payments.mercadopago_accounts(organizer_id,live_mode,collector_id,ready)
@@ -349,7 +351,11 @@ try {
     where event_id=$1`, [multigatewayRace]);
   assert.deepEqual((await rpc('actv_catalog', [multigatewayRace, null])).payment_providers, ['stripe','mercadopago']);
   // An organizer's choice binds new online orders and the public catalog.
-  const selected = await rpc('actv_set_organizer_payment_provider',[multigatewayRace,'stripe'],cashier);
+  const chooseProvider = async (provider) => {
+    const preview = await rpc('actv_preview_organizer_payment_provider',[multigatewayRace,provider],cashier);
+    return rpc('actv_set_organizer_payment_provider_guarded',[multigatewayRace,provider,preview.provider,preview.affected_races.map(race => race.id)],cashier);
+  };
+  const selected = await chooseProvider('stripe');
   assert.equal(selected.provider,'stripe');
   const selectedCatalog = await rpc('actv_catalog',[multigatewayRace,null]);
   assert.deepEqual(selectedCatalog.payment_providers,['stripe']);
@@ -357,7 +363,7 @@ try {
   await assert.rejects(mpStart(randomUUID()), /otro proveedor/);
   await assert.rejects(rpc('actv_set_organizer_payment_provider',[multigatewayRace,'mercadopago'],randomUUID()), /autorizado/);
   await assert.rejects(rpc('actv_set_organizer_payment_provider',[multigatewayRace,'cash'],cashier));
-  assert.equal((await rpc('actv_set_organizer_payment_provider',[multigatewayRace,'mercadopago'],cashier)).provider,'mercadopago');
+  assert.equal((await chooseProvider('mercadopago')).provider,'mercadopago');
   assert.deepEqual((await rpc('actv_catalog',[multigatewayRace,null])).payment_providers,['mercadopago']);
   await assert.rejects(online(multigatewayRace), /otro proveedor/);
   const browserHash = 'd'.repeat(64);
@@ -377,9 +383,9 @@ try {
   assert.equal(await rpc('actv_mp_oauth_consume',[expiredHash,browserHash,false]),null);
   const changedHash='c'.repeat(64);
   await rpc('actv_mp_oauth_begin',[cashier,multigatewayRace,false,changedHash,browserHash,encryptedVerifier]);
-  await rpc('actv_set_organizer_payment_provider',[multigatewayRace,'stripe'],cashier);
+  await chooseProvider('stripe');
   assert.equal(await rpc('actv_mp_oauth_consume',[changedHash,browserHash,false]),null);
-  await rpc('actv_set_organizer_payment_provider',[multigatewayRace,'mercadopago'],cashier);
+  await chooseProvider('mercadopago');
   const organizerId='00000000-0000-4000-8000-000000000ac7';
   const generation=(await db.query('select mercadopago_oauth_generation from actv_payments.organizers where id=$1',[organizerId])).rows[0].mercadopago_oauth_generation;
   const expiry=new Date(Date.now()+3600000).toISOString();
@@ -435,8 +441,8 @@ try {
   await assert.rejects(rpc('actv_authorize_provider_attempt', [direct.order_id,'online_intent','canonical']));
   assert.equal(await rpc('actv_recover_stripe_elements',[directRequest,directRace,false]),null);
   const stripeOnlyRequest = randomUUID();
-  const stripeOnly = await rpc('actv_reserve_stripe_elements', [directRace,stripeOnlyRequest,JSON.stringify([buyer]),'buyer@example.invalid',false]);
-  await assert.rejects(rpc('actv_reserve_mp_direct', [directRace,stripeOnlyRequest,JSON.stringify([buyer]),'buyer@example.invalid',mpCollector,false]));
+  const stripeOnly = await rpc('actv_reserve_stripe_elements', [directRace,stripeOnlyRequest,JSON.stringify([buyer]),'stripe-only@example.invalid',false]);
+  await assert.rejects(rpc('actv_reserve_mp_direct', [directRace,stripeOnlyRequest,JSON.stringify([buyer]),'stripe-only@example.invalid',mpCollector,false]));
   await assert.rejects(rpc('actv_begin_mp_direct',[stripeOnly.order_id]));
   assert.equal(await rpc('actv_recover_mp_direct',[stripeOnlyRequest,directRace,false]),null);
   await rpc('actv_close_stripe_elements',[stripeOnly.order_id,stripeAccount,false,null]);
@@ -533,14 +539,14 @@ try {
         const number = ++nextBuyer;
         const request = randomUUID();
         if (provider === 'stripe_elements') {
-          const order = await rpc('actv_reserve_stripe_elements', [stressRace,request,JSON.stringify([buyer]),'stress@example.invalid',false]);
+          const order = await rpc('actv_reserve_stripe_elements', [stressRace,request,JSON.stringify([buyer]),`stress-${number}@example.invalid`,false]);
           const suffix = 'stress' + number;
           await rpc('actv_attach_stripe_elements', [order.order_id,stripeAccount,false,id('pi',suffix)]);
           const issued = await capture(order.order_id,suffix,{ session:null });
           assert.equal(issued.state,'issued');
           if (number % 5 === 0) assert.deepEqual(await capture(order.order_id,suffix,{ session:null }),issued);
         } else {
-          const order = await rpc('actv_reserve_mp_direct', [stressRace,request,JSON.stringify([buyer]),'stress@example.invalid',mpCollector,false]);
+          const order = await rpc('actv_reserve_mp_direct', [stressRace,request,JSON.stringify([buyer]),`stress-${number}@example.invalid`,mpCollector,false]);
           const attempt = await rpc('actv_begin_mp_direct',[order.order_id]);
           assert.equal(attempt.send,true);
           const paymentId = String(700000000 + number);

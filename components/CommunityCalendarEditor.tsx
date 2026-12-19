@@ -29,6 +29,7 @@ function CalendarForm({ entry, onCancel, onSave }: {
   const [raceIds, setRaceIds] = useState(() => entry?.registration_options.map(option => option.event_id) ?? []);
   const [linkedRaces, setLinkedRaces] = useState<Record<string, LinkableRace>>({});
   const [unavailable, setUnavailable] = useState<string[]>([]);
+  const [racePhases,setRacePhases]=useState<Record<string,string>>({});
   const [eventDate, setEventDate] = useState(entry?.event_date ?? '');
   const [raceQuery, setRaceQuery] = useState('');
   const [matches, setMatches] = useState<LinkableRace[]>([]);
@@ -81,6 +82,16 @@ function CalendarForm({ entry, onCancel, onSave }: {
     });
     return () => controller.abort();
   }, [entry]);
+
+  useEffect(() => {
+    if (!raceIds.length) return;
+    const controller=new AbortController();
+    void Promise.all(raceIds.map(async id=>{
+      const {data,error}=await supabase.rpc('actv_event_lifecycle',{p_event_id:id}).abortSignal(controller.signal);
+      return [id,!error && typeof data?.phase==='string' ? data.phase : 'unknown'] as const;
+    })).then(results=>{if(!controller.signal.aborted)setRacePhases(Object.fromEntries(results));},()=>{if(!controller.signal.aborted)setRacePhases(Object.fromEntries(raceIds.map(id=>[id,'unknown'])));});
+    return ()=>controller.abort();
+  },[raceIds]);
 
   useEffect(() => {
     const query = raceQuery.trim();
@@ -240,6 +251,7 @@ function CalendarForm({ entry, onCancel, onSave }: {
                       <button type="button" data-actv-command="text" aria-label={`Quitar vínculo de ${name}`} onClick={() => setRaceIds(previous => previous.filter(value => value !== id))}>Quitar vínculo</button>
                     </div>
                   </div>
+                  {['cancelled','postponed'].includes(racePhases[id]) && <p className={calendar.dateWarning} role="status">{name} {racePhases[id]==='cancelled'?'está cancelada':'está aplazada'}. Actualiza el calendario y el flyer antes de anunciar una nueva fecha.</p>}
                   {race && eventDate && eventDate !== race.fecha && <p className={calendar.dateWarning} role="status">Las fechas de {name} no coinciden. Esta opción no mostrará Comprar folio mientras sean diferentes.</p>}
                 </li>;
               })}

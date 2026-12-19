@@ -120,6 +120,7 @@ export async function verifyOperationsBrowser(context) {
     const order = await rpc(cashier.client, 'actv_create_staff_order', { p_event_id: race, p_request_id: randomUUID(),
       p_channel: 'cash', p_items: [{ athlete_id: athlete, package: 1 }], p_relay: false });
     const shift = await rpc(cashier.client, 'actv_open_shift', { p_opening: 0 });
+    await rpc(cashier.client, 'actv_prepare_cash_tender', { p_order_id: order.order_id, p_shift_id: shift.id, p_received: 50000 });
     const issued = await rpc(cashier.client, 'actv_confirm_cash', { p_order_id: order.order_id, p_shift_id: shift.id, p_received: 50000 });
     const registration = issued.registrations[0];
     await db.query("update public.atletas set nombre='Browser later profile',talla_playera='XL' where id=$1", [athlete]);
@@ -276,6 +277,7 @@ export async function verifyOperationsBrowser(context) {
     };
     mark('manager authentication and responsive navigation');
     const managerPage = await open(manager, { width: 1440, height: 1080 });
+    equal(await managerPage.locator('[data-console-identity] strong').textContent(), 'Administrador');
     const adminSummary = managerPage.locator('summary').filter({ hasText: 'Administración ACTV' });
     await adminSummary.click();
     check(await managerPage.getByRole('button', { name: 'Usuarios y asignaciones', exact: true }).isVisible(), 'Manager can access staff assignments');
@@ -399,6 +401,7 @@ export async function verifyOperationsBrowser(context) {
     }
     mark('cashier authentication and access boundaries');
     const staffPage = await open(cashier, { width: 800, height: 1280 }, 'Browser Corrected Participant');
+    equal(await staffPage.locator('[data-console-identity] strong').textContent(), 'Cajero');
     // The corrected snapshot must be visible after a real fresh browser login.
     await staffPage.getByRole('list', { name: 'Inscripciones encontradas' }).getByRole('listitem').filter({ hasText: 'Browser Corrected Participant' }).waitFor();
     await staffPage.getByRole('button', { name: 'Menú de operaciones', exact: true }).click();
@@ -507,6 +510,7 @@ export async function verifyOperationsBrowser(context) {
     } finally { await downloadedReport.delete(); }
     mark('organizer participant-data access boundaries');
     const organizerPage = await open(organizer, { width: 1280, height: 900 }, 'Browser Corrected Participant');
+    equal(await organizerPage.locator('[data-console-identity] strong').textContent(), 'Organizador');
     await organizerPage.getByRole('button', { name: /Browser Corrected Participant/ }).click();
     const organizerSelection = organizerPage.getByRole('region', { name: 'Inscripción seleccionada', exact: true });
     await organizerSelection.getByText('Paquete', { exact: true }).waitFor();

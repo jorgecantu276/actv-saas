@@ -5,14 +5,16 @@ insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data,raw_app_me
  ('a1630000-0000-4000-8000-000000000001','export163-manager@example.invalid',now(),'{}','{}'),
  ('a1630000-0000-4000-8000-000000000002','export163-cashier@example.invalid',now(),'{}','{"actv_staff_identity":true}'),
  ('a1630000-0000-4000-8000-000000000003','export163-organizer@example.invalid',now(),'{}','{}'),
- ('a1630000-0000-4000-8000-000000000004','export163-runner@example.invalid',now(),'{}','{}');
+ ('a1630000-0000-4000-8000-000000000004','export163-runner@example.invalid',now(),'{}','{}'),
+ ('a1630000-0000-4000-8000-000000000005','export163-lead@example.invalid',now(),'{}','{}');
 insert into actv_payments.staff(user_id,role) values
- ('a1630000-0000-4000-8000-000000000001','manager'),('a1630000-0000-4000-8000-000000000002','cashier');
+ ('a1630000-0000-4000-8000-000000000001','manager'),('a1630000-0000-4000-8000-000000000002','cashier'),('a1630000-0000-4000-8000-000000000005','moderator');
 insert into public.eventos(id,nombre_carrera,fecha,organizador,distancia,precio_1) values
  ('b1630000-0000-4000-8000-000000000001','Export fixture race',current_date,'ACTV','5K',180),
  ('b1630000-0000-4000-8000-000000000002','Export fixture unrelated race',current_date,'ACTV','5K',180);
 insert into actv_payments.staff_events(user_id,event_id) values
- ('a1630000-0000-4000-8000-000000000002','b1630000-0000-4000-8000-000000000001');
+ ('a1630000-0000-4000-8000-000000000002','b1630000-0000-4000-8000-000000000001'),
+ ('a1630000-0000-4000-8000-000000000005','b1630000-0000-4000-8000-000000000001');
 insert into actv_payments.organizers(id,name) values ('c1630000-0000-4000-8000-000000000001','Export fixture organizer');
 insert into actv_payments.members(organizer_id,user_id) values
  ('c1630000-0000-4000-8000-000000000001','a1630000-0000-4000-8000-000000000003');
@@ -66,6 +68,8 @@ begin
   result:=public.actv_operations_export('clubs','Snapshot163 Alpha','mayor');
   assert (result->>'total')::int=2 and result#>>'{rows,0,nombre}'='Snapshot163 Alpha';
   assert (result#>>'{rows,0,total_atletas}')::int=210, 'actual club member count';
+  begin perform public.actv_operations_export('roster',p_event_id=>race); raise exception 'cashier detailed export'; exception when insufficient_privilege then null; end;
+  perform set_config('request.jwt.claim.sub','a1630000-0000-4000-8000-000000000005',true);
   foreach direction in array array['folio_asc','folio_desc','fecha_asc','fecha_desc','nombre_asc','nombre_desc'] loop
     result:=public.actv_operations_export('roster','EXP-',direction,p_event_id=>race);
     expected:=(public.actv_operations_roster(race,'EXP-',0,100,'all',direction)->'rows')

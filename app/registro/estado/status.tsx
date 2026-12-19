@@ -220,6 +220,7 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
                   <button data-actv-command="text" className={styles.textButton} type="button" disabled={checking} onClick={() => { setChecking(true); setError(''); setPollRound(round => round + 1); }}>{checking ? 'Consultando…' : 'Actualizar estado'}</button>
                 </div>
                 <CopyText label="Copiar enlace privado del pedido" copied="Enlace privado copiado." value={statusLink} />
+                <Link data-actv-nav-item="tabs" href="/mi-actv?pedidos=1#pedidos" className={styles.textButton}>Vincular este pedido en Mi ACTV</Link>
                 <small>{order.folios.length > 1 ? 'Comparte solo el folio de cada persona. El enlace privado muestra todo el pedido.' : 'Guarda este enlace en un lugar privado para consultar el estado y el comprobante.'}</small>
               </div>
             </section>
@@ -228,7 +229,7 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
           <div className={styles.statePanel}>
             {!order && error && <p role="alert" className={styles.error}>{error}</p>}
             {!order && !error && <p role="status">Consultando el estado del pedido…</p>}
-            {needsRecovery && <p>Usa el enlace privado original o entra a Mi ACTV con el correo que utilizaste para pagar. Desde Pedidos en línea puedes abrir el pedido y consultar su estado, sin pagar de nuevo.</p>}
+            {needsRecovery && <p>Usa el enlace privado original. Si vinculaste el pedido a Mi ACTV, allí podrás consultar su estado. Si perdiste el enlace, pide asistencia a ACTV con tu comprobante de pago.</p>}
             {order && !eventCanceled && (
               <p>
                 {order.status === 'pending'
