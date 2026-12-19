@@ -88,31 +88,49 @@ async function waitForRestSchema(context, identity) {
   const serviceRequired = ['actv_evidence_adopt_legacy', 'actv_sale_receipt', 'actv_staff_recent_orders',
     'actv_registration_record', 'actv_correct_registration', 'actv_operations_roster', 'actv_operations_clubs',
     'actv_my_participant_links','actv_participant_refund_detail','actv_transition_event','actv_correct_attendance',
-    'actv_operations_athletes_page','actv_public_community_calendar','actv_pending_quote_requests','actv_save_community_event','actv_operations_export','actv_quote_inbox','actv_set_quote_request_archived','actv_quote_history','actv_public_privacy_policy', 'actv_public_capture_status', 'actv_queue_bound_mp_direct_notice', 'actv_operational_health', 'actv_note_mp_submission_outcome'];
-  const authenticatedRequired = ['actv_admin_privacy_policy','actv_save_privacy_policy','actv_legacy_financial_summary','actv_quote_followup','actv_set_quote_followup','actv_quote_history','actv_set_online_relay'];
+    'actv_operations_athletes_page','actv_public_community_calendar','actv_pending_quote_requests','actv_save_community_event','actv_quote_inbox','actv_set_quote_request_archived','actv_quote_history','actv_public_privacy_policy', 'actv_public_capture_status', 'actv_queue_bound_mp_direct_notice', 'actv_operational_health', 'actv_note_mp_submission_outcome'];
+  const authenticatedRequired = ['actv_admin_privacy_policy','actv_save_privacy_policy','actv_legacy_financial_summary',
+    'actv_quote_followup','actv_set_quote_followup','actv_quote_history','actv_set_online_relay','actv_operations_export',
+    'actv_payment_incident_page','actv_correct_kit_delivery','actv_pilot_online_status','actv_staff_order_review',
+    'actv_claim_online_order','actv_manager_link_online_order','actv_manager_correct_participant_owner'];
   const localClient = createClient(context.apiUrl, context.anonKey, {auth:{persistSession:false,autoRefreshToken:false}});
   const {data,error} = await localClient.auth.signInWithPassword({email:identity.email,password:identity.password});
   assert.equal(error,null,'Synthetic authenticated schema probe sign-in');
   assert(data.session?.access_token,'Missing synthetic authenticated schema token');
-  const deadline = Date.now() + 30000;
-  let missingService = serviceRequired;
-  let missingAuthenticated = authenticatedRequired;
+  const deadline = Date.now() + 60_000;
+  let service = { absent: serviceRequired, diagnostic: 'not attempted' };
+  let authenticated = { absent: authenticatedRequired, diagnostic: 'not attempted' };
   async function missing(key, token, required) {
-    const response = await fetch(context.apiUrl + '/rest/v1/', {headers:{apikey:key,authorization:'Bearer '+token},
-      signal:AbortSignal.timeout(Math.min(3000,Math.max(1,deadline-Date.now())))}).catch(()=>null);
-    if (!response?.ok) return required;
-    const schema = await response.json();
-    return required.filter(name=>!schema.paths?.['/rpc/'+name]);
+    try {
+      const response = await fetch(context.apiUrl + '/rest/v1/', {
+        headers:{apikey:key,authorization:'Bearer '+token,accept:'application/openapi+json'},
+        signal:AbortSignal.timeout(Math.min(7000,Math.max(1,deadline-Date.now()))),
+      });
+      let schema;
+      try { schema = await response.json(); }
+      catch { return { absent: required, diagnostic: 'HTTP '+response.status+' invalid or unavailable JSON' }; }
+      if (!response.ok) {
+        const code = typeof schema?.code === 'string' && /^[A-Z0-9]{2,16}$/.test(schema.code) ? ' code '+schema.code : '';
+        return { absent: required, diagnostic: 'HTTP '+response.status+code };
+      }
+      const paths = schema?.paths && typeof schema.paths === 'object' ? schema.paths : {};
+      return { absent: required.filter(name=>!paths['/rpc/'+name]),
+        diagnostic: 'HTTP '+response.status+' paths '+Object.keys(paths).length };
+    } catch(error) {
+      const category = ['TimeoutError','AbortError','TypeError'].includes(error?.name) ? error.name : 'request error';
+      return { absent: required, diagnostic: category };
+    }
   }
   while (Date.now()<deadline) {
-    [missingService,missingAuthenticated] = await Promise.all([
+    [service,authenticated] = await Promise.all([
       missing(context.serviceKey,context.serviceKey,serviceRequired),
       missing(context.anonKey,data.session.access_token,authenticatedRequired),
     ]);
-    if (!missingService.length && !missingAuthenticated.length) return;
+    if (!service.absent.length && !authenticated.absent.length) return;
     await new Promise(resolve=>setTimeout(resolve,250));
   }
-  throw Error('Local REST schema did not become ready. Service: '+missingService.join(', ')+'; authenticated: '+missingAuthenticated.join(', '));
+  throw Error('Local REST schema did not become ready. Service ('+service.diagnostic+'): '+service.absent.join(', ')+
+    '; authenticated ('+authenticated.diagnostic+'): '+authenticated.absent.join(', '));
 }
 
 async function schemaFingerprint(db) {

@@ -123,12 +123,12 @@ select set_config('request.jwt.claim.sub','a1800000-0000-4000-8000-000000000001'
 do $$ declare h jsonb; q jsonb; begin
   h:=public.actv_payment_health(false);
   q:=h->'backlog_queue'->'orders';
-  assert public.actv_payment_health(false,0,1)->'backlog_queue'->>'total'=h->'backlog_queue'->>'total';
-  assert jsonb_array_length(public.actv_payment_health(false,0,1)->'backlog_queue'->'orders')=1;
-  assert public.actv_payment_health(false,1,1)->'backlog_queue'->'orders'->0->>'order_id'=q->1->>'order_id';
-  assert public.actv_payment_health(false,0,1)->'cash_custody' ? 'prepared_refunds';
+  assert public.actv_payment_incident_page(false,0,1)->'backlog_queue'->>'total'=h->'backlog_queue'->>'total';
+  assert jsonb_array_length(public.actv_payment_incident_page(false,0,1)->'backlog_queue'->'orders')=1;
+  assert public.actv_payment_incident_page(false,1,1)->'backlog_queue'->'orders'->0->>'order_id'=q->1->>'order_id';
+  assert public.actv_payment_incident_page(false,0,1)->'cash_custody' ? 'prepared_refunds';
   begin
-    perform public.actv_payment_health(false,0,101); raise exception 'Unbounded incident page';
+    perform public.actv_payment_incident_page(false,0,101); raise exception 'Unbounded incident page';
   exception when invalid_parameter_value then null; end;
   assert jsonb_array_length(q)<=20;
   assert (select count(*) from jsonb_array_elements(q) x join expected_health_queue e on e.order_id=(x->>'order_id')::uuid)=3;
@@ -147,6 +147,8 @@ end $$;
 select set_config('request.jwt.claim.sub','a1800000-0000-4000-8000-000000000002',true);
 do $$ begin
   begin perform public.actv_payment_health(false); raise exception 'Ordinary account managed payment queue';
+  exception when insufficient_privilege then null; end;
+  begin perform public.actv_payment_incident_page(false,0,20); raise exception 'Ordinary account managed paginated payment queue';
   exception when insufficient_privilege then null; end;
 end $$;
 reset role;

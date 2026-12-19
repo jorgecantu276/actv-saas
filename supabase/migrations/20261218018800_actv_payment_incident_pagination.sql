@@ -103,7 +103,7 @@ $$;
 
 
 -- Add only the order context needed to distinguish incidents. Amount is the original requested amount in minor units.
-create or replace function public.actv_payment_health(p_live_mode boolean,p_offset integer,p_limit integer)
+create or replace function public.actv_payment_incident_page(p_live_mode boolean,p_offset integer,p_limit integer)
 returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare v_queue jsonb;
 begin
@@ -153,12 +153,12 @@ begin
         join actv_payments.orders o on o.id=r.order_id
         where o.live_mode=p_live_mode and r.status in ('requested','pending','requires_action'))));
 end $$;
-revoke all on function public.actv_payment_health(boolean,integer,integer) from public,anon,authenticated,service_role;
-grant execute on function public.actv_payment_health(boolean,integer,integer) to authenticated;
+revoke all on function public.actv_payment_incident_page(boolean,integer,integer) from public,anon,authenticated,service_role;
+grant execute on function public.actv_payment_incident_page(boolean,integer,integer) to authenticated;
 
 create or replace function public.actv_payment_health(p_live_mode boolean)
 returns jsonb language sql stable security definer set search_path='' as $$
-  select public.actv_payment_health(p_live_mode,0,20)
+  select public.actv_payment_incident_page(p_live_mode,0,20)
 $$;
 notify pgrst,'reload schema';
 commit;

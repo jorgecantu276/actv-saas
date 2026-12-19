@@ -718,7 +718,7 @@ function HealthPanel({ liveMode, disabled, onInspect }: {
       if (busy || controller.signal.aborted || document.visibilityState === 'hidden') return;
       busy = true;
       try {
-        const { data, error } = await supabase.rpc('actv_payment_health', { p_live_mode: liveMode, p_offset: offset, p_limit: pageSize })
+        const { data, error } = await supabase.rpc('actv_payment_incident_page', { p_live_mode: liveMode, p_offset: offset, p_limit: pageSize })
           .abortSignal(controller.signal);
         if (controller.signal.aborted) return;
         setError(Boolean(error || !data));
