@@ -96,7 +96,7 @@ async function authenticate(client, credentials, expectedId, expectedEmail) {
   assert(data.user.email_confirmed_at, 'Verified identity must be email-confirmed');
 }
 
-export async function verifyAuthMailContracts(context) {
+export async function verifyAuthMailContracts(context, retained) {
   const apiOrigin = ownedOrigin(context.apiUrl);
   const mailOrigin = ownedOrigin(context.mailUrl);
   assert.notEqual(apiOrigin, mailOrigin, 'Mail sink and Auth must have distinct owned ports');
@@ -158,6 +158,48 @@ export async function verifyAuthMailContracts(context) {
   assert.equal(existing.rowCount, 1);
   assert.equal(existing.rows[0].id, pending.rows[0].id, 'Login created or substituted an existing identity');
 
+  // Manager provisioning reserves the identity with an unknown password and
+  // requires its holder to verify their mailbox before operational activation.
+  const staffEmail = newMail('unconfirmed-staff');
+  const staffCallback = appOrigin + '/operaciones';
+  const staffAccount = await admin.auth.admin.createUser({
+    email: staffEmail, password: randomUUID().replaceAll('-', '') + randomUUID().replaceAll('-', ''),
+    email_confirm: false, app_metadata: { actv_staff_identity: true },
+    user_metadata: { nombre_completo: 'Synthetic pending staff', telefono: '8685550100' },
+  });
+  assert(!staffAccount.error && staffAccount.data.user?.id, 'Reserved staff identity creation failed');
+  const staffId = staffAccount.data.user.id;
+  const manager = visitor();
+  const managerLogin = await manager.auth.signInWithPassword({ email: retained.manager.email, password: retained.manager.password });
+  assert(!managerLogin.error, 'Staff activation manager session required');
+  const staffAccess = { p_user: staffId, p_name: 'Synthetic pending staff', p_phone: '8685550100',
+    p_role: 'Cajero', p_events: [retained.race], p_active: true };
+  const denied = await manager.rpc('actv_set_staff_access', staffAccess);
+  assert.equal(denied.error?.code, '22023', 'Unconfirmed staff must not receive an operational role');
+  assert.equal((await context.db.query('select email_confirmed_at from auth.users where id=$1', [staffId])).rows[0].email_confirmed_at, null);
+  const staffMessages = new Set((await messagesFor(mailOrigin, staffEmail)).map(row => row.ID));
+  assert.equal(staffMessages.size, 0, 'Reserving staff must leave mailbox verification to the holder');
+  const staff = visitor();
+  const staffLinkRequest = await staff.auth.signInWithOtp({
+    email: staffEmail, options: { shouldCreateUser: false, emailRedirectTo: staffCallback },
+  });
+  assert(!staffLinkRequest.error && !staffLinkRequest.data.session, 'Prepared staff must obtain access through their mailbox');
+  const staffLink = await verifyLink({ mailOrigin, apiOrigin, email: staffEmail, previousIds: staffMessages,
+    callback: staffCallback, expectedTypes: ['signup','magiclink'] });
+  await authenticate(staff, staffLink.credentials, staffId, staffEmail);
+  const beforeActivation = await staff.rpc('actv_operations_context');
+  assert(!beforeActivation.error && !beforeActivation.data.staff, 'Mailbox confirmation alone must not grant staff privileges');
+  const activated = await manager.rpc('actv_set_staff_access', staffAccess);
+  assert(!activated.error && activated.data.active === true, 'Confirmed staff identity could not be activated');
+  const activeContext = await staff.rpc('actv_operations_context');
+  assert(!activeContext.error && activeContext.data.staff && activeContext.data.staff_label === 'Cajero');
+  const work = await staff.rpc('actv_can_work_event', { p_event_id: retained.race });
+  assert(!work.error && work.data === true, 'Activated staff cannot work at the assigned race');
+  const managerPasswordTarget = await manager.rpc('actv_staff_password_target', { p_user: staffId });
+  assert.equal(managerPasswordTarget.error?.code, '42501', 'Manager must not replace the holder credentials');
+  const deactivated = await manager.rpc('actv_set_staff_access', { ...staffAccess, p_active: false });
+  assert(!deactivated.error && deactivated.data.active === false, 'Synthetic staff fixture could not be revoked');
+
   // Verify the same recovery callback that the ACTV form requests.
   // No hosted SMTP is involved.
   const account = await admin.auth.admin.createUser({ email: recoveryEmail, password, email_confirm: true });
@@ -180,6 +222,7 @@ export async function verifyAuthMailContracts(context) {
 
   return { localMailSink: true, noAccountFromLogin: true, signupConfirmation: true, singleUseLink: true,
     existingMagicLink: true, exactReturnPaths: true, recipientScoped: true, passwordRecoveryPrimitive: true,
+    staffMailboxProofBeforeActivation: true, staffManagerCredentialResetDenied: true,
     hostedMailQualified: false };
 }
 
