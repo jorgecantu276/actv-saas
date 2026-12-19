@@ -345,7 +345,7 @@ export async function verifyOperationsBrowser(context) {
     await calendarStation.click();
     const editor = managerPage.getByRole('region', { name: 'Editor del calendario comunitario', exact: true });
     const calendarSearch = editor.getByRole('searchbox', { name: 'Buscar por carrera, organizador o fecha', exact: true });
-    const flyerFilter = editor.getByLabel('Flyers', { exact: true });
+    const flyerFilter = editor.getByRole('combobox', { name: 'Flyers', exact: true });
     await calendarSearch.fill(flyerPrefix);
     await editor.getByText('2 carreras', { exact: true }).waitFor();
     const missingButton = editor.getByRole('button', { name: 'Editar ' + withoutFlyer, exact: true });
