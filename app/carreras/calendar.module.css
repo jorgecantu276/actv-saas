@@ -239,3 +239,39 @@
 .communityRace[data-multiple-registrations] .communityActions { grid-column: 2 / -1; }
 .communityOptions a { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .communityOptions a svg { flex: none; }
+
+
+.calendarHeading { background: #fdd94a; color: #171717; padding-block: clamp(1.1rem,3vw,2.5rem); }
+.calendarHeading p { font-size: .8rem; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; margin-bottom: .3rem; }
+.calendarHeading h1 { font: 850 clamp(2rem,4vw,3.6rem)/1.04 var(--actv-ui); letter-spacing: -.05em; }
+.calendarHeading div > div { margin-top: .5rem; font-size: 1rem; line-height: 1.45; }
+.registrationBand { background: #f7f5ef; color: #171717; --actv-neutral: #4c4c4c; --actv-rule: #d9d5cb; }
+.registrationBand :focus-visible { outline-color: #29467c; }
+.calendarFilters { padding-block: 1rem .7rem; }
+.calendarNav a { font-weight: 700; }
+.calendarNav a:hover { text-decoration-color: #171717; }
+.upcoming { display: block; padding-block: 1.1rem 2rem; }
+.registrationIntro h2 { font: 800 clamp(1.5rem,2.65vw,2.35rem)/1.1 var(--actv-ui); letter-spacing: -.04em; max-width: none; }
+.registrationIntro p { max-width: 65ch; margin-block: .4rem .7rem; }
+.registrationList { border-top: 0; }
+.registrationList::before { display: none; }
+.month ul { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .75rem; padding-top: .6rem; }
+.month h3 { border-bottom: 0; }
+.race { background: #fff; border: 1px solid #d9d5cb; border-radius: 10px; padding: .85rem; grid-template-columns: 3.1rem minmax(0,1fr); min-height: 128px; }
+.raceDetails h4 { font-size: clamp(1.08rem,1.7vw,1.35rem); }
+.date { color: #171717; }
+.date span[aria-hidden] { font-size: 2.1rem; }
+.date small { color: #555; }
+.raceDetails .availability { display: inline-block; font-weight: 700; padding: .22rem .55rem; border-radius: 5px; background: #efede5; color: #3e3e3e; }
+.raceAction { grid-column: 2; min-inline-size: 0; }
+.inlineAction { color: #171717; }
+@media (max-width: 720px) { .month ul { grid-template-columns: 1fr; } .race { min-height: 0; } }
+@media (max-width: 720px) {
+ .calendarHeading { padding-block: .9rem 1rem; }
+ .calendarHeading h1 { font-size: clamp(1.75rem,7vw,2.2rem); }
+ .calendarNav { gap: .1rem .65rem; }
+ .calendarNav a { font-size: .82rem; min-height: 40px; }
+ .registrationIntro p { font-size: .9rem; }
+ .registrationList .count { padding-block: .2rem; }
+ .month h3 { padding-block: .3rem; }
+}

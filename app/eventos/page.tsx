@@ -3,15 +3,14 @@ import type { Metadata } from 'next';
 import { editorialMetadata } from '@/lib/public-discovery';
 import { Suspense } from 'react';
 import { ArrowDown, ArrowRight, ArrowUpRight } from 'lucide-react';
-import { EditorialCover } from '../_pagos/editorial-cover';
 import { EditorialClose } from '../_pagos/editorial-passage';
-import { eventPhotos } from '../_pagos/race-photography';
 import { PublicSite } from '../_pagos/public-site';
 import { PublishedPhoto } from '../_pagos/published-photo';
 import layout from '../_pagos/public-site.module.css';
 import { wordpressPaths, wordpressSite } from '../inicio/wordpress-content';
 import { loadPublishedEvents } from './published-events';
 import styles from './events.module.css';
+import { ResultsDirectory } from './results-directory';
 
 export const metadata: Metadata = editorialMetadata('/eventos', 'Eventos | ACTV', 'Explora crónicas, fotografías y resultados de carreras de la comunidad ACTV.');
 
@@ -46,6 +45,13 @@ function EventStory({ event, featured = false, showPhoto = true }: { event: Publ
 async function EventsContent() {
   const [latest, ...archive] = await loadPublishedEvents();
   return (<>
+      <section id="resultados" className={layout.wrap + ' ' + styles.resultDirectory} aria-labelledby="event-results-title">
+        <div><h2 id="event-results-title">Resultados y fotos</h2>
+          <p>Busca tu carrera en el archivo o consulta los tiempos oficiales de nuestro proveedor.</p>
+        </div>
+        <a data-actv-command="secondary" href="https://www.mitiempochip.com/">Mi Tiempo Chip <ArrowUpRight size={17} aria-hidden="true" /></a>
+        <ResultsDirectory events={[latest, ...archive].filter(event => event && (event.resultsHref || event.galleryHref)).map(event => ({ href: event.href, title: event.title, date: event.date, resultsHref: event.resultsHref ?? undefined, galleryHref: event.galleryHref ?? undefined }))} />
+      </section>
       <div className={styles.featureBand}>
         <div className={layout.wrap}>
           <nav className={styles.eventNav} aria-label="Explorar ACTV">
@@ -85,14 +91,14 @@ async function EventsContent() {
 export default function EventsPage() {
   return (
     <PublicSite editorial compact active="/eventos">
-      <EditorialCover title="Eventos" eyebrow="Crónicas, fotos y resultados" photos={eventPhotos}>
-        <a className={layout.coverLink} href="#ultimos-eventos">Últimos eventos <ArrowDown size={16} aria-hidden="true" /></a>
-      </EditorialCover>
+      <header className={styles.eventsHeading}><div className={layout.wrap}>
+        <p>La comunidad ACTV</p><h1>Eventos y crónicas</h1>
+        <div>Revive tus carreras, encuentra tus fotos y consulta tus resultados.</div>
+      </div></header>
       <Suspense fallback={<div id="ultimos-eventos" className={layout.wrap}><p className={layout.note} role="status">Consultando crónicas…</p></div>}>
         <EventsContent />
       </Suspense>
-      <EditorialClose title="Resultados" id="resultados" headingId="event-results-title">
-        <a className={styles.directoryLink} href="https://www.mitiempochip.com/">Consultar en Mi Tiempo Chip <ArrowUpRight size={20} aria-hidden="true" /></a>
+      <EditorialClose title="Más carreras" headingId="events-next-title">
         <Link className={styles.directoryLink} href="/carreras">Calendario <ArrowRight size={20} aria-hidden="true" /></Link>
         <a className={styles.directoryLink} href={wordpressSite + wordpressPaths.archive}>Ver archivo original <ArrowUpRight size={20} aria-hidden="true" /></a>
       </EditorialClose>

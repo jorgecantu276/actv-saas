@@ -374,3 +374,20 @@
   .runnerRecords [data-runner-folio] { grid-template-columns: minmax(0, 1fr) minmax(11rem, .42fr) minmax(0, 13rem); }
   .site .runnerBanner .sectionNav a { font-size: .95rem; min-height: 48px; }
 }
+
+
+.dashboardOverview { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .8rem; margin-bottom: 1.1rem; }
+.dashboardOverview > a { display: grid; gap: .55rem; min-width: 0; padding: 1rem; border-radius: 12px; border: 1px solid #d9d5cb; background: white; color: #171717; }
+.dashboardOverview > a:nth-child(2) { background: #fdd94a; border-color: #fdd94a; }
+.dashboardOverview > a > span { display: flex; align-items: center; gap: .35rem; font-size: .87rem; font-weight: 700; }
+.dashboardOverview strong { font: 800 clamp(1.2rem,2.4vw,1.75rem)/1.15 var(--actv-ui); overflow-wrap: anywhere; }
+.dashboardOverview > a:hover { text-decoration: underline; }
+@media (max-width: 520px) { .dashboardOverview { grid-template-columns: 1fr; } }
+.shareComposer { width: min(100%, 28rem); padding-block: .25rem; }
+.shareComposer summary { min-height: 44px; display: flex; align-items: center; font-weight: 750; text-decoration: underline; cursor: pointer; }
+.shareComposer > div { padding: .75rem; background: white; border-radius: 8px; }
+.runnerBanner .runnerBannerCopy { padding-block: 1.1rem .7rem; }
+.site .runnerBanner .runnerTitle { font-size: clamp(2.2rem,4vw,3.5rem); }
+.site .runnerBanner { min-height: 0; }
+.runnerRecords { padding-block-start: 1.25rem; }
+.passportHero, .passportHero .passportPhoto { border-radius: 10px; }

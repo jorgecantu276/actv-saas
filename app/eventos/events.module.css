@@ -177,3 +177,27 @@
   .highlights { grid-template-columns: minmax(0, 1fr); }
   .list .story:has(.storyPhoto) { grid-template-columns: minmax(0, 1fr) clamp(5.5rem, 27vw, 9rem); gap: .65rem .8rem; }
 }
+
+
+.eventsHeading { background: #fdd94a; color: #171717; padding-block: clamp(1.1rem,3vw,2.5rem); }
+.eventsHeading p { font-size: .8rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; margin-bottom: .35rem; }
+.eventsHeading h1 { font: 850 clamp(2rem,4vw,3.6rem)/1.04 var(--actv-ui); letter-spacing: -.05em; }
+.eventsHeading div > div { margin-top: .5rem; }
+.resultDirectory { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .75rem; padding-block: 1.3rem 2rem; scroll-margin-top: calc(var(--actv-compact-masthead,0px) + 1rem); }
+.resultDirectory h2 { font: 800 clamp(1.5rem,2.5vw,2.25rem)/1.1 var(--actv-ui); letter-spacing: -.04em; }
+.resultDirectory p { color: #555; line-height: 1.5; margin-top: .35rem; }
+.resultDirectory ul { grid-column: 1/-1; border: 1px solid #d9d5cb; border-radius: 10px; background: #fff; padding-inline: 1rem; }
+.resultDirectory li { display: grid; grid-template-columns: minmax(90px,.4fr) minmax(0,1.2fr) auto; gap: .6rem; align-items: center; padding-block: .65rem; }
+.resultDirectory li + li { border-top: 1px solid #d9d5cb; }
+.resultDirectory li span { color: #555; font-size: .85rem; }
+.resultDirectory li strong { overflow-wrap: anywhere; font-size: .95rem; }
+.resultDirectory li > div { display: flex; flex-wrap: wrap; gap: .7rem; }
+.resultDirectory li a { display: inline-flex; align-items: center; gap: .3rem; min-height: 44px; font-size: .85rem; font-weight: 750; text-decoration: underline; }
+.featureHeading h2 { font-size: clamp(1.7rem,3vw,2.6rem); }
+.feature .storyCopy h3 { font-size: clamp(1.5rem,2.8vw,2.35rem); }
+@media (max-width: 700px) { .resultDirectory { grid-template-columns: 1fr; } .resultDirectory li { grid-template-columns: 1fr; gap: .25rem; } }
+.resultSearch { grid-column: 1/-1; max-width: 36rem; display: grid; gap: .35rem; }
+.resultSearch label { font-weight: 750; font-size: .9rem; }
+.resultSearch > div { display: flex; align-items: center; gap: .55rem; }
+.resultSearch input { flex: 1; width: 100%; min-width: 0; }
+.resultDirectory .resultCount { grid-column: 1/-1; margin: 0; font-size: .85rem; color: #555; }

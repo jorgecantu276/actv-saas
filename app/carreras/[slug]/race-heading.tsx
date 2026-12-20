@@ -5,17 +5,19 @@ import { actvPhotography, type EditorialPhoto } from '../../_pagos/race-photogra
 import layout from '../../_pagos/public-site.module.css';
 import styles from '../../_pagos/race-journey.module.css';
 
-export function RaceHeading({ title, meta, compact = false, eyebrow, action, children }: {
-  title: string; meta?: ReactNode; compact?: boolean; eyebrow?: string; action?: ReactNode; children: ReactNode;
+export function RaceHeading({ title, meta, compact = false, eyebrow, action, photo, children }: {
+  title: string; meta?: ReactNode; compact?: boolean; eyebrow?: string; action?: ReactNode; photo?: {src: string; alt: string}; children: ReactNode;
 }) {
   return <header className={styles.raceDetailHeading} data-checkout-heading={compact || undefined}>
     <div className={layout.wrap}>
       <nav className={styles.raceDetailNav} aria-label={compact ? 'Navegación de inscripción' : 'Información de la carrera'}>{children}</nav>
-      <div className={styles.raceDetailTitle}>
+      <div className={styles.raceHeadingGrid} data-has-photo={Boolean(photo) || undefined}><div className={styles.raceDetailTitle}>
         {eyebrow && <p className={styles.raceDetailEyebrow}>{eyebrow}</p>}
         <h1>{title}</h1>
         {meta && <p className={layout.meta}>{meta}</p>}
         {action && <div className={styles.raceHeadingAction}>{action}</div>}
+      </div>
+      {photo && <RacePhoto src={photo.src} alt={photo.alt} fallback={actvPhotography.startingLine} preservePortrait className={styles.eventPoster} sizes="(max-width: 700px) 92vw, 36vw" />}
       </div>
     </div>
   </header>;

@@ -130,8 +130,15 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
   const EntryHeading = audience === 'organizer' ? 'h1' : 'h2';
   const content = (
       <div className={styles.layout} data-window-heading>
-        {audience === 'runner' && <RacePhoto fallback={actvPhotography.runners} editorialMotion
-          className={styles.imagePanel} sizes="(max-width: 760px) 92vw, (max-width: 1450px) 44vw, 670px" />}
+        {audience === 'runner' && <aside className={styles.runnerBenefits} aria-label="Tu espacio de corredor">
+          <RacePhoto fallback={actvPhotography.podium}
+            className={styles.imagePanel} sizes="(max-width: 760px) 92vw, (max-width: 1450px) 44vw, 670px" />
+          <div><h2>Cada carrera cuenta.</h2><ul>
+            <li>Todos tus folios y próximas carreras en un lugar.</li>
+            <li>Tu pasaporte personal de asistencias confirmadas.</li>
+            <li>Comparte tus momentos con quien tú decidas.</li>
+          </ul></div>
+        </aside>}
         <section className={styles.formPanel} aria-labelledby="account-entry-title">
           <div className={styles.formInner}>
             {audience === 'runner' && <div className={styles.switcher} data-actv-selection role="group" aria-label="Acceso a tu cuenta">
@@ -161,7 +168,7 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
                   : 'Te enviaremos un enlace de acceso al correo de tu cuenta.'}</p>
                 {audience === 'runner' && <p>{hasInvitation
                   ? 'Entra con el correo de la invitación. Encontrarás el folio en Invitaciones.'
-                  : 'Vincula un pedido con su enlace privado original o acepta la invitación de tu folio.'}</p>}
+                  : '¿Buscas un folio? Entra para consultar tus pedidos e invitaciones.'}</p>}
                 <p><Link href="/privacidad" target="_blank" rel="noopener noreferrer" className="underline">Aviso de privacidad y derechos ARCO</Link></p>
                 {mode==='signup' && privacyAllowed===false && <p className={styles.error} role="status">Por el momento no podemos crear cuentas nuevas. Si ya tienes una cuenta, puedes iniciar sesión.</p>}
                 {mode==='signup' && privacyAllowed===null && <p role="status">Comprobando disponibilidad…</p>}
@@ -211,7 +218,7 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
   return <PublicSite editorial compact runner task
     active={returnPath} actions={otherAccess}>
     <div data-actv-role={audience} className={styles.surface + ' ' + styles.accountEntry}>
-      <header className={styles.accountEntryHeading}><h1>{returnPath.includes('pedidos=1') ? 'Mis pedidos' : 'Mi ACTV'}</h1></header>
+      <header className={styles.accountEntryHeading}><h1>{returnPath.includes('pedidos=1') ? 'Mis pedidos' : 'Mi ACTV'}</h1><p>Tu espacio de corredor</p></header>
       {content}
     </div>
   </PublicSite>;

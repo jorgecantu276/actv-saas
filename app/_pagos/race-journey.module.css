@@ -846,3 +846,36 @@
   .checkoutPage .summaryTitle > span { font-size: .9rem; }
   .raceHeadingAction a { min-height: 54px; font-size: 1rem; }
 }
+
+
+.raceDetailHeading { background: #fdd94a; color: #171717; --actv-neutral: #383838; --actv-rule: #17171730; }
+.raceDetailHeading a:focus-visible { outline-color: #171717; }
+.raceDetailHeading[data-checkout-heading] { background: #f7f5ef; }
+.raceDetailTitle { padding-block: clamp(1rem,2.5vw,2.2rem); }
+.raceDetailTitle h1 { font-size: clamp(2.1rem,4.1vw,3.7rem); max-width: 26ch; }
+.raceDetailTitle .raceDetailEyebrow { color: #171717; }
+.raceHeadingGrid[data-has-photo] { display: grid; grid-template-columns: minmax(0,1.4fr) minmax(0,.8fr); gap: 1.25rem; align-items: center; }
+.eventPoster { position: relative; min-height: 230px; height: 100%; max-height: 350px; margin: 0; border-radius: 10px; overflow: hidden; background: #171717; }
+.eventPoster img { object-fit: cover; }
+.eventPoster[data-portrait] img { object-fit: contain; }
+.eventPoster figcaption { display: none; }
+.raceDecision { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 1.4rem; margin-top: .9rem; }
+.raceDecision strong { font-size: 1.1rem; }
+.raceDecision p { font-size: .9rem; margin-top: .25rem; }
+.raceDecision a[data-actv-command] { background: #171717; color: #fff; border-color: #171717; }
+.raceDecision a[data-actv-command]:hover { background: #303030; color: #fff; }
+.raceDetailBody .racePackages { margin-block-start: 1rem; }
+.raceDetailBody .racePackages h2 { font-size: clamp(1.5rem,2.6vw,2.35rem); }
+.raceDetailBody .workflowPanel { border-radius: 10px; border-left: 4px solid #977000; }
+.checkoutPage .summaryBody { background: #fff; border: 1px solid #d9d5cb; padding: 1rem; border-radius: 10px; }
+@media (max-width: 700px) {
+ .raceHeadingGrid[data-has-photo] { grid-template-columns: 1fr; gap: 0; padding-bottom: 1rem; }
+ .eventPoster { min-height: 0; aspect-ratio: 2/1; }
+ .raceDecision a[data-actv-command] { width: 100%; }
+}
+.raceShare { display: grid; gap: .3rem; }
+.raceShare button[data-actv-command] { border: 1px solid #171717; color: #171717; background: transparent; }
+.raceShare button[data-actv-command]:hover { background: #ffe994; }
+.raceShare label { display: grid; gap: .25rem; font-size: .8rem; }
+.raceShare input { min-width: 0; width: 100%; }
+@media (max-width: 700px) { .raceShare { width: 100%; } }

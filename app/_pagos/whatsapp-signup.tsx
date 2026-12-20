@@ -60,8 +60,9 @@ export function WhatsAppSignup() {
 
   return (
     <section id="novedades-whatsapp" className={styles.signup} aria-labelledby="whatsapp-signup-title">
-      <h2 id="whatsapp-signup-title">Suscríbete a nuestro canal oficial de WhatsApp y recibe las últimas noticias sobre las carreras</h2>
+      <h2 id="whatsapp-signup-title">Recibe novedades de ACTV por WhatsApp</h2>
       <form className={styles.form} onSubmit={submit} method="post" action="/api/whatsapp-signup" aria-busy={pending}>
+        <p>Registra tus datos para solicitar la suscripción y continuar al canal.</p>
         <p><a href="/privacidad" target="_blank" rel="noopener noreferrer" className="underline">Aviso de privacidad y derechos ARCO</a></p>
         {privacyAllowed===false && <p role="status" className={styles.feedback}>La suscripción no está disponible temporalmente. Consulta el aviso de privacidad.</p>}
         {privacyAllowed===null && ready && <p role="status">Comprobando disponibilidad…</p>}
@@ -82,7 +83,7 @@ export function WhatsAppSignup() {
             <input name="consent" type="checkbox" required /> Estoy de acuerdo en recibir información a través de WhatsApp
           </label>
           <button type="submit" data-actv-command="primary" disabled={pending}>
-            {pending ? 'Enviando…' : 'Suscribirme'} <ArrowRight size={16} aria-hidden="true" />
+            {pending ? 'Enviando…' : 'Solicitar suscripción'} <ArrowRight size={16} aria-hidden="true" />
           </button>
         </div>
         </fieldset>

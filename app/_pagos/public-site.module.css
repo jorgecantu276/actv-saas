@@ -39,7 +39,10 @@
 
 /* Layout and type scale from the standalone ACTV landing template. */
 .site.editorial {
-  --actv-ui: Arial, Helvetica, sans-serif;
+  --actv-ui: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  --actv-paper: #f7f5ef;
+  --actv-rule: #d9d5cb;
+  --actv-radius: 10px;
   --actv-december-display: var(--actv-ui);
   --actv-neutral: #4b4b4b;
   --actv-rule: #d2d2d2;
@@ -49,7 +52,7 @@
   font-family: var(--actv-ui);
 }
 
-.editorial [data-actv-command] { border-radius: 3px; }
+.editorial [data-actv-command] { border-radius: 6px; }
 .editorial .utilityLink {
   display: inline-flex;
   align-items: center;

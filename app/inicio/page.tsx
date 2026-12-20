@@ -5,7 +5,7 @@ import { editorialMetadata } from '@/lib/public-discovery';
 import { Suspense } from 'react';
 import { ArrowDown, ArrowRight, ArrowUpRight } from 'lucide-react';
 import { PublicSite, raceDate } from '../_pagos/public-site';
-import { actvPhotography, clubPhotos } from '../_pagos/race-photography';
+import { actvPhotography } from '../_pagos/race-photography';
 import { HomeHero } from './home-hero';
 import { loadHomeSchedule } from './home-schedule';
 import { openRegistrationOptions, registrationOptionLabel } from '../carreras/community-calendar';
@@ -62,9 +62,6 @@ export default function PublicHome() {
   const featuredStories = otherRaceStories.slice(0, 2);
   const moreStories = [...otherRaceStories.slice(featuredStories.length), ...additionalRaceArticles]
     .sort((first, second) => second.date.localeCompare(first.date));
-  const raceStory = otherRaceStories.find(story => story.image === actvPhotography.roadRunners.src) ?? otherRaceStories[0];
-  const currentArchive = featuredStories[0];
-
   return (
     <PublicSite editorial compact active="/inicio">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({
@@ -72,14 +69,7 @@ export default function PublicHome() {
         url: 'https://actv.mx/inicio', logo: 'https://actv.mx/icon-public.png',
         description: 'Carreras, clubes y comunidad corredora.',
       }) }} />
-      <HomeHero stories={[
-        { title: currentArchive.title, photo: { src: currentArchive.image, alt: currentArchive.alt, caption: currentArchive.title, position: '50% 50%' },
-          href: storyHref(currentArchive.path), label: 'Ver crónica' },
-        { title: raceStory.title, photo: { src: raceStory.image, alt: raceStory.alt, caption: raceStory.title, position: '50% 56%' },
-          href: storyHref(raceStory.path), label: 'Ver crónica' },
-        { title: 'Clubes de Matamoros', photo: clubPhotos[1],
-          href: '/clubs', label: 'Conocer los clubes' },
-      ]} />
+      <HomeHero />
 
       <section className={styles.schedule} aria-labelledby="home-schedule" data-editorial-reveal>
         <div className={layout.wrap + ' ' + styles.scheduleLayout}>
@@ -93,6 +83,16 @@ export default function PublicHome() {
           <Suspense fallback={<div className={styles.scheduleBoard}><p className={styles.scheduleEmpty} role="status">Consultando próximas fechas…</p></div>}>
             <ScheduleBoard />
           </Suspense>
+        </div>
+      </section>
+
+      <section className={styles.passportPromo} aria-labelledby="passport-promo-title">
+        <div className={layout.wrap + ' ' + styles.passportPromoInner}>
+          <div><p className={styles.campaignLocation}>Mi ACTV</p><h2 id="passport-promo-title">Cada carrera cuenta.</h2>
+            <p>Consulta tus folios, reúne tus asistencias confirmadas y comparte tu historia de carreras.</p>
+            <Link data-actv-command="primary" href="/mi-actv">Abrir mi pasaporte <ArrowRight size={18} aria-hidden="true" /></Link>
+          </div>
+          <Image src={actvPhotography.podium.src} alt={actvPhotography.podium.alt} width={680} height={440} sizes="(max-width: 760px) 100vw, 45vw" />
         </div>
       </section>
 

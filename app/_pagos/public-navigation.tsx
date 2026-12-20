@@ -9,7 +9,7 @@ const destinations = [
   { href: '/carreras', active: '/carreras', label: 'Calendario' },
   { href: '/eventos', active: '/eventos', label: 'Eventos' },
   { href: '/clubs', active: '/clubs', label: 'Clubes' },
-  { href: '/eventos#cronicas', active: '/cronicas', label: 'Crónicas' },
+  { href: '/eventos#resultados', active: '/resultados', label: 'Resultados' },
   { href: '/nosotros', active: '/nosotros', label: 'Nosotros' },
 ] as const;
 
@@ -17,7 +17,7 @@ export function PublicNavigation({ active, compact }: { active?: string; compact
   const menu = useRef<HTMLDetailsElement>(null);
   const links = destinations.filter(item => compact || item.active !== '/nosotros');
   const renderLinks = (close = false) => links.map(item => <Link key={item.href} href={item.href}
-    aria-current={active === item.active ? item.active === '/cronicas' ? 'location' : 'page' : undefined}
+    aria-current={active === item.active ? item.active === '/resultados' ? 'location' : 'page' : undefined}
     onNavigate={close ? () => { if (menu.current) menu.current.open = false; } : undefined}>{item.label}</Link>);
   return <>
     <nav className={styles.editorialNav} aria-label="Navegación principal">{renderLinks()}</nav>

@@ -16,6 +16,7 @@ import { actvPhotography } from '@/app/_pagos/race-photography';
 import styles from './runner-space.module.css';
 import ParticipantLinkRedeemer, { ParticipantInvitationInbox } from './participant-link';
 import { PendingOrders } from './pending-orders';
+import { DownloadAchievement } from '../logros/[slug]/share-achievement';
 
 type RunnerDashboard = { registrations: Registration[] };
 type PublishedRace = { eventId: string; slug: string };
@@ -183,6 +184,10 @@ function RunnerHistory({ email, liveMode, recoverOrders }: {
     </nav>
     </header>
     <div className={styles.runnerRecords}>
+    {dashboard && <div className={styles.dashboardOverview}>
+      <a href={upcoming.length ? "#inscripciones" : "/carreras"}><span>Próxima carrera</span><strong>{upcoming[0]?.event_name ?? 'Encuentra tu próxima meta'}</strong><span>{upcoming.length ? 'Consultar folios' : 'Ver calendario'} <ArrowRight size={16} aria-hidden="true" /></span></a>
+      <a href="#pasaporte"><span>Mi pasaporte</span><strong>{history.count} {history.count === 1 ? 'asistencia' : 'asistencias'}</strong><span>Ver mis logros <ArrowRight size={16} aria-hidden="true" /></span></a>
+    </div>}
     <ParticipantLinkRedeemer onLinked={retry}/>
     <section id="inscripciones" className={`${styles.historyPanel} ${styles.ticketPanel}`} aria-labelledby="runner-history-title" data-editorial-reveal>
       <div className={styles.sectionHeader}>
@@ -359,7 +364,7 @@ function RaceRow({ race, today, publishedSlug, onShareChange }: {
     {action && <div className={styles.sharePanel}>
       <p>{{
         publish: 'Cualquiera con el enlace podrá ver la carrera, la fecha y que asististe. Puedes desactivarlo después.',
-        revoke: 'El enlace dejará de mostrar tu asistencia aunque alguien ya lo haya guardado.',
+        revoke: 'El enlace dejará de mostrar tu asistencia. Las imágenes descargadas o publicadas fuera de ACTV seguirán allí.',
       }[action]}</p>
       <div className={styles.shareActions}>
         <button data-actv-command="primary" type="button" disabled={working} className={styles.primary} onClick={() => void applyAction()}>
@@ -425,10 +430,11 @@ function ShareLinks({ path, eventName, onRevoke }: { path: string; eventName: st
         <Clipboard size={16} aria-hidden="true" /> Copiar enlace
       </button>
       <Link data-actv-nav-item="tabs" href={path} target="_blank" rel="noopener noreferrer" className={styles.textButton}>
-        Ver página pública <ArrowUpRight size={15} aria-hidden="true" />
+        Vista previa <ArrowUpRight size={15} aria-hidden="true" />
       </Link>
       <button data-actv-command="danger" type="button" className={styles.textButton} onClick={onRevoke}>Desactivar enlace</button>
     </div>
+    <details className={styles.shareComposer}><summary>Crear imagen para redes</summary><DownloadAchievement slug={path.split('/').pop()!} /></details>
     {message && <p role="status" className={styles.shareNotice}><Check size={15} aria-hidden="true" />{message}</p>}
     {manualUrl && <input readOnly value={manualUrl} ref={field} aria-label="Enlace público del logro" />}
   </div>;

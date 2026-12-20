@@ -8,11 +8,13 @@ export function DownloadAchievement({ slug }: { slug: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
+  const [format, setFormat] = useState<'feed' | 'story'>('feed');
+  const imagePath = '/logros/' + encodeURIComponent(slug) + '/imagen/' + format;
   async function download() {
     setBusy(true);
     setError('');
     try {
-      const response = await fetch('/logros/' + encodeURIComponent(slug) + '/opengraph-image', { cache: 'no-store' });
+      const response = await fetch(imagePath, { cache: 'no-store' });
       if (response.status === 404) {
         setError('El logro ya no está disponible. Consulta tu pasaporte.');
         return;
@@ -21,7 +23,7 @@ export function DownloadAchievement({ slug }: { slug: string }) {
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement('a');
       link.href = url;
-      link.download = 'actv-logro.png';
+      link.download = 'actv-logro-' + format + '.png';
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -34,6 +36,17 @@ export function DownloadAchievement({ slug }: { slug: string }) {
   }
 
   return <div className={styles.shareControl}>
+    <label className={styles.formatLabel}>Formato de imagen
+      <select value={format} onChange={event => setFormat(event.target.value === 'story' ? 'story' : 'feed')} disabled={busy}>
+        <option value="feed">Publicación · 4:5</option><option value="story">Historia · 9:16</option>
+      </select>
+    </label>
+    <details className={styles.previewDetails}>
+      <summary>Previsualizar imagen</summary>
+      {/* The image is generated from the explicitly published achievement. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={imagePath} alt={'Vista previa de tu tarjeta de asistencia · ' + (format === 'story' ? 'historia' : 'publicación')} loading="lazy" />
+    </details>
     <button data-actv-command="primary" type="button" className={styles.shareButton} disabled={busy} onClick={() => void download()}>
       <Download size={17} aria-hidden="true" /> {busy ? 'Preparando imagen…' : 'Guardar imagen (PNG)'}
     </button>

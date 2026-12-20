@@ -11,12 +11,26 @@ import { RaceDetailPhoto, RaceHeading } from './race-heading';
 import layout from '../../_pagos/public-site.module.css';
 import styles from '../../_pagos/race-journey.module.css';
 import Checkout from './checkout';
+import { loadPublicRaces } from '../../_pagos/public-races';
 
-export const metadata: Metadata = {
-    title: 'Inscripciones en línea | ACTV',
-    referrer: 'no-referrer',
-    robots: { index: false, follow: false },
-};
+export async function generateMetadata({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ pago?: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  const base: Metadata = { title: 'Inscripciones en línea | ACTV', referrer: 'no-referrer', robots: { index: false, follow: false } };
+  if ((await searchParams).pago === 'retomar') return base;
+  const { races } = await loadPublicRaces();
+  const race = races.find(item => item.slug === slug);
+  const legacy = legacyRacePages.find(item => item.slug === slug);
+  if (!race && !legacy) return base;
+  const title = (race?.name ?? legacy?.title) + ' | ACTV';
+  const description = race ? [raceDate(race.date), race.distance, race.venue].filter(Boolean).join(' · ') : 'Consulta esta carrera en el archivo ACTV.';
+  const rawImage = race?.image_url ?? (legacy ? legacyRaceCoverage[legacy.slug]?.image : undefined);
+  const configured = URL.parse(process.env.ACTV_APP_URL ?? '');
+  const origin = configured?.protocol === 'https:' && !configured.username && !configured.password ? configured.origin : 'https://actv.mx';
+  const image = rawImage?.startsWith('/historico/') ? origin + rawImage : rawImage;
+  const imageUrl = image && URL.parse(image);
+  const images = imageUrl && imageUrl.protocol === 'https:' && !imageUrl.username && !imageUrl.password ? [imageUrl.href] : undefined;
+  return { ...base, title, description, openGraph: { title, description, type: 'website', ...(images && { images }) }, twitter: { card: 'summary_large_image', title, description, ...(images && { images }) } };
+}
 
 async function checkoutAvailability(slug: string) {
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -66,7 +80,8 @@ export default async function RaceCheckoutPage({ params, searchParams }: {
   return (
     <PublicSite editorial compact active="/carreras">
       <RaceHeading title={article?.title ?? legacyRace.title} eyebrow={availability === 'missing' ? 'Archivo de carreras ACTV' : undefined}
-        meta={coverage && <time dateTime={coverage.date}>{raceDate(coverage.date)}</time>}>
+        meta={coverage && <time dateTime={coverage.date}>{raceDate(coverage.date)}</time>}
+        action={<p>{availability === 'missing' ? 'Inscripción en línea no disponible' : 'Disponibilidad por confirmar'}</p>}>
         <Link className={layout.textLink} href="/carreras"><ArrowLeft size={16} aria-hidden="true" /> Calendario</Link>
         {coverage && <Link className={layout.textLink} href={storyHref(coverage.path)}>Ver crónica <ArrowUpRight size={16} aria-hidden="true" /></Link>}
         <Link className={layout.textLink} href="/mi-actv?pedidos=1#pedidos">Consultar un pedido</Link>

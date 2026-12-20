@@ -1,4 +1,3 @@
-import Image from 'next/image';
 import Link from '@/components/RouteLink';
 import RouteSearchForm from '@/components/RouteSearchForm';
 import { Suspense } from 'react';
@@ -9,9 +8,7 @@ import { PublicSite, raceDate } from '../_pagos/public-site';
 import { loadPublicRaces, type PublicRace } from '../_pagos/public-races';
 import { verifyPublicRegistration } from '../_pagos/public-registration';
 import { registrationClosed, registrationVerifierForRender, type RegistrationVerification } from '@/lib/public-registration-policy';
-import { EditorialCover } from '../_pagos/editorial-cover';
-import { EditorialClose, PassageHeading, PassagePhoto } from '../_pagos/editorial-passage';
-import { calendarPhotos, clubPhotos } from '../_pagos/race-photography';
+import { EditorialClose, PassageHeading } from '../_pagos/editorial-passage';
 import layout from '../_pagos/public-site.module.css';
 import styles from './calendar.module.css';
 import { PublishedCalendar } from './published-calendar-section';
@@ -194,7 +191,7 @@ async function CalendarContent({ searchParams }: { searchParams: Promise<{ q?: s
         <section id="upcoming-races" data-editorial-reveal className={layout.wrap + ' ' + styles.upcoming + (filtersActive && results.length === 0 ? ' ' + styles.compactRegistrations : '')} aria-labelledby="registration-title">
           <div className={styles.registrationIntro} data-editorial-enter>
             <h2 id="registration-title">Inscripciones ACTV</h2>
-            <p>Compra tu folio para las carreras con inscripción en línea abierta.</p>
+            <p>Consulta el estado de inscripción y los detalles de cada carrera.</p>
             <Suspense fallback={null}><CommunityRegistrationLink community={visibleCommunity} /></Suspense>
           </div>
           <div className={styles.registrationList} data-editorial-enter>
@@ -214,12 +211,6 @@ async function CalendarContent({ searchParams }: { searchParams: Promise<{ q?: s
             {community === 'legacy' ? 'Ver cartel original' : 'Ver cartel original de 2027'} <ArrowUpRight size={16} aria-hidden="true" />
           </a>
         </PassageHeading>
-        {!filtersActive && <div className={styles.communityPassage}>
-          <PassagePhoto compact>
-            <Image src={clubPhotos[2].src} alt={clubPhotos[2].alt} fill sizes="(max-width: 1450px) 92vw, 1340px" />
-          </PassagePhoto>
-          <p className={layout.wrap + ' ' + styles.photoCredit}>{clubPhotos[2].caption}</p>
-        </div>}
         <div className={layout.wrap + ' ' + styles.calendarDates}>
           <span id="calendario-2027" />
           <CommunityCalendar entries={Array.isArray(community) ? visibleMetadata : community} terms={terms} checks={communityChecks} flyers={flyers} />
@@ -240,11 +231,13 @@ async function CalendarContent({ searchParams }: { searchParams: Promise<{ q?: s
 export default function RacesPage({ searchParams }: { searchParams: Promise<{ q?: string | string[]; year?: string | string[] }> }) {
   return (
     <PublicSite editorial compact active="/carreras">
-      <EditorialCover title="Calendario de carreras" eyebrow="MATAMOROS Y ALREDEDORES" photos={calendarPhotos}>
-        <a className={layout.coverLink} href="#calendar-filters">
-          Consultar fechas <ArrowDown size={17} aria-hidden="true" />
-        </a>
-      </EditorialCover>
+      <header className={styles.calendarHeading}>
+        <div className={layout.wrap}>
+          <p>Matamoros y alrededores</p>
+          <h1>Calendario de carreras</h1>
+          <div>Encuentra fechas, distancias y carreras con inscripción en línea.</div>
+        </div>
+      </header>
 
       <Suspense fallback={<div id="calendar-filters" className={layout.wrap + ' ' + styles.upcoming}><p role="status" className={styles.notice}>Consultando calendario e inscripciones…</p></div>}>
         <CalendarContent searchParams={searchParams} />
