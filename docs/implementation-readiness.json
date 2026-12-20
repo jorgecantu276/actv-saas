@@ -327,6 +327,12 @@
       "scope": "2026-12-20_runner_social_network_local_sql_rest_browser",
       "reference": "Local branch codex/actv-ux-audit-redesign, base ec04a11; ACTV-runner-network-browser-evidence.json SHA256 949333dfd87a40273594a42daa7192acd78c36bce6e1557a8fbc4f154c4a5976; Reviewer: Codex.",
       "supports": "Sportly/ITRA profile identity, selectable ACTV archive cover, club and goal, Strava-style public follow/unfollow, followers, user discovery opt-in, verified achievement feed and kudos, blocking and revocable links; Athlinks-inspired searchable personal race history and official results index link. Isolated PostgreSQL 17 with fixture runner registration schema and actual PostgREST 16.5 with locally signed synthetic role JWTs passed owner/public projection, directory, follow/feed/kudos, cross-profile denial, blocking, revoke, anonymous grant denial; direct SQL verified unlisted links, achievement revoke cleanup and legacy save compatibility. Twenty synthetic Chromium owner/directory/editor/public-owner/anonymous scans at 320/390/768/1440 passed basic axe and horizontal width checks, with final 320px retest following anchor spacing correction; public profile metadata returned noindex and configured origin, preview/feed/story PNG endpoints returned 200 at 1200x630/1080x1350/1080x1920; profile editing, follow/kudos, block/unblock, private folio access and profile opt-out passed. Optimized build, TypeScript, 80 existing unit checks and targeted ESLint passed. Targeted expert profile assessment 87/100; overall ACTV score unchanged. No hosted deployment, actual hosted Supabase Auth, timing integration, human/device or moderation acceptance."
+    },
+    {
+      "id": "E43",
+      "scope": "2026-12-20_composed_runner_social_and_maintainability_candidate",
+      "reference": "GitHub PR #16 https://github.com/jorgecantu276/actv-saas/pull/16; composed merge 0f70e85 and follow-up merge ee2e820; parents runner redesign 092d02c, admission/security 2f96d841, cross-browser smoke correction cee8823 (PR #15).",
+      "supports": "Reconciled the staged runner redesign and parallel security/maintainability source on one candidate, including relocated feature/shared modules, Turnstile admission controls, immutable ordered migrations, generated public database contracts and effective schema index. Local full-staging clean and retained-data schema migration reached generated inventory; repaired owned synthetic Storage reset for the new empty profile-photo bucket and its exact policies. Local merged TypeScript and unit suite (87 passed), product record and targeted conflict review passed. Added focused portal contract coverage of verified race publication, follow feed, idempotent kudos, blocking and revocation; composed exact-head verification remains required. The upstream accessibility correction retains Chromium axe and three-engine keyboard/width smoke. No hosted changes or production acceptance."
     }
   ],
   "benchmark_method": {
@@ -1423,10 +1429,10 @@
   ],
   "source_consolidation": {
     "version": "0.2.0-rc.5",
-    "ref": "codex/actv-maintainability-consolidation",
+    "ref": "codex/actv-ux-audit-redesign",
     "manifest": "ops/source-candidate.json",
     "verification_command": "npm run verify",
-    "scope": "Source candidate incorporates pilot improvements through the exact staged observation 7500a74 and subsequent audit corrections in progress. Full provider, device, legal, operator and cutover acceptance remain unqualified."
+    "scope": "Composed staged pilot, runner social and public UI redesign, plus maintainability and public-admission hardening from PR #15, into PR #16. Full provider, device, legal, operator and cutover acceptance remain unqualified."
   },
   "latest_hosted_observation": {
     "source_sha": "f30cf94da5f3e88e8d9387122f61ee568f5fe822",
