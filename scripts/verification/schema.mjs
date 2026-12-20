@@ -5,6 +5,16 @@ import { dirname, join, resolve } from 'node:path';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const indexPath = join(root, 'docs/schema-index.txt');
 const inventoryPath = join(root, '.verification/effective-schema.json');
+const typesPath = join(root, 'shared/supabase/database.types.ts');
+const generatedTypesPath = join(root, '.verification/database.types.ts');
+
+export const normalizeDatabaseTypes = source => source.replace(/\r\n/g, '\n').split('\n').map(line => line.trimEnd()).join('\n').trim() + '\n';
+
+export function verifyDatabaseTypes(source) {
+  if (normalizeDatabaseTypes(source) !== normalizeDatabaseTypes(readFileSync(typesPath, 'utf8'))) {
+    throw Error('Database types differ from the applied synthetic database. Run npm run schema -- --write after reviewing the schema change.');
+  }
+}
 
 export function schemaIndex(inventory) {
   const tables = inventory.tables.map(table =>
@@ -26,7 +36,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const args = process.argv.slice(2);
   if (args.length === 1 && args[0] === '--write') {
     writeFileSync(indexPath, schemaIndex(JSON.parse(readFileSync(inventoryPath, 'utf8'))));
-    console.log('Updated docs/schema-index.txt from the local synthetic schema.');
+    writeFileSync(typesPath, normalizeDatabaseTypes(readFileSync(generatedTypesPath, 'utf8')));
+    console.log('Updated schema index and public database types from the local synthetic schema.');
   } else {
     const [query, option] = args;
     if (!query || args.length > 2 || (option && option !== '--definition')) throw Error('Usage: npm run schema -- <table-or-routine> [--definition]');
