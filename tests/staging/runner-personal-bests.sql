@@ -39,6 +39,9 @@ do $$ begin
   assert public.actv_save_runner_best('5K',null,null,true)='[]'::jsonb;
 end $$;
 reset role;
+-- The retained legacy profile uses a non-cascading Auth foreign key.
+-- Remove that fixture first to exercise actual Auth deletion and our cascade.
+delete from public.perfiles where id='a7110000-0000-4000-8000-000000000002';
 delete from auth.users where id='a7110000-0000-4000-8000-000000000002';
 do $$ begin
   assert not exists(select from actv_payments.runner_personal_bests where user_id='a7110000-0000-4000-8000-000000000002');

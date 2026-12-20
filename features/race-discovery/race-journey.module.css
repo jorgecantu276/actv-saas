@@ -928,3 +928,13 @@
 .raceDecision a[data-actv-command="secondary"]:hover { color: #19191a; background: #f0f0f1; }
 .raceDecision a[data-actv-command="primary"] { background: #6d28d9; border-color: #6d28d9; color: white; }
 .raceDecision a[data-actv-command="primary"]:hover { background: #5421ac; }
+.loadingDecision { display: grid; gap: .75rem; min-block-size: 174px; padding: 1.15rem; border-radius: 4px 16px 4px 4px; background: #fff; }
+.loadingDecision span { display: block; height: 22px; width: 75%; background: #e7e7e7; border-radius: 3px; }
+.loadingDecision span:nth-child(2) { height: 44px; width: 100%; }
+.loadingDecision span:nth-child(3) { height: 34px; width: 65%; }
+.loadingRaceMeta { display: block; width: min(16rem, 80%); height: 1.1rem; background: #ffffff38; border-radius: 3px; }
+.loadingNavSlot { visibility: hidden; display: inline-flex; align-items: center; min-height: 44px; font-size: .85rem; }
+.raceHeadingGrid[data-has-action]:not([data-has-photo]) { min-block-size: 295px; }
+@media (max-width: 760px) {
+ .raceHeadingGrid[data-has-action]:not([data-has-photo]) { min-block-size: 355px; }
+}

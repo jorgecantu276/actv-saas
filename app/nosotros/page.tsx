@@ -148,7 +148,7 @@ export default function AboutPage() {
         <AboutCoverActions data={data} />
       </Suspense>
     </EditorialCover>
-    <Suspense fallback={<div id="cotizar" className={layout.wrap}><p role="status" className={layout.note}>Consultando contenido publicado…</p></div>}>
+    <Suspense fallback={<div id="cotizar" className={layout.wrap + ' ' + layout.loadingPanel} aria-busy="true"><p role="status" className={layout.note}>Consultando contenido publicado…</p></div>}>
       <AboutContent data={data} />
     </Suspense>
   </PublicSite>;

@@ -239,7 +239,7 @@ export default function RacesPage({ searchParams }: { searchParams: Promise<{ q?
         </div>
       </header>
 
-      <Suspense fallback={<div id="calendar-filters" className={layout.wrap + ' ' + styles.upcoming}><p role="status" className={styles.notice}>Consultando calendario e inscripciones…</p></div>}>
+      <Suspense fallback={<div id="calendar-filters" className={layout.wrap + ' ' + styles.upcoming + ' ' + layout.loadingPanel} aria-busy="true"><p role="status" className={styles.notice}>Consultando calendario e inscripciones…</p></div>}>
         <CalendarContent searchParams={searchParams} />
       </Suspense>
       <EditorialClose title="Eventos anteriores" headingId="past-races">

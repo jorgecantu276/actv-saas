@@ -624,6 +624,7 @@
 .campaignCopy h1 { font-size: clamp(4.8rem, 9.2vw, 9rem); max-width: 13ch; text-wrap: balance; }
 .campaignCopy > p:not(.campaignLocation) { color: #f2f2f2; }
 .campaignPrimary { border-radius: 4px; }
+.scheduleBoard[data-opening-schedule] { min-block-size: 12rem; }
 .campaignPhoto figcaption { right: var(--actv-gutter); bottom: 1rem; }
 .homeQuickLinks { background: #f6f5f2; }
 .homeQuickLinks a { border-bottom: 3px solid transparent; }
@@ -633,12 +634,13 @@
 .storyTile, .storyLead { border-radius: 3px; }
 @media (max-width: 760px) {
   .campaignInner { min-height: clamp(500px, 77svh, 650px); align-items: end; }
-  .campaignCopy { align-self: end; padding-block: 3rem 3.1rem; }
+  .campaignCopy { align-self: start; padding-block: clamp(190px, 36svh, 335px) 3.1rem; }
   .campaignCopy h1 { font-size: clamp(3.6rem, 12vw, 6.2rem); }
   .campaignPhoto { position: absolute; margin: 0; inset: 0; }
   .campaignPhoto img { object-position: 58% center; }
   .campaignPhoto::after { background: linear-gradient(0deg,#101011fa 0%,#101011ed 25%,#1010117a 60%,#10101118 100%); }
   .campaignPhoto figcaption { bottom: .5rem; font-size: .64rem; }
+  .scheduleBoard[data-opening-schedule] { min-block-size: 22rem; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .homeQuickLinks a { transition: background-color 180ms ease, border-color 180ms ease; }

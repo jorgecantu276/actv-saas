@@ -82,7 +82,7 @@ export default function PublicHome() {
               Calendario completo <ArrowRight size={17} aria-hidden="true" />
             </Link>
           </div>
-          <Suspense fallback={<div className={styles.scheduleBoard} data-editorial-enter><p className={styles.scheduleEmpty} role="status">Consultando próximas fechas…</p></div>}>
+          <Suspense fallback={<div className={styles.scheduleBoard} data-opening-schedule aria-busy="true" data-editorial-enter><p className={styles.scheduleEmpty} role="status">Consultando próximas fechas…</p></div>}>
             <ScheduleBoard />
           </Suspense>
         </div>

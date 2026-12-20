@@ -536,12 +536,12 @@ export default function Checkout({ slug, initialRecovery = false }: { slug: stri
     <PublicSite editorial compact task={!showRacePage} active="/carreras">
       <RaceHeading title={race?.name ?? order?.race?.name ?? 'Inscripción a la carrera'} compact={!showRacePage}
         photo={showRacePage && race?.image_url ? { src: race.image_url, alt: race.name } : undefined}
-        meta={race && <>
+        meta={race ? <>
           {race.date && <time dateTime={race.date}>{raceDate(race.date)}</time>}
           {race.start_time && <span>{race.start_time.slice(0, 5)} · Hora local</span>}
           {race.distance && race.distance !== 'Por confirmar' && <span>{race.distance}</span>}
           {race.venue && <span>{race.venue}</span>}
-        </>}
+        </> : loading && showRacePage ? <span className={styles.loadingRaceMeta} aria-hidden="true"/> : undefined}
         action={race && showRacePage && !recovering && <div className={styles.raceDecision}>
           <div><strong>{canRegister ? 'Inscripciones abiertas' : race.phase === 'cancelled' ? 'Carrera cancelada' : race.phase === 'postponed' ? 'Carrera aplazada' : race.sales_paused ? 'Inscripciones pausadas' : 'Inscripción no disponible'}</strong>
             {canRegister && race.options.length > 0 && <p>Desde {formattedPrice(Math.min(...race.options.map(option => option.amountMinor)), race.options[0].currency)} {race.options[0].currency.toUpperCase()}</p>}
@@ -549,13 +549,13 @@ export default function Checkout({ slug, initialRecovery = false }: { slug: stri
           {canRegister ? <a data-actv-command="secondary" href="#registration-options">Paquetes e inscripción <ArrowRight size={19} aria-hidden="true" /></a>
             : <Link data-actv-command="secondary" href="/mi-actv?pedidos=1#pedidos">Consultar mis folios <ArrowRight size={18} aria-hidden="true" /></Link>}
           <SharePublicRace title={race.name} slug={slug} />
-        </div>}>
+        </div> || (showRacePage && (loading || recovering) ? <div className={styles.loadingDecision} aria-hidden="true"><span/><span/><span/></div> : undefined)}>
         <Link className={layout.textLink} href="/carreras"><ArrowLeft size={16} aria-hidden="true" /> Calendario</Link>
 
-        {race && showRacePage && <a className={layout.textLink} href="#informacion-carrera">Salida y entrega de kit</a>}
         <Link className={layout.textLink} href="/mi-actv?pedidos=1#pedidos">Mis pedidos</Link>
+        {showRacePage && (race ? <a className={layout.textLink} href="#informacion-carrera">Salida y entrega de kit</a> : loading ? <span className={styles.loadingNavSlot} aria-hidden="true">Salida y entrega de kit</span> : null)}
       </RaceHeading>
-      <div className={layout.wrap + ' ' + layout.page + ' ' + (showRacePage ? styles.raceDetailBody : styles.checkoutPage)} data-registration-intro={!compactContext}>
+      <div className={layout.wrap + ' ' + layout.page + ' ' + (showRacePage ? styles.raceDetailBody : styles.checkoutPage) + (!race && loading ? ' ' + layout.loadingPanel : '')} data-registration-intro={!compactContext}>
       {showRacePage && race?.description && <p className={styles.description}>{race.description}</p>}
       {loading && <p role="status" className={styles.notice}>Cargando la carrera…</p>}
       {!race && error && (
