@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { createClient } from '@supabase/supabase-js';
 import { verifyBaselineParity } from '../tests/staging/baseline-parity.mjs';
-import { assertLocalDockerEndpoint, ensureOwnedLoopbackBindings } from './staging-bindings.mjs';
+import { assertLocalDockerEndpoint, ensureOwnedLoopbackBindings } from './verification/staging-bindings.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const cli = join(root, 'node_modules/supabase/dist/supabase.js');
@@ -365,7 +365,7 @@ export async function runFullStaging() {
     assert.equal(adoptionBaseline.actualApplicationFingerprintSha256, evidence.baseline.parity.actualApplicationFingerprintSha256);
     assert.deepEqual(await platformResetFingerprint(db), platformBaseline, 'Clean reset restores global defaults and managed Storage state');
     evidence.baseline.managedPlatformResetRestored = true;
-    const { seedLegacyState, verifyStaffLifecycle } = await import('../tests/staging/staff-contracts.mjs');
+    const { seedLegacyState, verifyStaffLifecycle } = await import('../tests/staff-access/staff-contracts.mjs');
     const context = { db, apiUrl: status.API_URL, anonKey: status.ANON_KEY, serviceKey: status.SERVICE_ROLE_KEY, mailUrl: 'http://127.0.0.1:'+mailPort, browserPort };
     console.log('[full-staging] Retained-data adoption and actual Auth/Storage lifecycle contracts');
     const retained = await seedLegacyState(context);
@@ -380,16 +380,16 @@ export async function runFullStaging() {
     for (const [name, modulePath, entry] of [
       ['direct_privacy_capture', '../tests/staging/privacy-capture-contracts.mjs', 'verifyPrivacyCaptureContracts'],
       ['auth_email_delivery', '../tests/staging/auth-mail-contracts.mjs','verifyAuthMailContracts'],
-      ['private_evidence_and_cleanup', '../tests/staging/evidence-contracts.mjs', 'verifyEvidenceContracts'],
-      ['shared_sale_receipts', '../tests/staging/receipt-contracts.mjs', 'verifyReceiptContracts'],
-      ['sales_pause_and_recovery', '../tests/staging/sales-contracts.mjs', 'verifySalesContracts'],
-      ['registration_snapshots_and_corrections', '../tests/staging/registration-contracts.mjs', 'verifyRegistrationContracts'],
-      ['unified_event_operations', '../tests/staging/operations-contracts.mjs', 'verifyOperationsContracts'],
-      ['bounded_club_operations', '../tests/staging/club-contracts.mjs', 'verifyClubContracts'],
-      ['verified_participant_linking', '../tests/staging/linking-contracts.mjs', 'verifyLinkingContracts'],
-      ['participant_refunds', '../tests/staging/refund-contracts.mjs', 'verifyRefundContracts'],
-      ['event_cancellation_and_attendance_history', '../tests/staging/lifecycle-contracts.mjs', 'verifyLifecycleContracts'],
-      ['browser_event_operations', '../tests/staging/operations-browser.mjs', 'verifyOperationsBrowser'],
+      ['private_evidence_and_cleanup', '../tests/kit-handover/evidence-contracts.mjs', 'verifyEvidenceContracts'],
+      ['shared_sale_receipts', '../tests/point-of-sale/receipt-contracts.mjs', 'verifyReceiptContracts'],
+      ['sales_pause_and_recovery', '../tests/point-of-sale/sales-contracts.mjs', 'verifySalesContracts'],
+      ['registration_snapshots_and_corrections', '../tests/registration/registration-contracts.mjs', 'verifyRegistrationContracts'],
+      ['unified_event_operations', '../tests/event-operations/operations-contracts.mjs', 'verifyOperationsContracts'],
+      ['bounded_club_operations', '../tests/event-operations/club-contracts.mjs', 'verifyClubContracts'],
+      ['verified_participant_linking', '../tests/registration/linking-contracts.mjs', 'verifyLinkingContracts'],
+      ['participant_refunds', '../tests/payments/refund-contracts.mjs', 'verifyRefundContracts'],
+      ['event_cancellation_and_attendance_history', '../tests/event-operations/lifecycle-contracts.mjs', 'verifyLifecycleContracts'],
+      ['browser_event_operations', '../tests/event-operations/operations-browser.mjs', 'verifyOperationsBrowser'],
     ]) {
       console.log('[full-staging] ' + name);
       const suite = await import(modulePath);
@@ -429,10 +429,14 @@ export async function runFullStaging() {
     }
     const contracts = await verifyStaffLifecycle(context, retained);
     evidence.phases.push({ name: 'retained_state_adoption_and_staff', status: 'passed', schemaFingerprintSha256: adoptionFingerprint, contracts });
-    const stagingContracts = readdirSync(join(root, 'tests/staging'), { withFileTypes: true })
-      .filter(entry => entry.isFile() && /\.(?:mjs|ts|sql|json|toml)$/.test(entry.name))
-      .map(entry => `tests/staging/${entry.name}`).sort();
-    evidence.inputs = ['scripts/full-staging.mjs', 'scripts/staging-bindings.mjs', 'package.json', 'package-lock.json',
+    const testInputs = directory => readdirSync(join(root, directory), { withFileTypes: true })
+      .flatMap(entry => {
+        const path = directory + '/' + entry.name;
+        return entry.isDirectory() ? testInputs(path)
+          : /\.(?:mjs|ts|sql|json|toml)$/.test(entry.name) ? [path] : [];
+      });
+    const stagingContracts = testInputs('tests').sort();
+    evidence.inputs = ['scripts/full-staging.mjs', 'scripts/verification/staging-bindings.mjs', 'package.json', 'package-lock.json',
       ...stagingContracts, ...migrations.map(name => 'supabase/migrations/' + name)]
       .map(path => ({ path, sha256: hash(readFileSync(join(root, path))) }));
     evidence.status = 'passed';

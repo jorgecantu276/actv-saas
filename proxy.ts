@@ -1,7 +1,7 @@
-import { isPublicHost, isIndexablePath } from './lib/public-discovery';
+import { isPublicHost, isIndexablePath } from './features/race-discovery/public-discovery';
 import { NextResponse, type NextRequest } from 'next/server';
-import { legacyRacePages } from './lib/legacy-race-pages';
-import { missingPublicRaceResponse, publicRaceIsMissing } from './lib/public-race-route';
+import { legacyRacePages } from './features/race-discovery/legacy-race-pages';
+import { missingPublicRaceResponse, publicRaceIsMissing } from './features/race-discovery/public-race-route';
 
 async function raceResponse(request: NextRequest) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return NextResponse.next();

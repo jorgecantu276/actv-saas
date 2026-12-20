@@ -1,6 +1,7 @@
 import sanitizeHtml from 'sanitize-html';
-import { wordpressOrigin } from '@/lib/wordpress-origin.mjs';
-import { publicCaptureAllowed } from '@/lib/server-privacy-policy';
+import { BodyTooLarge, boundedJson } from '@/shared/http/bounded-json';
+import { wordpressOrigin } from '@/features/legacy-store/wordpress-origin.mjs';
+import { publicCaptureAllowed } from '@/shared/auth/server-privacy-policy';
 
 type ElementorResponse = {
   success?: boolean;
@@ -25,11 +26,9 @@ export async function POST(request: Request) {
 
   let input: { firstName?: unknown; lastName?: unknown; email?: unknown; consent?: unknown } | null;
   try {
-    const raw = await request.text();
-    if (raw.length > 4096) return Response.json({ success: false }, { status: 413 });
-    input = JSON.parse(raw);
-  } catch {
-    return Response.json({ success: false }, { status: 400 });
+    input = await boundedJson(request, 4096) as typeof input;
+  } catch (error) {
+    return Response.json({ success: false }, { status: error instanceof BodyTooLarge ? 413 : 400 });
   }
 
   const firstName = typeof input?.firstName === 'string' ? input.firstName.trim() : '';

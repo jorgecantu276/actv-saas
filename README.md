@@ -1,12 +1,16 @@
 # ACTV supported source candidate
 
-Version **0.2.0-rc.5**, November 26, 2026. This adds verified participant linking, refund recovery, event cancellation and audited attendance history. See [contracts and limits](docs/linking-refunds-history.md). The [product board](https://github.com/users/jorgecantu276/projects/2), [scope](docs/project-scope.md), [plan](docs/implementation-plan.md), and [readiness](docs/implementation-readiness.json) remain the business/acceptance references.
+Version **0.2.0-rc.5**, integrated December 2026. This adds verified participant linking, refund recovery, event cancellation and audited attendance history. See [contracts and limits](docs/linking-refunds-history.md). The [product board](https://github.com/users/jorgecantu276/projects/2), [scope](docs/project-scope.md), [plan](docs/implementation-plan.md), and [readiness](docs/implementation-readiness.json) remain the business/acceptance references.
 
 ## Supported composition
 
-Public race discovery and guest Stripe checkout; Mi ACTV private attendance/account workflows; organizer event operations; retained staff sales/athletes/kits/reports/quotations; payment/refund/reconciliation recovery. [Source manifest](ops/source-candidate.json) identifies functions, migration filenames, configuration names and remaining gates.
+Public race discovery and guest Stripe/Mercado Pago sandbox checkout; Mi ACTV private attendance/account workflows; organizer event operations; retained staff sales/athletes/kits/reports/quotations; payment/refund/reconciliation recovery. [Source manifest](ops/source-candidate.json) identifies functions, migration filenames, configuration names and remaining gates.
 
-The existing merchandise store keeps its redirects and recovery URLs. New storefront and timing/import experiments remain preserved in the original development checkout and are absent here. Shared SQL migrations 114/115 remain because Stripe/cash use their order/reporting contracts; unfinished Mercado Pago checkout cannot be enabled by environment settings. Timing migrations 117/118 are omitted from this source candidate. Never remove applied migration history or replay these files blindly on an existing database.
+The existing merchandise store keeps its redirects and recovery URLs. New storefront and timing/import experiments remain preserved in the original development checkout and are absent here. Shared SQL migrations 114/115 remain because Stripe/cash use their order/reporting contracts; Mercado Pago sandbox is supported with organizer enrollment; live activation is separately gated. Timing migrations 117/118 are omitted from this source candidate. Never remove applied migration history or replay these files blindly on an existing database.
+
+## Repository layout
+
+See [repository map](docs/repository-map.md) for the feature ownership and branch reconciliation, and [local development](docs/local-development.md) for setup.
 
 ## Reproduce verification
 

@@ -1,7 +1,7 @@
-import Link from '@/components/RouteLink';
+import Link from '@/shared/ui/RouteLink';
 import { ArrowRight } from 'lucide-react';
-import { PublicSite } from '../../_pagos/public-site';
-import layout from '../../_pagos/public-site.module.css';
+import { PublicSite } from '../../../shared/ui/public-site';
+import layout from '../../../shared/ui/public-site.module.css';
 
 export default function MissingAchievement() {
   return (

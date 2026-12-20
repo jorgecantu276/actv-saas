@@ -1,8 +1,8 @@
 import { load } from 'cheerio/slim';
 import { connection } from 'next/server';
-import { legacyStoryPaths } from '@/lib/legacy-story-paths.mjs';
-import { actvPhotography } from '../_pagos/race-photography';
-import { additionalRaceArticles, legacyRaceCoverage, raceArchive, storyHref, storySlug, wordpressPaths, wordpressSite } from '../inicio/wordpress-content';
+import { legacyStoryPaths } from '@/features/race-discovery/legacy-story-paths.mjs';
+import { actvPhotography } from '../../features/race-discovery/race-photography';
+import { additionalRaceArticles, legacyRaceCoverage, raceArchive, storyHref, storySlug, wordpressPaths, wordpressSite } from '../../features/race-discovery/wordpress-content';
 
 // These publications have photo galleries in the original ACTV archive.
 const galleryPaths = new Set<string>([

@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
-import { PublicSite } from '../_pagos/public-site';
-import layout from '../_pagos/public-site.module.css';
-import { loadPrivacyPolicy } from '@/lib/server-privacy-policy';
+import { PublicSite } from '../../shared/ui/public-site';
+import layout from '../../shared/ui/public-site.module.css';
+import { loadPrivacyPolicy } from '@/shared/auth/server-privacy-policy';
 import styles from './privacy.module.css';
 
 export const metadata: Metadata = { title: 'Privacidad y derechos ARCO | ACTV' };

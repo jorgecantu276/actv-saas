@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
-import AdminPayments from '@/components/AdminPayments';
-import { paymentScope } from '@/lib/actv-payment-paths';
+import AdminPayments from '@/features/payments/AdminPayments';
+import { paymentScope } from '@/features/payments/actv-payment-paths';
 
 export const metadata: Metadata = { title: 'Pagos | ACTV', manifest: '/manifest.json', robots: { index: false, follow: false }, referrer: 'no-referrer' };
 

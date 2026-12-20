@@ -2,7 +2,7 @@
   "version": "0.2.0-rc.5",
   "product": "ACTV",
   "kind": "source_candidate",
-  "sourceRef": "codex/actv-december-redesign-22",
+  "sourceRef": "codex/actv-maintainability-consolidation",
   "productionQualified": false,
   "supported": [
     "legacy staff workflows",

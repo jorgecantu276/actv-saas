@@ -1,18 +1,18 @@
-import { editorialMetadata } from '@/lib/public-discovery';
+import { editorialMetadata } from '@/features/race-discovery/public-discovery';
 import { Suspense } from 'react';
 import Image from 'next/image';
-import Link from '@/components/RouteLink';
-import { legacyStoryPaths } from '@/lib/legacy-story-paths.mjs';
+import Link from '@/shared/ui/RouteLink';
+import { legacyStoryPaths } from '@/features/race-discovery/legacy-story-paths.mjs';
 import { notFound } from 'next/navigation';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight } from 'lucide-react';
-import { PublicSite, raceDate } from '../../_pagos/public-site';
-import { PublishedCopy } from '../../_pagos/published-copy';
-import { EditorialClose, PassagePhoto } from '../../_pagos/editorial-passage';
-import { loadEditorial } from '../../inicio/load-editorial';
-import { additionalRaceArticles, raceArchive, storyRouteSlug, wordpressSite } from '../../inicio/wordpress-content';
+import { PublicSite, raceDate } from '../../../shared/ui/public-site';
+import { PublishedCopy } from '../../../shared/ui/published-copy';
+import { EditorialClose, PassagePhoto } from '../../../shared/ui/editorial-passage';
+import { loadEditorial } from '../../../features/race-discovery/load-editorial';
+import { additionalRaceArticles, raceArchive, storyRouteSlug, wordpressSite } from '../../../features/race-discovery/wordpress-content';
 import { StoryMasthead } from '../story-masthead';
 import { publishedStoryMedia, storyPhoto } from '../story-media';
-import layout from '../../_pagos/public-site.module.css';
+import layout from '../../../shared/ui/public-site.module.css';
 import styles from '../story.module.css';
 
 const resultsIndex = { href: 'https://www.mitiempochip.com/', label: 'Consultar en Mi Tiempo Chip' };

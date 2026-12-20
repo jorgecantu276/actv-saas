@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { mercadoPagoAppOrigin } from '../../../../lib/mercado-pago-app-origin';
+import { mercadoPagoAppOrigin } from '../../../../features/payments/mercado-pago-app-origin';
 
 export const dynamic = 'force-dynamic';
 export async function GET(request: NextRequest) {

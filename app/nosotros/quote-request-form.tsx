@@ -2,8 +2,8 @@
 
 import { useRef, useState, type FormEvent } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { useClientReady } from '@/lib/use-client-ready';
-import { usePrivacyCapture } from '@/lib/use-privacy-capture';
+import { useClientReady } from '@/shared/ui/use-client-ready';
+import { usePrivacyCapture } from '@/shared/auth/use-privacy-capture';
 import styles from './about.module.css';
 
 export function QuoteRequestForm() {

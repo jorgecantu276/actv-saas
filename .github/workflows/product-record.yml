@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   product-record:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -15,6 +15,6 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: '22'
+          node-version: 24.22.2
       - run: node ops/status.mjs --check
-      - run: node --test ops/tests/status.test.mjs
+      - run: node --test tests/delivery/status.test.mjs

@@ -1,7 +1,7 @@
 // @ts-check
 import identity from './lib/release-identity.generated.json' with { type: 'json' };
-import { wordpressOrigin } from './lib/wordpress-origin.mjs';
-import { legacyStoryPaths, storyHref } from './lib/legacy-story-paths.mjs';
+import { wordpressOrigin } from './features/legacy-store/wordpress-origin.mjs';
+import { legacyStoryPaths, storyHref } from './features/race-discovery/legacy-story-paths.mjs';
 
 const verificationBrowserId = process.env.ACTV_VERIFY_BROWSER_ID;
 if (verificationBrowserId && !/^[a-f0-9]{32}$/.test(verificationBrowserId)) {

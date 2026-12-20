@@ -1,15 +1,15 @@
-import Link from '@/components/RouteLink';
+import Link from '@/shared/ui/RouteLink';
 import type { Metadata } from 'next';
-import { editorialMetadata } from '@/lib/public-discovery';
+import { editorialMetadata } from '@/features/race-discovery/public-discovery';
 import { Suspense } from 'react';
 import { ArrowDown, ArrowRight, ArrowUpRight } from 'lucide-react';
-import { EditorialCover } from '../_pagos/editorial-cover';
-import { EditorialClose } from '../_pagos/editorial-passage';
-import { eventPhotos } from '../_pagos/race-photography';
-import { PublicSite } from '../_pagos/public-site';
-import { PublishedPhoto } from '../_pagos/published-photo';
-import layout from '../_pagos/public-site.module.css';
-import { wordpressPaths, wordpressSite } from '../inicio/wordpress-content';
+import { EditorialCover } from '../../shared/ui/editorial-cover';
+import { EditorialClose } from '../../shared/ui/editorial-passage';
+import { eventPhotos } from '../../features/race-discovery/race-photography';
+import { PublicSite } from '../../shared/ui/public-site';
+import { PublishedPhoto } from '../../shared/ui/published-photo';
+import layout from '../../shared/ui/public-site.module.css';
+import { wordpressPaths, wordpressSite } from '../../features/race-discovery/wordpress-content';
 import { loadPublishedEvents } from './published-events';
 import styles from './events.module.css';
 

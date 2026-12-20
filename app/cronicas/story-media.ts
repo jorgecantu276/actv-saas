@@ -1,7 +1,7 @@
 import { load } from 'cheerio/slim';
-import { legacyStoryPaths } from '@/lib/legacy-story-paths.mjs';
-import { actvPhotography, type EditorialPhoto } from '../_pagos/race-photography';
-import { raceArchive, wordpressSite } from '../inicio/wordpress-content';
+import { legacyStoryPaths } from '@/features/race-discovery/legacy-story-paths.mjs';
+import { actvPhotography, type EditorialPhoto } from '../../features/race-discovery/race-photography';
+import { raceArchive, wordpressSite } from '../../features/race-discovery/wordpress-content';
 
 export function storyPhoto(path: string): EditorialPhoto {
   const race = raceArchive.find(item => item.path === path);

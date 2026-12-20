@@ -3,10 +3,10 @@ import {
   mercadoPagoEnabled,
   startMercadoPagoCheckout,
   syncMercadoPagoCheckout,
-} from '../_shared/mercado-pago-checkout.ts';
-import { mercadoPagoAvailableForEvent, readMercadoPagoDirect } from '../_shared/mercado-pago-direct.ts';
-import { handleMercadoPagoDirect } from '../_shared/mercado-pago-actions.ts';
-import { handleStripeElements } from '../_shared/stripe-elements-actions.ts';
+} from '../_shared/payments/mercado-pago/mercado-pago-checkout.ts';
+import { mercadoPagoAvailableForEvent, readMercadoPagoDirect } from '../_shared/payments/mercado-pago/mercado-pago-direct.ts';
+import { handleMercadoPagoDirect } from '../_shared/payments/mercado-pago/mercado-pago-actions.ts';
+import { handleStripeElements } from '../_shared/payments/stripe/stripe-elements-actions.ts';
 import {
   checkoutReservationFailure,
   createOrder,
@@ -15,7 +15,7 @@ import {
   orderResult,
   parseItems,
   providerContext,
-} from '../_shared/orders.ts';
+} from '../_shared/registration/orders.ts';
 import {
   attachProvider,
   createCheckoutSession,
@@ -28,7 +28,7 @@ import {
   stripeRedirect,
   syncCheckout,
   syncElementsIntent,
-} from '../_shared/stripe.ts';
+} from '../_shared/payments/stripe/stripe.ts';
 
 interface Catalog {
   event_id: string;

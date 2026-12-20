@@ -1,10 +1,10 @@
 import { body, field, handler, HttpError, liveMode, operator, rpc, uuid } from '../_shared/http.ts';
-import { verifyAdminRefund } from '../_shared/refund-recovery.ts';
-import { executeParticipantRefund, type ParticipantRefund } from '../_shared/participant-refunds.ts';
-import { getMercadoPagoPayment, listMercadoPagoRefunds, providerId, requestMercadoPago, toMinor } from '../_shared/mercado-pago.ts';
-import { connectedMercadoPago } from '../_shared/mercado-pago-oauth.ts';
-import { executeMercadoPagoRefund, type MercadoPagoRefund } from '../_shared/mercado-pago-refunds.ts';
-import { objectId, Stripe, stripeClient, stripeOptions } from '../_shared/stripe.ts';
+import { verifyAdminRefund } from '../_shared/payments/stripe/refund-recovery.ts';
+import { executeParticipantRefund, type ParticipantRefund } from '../_shared/payments/participant-refunds.ts';
+import { getMercadoPagoPayment, listMercadoPagoRefunds, providerId, requestMercadoPago, toMinor } from '../_shared/payments/mercado-pago/mercado-pago.ts';
+import { connectedMercadoPago } from '../_shared/payments/mercado-pago/mercado-pago-oauth.ts';
+import { executeMercadoPagoRefund, type MercadoPagoRefund } from '../_shared/payments/mercado-pago/mercado-pago-refunds.ts';
+import { objectId, Stripe, stripeClient, stripeOptions } from '../_shared/payments/stripe/stripe.ts';
 
 type RefundReason = 'requested_by_customer' | 'duplicate' | 'late_payment';
 type AdminPayment = {

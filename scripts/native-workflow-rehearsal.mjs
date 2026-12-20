@@ -33,7 +33,7 @@ const filesIn = path => readdirSync(join(root, path), { withFileTypes: true }).f
 });
 const inputDigests = () => [
   'scripts/native-workflow-rehearsal.mjs','scripts/releases/staging-backend.mjs','ops/source-candidate.json','package.json','package-lock.json',
-  'tests/staging-base.sql','tests/staging-payments.mjs','tests/portal-contracts.mjs','tests/staging-edge.ts',
+  'tests/payments/staging-base.sql','tests/payments/staging-payments.mjs','tests/portals/portal-contracts.mjs','tests/payments/staging-edge.ts',
   ...filesIn('supabase/migrations'), ...filesIn('supabase/functions'), ...filesIn('tests/staging'),
   ...filesIn('ops/legacy-containment'),
 ].sort().map(fileDigest);
@@ -86,10 +86,10 @@ try {
 
   createDatabase('actv_payment_staging');
   const stagingEnv = { ACTV_STAGING_DB: databaseUrl };
-  run('financial-sql', process.execPath, ['tests/staging-payments.mjs'], { extraEnvironment: stagingEnv, timeout: 240000 });
-  run('portal-contracts', process.execPath, ['tests/portal-contracts.mjs'], { extraEnvironment: stagingEnv });
+  run('financial-sql', process.execPath, ['tests/payments/staging-payments.mjs'], { extraEnvironment: stagingEnv, timeout: 240000 });
+  run('portal-contracts', process.execPath, ['tests/portals/portal-contracts.mjs'], { extraEnvironment: stagingEnv });
   run('edge-postgres', process.execPath, ['node_modules/deno/bin.cjs','run','--allow-env',`--allow-net=127.0.0.1:${port}`,
-    '--config','supabase/functions/deno.json','tests/staging-edge.ts'], { extraEnvironment: stagingEnv, timeout: 240000 });
+    '--config','supabase/functions/deno.json','tests/payments/staging-edge.ts'], { extraEnvironment: stagingEnv, timeout: 240000 });
 
   // A real logical backup and restore of the synthetic payment ledger. Do
   // not retain the dump or use any production data. The Storage API byte

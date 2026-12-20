@@ -1,6 +1,6 @@
 import { headers } from 'next/headers';
 import type { MetadataRoute } from 'next';
-import { isPublicHost, publicOrigin } from '@/lib/public-discovery';
+import { isPublicHost, publicOrigin } from '@/features/race-discovery/public-discovery';
 
 export default async function robots(): Promise<MetadataRoute.Robots> {
   const indexable = isPublicHost((await headers()).get('host'));
