@@ -158,6 +158,11 @@ do $$
 declare request_id constant uuid := 'ac000000-0000-4000-8000-000000000001';
 begin
   assert not has_function_privilege(current_user,'public.actv_pending_quote_requests(integer,integer)','EXECUTE');
+  assert not has_function_privilege(current_user,'public.actv_submit_quote_request(uuid,text,text,text,text,text,date,integer,text)','EXECUTE');
+end $$;
+reset role;
+set local role service_role;
+do $$ declare request_id constant uuid := 'ac000000-0000-4000-8000-000000000001'; begin
   assert public.actv_submit_quote_request(request_id,'Cliente de prueba','Club','quote-fixture@example.invalid','8681234567','Evento sintético',current_date+30,50,'Playeras');
   assert public.actv_submit_quote_request(request_id,'Cliente de prueba','Club','QUOTE-FIXTURE@example.invalid','8681234567','Evento sintético',current_date+30,50,'Playeras');
   begin
@@ -176,6 +181,7 @@ begin
     raise exception 'rate limit was bypassed';
   exception when sqlstate '54000' then null; end;
 end $$;
+reset role;
 
 set local role authenticated;
 select set_config('request.jwt.claim.role','authenticated',true);

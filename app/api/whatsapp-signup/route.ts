@@ -2,6 +2,7 @@ import sanitizeHtml from 'sanitize-html';
 import { BodyTooLarge, boundedJson } from '@/shared/http/bounded-json';
 import { wordpressOrigin } from '@/features/legacy-store/wordpress-origin.mjs';
 import { publicCaptureAllowed } from '@/shared/auth/server-privacy-policy';
+import { publicAdmission } from '@/shared/auth/server-public-admission';
 
 type ElementorResponse = {
   success?: boolean;
@@ -24,7 +25,7 @@ export async function POST(request: Request) {
   }
   if (!await publicCaptureAllowed()) return Response.json({ success: false, code: 'privacy_unavailable' }, { status: 503 });
 
-  let input: { firstName?: unknown; lastName?: unknown; email?: unknown; consent?: unknown } | null;
+  let input: { firstName?: unknown; lastName?: unknown; email?: unknown; consent?: unknown; challengeToken?: unknown } | null;
   try {
     input = await boundedJson(request, 4096) as typeof input;
   } catch (error) {
@@ -38,6 +39,9 @@ export async function POST(request: Request) {
     || email.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(email) || input?.consent !== true) {
     return Response.json({ success: false }, { status: 422 });
   }
+
+  const admission = await publicAdmission(request, input?.challengeToken, 'whatsapp');
+  if (admission) return admission;
 
   // The retained WordPress site is shared with the old live operation. A
   // synthetic pilot must exercise validation without sending real leads.

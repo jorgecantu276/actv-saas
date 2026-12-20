@@ -2,6 +2,7 @@
 
 import { useClientReady } from '@/shared/ui/use-client-ready';
 import { usePrivacyCapture } from '@/shared/auth/use-privacy-capture';
+import { requestTurnstileToken } from '@/shared/auth/turnstile';
 import { useRef, useState, type FormEvent } from 'react';
 import { ArrowRight } from 'lucide-react';
 import styles from './whatsapp-signup.module.css';
@@ -14,6 +15,7 @@ type SignupResponse = {
 };
 
 export function WhatsAppSignup() {
+  const challenge = useRef<HTMLDivElement>(null);
   const ready = useClientReady();
   const privacyAllowed = usePrivacyCapture();
   const [pending, setPending] = useState(false);
@@ -31,6 +33,7 @@ export function WhatsAppSignup() {
     setResult(undefined);
 
     try {
+      const challengeToken = await requestTurnstileToken(challenge.current, 'whatsapp');
       const response = await fetch('/api/whatsapp-signup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -38,7 +41,7 @@ export function WhatsAppSignup() {
           firstName: fields.get('firstName'),
           lastName: fields.get('lastName'),
           email: fields.get('email'),
-          consent: fields.get('consent') === 'on',
+          consent: fields.get('consent') === 'on', challengeToken,
         }),
       });
       const payload: SignupResponse = await response.json();
@@ -86,6 +89,7 @@ export function WhatsAppSignup() {
           </button>
         </div>
         </fieldset>
+        <div ref={challenge} aria-label="Verificación de seguridad" />
         {result?.success && <div className={styles.feedback} role="status">
           {result.messageHtml
             ? <div dangerouslySetInnerHTML={{ __html: result.messageHtml }} />

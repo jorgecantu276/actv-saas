@@ -24,6 +24,7 @@ import {
 } from './checkout-fields';
 import { ParticipantEditor } from './participant-editor';
 import { pollPendingOrder } from './poll-pending-order';
+import { requestTurnstileToken } from '@/shared/auth/turnstile';
 const paymentFallback = () => <p role="status">Preparando el formulario de pago…</p>;
 const StripePayment = dynamic(() => import('./stripe-payment'), { ssr: false, loading: paymentFallback });
 const MercadoPagoPayment = dynamic(() => import('./mercado-pago-payment'), { ssr: false, loading: paymentFallback });
@@ -39,6 +40,7 @@ const reviewHeadingId = 'checkout-review-title';
 const paymentErrorId = 'checkout-payment-error';
 
 export default function Checkout({ slug, initialRecovery = false }: { slug: string; initialRecovery?: boolean }) {
+  const challenge = useRef<HTMLDivElement>(null);
   const [race, setRace] = useState<Race | null>(null);
   const [participants, setParticipants] = useState<ParticipantForm[]>([]);
   const [buyerEmail, setBuyerEmail] = useState('');
@@ -418,6 +420,7 @@ export default function Checkout({ slug, initialRecovery = false }: { slug: stri
         setProviderLocked(true);
         return;
       }
+      const challengeToken = await requestTurnstileToken(challenge.current, 'checkout');
       sessionStorage.setItem(storageKey, JSON.stringify(identity));
       requestIdentity.current = identity;
       setRequestEventId(identity.eventId);
@@ -427,7 +430,7 @@ export default function Checkout({ slug, initialRecovery = false }: { slug: stri
       url.searchParams.set('pago', 'retomar');
       window.history.replaceState(window.history.state, '', url);
       const current = await paymentFunction<StartedOrder>('actv-checkout', {
-        action: identity.provider === 'mercadopago' ? 'reserve_mp' : 'reserve_elements', ...payload, ...identity,
+        action: identity.provider === 'mercadopago' ? 'reserve_mp' : 'reserve_elements', ...payload, ...identity, challengeToken,
       });
       setOrder(current);
     } catch (cause) {
@@ -448,7 +451,8 @@ export default function Checkout({ slug, initialRecovery = false }: { slug: stri
         setReviewEdit(code === 'invalid_email' ? 'contact' : undefined);
         setNeedsRefresh(reservationChanged || holdBudget);
       }
-      const message = holdBudget ? 'Hay lugares temporalmente reservados por compras pendientes. Si ya empezaste un pedido, continúa o cancélalo desde su enlace privado. Si no, actualiza la disponibilidad y vuelve a intentarlo más tarde.'
+      const challengeFailed = code === 'challenge_required' || code === 'challenge_unavailable' || (cause instanceof Error && cause.message === 'Security verification unavailable');
+      const message = challengeFailed ? 'No pudimos completar la verificación de seguridad. Intenta nuevamente.' : holdBudget ? 'Hay lugares temporalmente reservados por compras pendientes. Si ya empezaste un pedido, continúa o cancélalo desde su enlace privado. Si no, actualiza la disponibilidad y vuelve a intentarlo más tarde.'
         : reservationChanged ? 'La carrera cambió antes de reservar. Actualiza la disponibilidad para revisar tus opciones.'
         : invalidRegistration ? 'Revisa el correo, los datos y los documentos de cada participante. Puedes actualizarlos y volver a revisar.'
           : 'No pudimos confirmar que se abriera el pago. Reintenta este mismo pedido para recuperar el intento original.';
@@ -757,6 +761,7 @@ export default function Checkout({ slug, initialRecovery = false }: { slug: stri
                       <span>{providerLabels[value]}</span>
                     </label>)}
                   </fieldset>}
+                  <div ref={challenge} aria-label="Verificación de seguridad" />
                   {error && <p id={paymentErrorId} role="alert" tabIndex={-1} className={styles.error}>{error}</p>}
                   {needsRefresh && <button data-actv-command="text" type="button" className={styles.outline} onClick={refreshRace} disabled={loading}>Actualizar disponibilidad</button>}
                   {!needsRefresh && <button data-actv-command="primary" type="submit" className={styles.action} disabled={submitting || loading || participants.length > maxParticipants || (relaySize !== null && participants.length !== relaySize)}>

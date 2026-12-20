@@ -24,6 +24,8 @@ test('response headers protect ACTV pages without restricting provider-hosted ch
   assert.equal(common['X-Content-Type-Options'], 'nosniff');
   assert.equal(common['Strict-Transport-Security'], 'max-age=31536000');
   assert.match(common['Content-Security-Policy'], /frame-ancestors 'none'/);
+  assert.match(common['Content-Security-Policy'], /script-src-attr 'none'/);
+  assert.match(common['Content-Security-Policy'], /https:\/\/challenges\.cloudflare\.com/);
   assert.doesNotMatch(common['Content-Security-Policy'], /default-src|frame-src|child-src|form-action/);
   assert.equal(common['Referrer-Policy'], 'strict-origin-when-cross-origin');
   assert.match(definitions[1].source, /carreras\|registro\|recuperar/);
@@ -185,6 +187,7 @@ test('synthetic public capture enrollment verifies the target, paused gate and a
 test('application secrets cannot point staging at production or round-trip masked platform values', () => {
   const values = { NEXT_PUBLIC_SUPABASE_URL: `https://${staging.supabaseProjectRef}.supabase.co`,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: syntheticKey('anon'), SUPABASE_SERVICE_ROLE_KEY: syntheticKey('service_role'), ACTV_PUBLIC_RACE_MODE: 'test',
+    NEXT_PUBLIC_ACTV_TURNSTILE_SITE_KEY: 'synthetic-site-key', ACTV_TURNSTILE_SECRET_KEY: 'synthetic-secret-key',
     ACTV_LEGACY_WORDPRESS_ORIGIN: 'https://actv.mx', ACTV_STAFF_ORIGIN: staging.origin };
   assert.equal(validateAppEnvironment(values, staging), values);
   assert.throws(() => validateAppEnvironment({ ...values, NEXT_PUBLIC_SUPABASE_URL: `https://${production.supabaseProjectRef}.supabase.co` }, staging));
@@ -206,7 +209,8 @@ test('staging preflight requires reviewed target, hosting inventory and both rea
   const appEnvironment = {
     NEXT_PUBLIC_SUPABASE_URL: `https://${staging.supabaseProjectRef}.supabase.co`,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: syntheticKey('anon'), SUPABASE_SERVICE_ROLE_KEY: syntheticKey('service_role'),
-    ACTV_PUBLIC_RACE_MODE: 'test', ACTV_LEGACY_WORDPRESS_ORIGIN: 'https://actv.mx', ACTV_STAFF_ORIGIN: staging.origin,
+    ACTV_PUBLIC_RACE_MODE: 'test', NEXT_PUBLIC_ACTV_TURNSTILE_SITE_KEY: 'synthetic-site-key', ACTV_TURNSTILE_SECRET_KEY: 'synthetic-secret-key',
+    ACTV_LEGACY_WORDPRESS_ORIGIN: 'https://actv.mx', ACTV_STAFF_ORIGIN: staging.origin,
   };
   const environment = { HOSTINGER_API_TOKEN: 'synthetic-host-token', ACTV_APP_ENV_JSON: JSON.stringify(appEnvironment) };
   const settings = appEnvironment.NEXT_PUBLIC_SUPABASE_URL + '/auth/v1/settings';
@@ -268,6 +272,7 @@ test('hosting uses exact prepared payload, secrets on stdin and saved intent; lo
   const output = join(temp, 'intent.json');
   const appEnvironment = { NEXT_PUBLIC_SUPABASE_URL: `https://${staging.supabaseProjectRef}.supabase.co`,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: syntheticKey('anon'), SUPABASE_SERVICE_ROLE_KEY: syntheticKey('service_role'), ACTV_PUBLIC_RACE_MODE: 'test',
+    NEXT_PUBLIC_ACTV_TURNSTILE_SITE_KEY: 'synthetic-site-key', ACTV_TURNSTILE_SECRET_KEY: 'synthetic-secret-key',
     ACTV_LEGACY_WORDPRESS_ORIGIN: 'https://actv.mx', ACTV_STAFF_ORIGIN: staging.origin };
   const inputs = { packageDirectory: temp, backendReceipt: backend, output, appEnvironment };
   const requests = [];

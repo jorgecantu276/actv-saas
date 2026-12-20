@@ -367,6 +367,9 @@ isOneToOne: false
 "actv_confirm_stripe":
 { Args: { "p_account_id": string,"p_amount": number,"p_charge_id"?: string,"p_currency": string,"p_live_mode": boolean,"p_order_id": string,"p_payment_id": string,"p_session_id"?: string }; Returns: Json
                            },
+"actv_consume_public_admission":
+{ Args: { "p_digest": string }; Returns: boolean
+                           },
 "actv_correct_attendance":
 { Args: { "p_expected_revision": number,"p_present": boolean,"p_reason": string,"p_registration_id": string,"p_request_id": string }; Returns: Json
                            },

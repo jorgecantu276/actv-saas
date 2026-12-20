@@ -21,7 +21,7 @@ const nextConfig = {
         headers: [
           // Limit who can frame an ACTV document without restricting the
           // provider-hosted card fields or bank challenge frames inside it.
-          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'" },
+          { key: 'Content-Security-Policy', value: `frame-ancestors 'none'; base-uri 'self'; object-src 'none'; script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''} https://js.stripe.com https://sdk.mercadopago.com https://challenges.cloudflare.com; script-src-attr 'none'` },
           { key: 'X-Frame-Options', value: 'DENY' },
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },

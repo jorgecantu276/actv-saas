@@ -1,4 +1,5 @@
 import { body, buyerEmail, db, field, handler, HttpError, liveMode, rpc, uuid } from '../_shared/http.ts';
+import { syntheticAdmission, verifyPublicAdmission } from '../_shared/public-admission.ts';
 import {
   mercadoPagoEnabled,
   startMercadoPagoCheckout,
@@ -127,6 +128,13 @@ async function onlineStatus(order: Order, checkoutUrl?: string, includeReceipt =
 
 export const checkoutHandler = handler('actv-checkout', async (request) => {
   const input = await body(request);
+  if (['start', 'reserve_elements', 'reserve_mp'].includes(String(input.action)) &&
+      !syntheticAdmission(Deno.env.get('ACTV_STRIPE_MODE'), Deno.env.get('ACTV_APP_URL'), Deno.env.get('SUPABASE_URL'))) {
+    const admission = await verifyPublicAdmission({ token: input.challengeToken, secret: Deno.env.get('ACTV_TURNSTILE_SECRET_KEY'),
+      origin: Deno.env.get('ACTV_APP_URL'), action: 'checkout',
+      consume: digest => rpc<boolean>('actv_consume_public_admission', { p_digest: digest }) });
+    if (admission !== 'verified') throw new HttpError(admission === 'challenge_required' ? 403 : 503, admission);
+  }
   if (input.action === 'event') {
     const slug = field(input.slug, 160);
     const mode = liveMode();

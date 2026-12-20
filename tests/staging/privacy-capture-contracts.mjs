@@ -33,8 +33,10 @@ export async function verifyPrivacyCaptureContracts(context, retained) {
     assert(trustedAdmin.error,'New administrator-provisioned identity bypassed notice');
     const missing = await db.query('select count(*)::int as count from auth.users where email=any($1)',[[signupEmail,otpEmail,adminEmail]]);
     assert.equal(missing.rows[0].count,0,'Blocked Auth requests persisted data');
-    const rejectedQuote = await visitor().rpc('actv_submit_quote_request',quote);
-    assert.equal(rejectedQuote.error?.code,'23514','Anonymous quote capture must fail closed');
+    const directQuote = await visitor().rpc('actv_submit_quote_request',quote);
+    assert.equal(directQuote.error?.code,'42501','Anonymous quote RPC must be denied');
+    const rejectedQuote = await admin.rpc('actv_submit_quote_request',quote);
+    assert.equal(rejectedQuote.error?.code,'23514','Admitted quote capture must fail closed');
     assert.equal((await db.query('select count(*)::int as count from actv_payments.quote_requests where id=$1',[quote.p_id])).rows[0].count,0);
 
     // Existing user access and recovery remain available during withdrawal.
@@ -52,11 +54,11 @@ export async function verifyPrivacyCaptureContracts(context, retained) {
     const allowed = await visitor().auth.signUp({email:newEmail('sandbox'),password});
     assert.equal(allowed.error,null);
     assert(allowed.data.user?.id);
-    const acceptedQuote = await visitor().rpc('actv_submit_quote_request',quote);
+    const acceptedQuote = await admin.rpc('actv_submit_quote_request',quote);
     assert.equal(acceptedQuote.error,null);
     assert.equal(acceptedQuote.data,true);
     await setSandbox(false);
-    const retry = await visitor().rpc('actv_submit_quote_request',quote);
+    const retry = await admin.rpc('actv_submit_quote_request',quote);
     assert.equal(retry.error,null);
     assert.equal(retry.data,true,'Original quote idempotency must survive the closed gate');
     return {directSignupDenied:true,otpSignupDenied:true,adminCreationDenied:true,

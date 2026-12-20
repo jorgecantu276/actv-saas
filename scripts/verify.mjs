@@ -30,7 +30,7 @@ if (process.env.GITHUB_ACTIONS === 'true') {
   check.ciRunAttempt = Number(process.env.GITHUB_RUN_ATTEMPT);
 }
 let containerId;
-const postgresImage = 'public.ecr.aws/docker/library/postgres:17';
+let postgresImage = 'public.ecr.aws/docker/library/postgres:17';
 const containerName = 'actv-verify-' + randomUUID();
 
 async function run(name, bin, args) {
@@ -68,7 +68,12 @@ try {
   await run('edge-unit', node, [...denoArgs, 'test', '--allow-env', '--config', 'supabase/functions/deno.json', 'supabase/functions']);
   // Use the Docker Official Image from its public registry mirror for CI.
   // Prefetch separately so image downloads do not consume the container startup deadline.
-  sync('docker', ['pull', postgresImage], 180000);
+  try { sync('docker', ['pull', postgresImage], 180000); }
+  catch {
+    console.log('Official PostgreSQL mirror unavailable; trying Docker Hub');
+    postgresImage = 'docker.io/library/postgres:17';
+    sync('docker', ['pull', postgresImage], 180000);
+  }
   containerId = sync('docker', ['run', '-d', '--name', containerName, '--label', `codex.actv.verify=${containerName}`,
     '-e', 'POSTGRES_HOST_AUTH_METHOD=trust', '-e', 'POSTGRES_DB=actv_payment_staging',
     '-p', '127.0.0.1::5432', postgresImage, 'postgres', '-c', 'fsync=off', '-c', 'synchronous_commit=off', '-c', 'full_page_writes=off']);

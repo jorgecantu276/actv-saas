@@ -4,9 +4,11 @@ import { useRef, useState, type FormEvent } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { useClientReady } from '@/shared/ui/use-client-ready';
 import { usePrivacyCapture } from '@/shared/auth/use-privacy-capture';
+import { requestTurnstileToken } from '@/shared/auth/turnstile';
 import styles from './about.module.css';
 
 export function QuoteRequestForm() {
+  const challenge = useRef<HTMLDivElement>(null);
   const ready = useClientReady();
   const privacyAllowed = usePrivacyCapture();
   const attempt = useRef<{ id: string; fingerprint: string } | null>(null);
@@ -31,8 +33,9 @@ export function QuoteRequestForm() {
     setError(''); setNotice(''); setPending(true);
     sending.current = true;
     try {
+      const challengeToken = await requestTurnstileToken(challenge.current, 'quote');
       const response=await fetch('/api/quote-request',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({p_id:attempt.current.id,...payload})});
+        body:JSON.stringify({p_id:attempt.current.id,...payload,challengeToken})});
       const result=await response.json();
       if (!response.ok || result.success!==true) {
         setError(result.code==='privacy_unavailable'?'Por el momento no podemos recibir solicitudes de cotización.':
@@ -66,6 +69,7 @@ export function QuoteRequestForm() {
         <button type="submit" data-actv-command="primary">{pending ? 'Enviando…' : 'Enviar solicitud'} <ArrowRight size={17} aria-hidden="true" /></button>
       </div>
     </fieldset>
+    <div ref={challenge} aria-label="Verificación de seguridad" />
     <noscript><p className={styles.quoteFeedback}>Habilita JavaScript para enviar tu solicitud de cotización.</p></noscript>
     {notice && <p role="status" className={styles.quoteFeedback}>{notice}</p>}
     {error && <p role="alert" className={styles.quoteFeedback}>{error}</p>}

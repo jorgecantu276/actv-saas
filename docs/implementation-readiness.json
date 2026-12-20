@@ -853,7 +853,7 @@
             "E27",
             "E28"
           ],
-          "remaining_validation": "Approve abuse limits and verify direct/RPC/API and shared-IP scenarios using final configuration."
+          "remaining_validation": "Approve abuse limits and Turnstile privacy/enrollment; verify direct RPC denial, failed and reused proofs, valid guest admissions, original-order recovery and shared-IP scenarios using final hosted configuration."
         }
       ],
       "closure_evidence": []

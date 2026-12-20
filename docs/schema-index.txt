@@ -153,6 +153,7 @@ FUNCTION public.actv_configure_event(p_event_id uuid, p_online_enabled boolean, 
 FUNCTION public.actv_confirm_cash(p_order_id uuid, p_shift_id uuid, p_received bigint) RETURNS jsonb
 FUNCTION public.actv_confirm_mercadopago(p_order_id uuid, p_live_mode boolean, p_collector_id text, p_preference_id text, p_payment_id text, p_amount bigint, p_currency text) RETURNS jsonb
 FUNCTION public.actv_confirm_stripe(p_order_id uuid, p_account_id text, p_live_mode boolean, p_payment_id text, p_amount bigint, p_currency text, p_session_id text DEFAULT NULL::text, p_charge_id text DEFAULT NULL::text) RETURNS jsonb
+FUNCTION public.actv_consume_public_admission(p_digest text) RETURNS boolean
 FUNCTION public.actv_correct_attendance(p_registration_id uuid, p_expected_revision integer, p_request_id uuid, p_present boolean, p_reason text) RETURNS jsonb
 FUNCTION public.actv_correct_kit_delivery(p_event_id uuid, p_registration_id uuid, p_request_id uuid, p_action text, p_reason text, p_expected_delivered boolean, p_expected_reference text, p_expected_revision uuid) RETURNS jsonb
 FUNCTION public.actv_correct_registration(p_registration_id uuid, p_expected_revision integer, p_request_id uuid, p_patch jsonb, p_reason text) RETURNS jsonb
@@ -357,6 +358,7 @@ TABLE actv_payments.pilot_online_gate_history (revision integer, enabled boolean
 TABLE actv_payments.privacy_policy_revisions (revision integer, action text, controller_name text, domicile text, arco_email text, notice_text text, source_reference text, actor uuid, recorded_at timestamp with time zone)
 TABLE actv_payments.provider_attempts (order_id uuid, kind text, attempt text, authorized_at timestamp with time zone)
 TABLE actv_payments.provider_events (account_id text, live_mode boolean, event_id text, type text, object_id text, order_id uuid, received_at timestamp with time zone, retry_after timestamp with time zone, attempts integer, failure_code text, processed_at timestamp with time zone, retry_lease uuid, retry_lease_until timestamp with time zone)
+TABLE actv_payments.public_admission_tokens (token_digest text, consumed_at timestamp with time zone)
 TABLE actv_payments.public_capture_configuration (singleton boolean, sandbox_enabled boolean)
 TABLE actv_payments.quote_followups (request_id uuid, quote_id uuid, revision integer, actor uuid, previous_state text, recorded_state text, note text, recorded_at timestamp with time zone)
 TABLE actv_payments.quote_requests (id uuid, name text, company text, email text, phone text, event_name text, event_date date, attendees integer, details text, created_at timestamp with time zone, archived_at timestamp with time zone, archived_by uuid, archive_reason text)

@@ -14,7 +14,8 @@ export function parseAppEnvironment(input) {
 
 export function validateAppEnvironment(values, target) {
   const permitted = ['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY',
-    'ACTV_LEGACY_WORDPRESS_ORIGIN', 'ACTV_PUBLIC_RACE_MODE', 'ACTV_STAFF_ORIGIN', 'NEXT_TELEMETRY_DISABLED', 'ACTV_OPS_HEALTH_TOKEN'];
+    'ACTV_LEGACY_WORDPRESS_ORIGIN', 'ACTV_PUBLIC_RACE_MODE', 'ACTV_STAFF_ORIGIN', 'NEXT_TELEMETRY_DISABLED', 'ACTV_OPS_HEALTH_TOKEN',
+    'NEXT_PUBLIC_ACTV_TURNSTILE_SITE_KEY', 'ACTV_TURNSTILE_SECRET_KEY'];
   if (!values || Object.keys(values).some(key => !permitted.includes(key)) ||
     values.NEXT_PUBLIC_SUPABASE_URL !== `https://${target.supabaseProjectRef}.supabase.co` ||
     !values.NEXT_PUBLIC_SUPABASE_ANON_KEY || !values.SUPABASE_SERVICE_ROLE_KEY || values.ACTV_PUBLIC_RACE_MODE !== target.stripeMode ||
@@ -23,6 +24,11 @@ export function validateAppEnvironment(values, target) {
   }
   if (values.ACTV_OPS_HEALTH_TOKEN !== undefined && (values.ACTV_OPS_HEALTH_TOKEN.length < 32 || /\s/.test(values.ACTV_OPS_HEALTH_TOKEN))) {
     throw Error('Invalid dedicated operational health token');
+  }
+  if (!values.NEXT_PUBLIC_ACTV_TURNSTILE_SITE_KEY || !values.ACTV_TURNSTILE_SECRET_KEY ||
+      [values.NEXT_PUBLIC_ACTV_TURNSTILE_SITE_KEY, values.ACTV_TURNSTILE_SECRET_KEY].some(value => /^[123]x0{10,}/.test(value) || /\s/.test(value)) ||
+      values.NEXT_PUBLIC_ACTV_TURNSTILE_SITE_KEY === values.ACTV_TURNSTILE_SECRET_KEY) {
+    throw Error('Provide separate public Turnstile site key and private secret for the reviewed target');
   }
   const publicKey = values.NEXT_PUBLIC_SUPABASE_ANON_KEY, serverKey = values.SUPABASE_SERVICE_ROLE_KEY;
   const legacyRole = (key, role) => {

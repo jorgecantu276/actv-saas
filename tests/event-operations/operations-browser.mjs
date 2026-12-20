@@ -15,6 +15,7 @@ import { verifyCheckoutReconnect } from '../registration/checkout-reconnect-brow
 import { verifyAuthRecoveryBrowser } from '../staging/auth-mail-contracts.mjs';
 import { verifyOrganizerWorkspaceBrowser, verifyOrganizerDraftRecovery } from '../staging/organizer-workspace-browser.mjs';
 import { verifyRouteProgress } from '../staging/navigation-browser.mjs';
+import { verifyBrowserAccessibility } from '../staging/browser-accessibility.mjs';
 import { verifyDiscoveryBrowser } from '../staging/public-discovery-browser.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -672,11 +673,13 @@ export async function verifyOperationsBrowser(context) {
     equal(blockedExternal, 0, 'Browser workflows must not attempt any off-origin requests');
     check(browserRequests > 10, 'Browser workflows must exercise the owned app/API requests');
     await browser.close(); browser = null;
+    mark('cross-browser keyboard and accessible names');
+    const browserAccessibility = await verifyBrowserAccessibility({ appOrigin, apiUrl });
     await stopOwnedServer(server); server = null;
     restoreNextEnv();
     if (productionBuild !== null) equal(readFileSync(buildFile, 'utf8'), productionBuild);
     equal(readFileSync(join(root, 'tsconfig.json'), 'utf8'), rootTypeScriptConfig);
-    return { assertions, linking, checkoutReconnect, authRecovery, organizerDraftRecovery, routeProgress, publicDiscovery, browserVersion, actualBrowserAuthAndPostgrest: true, isolatedTemporaryBrowserContexts: true, publicRoutesWarmedAnonymously: true,
+    return { assertions, linking, checkoutReconnect, authRecovery, organizerDraftRecovery, routeProgress, publicDiscovery, browserVersion, browserAccessibility, actualBrowserAuthAndPostgrest: true, isolatedTemporaryBrowserContexts: true, publicRoutesWarmedAnonymously: true,
       managerCorrectionAndReceipt: true, staffAndOrganizerBoundaries: true, activeRevocation: true,
       externalRequests: blockedExternal, externalProviderRequests, fontMode: 'synthetic_local_system_fallback',
       screenshots: ['operations-desktop.png', 'operations-tablet.png'].map(path => ({ path,
