@@ -6,7 +6,11 @@ export type PublicRunnerProfile = {
   display_name: string;
   bio: string;
   photo_jpeg: string | null;
-  achievements: { slug: string; event_name: string; event_date: string }[];
+  club_name?: string;
+  next_goal?: string;
+  cover_theme?: 'salida' | 'ruta' | 'comunidad';
+  network?: { followers: number; following: number };
+  achievements: { slug: string; event_name: string; event_date: string; kudos?: number }[];
 };
 
 export const getRunnerProfile = cache(async (slug: string): Promise<PublicRunnerProfile | null> => {

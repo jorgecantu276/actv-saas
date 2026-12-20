@@ -6,6 +6,8 @@ import Link from '@/components/RouteLink';
 import { supabase } from '@/lib/supabase';
 import { ProfilePhoto } from './profile-photo';
 import styles from './runner-space.module.css';
+import { runnerCovers, type CoverTheme } from './profile-cover';
+import Image from 'next/image';
 
 type Identity = {
   display_name: string;
@@ -13,9 +15,13 @@ type Identity = {
   slug: string | null;
   share_achievements: boolean;
   share_photo: boolean;
+  club_name: string;
+  next_goal: string;
+  discoverable: boolean;
+  cover_theme: CoverTheme;
 };
 
-const empty: Identity = { display_name: '', bio: '', slug: null, share_achievements: false, share_photo: false };
+const empty: Identity = { display_name: '', bio: '', slug: null, share_achievements: false, share_photo: false, club_name: '', next_goal: '', discoverable: false, cover_theme: 'salida' };
 const validSlug = (slug: string | null) => typeof slug === 'string' && /^[a-f0-9]{32}$/.test(slug);
 
 async function encodePhoto(userId: string) {
@@ -31,7 +37,7 @@ async function encodePhoto(userId: string) {
   return encoded;
 }
 
-export function RunnerIdentity({ userId, email }: { userId: string; email?: string }) {
+export function RunnerIdentity({ userId, email, counts, onSaved, onCover, onConnections }: { userId: string; email?: string; counts: { followers: number; following: number }; onSaved: () => void; onCover: (theme: CoverTheme) => void; onConnections: () => void }) {
   const [identity, setIdentity] = useState<Identity>(empty);
   const [draft, setDraft] = useState<Identity>(empty);
   const [publish, setPublish] = useState(false);
@@ -51,12 +57,12 @@ export function RunnerIdentity({ userId, email }: { userId: string; email?: stri
       if (error) setLoadFailed(true);
       else {
         const value = data as Identity | null;
-        if (value?.display_name) setIdentity(value);
+        if (value?.display_name) { setIdentity({ ...empty, ...value }); onCover(value.cover_theme || 'salida'); }
       }
       setLoading(false);
     }, () => { if (active) { setLoading(false); setLoadFailed(true); } });
     return () => { active = false; };
-  }, [reload]);
+  }, [reload, onCover]);
 
   function edit() {
     setDraft(identity);
@@ -73,12 +79,15 @@ export function RunnerIdentity({ userId, email }: { userId: string; email?: stri
     setNotice('');
     try {
       const photo = publish && draft.share_photo ? await encodePhoto(userId) : null;
-      const { data, error: saveError } = await supabase.rpc('actv_save_runner_profile', {
+      const { data, error: saveError } = await supabase.rpc('actv_save_runner_network_profile', {
         p_display_name: draft.display_name.trim(), p_bio: draft.bio.trim(), p_publish: publish,
         p_share_achievements: publish && draft.share_achievements, p_photo_jpeg: photo,
+        p_club_name: draft.club_name.trim(), p_next_goal: draft.next_goal.trim(), p_discoverable: publish && draft.discoverable, p_cover_theme: draft.cover_theme,
       });
       if (saveError || !data?.display_name) throw new Error('No pudimos guardar tu perfil. Inténtalo de nuevo.');
-      setIdentity(data as Identity);
+      setIdentity({ ...empty, ...data as Identity });
+      onCover(data.cover_theme || 'salida');
+      onSaved();
       setEditing(false);
       setManual('');
       setNotice(publish ? 'Tu perfil se puede compartir.' : 'Tu perfil es privado.');
@@ -108,8 +117,14 @@ export function RunnerIdentity({ userId, email }: { userId: string; email?: stri
         {identity.display_name && <p className={styles.identityLabel}>Mi ACTV</p>}
         <h1 className={styles.runnerTitle}>{identity.display_name || 'Mi ACTV'}</h1>
         {identity.bio ? <p className={styles.identityBio}>{identity.bio}</p> : email && <p className={styles.runnerEmail}>{email}</p>}
+        {identity.club_name && <p className={styles.identityClub}>{identity.club_name}</p>}
         <p className={styles.identityVisibility}>{validSlug(identity.slug) ? <><CheckCircle2 size={15} aria-hidden="true" /> Perfil compartible</> : <><LockKeyhole size={15} aria-hidden="true" /> Perfil privado</>}</p>
       </div>
+    </div>
+    <div className={styles.identityNetwork}>
+      <a href="#comunidad" onClick={onConnections}><strong>{counts.followers}</strong> Seguidores</a>
+      <a href="#comunidad" onClick={onConnections}><strong>{counts.following}</strong> Siguiendo</a>
+      {identity.next_goal && <p><span>Próxima meta</span><strong>{identity.next_goal}</strong></p>}
     </div>
     <div className={styles.identityActions}>
       {loadFailed ? <button type="button" onClick={() => { setLoadFailed(false); setLoading(true); setReload(n => n + 1); }}>Reintentar perfil</button> :
@@ -124,10 +139,17 @@ export function RunnerIdentity({ userId, email }: { userId: string; email?: stri
     {editing && <form id="runner-profile-editor" className={styles.identityEditor} onSubmit={event => void save(event)}>
       <label>Nombre de corredor<input className="actv-control" required minLength={2} maxLength={60} value={draft.display_name} onChange={e => setDraft({ ...draft, display_name: e.target.value })} placeholder="Tu nombre o apodo" /></label>
       <label>Sobre mí<textarea className="actv-control" rows={3} maxLength={180} value={draft.bio} onChange={e => setDraft({ ...draft, bio: e.target.value })} placeholder="¿Qué te mueve a correr?" /></label>
+      <label>Club o equipo (opcional)<input className="actv-control" maxLength={80} value={draft.club_name} onChange={event => setDraft({...draft, club_name: event.target.value})} placeholder="Mi club de running"/></label>
+      <label>Portada de mi perfil<select className="actv-control" value={draft.cover_theme} onChange={event => setDraft({...draft,cover_theme:event.target.value as CoverTheme})}>
+        {Object.entries(runnerCovers).map(([key, cover]) => <option key={key} value={key}>{cover.label}</option>)}
+      </select></label>
+      <div className={styles.coverPreview}><Image src={runnerCovers[draft.cover_theme].photo.src} alt={runnerCovers[draft.cover_theme].photo.alt} fill sizes="600px"/></div>
+      <label>Mi próxima meta (opcional)<input className="actv-control" maxLength={100} value={draft.next_goal} onChange={event => setDraft({...draft, next_goal: event.target.value})} placeholder="Mi primer 10K"/></label>
       <label className={styles.identityCheck}><input type="checkbox" checked={publish} onChange={e => setPublish(e.target.checked)} /> Crear un enlace público a mi perfil</label>
-      <p>Quien tenga el enlace podrá ver tu nombre y descripción. Puedes desactivarlo cuando quieras.</p>
+      <p>Quien tenga el enlace podrá ver tu nombre, descripción, club y meta. Puedes desactivarlo cuando quieras.</p>
       {publish && <fieldset className={styles.identityOptions}>
         <legend>Qué quiero mostrar</legend>
+        <label className={styles.identityCheck}><input type="checkbox" checked={draft.discoverable} onChange={e => setDraft({ ...draft, discoverable: e.target.checked })} /> Aparecer en el directorio de corredores ACTV</label>
         <label className={styles.identityCheck}><input type="checkbox" checked={draft.share_photo} onChange={e => setDraft({ ...draft, share_photo: e.target.checked })} /> Incluir una copia de mi foto actual</label>
         <label className={styles.identityCheck}><input type="checkbox" checked={draft.share_achievements} onChange={e => setDraft({ ...draft, share_achievements: e.target.checked })} /> Incluir los logros que comparta desde mi pasaporte</label>
       </fieldset>}

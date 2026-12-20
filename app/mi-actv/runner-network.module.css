@@ -1,0 +1,42 @@
+.community { min-width: 0; background: white; border: 1px solid #dedee0; border-radius: 4px 18px 4px 4px; padding: clamp(1rem,2vw,1.45rem); scroll-margin-block-start: calc(var(--actv-compact-masthead, 0px) + 1rem); color: #202022; }
+.sectionHeading { display: flex; justify-content: space-between; align-items: start; gap: .6rem; padding-block-end: .9rem; border-bottom: 2px solid #202022; }
+.sectionHeading h2 { font: 800 italic clamp(2rem,4vw,3rem)/.92 var(--actv-editorial-display); text-transform: uppercase; }
+.sectionHeading p { margin-top: .4rem; color: #555; font-size: .9rem; }
+.tabs { display: flex; gap: 1rem; border-bottom: 1px solid #dedee0; margin-block: .3rem .8rem; }
+.tabs button { padding: .65rem 0; border-bottom: 3px solid transparent; min-height: 44px; font-size: .88rem; background: transparent; font-weight: 750; color: #555; cursor: pointer; text-align: left; }
+.tabs button[aria-pressed=true] { color: #202022; border-color: #202022; }
+.feed, .directory { display: grid; gap: .8rem; }
+.feedCard { border: 1px solid #dedee0; border-radius: 4px 12px 4px 4px; padding: .9rem; display: grid; gap: .8rem; }
+.feedCard header { display: flex; align-items: center; gap: .6rem; }
+.feedCard header > div { min-width: 0; }
+.feedCard header a { font-weight: 800; overflow-wrap: anywhere; }
+.feedCard header p { color: #555; font-size: .78rem; }
+.avatar { display: grid; place-items: center; font-weight: 800; color: #202022; background: #ededee; border-radius: 50%; width: 44px; height: 44px; flex: none; overflow: hidden; }
+.avatar[data-size=small] { width: 34px; height: 34px; font-size: .8rem; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.resultCard { background: #f2f2f3; border-left: 3px solid #202022; padding: .9rem; display: grid; gap: .6rem; }
+.resultCard > span { display: flex; align-items: center; gap: .3rem; font-size: .76rem; font-weight: 700; color: #48484a; }
+.resultCard h3 { font: 800 italic clamp(1.65rem,3vw,2.4rem)/.95 var(--actv-editorial-display); text-transform: uppercase; overflow-wrap: anywhere; }
+.resultCard a { display: flex; align-items: center; gap: .45rem; min-height: 44px; font-weight: 750; font-size: .85rem; }
+.kudosControl { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; }
+.kudosButton,.kudosStatic { display: inline-flex; align-items: center; gap: .4rem; font-size: .85rem; color: #202022; font-weight: 750; min-height: 44px; }
+.kudosButton { padding: .3rem .55rem; border-radius: 4px; cursor: pointer; border: 1px solid #dedee0; background: white; }
+.kudosButton[aria-pressed=true] { background: #202022; color: white; border-color: #202022; }
+.kudosButton:disabled,.smallButton:disabled { opacity: .6; cursor: wait; }
+.failure,.notice { font-size: .83rem; color: #343436; }
+.empty { padding: 1.25rem 0; display: grid; gap: .6rem; color: #444; font-size: .9rem; }
+.empty h3,.connections h3 { color: #202022; font-size: 1.1rem; font-weight: 800; }
+.action,.textButton,.smallButton { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; font-weight: 750; min-height: 44px; padding: .45rem .7rem; border-radius: 4px; cursor: pointer; }
+.action { justify-self: start; }
+.textButton { justify-self: start; border: 1px solid #bcbcbc; color: #202022; }
+.smallButton { border: 1px solid #b5b5b6; color: #202022; background: white; font-size: .8rem; }
+.smallButton[aria-pressed=true] { background: #efeff0; }
+.connections { margin-top: .8rem; display: grid; gap: .4rem; }
+.person { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .6rem 0; border-block-end: 1px solid #dedee0; }
+.person > a { min-width: 0; display: flex; align-items: center; gap: .5rem; font-size: .9rem; font-weight: 750; overflow-wrap: anywhere; }
+.person small { display: block; color: #555; font-weight: 500; font-size: .77rem; }
+.person > button { flex: none; }
+.search { display: flex; gap: .3rem; }
+.search input { min-width: 0; flex: 1; }
+.search button { min-width: 44px; display: grid; place-items: center; background: #202022; color: white; border-radius: 4px; }
+@media (prefers-reduced-motion: no-preference) { .kudosButton svg { transition: scale 160ms ease-out; } .kudosButton[aria-pressed=true] svg { scale: 1.08; } .feedCard { animation: network-arrive 250ms ease-out both; } @keyframes network-arrive { from { transform: translateY(6px); } to { transform: none; } } }

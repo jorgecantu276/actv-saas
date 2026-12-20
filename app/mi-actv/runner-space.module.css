@@ -480,3 +480,79 @@
 .dashboardOverview > a > span:first-child { grid-column: 1 / -1; }
 @media (max-width: 480px) { .dashboardOverview > a { grid-template-columns: minmax(0,1fr); } }
 .runnerRecords[id="actividad"] { scroll-margin-block-start: calc(var(--actv-compact-masthead, 0px) + 1rem); }
+
+/* Athlete portfolio and community layout, with the registered-race workspace below. */
+.runnerCover { position: relative; height: clamp(108px,17vw,235px); overflow: hidden; isolation: isolate; }
+.runnerBanner .runnerCover img { position: absolute; inset: 0; object-fit: cover; object-position: center 54%; }
+.runnerCover::after { content: ''; position: absolute; inset: 0; background: linear-gradient(0deg,#202022a8,transparent 66%); }
+.runnerBanner .runnerBannerCopy { position: relative; padding-top: 0; margin-top: -26px; }
+.runnerBanner .profileIdentity { align-items: end; }
+.runnerBanner .profilePhotoButton { border: 3px solid #202022; width: clamp(86px,12vw,128px); }
+.runnerBanner .profileName { padding-top: 2rem; }
+.identityClub { margin-block-start: .45rem; color: #ddd; font-weight: 750; font-size: .88rem; overflow-wrap: anywhere; }
+.identityNetwork { display: flex; align-items: center; flex-wrap: wrap; gap: .7rem 1.1rem; padding-block: .95rem .2rem; color: #eee; font-size: .86rem; }
+.identityNetwork a { display: inline-flex; gap: .38rem; align-items: center; min-height: 44px; color: white; font-weight: 650; }
+.identityNetwork a strong { font-size: 1.2rem; }
+.identityNetwork p { display: grid; gap: .2rem; padding-inline-start: 1rem; border-inline-start: 1px solid #777; max-width: 100%; overflow-wrap: anywhere; }
+.identityNetwork p span { color: #ddd; font-size: .75rem; }
+.identityNetwork p strong { color: #fff; }
+.runnerBanner .identityActions { margin-top: .25rem; }
+.runnerBanner .sectionNav { padding-block: .35rem; }
+.runnerBanner[id="perfil"] { scroll-margin-block-start: var(--actv-compact-masthead,0px); }
+.socialLayout { display: grid; grid-template-columns: minmax(0,1.14fr) minmax(0,.86fr); align-items: start; gap: clamp(1rem,2vw,1.65rem); }
+.socialMain { min-width: 0; display: grid; gap: 1rem; }
+.socialMain .activityOverview { margin: 0; }
+.activityHeader h2 + p { margin-block: .45rem 0; }
+.historySearch { display: grid; gap: .35rem; font-size: .8rem; font-weight: 750; margin-block: .7rem 1rem; color: #555; }
+.historySearch input { width: 100%; min-width: 0; }
+.activityVerified { display: flex; align-items: center; gap: .25rem; color: #555; font-size: .75rem; margin-top: .25rem; }
+.nextRaceCard { background: #202022; color: white; padding: clamp(1rem,3vw,1.7rem); display: flex; justify-content: space-between; align-items: center; gap: .9rem; flex-wrap: wrap; border-radius: 4px 18px 4px 4px; }
+.nextRaceCard > div { min-width: 0; }
+.nextRaceCard p { font-size: .8rem; font-weight: 700; color: #ddd; margin-bottom: .4rem; }
+.nextRaceCard h2 { color: white; font: 800 italic clamp(1.85rem,4vw,3rem)/.92 var(--actv-editorial-display); text-transform: uppercase; overflow-wrap: anywhere; }
+.nextRaceCard span { display: block; margin-top: .6rem; font-size: .85rem; color: #eee; }
+.nextRaceCard a { display: inline-flex; gap: .35rem; align-items: center; padding: .6rem .8rem; border: 1px solid #fff; border-radius: 4px; min-height: 44px; background: white; color: #202022; font-weight: 750; font-size: .85rem; }
+.privateHeading { margin-block: clamp(2rem,5vw,4rem) 1rem; border-bottom: 2px solid #202022; padding-block-end: .8rem; }
+.privateHeading h2 { font: 800 italic clamp(2rem,4vw,3.2rem)/.9 var(--actv-editorial-display); text-transform: uppercase; }
+.privateHeading p { color: #555; margin-top: .5rem; font-size: .87rem; }
+.privateHeading + * { margin-block-start: 0; }
+@media (max-width: 850px) { .socialLayout { grid-template-columns: minmax(0,1fr); } }
+@media (max-width: 560px) {
+  .runnerBanner .runnerTitle { font-size: clamp(2.2rem,9vw,3rem); }
+  .runnerBanner .profileName { padding-top: 1.8rem; }
+  .runnerBanner .profileIdentity { align-items: center; gap: .8rem; }
+  .runnerBanner .sectionNav { display: flex; overflow-x: auto; gap: .8rem; scrollbar-width: thin; }
+  .runnerBanner .sectionNav a { flex: none; white-space: nowrap; min-height: 44px; }
+  .identityNetwork { gap: .25rem .9rem; }
+  .identityNetwork p { flex-basis: 100%; padding: .45rem 0 0; border-inline-start: 0; border-block-start: 1px solid #777; }
+}
+
+.coverPreview { position: relative; height: 100px; border-radius: 4px; overflow: hidden; }
+.coverPreview img { object-fit: cover; object-position: center 55%; }
+.runnerCover::before { content: 'Archivo ACTV'; position: absolute; z-index: 2; bottom: .75rem; right: 1rem; color: #fff; font-size: .7rem; text-shadow: 0 1px 4px #202022; }
+
+/* Keep the athlete identity and actions in one compact horizontal band. */
+@media (min-width: 900px) {
+  .runnerCover { height: clamp(140px,14vw,204px); }
+  .runnerBanner .runnerBannerCopy { display: grid; grid-template-columns: minmax(0,1fr) minmax(260px,.62fr); column-gap: 2rem; align-items: end; padding-block-end: 1rem; }
+  .runnerBanner .profileIdentity { grid-column: 1; grid-row: 1 / span 2; align-items: center; }
+  .runnerBanner .profileName { padding-top: 1.8rem; }
+  .runnerBanner .identityNetwork { grid-column: 2; grid-row: 1; align-content: end; justify-content: flex-end; padding-block-start: 1.8rem; }
+  .runnerBanner .identityActions { grid-column: 2; grid-row: 2; justify-content: flex-end; }
+  .runnerBanner .identityNotice,.runnerBanner .identityEditor { grid-column: 1 / -1; }
+}
+@media (max-width: 560px) {
+  .site .runnerBanner .sectionNav { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: .8rem; padding-block: .35rem; }
+  .site .runnerBanner .sectionNav a { flex: none; white-space: nowrap; min-height: 44px; }
+  .identityActions { gap: .3rem; }
+  .identityActions :is(button,a) { font-size: .8rem; padding-inline: .5rem; gap: .3rem; }
+  .identityNetwork { padding-top: .4rem; }
+  .identityNetwork p { flex-basis: auto; border-top: 0; border-inline-start: 1px solid #777; padding: 0 0 0 .6rem; }
+}
+
+.officialResults { display: inline-flex; gap: .35rem; align-items: center; font-size: .85rem; font-weight: 750; min-height: 44px; margin-top: .6rem; color: #202022; }
+
+@media (max-width: 350px) {
+  .socialLayout { row-gap: 3rem; }
+  .socialLayout [id="comunidad"] { scroll-margin-block-start: calc(var(--actv-compact-masthead, 0px) + .25rem); }
+}

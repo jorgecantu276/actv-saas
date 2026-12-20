@@ -29,3 +29,81 @@
 .socialCard { border: 1px solid #dedee0; background: #fff; margin-block-start: 1rem; padding: .8rem 1rem; border-radius: 4px; }
 .socialCard summary { min-height: 44px; display: list-item; cursor: pointer; padding-block: .7rem; font-weight: 750; }
 .socialCard > div { max-width: 420px; margin-block: .6rem; }
+/* Athlete portfolio with a genuine ACTV race cover and verified event cards. */
+.profile { max-width: 1180px; width: min(100% - 2 * var(--actv-gutter),1180px); margin: clamp(1rem,3vw,2.25rem) auto; }
+.cover { display: block; padding: 0; background: #202022; color: white; }
+.coverPhoto { position: relative; height: clamp(142px,22vw,280px); overflow: hidden; }
+.coverPhoto img { object-fit: cover; object-position: center 54%; }
+.coverPhoto::after { content: ''; position: absolute; inset: 0; background: linear-gradient(0deg,#202022a0,transparent 65%); }
+.coverBody { position: relative; padding: 0 clamp(1rem,3vw,2rem) 1.25rem; margin-top: -36px; }
+.identity { align-items: end; }
+.identity .avatar { border: 4px solid #202022; width: clamp(90px,15vw,160px); font: 800 italic clamp(2rem,5vw,4rem)/1 var(--actv-editorial-display); }
+.identityText { padding-top: 2.7rem; }
+.identity h1 { font-size: clamp(2.75rem,7vw,5.75rem); }
+.club { display: flex; gap: .35rem; align-items: center; color: #eee; font-weight: 750; font-size: .9rem; overflow-wrap: anywhere; }
+.coverActions { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem; margin-block: 1.2rem 1rem; }
+.coverActions > div { width: auto; }
+.coverActions :is(button,a) { min-height: 44px; }
+.coverActions .follow { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; padding: .6rem 1.05rem; border-radius: 4px; font-weight: 750; text-decoration: none; }
+.coverActions .follow[data-actv-command=primary] { color: #fff; background: #6d28d9; border-color: #6d28d9; }
+.coverActions .block { display: inline-flex; align-items: center; gap: .4rem; background: transparent; border: 1px solid #a0a0a1; color: white; padding: .5rem .7rem; border-radius: 4px; font-size: .8rem; font-weight: 700; }
+.coverActions .block:hover { background: #fff2; }
+.confirm { padding: .8rem; border: 1px solid #909092; display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.confirm p { flex-basis: 100%; font-size: .87rem; }
+.confirm button { background: white; color: #202022; padding: .6rem .8rem; border-radius: 3px; display: inline-flex; align-items: center; gap: .3rem; min-height: 44px; }
+.message { color: #eee; font-size: .86rem; margin-block: .5rem; }
+.stats { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); border-top: 1px solid #88888a; padding-top: 1rem; }
+.stats > div { padding-inline: .8rem; display: grid; gap: .35rem; }
+.stats > div:first-child { padding-left: 0; }
+.stats > div + div { border-left: 1px solid #88888a; }
+.stats strong { font: 800 italic clamp(2.4rem,5vw,3.6rem)/.85 var(--actv-editorial-display); }
+.stats span { font-size: .82rem; color: #ddd; }
+.profileNav { display: flex; flex-wrap: wrap; gap: 1rem; background: white; padding: .4rem 1rem; border: 1px solid #dedee0; }
+.profileNav a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 750; }
+.portfolio { display: grid; grid-template-columns: minmax(0,1.5fr) minmax(0,.7fr); gap: clamp(1rem,3vw,1.65rem); margin-block-start: 1.1rem; align-items: start; }
+.activity { background: white; border: 1px solid #dedee0; border-radius: 4px 16px 4px 4px; padding: clamp(1rem,3vw,1.6rem); min-width: 0; }
+.activityIntro span { display: inline-flex; gap: .3rem; align-items: center; font-size: .82rem; }
+.searchLabel { display: grid; gap: .3rem; padding: .9rem 0; color: #555; font-size: .8rem; font-weight: 750; }
+.timeline li { grid-template-columns: auto minmax(0,1fr); align-items: start; gap: .65rem .85rem; }
+.raceMark { background: #efeff0; width: 58px; height: 58px; display: grid; place-items: center; align-content: center; gap: .25rem; border-radius: 4px; color: #202022; }
+.raceMark span { font-size: .71rem; font-weight: 750; }
+.raceInfo h3 { font: 800 italic clamp(1.7rem,3.2vw,2.4rem)/.95 var(--actv-editorial-display); text-transform: uppercase; margin-block: .4rem; }
+.raceInfo p { display: flex; gap: .3rem; align-items: center; font-size: .83rem; }
+.raceActions { display: flex; grid-column: 2; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .7rem; }
+.raceActions a { font-size: .85rem; }
+.sidebar { display: grid; gap: 1rem; min-width: 0; }
+.goal, .profileShare, .sidebar .invitation { display: grid; gap: .7rem; padding: 1.25rem; border-radius: 4px 16px 4px 4px; background: white; border: 1px solid #dedee0; }
+.goal { background: #202022; color: white; }
+.goal h2,.profileShare h2,.sidebar .invitation h2 { font: 800 italic clamp(1.8rem,3.4vw,2.5rem)/.95 var(--actv-editorial-display); text-transform: uppercase; }
+.goal p { color: #eee; overflow-wrap: anywhere; }
+.goal a { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; color: white; font-weight: 700; }
+.profileShare .socialCard { margin: 0; padding: 0; border: 0; }
+.sidebar .invitation { background: #ededee; }
+.sidebar .invitation a { justify-self: start; padding: .6rem .9rem; }
+.profile :is(#historias,#metas,#tarjeta) { scroll-margin-block-start: calc(var(--actv-compact-masthead,0px) + 1rem); }
+@media (max-width: 800px) { .portfolio { grid-template-columns: minmax(0,1fr); } }
+@media (max-width: 480px) {
+ .coverBody { margin-top: -27px; }
+ .identity { align-items: center; gap: .8rem; }
+ .identityText { padding-top: 2rem; }
+ .identity h1 { font-size: clamp(2rem,9vw,2.9rem); }
+ .stats > div { padding-inline: .5rem; }
+ .stats span { font-size: .76rem; }
+ .coverActions { gap: .5rem; margin-block: .8rem; }
+ .profileNav { gap: .6rem; font-size: .86rem; }
+ .timeline li { gap: .45rem .55rem; }
+ .raceMark { width: 45px; height: 50px; }
+ .raceActions { gap: .45rem; }
+}
+
+.coverPhoto::before { content: 'Archivo ACTV'; position: absolute; z-index: 2; bottom: .8rem; right: 1rem; color: #fff; font-size: .7rem; text-shadow: 0 1px 4px #202022; }
+
+@media (min-width: 900px) {
+  .coverPhoto { height: clamp(152px,18vw,215px); object-position: center 46%; }
+  .coverPhoto img { object-position: center 44%; }
+  .coverBody { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: .6rem 1.5rem; }
+  .coverBody .identity { grid-column: 1; grid-row: 1; align-items: center; }
+  .coverActions { grid-column: 2; grid-row: 1; justify-content: end; max-width: 420px; }
+  .coverBody .stats,.coverBody .message,.coverBody .confirm { grid-column: 1 / -1; }
+  .coverBody .stats { margin-top: .5rem; }
+}
