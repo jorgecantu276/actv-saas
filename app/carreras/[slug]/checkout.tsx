@@ -570,7 +570,7 @@ export default function Checkout({ slug, initialRecovery = false }: { slug: stri
           <div><strong>{canRegister ? 'Inscripciones abiertas' : race.phase === 'cancelled' ? 'Carrera cancelada' : race.phase === 'postponed' ? 'Carrera aplazada' : race.sales_paused ? 'Inscripciones pausadas' : 'Inscripción no disponible'}</strong>
             {canRegister && race.options.length > 0 && <p>Desde {formattedPrice(Math.min(...race.options.map(option => option.amountMinor)), race.options[0].currency)} {race.options[0].currency.toUpperCase()}</p>}
           </div>
-          {canRegister ? <a data-actv-command="primary" href="#registration-options">Paquetes e inscripción <ArrowRight size={19} aria-hidden="true" /></a>
+          {canRegister ? <a data-actv-command="secondary" href="#registration-options">Paquetes e inscripción <ArrowRight size={19} aria-hidden="true" /></a>
             : <Link data-actv-command="secondary" href="/mi-actv?pedidos=1#pedidos">Consultar mis folios <ArrowRight size={18} aria-hidden="true" /></Link>}
           <SharePublicRace title={race.name} slug={slug} />
         </div>}>

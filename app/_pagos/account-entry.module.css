@@ -124,11 +124,11 @@
 }
 
 
-.accountEntryHeading { background: #fdd94a; color: #171717; padding-block: 1.25rem; }
+.accountEntryHeading { background: #d6d6d8; color: #171717; padding-block: 1.25rem; }
 .accountEntryHeading h1 { font-size: clamp(2.2rem,4vw,3.3rem); }
 .accountEntryHeading > p { width: min(var(--actv-content),100% - 2 * var(--actv-gutter)); margin: .35rem auto 0; font-weight: 650; }
 .accountEntry .layout { grid-template-columns: minmax(0,1fr) minmax(0,.95fr); margin-block: 1.3rem 2.5rem; gap: clamp(1rem,3vw,3rem); }
-.accountEntry .formPanel { padding: clamp(1rem,2.4vw,2rem); border: 1px solid #d9d5cb; border-radius: 14px; background: #fff; }
+.accountEntry .formPanel { padding: clamp(1rem,2.4vw,2rem); border: 1px solid #dedee0; border-radius: 14px; background: #fff; }
 .accountEntry .formInner { max-width: none; }
 .runnerBenefits { grid-area: 1 / 2; background: #171717; color: #fff; border-radius: 14px; overflow: hidden; }
 .accountEntry .runnerBenefits .imagePanel { aspect-ratio: 2/1; min-height: 0; height: auto; }
@@ -136,9 +136,20 @@
 .runnerBenefits h2 { font: 850 clamp(1.65rem,2.9vw,2.6rem)/1.08 var(--actv-ui); letter-spacing: -.04em; margin-bottom: .75rem; }
 .runnerBenefits ul { display: grid; gap: .6rem; }
 .runnerBenefits li { display: flex; align-items: flex-start; gap: .6rem; line-height: 1.4; }
-.runnerBenefits li::before { content: "✓"; color: #fdd94a; font-weight: 800; }
+.runnerBenefits li::before { content: "✓"; color: #d6d6d8; font-weight: 800; }
 @media (max-width: 760px) {
  .accountEntry .layout { grid-template-columns: 1fr; margin-block: 1.1rem 2rem; }
  .runnerBenefits { grid-area: 2 / 1; }
  .surface.accountEntry { background: var(--actv-paper); }
 }
+.accountEntryHeading { background: #202022; color: white; padding-block: 1.7rem; }
+.accountEntryHeading h1 { font: 800 italic clamp(3rem,6vw,5.2rem)/.87 var(--actv-editorial-display); text-transform: uppercase; letter-spacing: -.01em; }
+.accountEntryHeading > p { color: #dedee0; margin-top: .7rem; }
+.accountEntry .formPanel { border-radius: 4px 20px 4px 4px; padding: clamp(1.1rem,3vw,2.3rem); }
+.accountEntry .switcher button[aria-pressed="true"] { border-bottom-color: #19191a; color: #19191a; }
+.runnerBenefits { background: #202022; border-radius: 4px 22px 4px 4px; }
+.runnerBenefits h2 { font: 800 italic clamp(2.4rem,4.6vw,3.8rem)/.9 var(--actv-editorial-display); letter-spacing: -.01em; text-transform: uppercase; }
+.runnerBenefits li::before { color: #d6d6d8; }
+@media (max-width: 760px) { .accountEntryHeading h1 { font-size: 3rem; } }
+.accountEntry .switcher button[aria-pressed="true"] { color: #19191a; border-bottom-color: #19191a; }
+.runnerBenefits li::before { color: #d6d6d8; }

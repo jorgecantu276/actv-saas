@@ -48,3 +48,5 @@
   :global(main):has(.close) + :global(footer[data-compact-footer]) :global([data-footer-directory]) > * { translate: 0 calc((1 - var(--section-entry, 1)) * 1rem); opacity: calc(.84 + var(--section-entry, 1) * .16); }
 }
 .passagePhoto:focus-within { outline: 2px solid var(--actv-highlight); outline-offset: 3px; }
+.closeHeading h2 { font: 800 italic clamp(2.3rem,4.3vw,3.8rem)/.93 var(--actv-editorial-display); text-transform: uppercase; letter-spacing: -.01em; }
+.close { background: #202022; }

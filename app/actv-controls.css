@@ -225,7 +225,7 @@
 
 [data-actv-december] .actv-choice > input[type="checkbox"]:checked + span::before {
   background: linear-gradient(45deg, transparent 43%, var(--actv-ink) 44% 62%, transparent 63%) 2px 5px / 4px 5px no-repeat,
-    linear-gradient(-47deg, transparent 41%, var(--actv-ink) 42% 60%, transparent 61%) 4px 1px / 7px 10px no-repeat var(--actv-action);
+    linear-gradient(-47deg, transparent 41%, var(--actv-on-action) 42% 60%, transparent 61%) 4px 1px / 7px 10px no-repeat var(--actv-action);
   border-color: var(--actv-ink);
 }
 

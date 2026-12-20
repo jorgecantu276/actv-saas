@@ -148,7 +148,7 @@
   display: block;
   aspect-ratio: 3 / 4;
   overflow: hidden;
-  background: #f0eee8;
+  background: #f0f0f1;
   border-radius: var(--actv-photo-edge);
 }
 .posterPreview img { object-fit: contain; }
@@ -174,12 +174,12 @@
 }
 .communityRace time { align-self: start; color: var(--actv-ink); font-size: 1.4rem; font-weight: 850; font-variant-numeric: tabular-nums; }
 .communityRace { scroll-margin-block-start: calc(var(--actv-compact-masthead, 0px) + .8rem); }
-.communityRace:target { background: #fcf3d8; }
+.communityRace:target { background: #f0f0f1; }
 .communityStatus { font-weight: 700; }
 .communityActions { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; }
 .communityActions:not(:empty) { min-block-size: 44px; }
 .communityFlyer { display: inline-flex; align-items: center; gap: .5rem; font-size: .9rem; font-weight: 700; text-decoration: underline; }
-.communityFlyer img { width: 3.5rem; height: 4rem; object-fit: contain; background: #f0eee8; }
+.communityFlyer img { width: 3.5rem; height: 4rem; object-fit: contain; background: #f0f0f1; }
 @media (max-width: 700px) {
   .communityRace { grid-template-columns: 2rem minmax(0, 1fr); }
   .upcoming { grid-template-columns: minmax(0, 1fr); }
@@ -241,12 +241,12 @@
 .communityOptions a svg { flex: none; }
 
 
-.calendarHeading { background: #fdd94a; color: #171717; padding-block: clamp(1.1rem,3vw,2.5rem); }
+.calendarHeading { background: #d6d6d8; color: #171717; padding-block: clamp(1.1rem,3vw,2.5rem); }
 .calendarHeading p { font-size: .8rem; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; margin-bottom: .3rem; }
 .calendarHeading h1 { font: 850 clamp(2rem,4vw,3.6rem)/1.04 var(--actv-ui); letter-spacing: -.05em; }
 .calendarHeading div > div { margin-top: .5rem; font-size: 1rem; line-height: 1.45; }
-.registrationBand { background: #f7f5ef; color: #171717; --actv-neutral: #4c4c4c; --actv-rule: #d9d5cb; }
-.registrationBand :focus-visible { outline-color: #29467c; }
+.registrationBand { background: #fafafa; color: #171717; --actv-neutral: #4c4c4c; --actv-rule: #dedee0; }
+.registrationBand :focus-visible { outline-color: #6d28d9; }
 .calendarFilters { padding-block: 1rem .7rem; }
 .calendarNav a { font-weight: 700; }
 .calendarNav a:hover { text-decoration-color: #171717; }
@@ -257,7 +257,7 @@
 .registrationList::before { display: none; }
 .month ul { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .75rem; padding-top: .6rem; }
 .month h3 { border-bottom: 0; }
-.race { background: #fff; border: 1px solid #d9d5cb; border-radius: 10px; padding: .85rem; grid-template-columns: 3.1rem minmax(0,1fr); min-height: 128px; }
+.race { background: #fff; border: 1px solid #dedee0; border-radius: 10px; padding: .85rem; grid-template-columns: 3.1rem minmax(0,1fr); min-height: 128px; }
 .raceDetails h4 { font-size: clamp(1.08rem,1.7vw,1.35rem); }
 .date { color: #171717; }
 .date span[aria-hidden] { font-size: 2.1rem; }
@@ -274,4 +274,62 @@
  .registrationIntro p { font-size: .9rem; }
  .registrationList .count { padding-block: .2rem; }
  .month h3 { padding-block: .3rem; }
+}
+.calendarHeading { background: #202022; color: white; padding-block: clamp(1.35rem,3.8vw,3.2rem); }
+.calendarHeading p { color: #dedee0; letter-spacing: .12em; }
+.calendarHeading h1 { font: 800 italic clamp(2.9rem,6.7vw,6rem)/.9 var(--actv-editorial-display); letter-spacing: -.015em; text-transform: uppercase; }
+.calendarHeading div > div { color: #e4e4e6; max-width: 46ch; }
+.registrationBand { background: #fafafa; --actv-rule: #dedee0; }
+.calendarFilters { padding-block: 1.25rem 1rem; }
+.calendarFilters .search { background: white; padding: 1rem; border: 1px solid #dedee0; border-radius: 4px 14px 4px 4px; }
+.calendarNav a { color: #4b4b50; }
+.registrationIntro h2 { font: 800 italic clamp(2.2rem,4.2vw,3.6rem)/.92 var(--actv-editorial-display); text-transform: uppercase; letter-spacing: -.01em; }
+.month ul { gap: 1rem; }
+.race { border-top: 1px solid #dedee0; border-radius: 4px 14px 4px 4px; padding: 1.1rem; grid-template-columns: 4rem minmax(0,1fr); }
+.date { color: #19191a; }
+.date span[aria-hidden] { font: 800 italic clamp(2.8rem,4.5vw,3.7rem)/.9 var(--actv-editorial-display); letter-spacing: -.01em; }
+.raceDetails .availability { background: #f0f0f1; color: #4b4b50; }
+.raceDetails h4 { font-size: clamp(1.2rem,2vw,1.55rem); }
+@media (max-width: 720px) {
+ .calendarHeading h1 { font-size: clamp(2.6rem,10vw,3.6rem); }
+ .calendarFilters .search { padding: .75rem; }
+ .race { padding: .85rem; grid-template-columns: 3.2rem minmax(0,1fr); }
+ .date span[aria-hidden] { font-size: 2.8rem; }
+}
+.calendarHeading { background: #fafafa; color: #19191a; padding-block: clamp(1rem,2.2vw,1.9rem); border-bottom: 1px solid #dedee0; }
+.calendarHeading p { color: #555558; }
+.calendarHeading h1 { font-size: clamp(2.6rem,5.3vw,4.7rem); }
+.calendarHeading div > div { color: #555558; }
+.registrationIntro h2 { font-size: clamp(1.9rem,3.3vw,3rem); }
+.calendarFilters { padding-block: .75rem .65rem; }
+.calendarFilters .search { padding: .7rem .9rem; }
+.registrationIntro p { margin-block: .25rem; }
+.month ul { grid-template-columns: repeat(auto-fit,minmax(min(100%,340px),1fr)); }
+@media (max-width: 720px) {
+ .calendarHeading { padding-block: 1rem; }
+ .calendarHeading h1 { font-size: clamp(2.5rem,9.5vw,3.1rem); }
+ .calendarFilters .search { padding: .65rem; }
+ .registrationIntro h2 { font-size: 2.05rem; }
+ .month ul { grid-template-columns: 1fr; }
+}
+@media (max-width: 720px) {
+ .calendarHeading h1 { font-size: clamp(2.1rem,8.9vw,2.8rem); }
+ .calendarHeading p { font-size: .73rem; }
+ .calendarHeading div > div { font-size: .92rem; margin-top: .4rem; }
+ .calendarFilters .search { padding: .6rem; }
+ .registrationIntro p { margin-block: .15rem; font-size: .86rem; }
+ .calendarNav { gap: .15rem .75rem; }
+ .calendarNav a { min-height: 35px; font-size: .8rem; }
+ .registrationIntro h2 { font-size: 1.88rem; }
+}
+.calendarHeading p { color: #555558; }
+.calendarNav a, .date { color: #19191a; }
+.race { border-top: 1px solid #dedee0; }
+.raceDetails .availability { background: #f0f0f1; color: #454548; }
+.calendarFilters .search button[data-actv-command] { color: white; background: #242426; border-color: #242426; }
+.calendarFilters .search button[data-actv-command]:hover { background: #3c3c3f; }
+@media (min-width: 901px) {
+ .month ul > .race:only-child { grid-template-columns: 4.5rem minmax(0,1fr) auto; min-height: 104px; align-items: center; }
+ .month ul > .race:only-child .raceAction { grid-column: 3; grid-row: 1; justify-self: end; }
+ .month ul > .race:only-child .raceAction a { min-width: 10rem; }
 }

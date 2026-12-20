@@ -267,7 +267,7 @@
   align-items: stretch;
   min-height: 0;
   color: var(--actv-ink);
-  background: #f0eee8;
+  background: #f0f0f1;
 }
 .passportHero .passportPhoto { position: relative; z-index: auto; aspect-ratio: 16 / 9; }
 .passportCount { align-self: center; }
@@ -377,8 +377,8 @@
 
 
 .dashboardOverview { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .8rem; margin-bottom: 1.1rem; }
-.dashboardOverview > a { display: grid; gap: .55rem; min-width: 0; padding: 1rem; border-radius: 12px; border: 1px solid #d9d5cb; background: white; color: #171717; }
-.dashboardOverview > a:nth-child(2) { background: #fdd94a; border-color: #fdd94a; }
+.dashboardOverview > a { display: grid; gap: .55rem; min-width: 0; padding: 1rem; border-radius: 12px; border: 1px solid #dedee0; background: white; color: #171717; }
+.dashboardOverview > a:nth-child(2) { background: #d6d6d8; border-color: #d6d6d8; }
 .dashboardOverview > a > span { display: flex; align-items: center; gap: .35rem; font-size: .87rem; font-weight: 700; }
 .dashboardOverview strong { font: 800 clamp(1.2rem,2.4vw,1.75rem)/1.15 var(--actv-ui); overflow-wrap: anywhere; }
 .dashboardOverview > a:hover { text-decoration: underline; }
@@ -391,3 +391,17 @@
 .site .runnerBanner { min-height: 0; }
 .runnerRecords { padding-block-start: 1.25rem; }
 .passportHero, .passportHero .passportPhoto { border-radius: 10px; }
+.site .runnerBanner { background: #202022; }
+.site .runnerBanner .runnerTitle { font: 800 italic clamp(3rem,6vw,5rem)/.88 var(--actv-editorial-display); text-transform: uppercase; letter-spacing: -.02em; }
+.dashboardOverview > a { border-radius: 4px 16px 4px 4px; padding: clamp(1rem,2.2vw,1.6rem); border-left: 4px solid #aaa; }
+.dashboardOverview > a:nth-child(2) { background: #242426; color: white; border-color: #242426; }
+.dashboardOverview > a:nth-child(2) strong { color: white; }
+.dashboardOverview strong { font-size: clamp(1.35rem,2.4vw,2rem); }
+.runnerRecords .sectionHeader h2 { font: 800 italic clamp(2rem,3.8vw,3.2rem)/.92 var(--actv-editorial-display); text-transform: uppercase; letter-spacing: -.01em; }
+.passportHero, .passportHero .passportPhoto { border-radius: 4px 22px 4px 4px; }
+.sharePanel { border-left-color: #888; }
+@media (max-width: 700px) { .site .runnerBanner .runnerTitle { font-size: 3rem; } }
+.dashboardOverview > a { border-left-color: #aaa; }
+.dashboardOverview > a:nth-child(2) { background: #242426; border-color: #242426; color: white; }
+.dashboardOverview > a:nth-child(2) strong { color: white; }
+.sharePanel { border-left-color: #888; }

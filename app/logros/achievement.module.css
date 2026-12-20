@@ -48,10 +48,16 @@
 
 
 .poster { border-radius: 12px; border-top-width: 12px; }
-.poster .title span { color: #fdd94a; }
+.poster .title span { color: #d6d6d8; }
 .formatLabel { display: grid; gap: .35rem; font-size: .88rem; font-weight: 700; margin-bottom: .55rem; }
 .formatLabel select { background: white; border: 1px solid #777; border-radius: 7px; padding: .65rem; min-height: 44px; }
 .commands { align-items: end; }
 .previewDetails { margin-bottom: .6rem; }
 .previewDetails summary { min-height: 44px; display: flex; align-items: center; text-decoration: underline; font-weight: 700; cursor: pointer; font-size: .88rem; }
-.previewDetails img { max-width: 260px; width: 100%; height: auto; border: 1px solid #d9d5cb; border-radius: 8px; margin-bottom: .5rem; }
+.previewDetails img { max-width: 260px; width: 100%; height: auto; border: 1px solid #dedee0; border-radius: 8px; margin-bottom: .5rem; }
+.poster { background: #202022; border-color: #888; border-radius: 4px 22px 4px 4px; }
+.poster .title { font: 800 italic clamp(2.8rem,7vw,6.4rem)/.89 var(--actv-editorial-display); letter-spacing: -.01em; text-transform: uppercase; }
+.poster .title span { color: #dedee0; }
+.posterHeader { color: #dedee0; border-color: #ffffff50; }
+.poster { border-color: #888; }
+.poster .title span,.posterHeader { color: #dedee0; }

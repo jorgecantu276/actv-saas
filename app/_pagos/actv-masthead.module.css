@@ -105,3 +105,7 @@
 @media (min-width: 1600px) {
   .compact[data-editorial] .brand img { width: 52px; height: 52px; }
 }
+.compact[data-editorial] { background: #151516; border-bottom: 1px solid #ffffff30; }
+.compact[data-editorial] .toolbar { gap: 0 1rem; }
+.compact[data-editorial] .brand img { width: 54px; height: 54px; }
+@media (max-width: 700px) { .compact[data-editorial] .brand img { width: 39px; height: 39px; } .compact[data-editorial] .toolbar { gap: 0 .55rem; } }

@@ -11,12 +11,13 @@ export function RaceHeading({ title, meta, compact = false, eyebrow, action, pho
   return <header className={styles.raceDetailHeading} data-checkout-heading={compact || undefined}>
     <div className={layout.wrap}>
       <nav className={styles.raceDetailNav} aria-label={compact ? 'Navegación de inscripción' : 'Información de la carrera'}>{children}</nav>
-      <div className={styles.raceHeadingGrid} data-has-photo={Boolean(photo) || undefined}><div className={styles.raceDetailTitle}>
+      <div className={styles.raceHeadingGrid} data-has-photo={Boolean(photo) || undefined} data-has-action={Boolean(action) || undefined}><div className={styles.raceDetailTitle}>
         {eyebrow && <p className={styles.raceDetailEyebrow}>{eyebrow}</p>}
         <h1>{title}</h1>
         {meta && <p className={layout.meta}>{meta}</p>}
-        {action && <div className={styles.raceHeadingAction}>{action}</div>}
+        {action && photo && <div className={styles.raceHeadingAction}>{action}</div>}
       </div>
+      {action && !photo && <div className={styles.raceHeadingAction}>{action}</div>}
       {photo && <RacePhoto src={photo.src} alt={photo.alt} fallback={actvPhotography.startingLine} preservePortrait className={styles.eventPoster} sizes="(max-width: 700px) 92vw, 36vw" />}
       </div>
     </div>

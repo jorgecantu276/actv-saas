@@ -40,13 +40,13 @@
 /* Layout and type scale from the standalone ACTV landing template. */
 .site.editorial {
   --actv-ui: var(--font-geist-sans), Arial, Helvetica, sans-serif;
-  --actv-paper: #f7f5ef;
-  --actv-rule: #d9d5cb;
+  --actv-paper: #fafafa;
+  --actv-rule: #dedee0;
   --actv-radius: 10px;
   --actv-december-display: var(--actv-ui);
   --actv-neutral: #4b4b4b;
   --actv-rule: #d2d2d2;
-  --actv-control-hover: #f3eee1;
+  --actv-control-hover: #f0f0f1;
   --actv-public-section-space: clamp(2rem, 5vw, 4.5rem);
   --actv-public-item-gap: clamp(.85rem, 2.25vw, 1.8rem);
   font-family: var(--actv-ui);
@@ -255,3 +255,18 @@
   .site[data-actv-compact] header[data-compact-masthead] .editorialNav a { font-size: 1rem; }
   .site.editorial .utilityLink { font-size: .98rem; }
 }
+.site.editorial {
+  --actv-paper: #fafafa;
+  --actv-ink: #19191a;
+  --actv-neutral: #555558;
+  --actv-rule: #dedee0;
+  --actv-editorial-display: var(--actv-display), var(--actv-ui);
+  --actv-public-section-space: clamp(2.5rem,6vw,5.25rem);
+}
+.site.editorial .sectionTitle { font: 800 italic clamp(2.1rem,4.7vw,4.1rem)/.94 var(--actv-editorial-display); letter-spacing: -.015em; text-transform: uppercase; }
+.site.editorial .utilityLink[href="/mi-actv"] { background: transparent; color: white; padding-inline: .85rem; border: 1px solid #7c7c80; border-radius: 5px; font-weight: 750; }
+.site.editorial .utilityLink[href="/mi-actv"]:hover { background: #4b4b50; }
+.site.editorial .editorialNav a { font-size: .9rem; font-weight: 650; }
+@media (max-width: 700px) { .site.editorial .utilityLink[href="/mi-actv"] { padding-inline: .5rem; font-size: .78rem; } }
+.site.editorial .utilityLink[href="/mi-actv"] { color: #fff; background: transparent; border: 1px solid #aaa; }
+.site.editorial .utilityLink[href="/mi-actv"]:hover { background: #ffffff14; color: #fff; }

@@ -18,7 +18,7 @@
 .rosterRows[aria-busy='true']{opacity:.70}
 .rosterAction,.checkInAction{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 12px;border-radius:var(--actv-radius);font-size:.85rem;font-weight:700;cursor:pointer}
 .rosterAction{color:var(--actv-ink);background:transparent}.rosterAction:hover:not(:disabled){background:#eee9df}
-.checkInAction{background:var(--actv-action);color:var(--actv-ink)}
+.checkInAction{background:var(--actv-action);color:var(--actv-on-action)}
 .checkInAction:hover:not(:disabled){background:#ff805e}
 .checkInAction:disabled,.rosterAction:disabled{opacity:.55;cursor:default}
 .rosterTable th,.rosterTable td{border-color:var(--actv-rule);padding-block:16px}

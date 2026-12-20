@@ -34,15 +34,16 @@ async function ScheduleBoard() {
                 <small aria-hidden="true">{months.format(new Date(event.date + 'T12:00:00Z'))}</small>
               </time>
               <div className={styles.scheduleRace}>
+                <p className={styles.scheduleStatus} data-open={purchases.length > 0 || undefined}>{purchases.length > 0 ? 'Inscripciones abiertas' : event.tentative ? 'Fecha por confirmar' : 'Calendario comunitario'}</p>
                 <h3>{event.name}</h3>
                 {(event.details || event.tentative || event.reference) && <p>{[event.details, event.reference && 'Cartel 2027', event.tentative && 'Fecha por confirmar'].filter(Boolean).join(' · ')}</p>}
               </div>
-              {purchases.length > 0 && <div className={styles.registrationOptions}>
+              {purchases.length > 0 ? <div className={styles.registrationOptions}>
                 {purchases.map(option => <Link key={option.eventId} className={styles.registrationLink} href={option.purchaseUrl}
                   aria-label={'Comprar folio para ' + (multiple ? registrationOptionLabel(option) + ' · ' + event.name : event.name)}>
                   {multiple ? 'Comprar folio · ' + registrationOptionLabel(option) : 'Comprar folio'} <ArrowUpRight size={16} aria-hidden="true" />
                 </Link>)}
-              </div>}
+              </div> : <Link href={'/carreras?q=' + encodeURIComponent(event.name) + '#calendar-filters'} className={styles.eventDetailsLink} aria-label={'Ver calendario para ' + event.name}>Ver calendario <ArrowUpRight size={16} aria-hidden="true" /></Link>}
             </li>;
           })}
         </ul>
@@ -59,8 +60,9 @@ async function ScheduleBoard() {
 
 export default function PublicHome() {
   const [feature, ...otherRaceStories] = raceArchive;
-  const featuredStories = otherRaceStories.slice(0, 2);
-  const moreStories = [...otherRaceStories.slice(featuredStories.length), ...additionalRaceArticles]
+  const featuredStories = otherRaceStories.filter(story => story.image !== '/historico/yageo-kemet-5k.jpg').slice(0, 2);
+  const featuredPaths = new Set(featuredStories.map(story => story.path));
+  const moreStories = [...otherRaceStories.filter(story => !featuredPaths.has(story.path)), ...additionalRaceArticles]
     .sort((first, second) => second.date.localeCompare(first.date));
   return (
     <PublicSite editorial compact active="/inicio">
@@ -74,7 +76,7 @@ export default function PublicHome() {
       <section className={styles.schedule} aria-labelledby="home-schedule" data-editorial-reveal>
         <div className={layout.wrap + ' ' + styles.scheduleLayout}>
           <div className={styles.scheduleIntro}>
-            <h2 id="home-schedule" tabIndex={-1}>Próximos eventos</h2>
+            <h2 id="home-schedule" tabIndex={-1}>Tu próxima carrera</h2>
             <p>Las carreras de la comunidad en Matamoros y sus alrededores.</p>
             <Link href="/carreras#calendario-comunitario" className={styles.inlineAction}>
               Calendario completo <ArrowRight size={17} aria-hidden="true" />
@@ -88,59 +90,48 @@ export default function PublicHome() {
 
       <section className={styles.passportPromo} aria-labelledby="passport-promo-title">
         <div className={layout.wrap + ' ' + styles.passportPromoInner}>
-          <div><p className={styles.campaignLocation}>Mi ACTV</p><h2 id="passport-promo-title">Cada carrera cuenta.</h2>
-            <p>Consulta tus folios, reúne tus asistencias confirmadas y comparte tu historia de carreras.</p>
+          <div><p className={styles.campaignLocation}>Mi ACTV · Pasaporte de carreras</p><h2 id="passport-promo-title">Tus metas.<br />Tu historia.</h2>
+            <p>Consulta tus folios, reúne tus asistencias confirmadas y comparte el recuerdo de cada carrera.</p>
             <Link data-actv-command="primary" href="/mi-actv">Abrir mi pasaporte <ArrowRight size={18} aria-hidden="true" /></Link>
           </div>
-          <Image src={actvPhotography.podium.src} alt={actvPhotography.podium.alt} width={680} height={440} sizes="(max-width: 760px) 100vw, 45vw" />
+          <div className={styles.passportVisual}>
+            <Image src={actvPhotography.podium.src} alt={actvPhotography.podium.alt} width={680} height={440} sizes="(max-width: 760px) 100vw, 45vw" />
+            <div className={styles.passportMock} aria-hidden="true"><span>ACTV</span><strong>Mi pasaporte<br />de carreras</strong><small>Asistencias confirmadas</small></div>
+          </div>
         </div>
       </section>
 
       <section id="race-photo-moments" className={styles.archive} aria-labelledby="race-archive-title" data-editorial-reveal>
         <div className={styles.archiveHead}>
           <div className={layout.wrap + ' ' + layout.sectionHead}>
-            <h2 id="race-archive-title" className={layout.sectionTitle}>Crónicas de carrera</h2>
+            <h2 id="race-archive-title" className={layout.sectionTitle}>Momentos ACTV</h2>
             <Link className={layout.textLink} href="/eventos">Archivo de eventos <ArrowUpRight size={16} aria-hidden="true" /></Link>
           </div>
         </div>
-        <article className={styles.archiveFeature} data-editorial-reveal>
-          <div className={styles.archiveFeatureMedia}>
-            <div className={layout.wrap + ' ' + styles.archiveFeaturePhoto}>
-              <Image src="/historico/contas-meta.jpg" alt="Corredores reunidos bajo el arco de meta del 5K de los Contas"
-                width={1068} height={712} sizes="(max-width: 1450px) 92vw, 1340px" />
-            </div>
-          </div>
-          <div className={layout.wrap + ' ' + styles.archiveFeatureLayout}>
-            <div className={styles.archiveFeatureCopy}>
-              <p><time dateTime={feature.date}>{raceDate(feature.date)}</time> · Matamoros</p>
+        <div className={layout.wrap + ' ' + styles.editorialStories}>
+          <article className={styles.storyLead}>
+            <Image src="/historico/contas-meta.jpg" alt="Corredores reunidos bajo el arco de meta del 5K de los Contas"
+              fill sizes="(max-width: 760px) 92vw, 58vw" />
+            <div className={styles.storyLeadContent}>
+              <time dateTime={feature.date}>{raceDate(feature.date)}</time>
               <h3>Así se vivió el 5K de los Contas</h3>
+              <div className={styles.storyLeadActions}>
+                <Link href={storyHref(feature.path) + '/fotos'}>Ver fotos <ArrowUpRight size={16} aria-hidden="true" /></Link>
+                <Link href={storyHref(feature.path)}>Leer crónica <ArrowRight size={16} aria-hidden="true" /></Link>
+              </div>
             </div>
-            <div className={styles.featureActions}>
-              <Link className={layout.textLink} href={storyHref(feature.path) + '/fotos'}>
-                Ver fotos <ArrowUpRight size={16} aria-hidden="true" />
+          </article>
+          <div className={styles.storyColumn}>
+            {featuredStories.map(race => <article key={race.path}>
+              <Link href={storyHref(race.path)} className={styles.storyTile}>
+                <figure><Image src={race.image} alt={race.alt} fill sizes="(max-width: 760px) 92vw, 30vw" /></figure>
+                <div><time dateTime={race.date}>{raceDate(race.date)}</time><h3>{race.title}</h3></div>
+                <ArrowUpRight size={20} aria-hidden="true" />
               </Link>
-              <Link className={layout.textLink} href={storyHref(feature.path)}>Leer crónica <ArrowRight size={16} aria-hidden="true" /></Link>
-            </div>
+            </article>)}
           </div>
-        </article>
-
+        </div>
         <div className={layout.wrap}>
-          <ul className={styles.stories} data-editorial-reveal>
-            {featuredStories.map(race => (
-              <li key={race.path}>
-                <Link href={storyHref(race.path)} className={styles.storyLink}>
-                  <div className={styles.storyImage}>
-                    <Image src={race.image} alt="" fill sizes="(max-width: 640px) 34vw, (max-width: 1450px) 21vw, 290px" />
-                  </div>
-                  <div className={styles.storyCopy}>
-                    <time dateTime={race.date}>{raceDate(race.date)}</time>
-                    <h3>{race.title}</h3>
-                  </div>
-                  <ArrowUpRight size={17} aria-hidden="true" className={styles.storyArrow} />
-                </Link>
-              </li>
-            ))}
-          </ul>
           <details className={styles.otherStories}>
             <summary data-actv-disclosure>Más crónicas de 2026 <ArrowDown size={17} data-actv-chevron aria-hidden="true" /></summary>
             <ul>

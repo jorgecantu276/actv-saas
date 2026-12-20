@@ -13,7 +13,7 @@
   content: '';
   flex: 0 0 19px;
   height: 3px;
-  background: var(--actv-brand-red);
+  background: #777;
   transform: skewX(-18deg);
 }
 
@@ -596,7 +596,7 @@
   border-block-start: 2px solid var(--actv-ink);
   border-block-end: 1px solid var(--actv-rule);
   border-radius: 0;
-  background: #f0eee8;
+  background: #f0f0f1;
 }
 .checkoutPage .focusedEdit .summaryBody { padding: 0; border: 0; background: transparent; }
 .checkoutPage .summaryTitle h2 { font-size: clamp(1.15rem, 2vw, 1.4rem); }
@@ -721,9 +721,9 @@
   background: var(--actv-control-paper);
   justify-content: center;
 }
-:global([data-actv-december]) .checkoutPage :is(.packageChoices, .sizeChoices) :global(.actv-choice):hover > span { background: #f0eee8; }
+:global([data-actv-december]) .checkoutPage :is(.packageChoices, .sizeChoices) :global(.actv-choice):hover > span { background: #f0f0f1; }
 :global([data-actv-december]) .checkoutPage :is(.packageChoices, .sizeChoices) :global(.actv-choice) > input:checked + span {
-  background: #fff4bd;
+  background: #f0f0f1;
   border-color: var(--actv-ink);
   color: var(--actv-ink);
 }
@@ -848,9 +848,9 @@
 }
 
 
-.raceDetailHeading { background: #fdd94a; color: #171717; --actv-neutral: #383838; --actv-rule: #17171730; }
+.raceDetailHeading { background: #d6d6d8; color: #171717; --actv-neutral: #383838; --actv-rule: #17171730; }
 .raceDetailHeading a:focus-visible { outline-color: #171717; }
-.raceDetailHeading[data-checkout-heading] { background: #f7f5ef; }
+.raceDetailHeading[data-checkout-heading] { background: #fafafa; }
 .raceDetailTitle { padding-block: clamp(1rem,2.5vw,2.2rem); }
 .raceDetailTitle h1 { font-size: clamp(2.1rem,4.1vw,3.7rem); max-width: 26ch; }
 .raceDetailTitle .raceDetailEyebrow { color: #171717; }
@@ -867,7 +867,7 @@
 .raceDetailBody .racePackages { margin-block-start: 1rem; }
 .raceDetailBody .racePackages h2 { font-size: clamp(1.5rem,2.6vw,2.35rem); }
 .raceDetailBody .workflowPanel { border-radius: 10px; border-left: 4px solid #977000; }
-.checkoutPage .summaryBody { background: #fff; border: 1px solid #d9d5cb; padding: 1rem; border-radius: 10px; }
+.checkoutPage .summaryBody { background: #fff; border: 1px solid #dedee0; padding: 1rem; border-radius: 10px; }
 @media (max-width: 700px) {
  .raceHeadingGrid[data-has-photo] { grid-template-columns: 1fr; gap: 0; padding-bottom: 1rem; }
  .eventPoster { min-height: 0; aspect-ratio: 2/1; }
@@ -875,7 +875,56 @@
 }
 .raceShare { display: grid; gap: .3rem; }
 .raceShare button[data-actv-command] { border: 1px solid #171717; color: #171717; background: transparent; }
-.raceShare button[data-actv-command]:hover { background: #ffe994; }
+.raceShare button[data-actv-command]:hover { background: #f0f0f1; }
 .raceShare label { display: grid; gap: .25rem; font-size: .8rem; }
 .raceShare input { min-width: 0; width: 100%; }
 @media (max-width: 700px) { .raceShare { width: 100%; } }
+.raceDetailHeading { background: #202022; color: #fff; --actv-neutral: #e4e4e6; --actv-rule: #ffffff36; }
+.raceDetailHeading a:focus-visible { outline-color: #d6d6d8; }
+.raceDetailHeading[data-checkout-heading] { background: #fafafa; color: #19191a; --actv-neutral: #555558; --actv-rule: #dedee0; }
+.raceDetailTitle h1 { font: 800 italic clamp(3rem,6.4vw,6rem)/.9 var(--actv-editorial-display); letter-spacing: -.01em; text-transform: uppercase; }
+.raceDetailTitle .raceDetailEyebrow { color: #dedee0; }
+.raceDetailTitle > p { color: #e4e4e6; }
+.raceDetailHeading[data-checkout-heading] .raceDetailTitle > p { color: #555558; }
+.raceDetailHeading[data-checkout-heading] .raceDetailTitle h1 { font: 800 clamp(1.65rem,3vw,2.6rem)/1.1 var(--actv-ui); text-transform: none; letter-spacing: -.035em; }
+.raceDecision { gap: .7rem 1.25rem; margin-top: 1.15rem; }
+.raceDecision > div:first-child { border-left: 3px solid #d6d6d8; padding-left: .75rem; }
+.raceDecision strong { color: #fff; }
+.raceDecision a[data-actv-command] { background: #fff; color: #19191a; border-color: #bbb; }
+.raceDecision a[data-actv-command]:hover { background: #4b4b50; }
+.raceShare button[data-actv-command] { border-color: #d6d6d8; color: #fff; background: transparent; }
+.raceShare button[data-actv-command]:hover { background: #ffffff16; color: #fff; }
+.raceShare label, .raceShare input { color: #fff; }
+.raceShare input { background: #151516; border: 1px solid #d6d6d8; }
+.eventPoster { border-radius: 4px 20px 4px 4px; box-shadow: 0 12px 28px #17171744; }
+.raceDetailBody .racePackages h2 { font: 800 italic clamp(2.1rem,4.2vw,3.3rem)/.92 var(--actv-editorial-display); text-transform: uppercase; letter-spacing: -.01em; }
+.raceDetailBody .workflowPanel { border-left-color: #888; }
+.checkoutPage .summaryBody::before { background: #555558; }
+@media (max-width: 700px) { .raceDetailTitle h1 { font-size: clamp(2.7rem,11vw,4rem); } }
+.raceDetailHeading { background: linear-gradient(108deg,#202022,#2b2b2d); }
+.raceHeadingGrid[data-has-action]:not([data-has-photo]) { display: grid; grid-template-columns: minmax(0,1.35fr) minmax(280px,.65fr); align-items: center; gap: 1.5rem; padding-block: .55rem; }
+.raceHeadingGrid[data-has-action]:not([data-has-photo]) > .raceHeadingAction { margin-block: 1rem; }
+.raceHeadingGrid[data-has-action]:not([data-has-photo]) .raceDecision { display: grid; grid-template-columns: 1fr; gap: .7rem; background: #fff; color: #19191a; padding: 1.15rem; border-radius: 4px 16px 4px 4px; margin-top: 0; }
+.raceHeadingGrid[data-has-action]:not([data-has-photo]) .raceDecision > div:first-child { border-left-color: #888; }
+.raceHeadingGrid[data-has-action]:not([data-has-photo]) .raceDecision strong { color: #19191a; font-size: 1.05rem; }
+.raceHeadingGrid[data-has-action]:not([data-has-photo]) .raceDecision a { width: 100%; }
+.raceHeadingGrid[data-has-action]:not([data-has-photo]) .raceShare button[data-actv-command] { color: #4b4b50; border-color: #dedee0; }
+.raceHeadingGrid[data-has-action]:not([data-has-photo]) .raceShare button[data-actv-command]:hover { background: #f0f0f1; }
+.raceHeadingGrid[data-has-action]:not([data-has-photo]) .raceShare label,.raceHeadingGrid[data-has-action]:not([data-has-photo]) .raceShare input { color: #19191a; }
+.raceHeadingGrid[data-has-action]:not([data-has-photo]) .raceShare input { background: #fff; }
+.raceDetailHeading[data-checkout-heading] { background: #fafafa; }
+@media (max-width: 760px) {
+ .raceHeadingGrid[data-has-action]:not([data-has-photo]) { grid-template-columns: 1fr; gap: 0; padding-block: 0 .75rem; }
+ .raceHeadingGrid[data-has-action]:not([data-has-photo]) > .raceHeadingAction { margin-block: 0 .25rem; }
+ .raceDetailTitle h1 { font-size: clamp(2.5rem,10.5vw,3.75rem); }
+}
+.raceDecision > div:first-child { border-left-color: #888; }
+.raceHeadingGrid[data-has-action]:not([data-has-photo]) .raceDecision > div:first-child { border-left-color: #777; }
+.raceHeadingGrid[data-has-action]:not([data-has-photo]) .raceShare button[data-actv-command] { color: #19191a; border-color: #dedee0; }
+.raceDetailBody .workflowPanel { border-left-color: #888; }
+.checkoutPage .summaryBody::before { background: #555558; }
+.kicker::before { background: #777; }
+.raceDecision a[data-actv-command="secondary"] { color: #19191a; background: #fff; border-color: #bbb; }
+.raceDecision a[data-actv-command="secondary"]:hover { color: #19191a; background: #f0f0f1; }
+.raceDecision a[data-actv-command="primary"] { background: #6d28d9; border-color: #6d28d9; color: white; }
+.raceDecision a[data-actv-command="primary"]:hover { background: #5421ac; }
