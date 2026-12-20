@@ -8,8 +8,8 @@ import { digest, identityFor, validateCi, validateProductionAcceptance, validate
 import { prepareRelease } from '../../scripts/releases/package.mjs';
 import { observeDeployment } from '../../scripts/releases/probe.mjs';
 import { migrationTransaction, enrollSyntheticCapture, verifyMigrationLedger } from '../../scripts/releases/staging-backend.mjs';
-import { deployHostinger, validateAppEnvironment } from '../../scripts/releases/hostinger.mjs';
-import { checkStagingHostingAccess, preflightStagingDeployment } from '../../scripts/releases/hostinger-preflight.mjs';
+import { deployHostinger, validateAppEnvironment, validateHostingPlan } from '../../scripts/releases/hostinger.mjs';
+import { checkStagingHostingAccess, preflightHostingPackage, preflightStagingDeployment } from '../../scripts/releases/hostinger-preflight.mjs';
 import { sha256 } from '../../scripts/releases/contract.mjs';
 import { gitObject, sourceTreeHash, verifyPayload } from '../../scripts/releases/payload.mjs';
 import { selectRelease } from '../../scripts/releases/select.mjs';
@@ -248,6 +248,20 @@ test('staging preflight requires reviewed target, hosting inventory and both rea
   }), { message: 'Supabase configuration failed read-only target/credential verification' });
 });
 
+const validPlan = {
+  dryRun: true, reachable: true, target: 'staging.actv.mx',
+  data: { domain: 'staging.actv.mx', created: false, type: 'nodejs', source: 'upload', files: 2, overwritesContent: true,
+    settings: { node_version: 24, app_type: 'next', output_directory: '.next', package_manager: 'npm', build_script: 'build' } },
+};
+
+test('Hostinger plan refuses target, settings, or file-count drift and requires dry run', () => {
+  assert.equal(validateHostingPlan(validPlan, manifest).files, 2);
+  assert.throws(() => validateHostingPlan({ ...validPlan, dryRun: false }, manifest), /dry-run/);
+  assert.throws(() => validateHostingPlan({ ...validPlan, target: 'actv.mx' }, manifest), /dry-run/);
+  assert.throws(() => validateHostingPlan({ ...validPlan, data: { ...validPlan.data, files: 1 } }, manifest), /dry-run/);
+  assert.throws(() => validateHostingPlan({ ...validPlan, data: { ...validPlan.data, settings: { ...validPlan.data.settings, node_version: 22 } } }, manifest), /dry-run/);
+});
+
 test('hosting uses exact prepared payload, secrets on stdin and saved intent; lost acknowledgment is not retried', async () => {
   const temp = mkdtempSync(join(tmpdir(), 'actv-hosting-test-'));
   const put = (path, value) => { mkdirSync(join(temp, path, '..'), { recursive: true }); writeFileSync(join(temp, path), JSON.stringify(value)); };
@@ -260,10 +274,17 @@ test('hosting uses exact prepared payload, secrets on stdin and saved intent; lo
   try {
     put('release-manifest.json', manifest); put('package-receipt.json', { manifestSha256: digest(manifest), identity: identityFor(manifest) });
     put('source/actv-release.json', manifest); put('source/lib/release-identity.generated.json', identityFor(manifest));
+    const plan = preflightHostingPackage(temp, staging, { environment: { ACTV_APP_ENV_JSON: 'private' }, runCommand: (_exe, args, options) => {
+      assert(args.includes('--dry-run'));
+      assert(!('ACTV_APP_ENV_JSON' in options.env));
+      return JSON.stringify(validPlan);
+    } });
+    assert.equal(plan.domain, 'staging.actv.mx');
     const result = await deployHostinger({ ...inputs,
       runCommand: (_executable, args, options) => {
         requests.push(args);
         assert(!JSON.stringify(args).includes(appEnvironment.SUPABASE_SERVICE_ROLE_KEY));
+        if (args.includes('--dry-run')) return JSON.stringify(validPlan);
         if (args.includes('list-builds')) return JSON.stringify({ data: [{ uuid: 'previous-build', state: 'completed' }] });
         assert.equal(JSON.parse(readFileSync(output)).releaseId, digest(manifest));
         if (args.includes('replace-environment-variables')) {
@@ -278,11 +299,13 @@ test('hosting uses exact prepared payload, secrets on stdin and saved intent; lo
     });
     assert.equal(result.hosting.buildId, 'new-build');
     assert.equal(JSON.parse(readFileSync(output)).status, 'observed');
-    assert.equal(requests.filter(args => args[0] === 'up').length, 1);
+    assert.equal(requests.filter(args => args[0] === 'up' && !args.includes('--dry-run')).length, 1);
+    assert.equal(requests.filter(args => args.includes('--dry-run')).length, 1);
     await assert.rejects(() => deployHostinger(inputs), /Existing deployment intent/);
     const ambiguous = join(temp, 'ambiguous.json');
     let submissions = 0;
     await assert.rejects(() => deployHostinger({ ...inputs, output: ambiguous, fetcher: async () => new Response(''), runCommand: (_exe, args) => {
+      if (args.includes('--dry-run')) return JSON.stringify(validPlan);
       if (args.includes('list-builds')) return '{"data":[]}';
       submissions++; throw Error('lost acknowledgment with private raw response');
     } }), /raw output omitted/);

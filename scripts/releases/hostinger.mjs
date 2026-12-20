@@ -61,6 +61,42 @@ export async function verifyAppEnvironment(appEnvironment, target, fetcher = fet
   }
 }
 
+export function hostingDeploymentArguments(packageDirectory, target) {
+  return ['up', join(packageDirectory, 'source'), '--domain', new URL(target.origin).hostname,
+    '--type', 'nodejs', '--source', 'upload', '--app-type', 'next', '--node-version', String(target.nodeMajor),
+    '--output-directory', '.next', '--package-manager', 'npm', '--build-script', 'build'];
+}
+
+export function validateHostingPlan(plan, manifest) {
+  const target = manifest.target;
+  const domain = new URL(target.origin).hostname;
+  const data = plan?.data;
+  const settings = data?.settings;
+  if (plan?.dryRun !== true || plan.target !== domain || plan.reachable !== true ||
+      data?.domain !== domain || data.created !== false || data.type !== 'nodejs' || data.source !== 'upload' ||
+      settings?.node_version !== target.nodeMajor || settings.app_type !== 'next' ||
+      settings.output_directory !== '.next' || settings.build_script !== 'build' || settings.package_manager !== 'npm' ||
+      data.files !== manifest.sourceFiles.length + 1) {
+    throw Error('Hostinger dry-run does not match the reviewed target, source or build settings');
+  }
+  return { domain, files: data.files, overwritesContent: data.overwritesContent === true };
+}
+
+export function readHostingPlan(packageDirectory, manifest, {
+  executable = 'hostinger', environment = process.env, runCommand = execFileSync,
+} = {}) {
+  const hostingEnvironment = Object.fromEntries(Object.entries(environment).filter(([key]) => key !== 'ACTV_APP_ENV_JSON'));
+  // The read-only CLI never receives app secrets. Keep its output private.
+  let plan;
+  try {
+    plan = JSON.parse(runCommand(executable, [
+      ...hostingDeploymentArguments(packageDirectory, manifest.target), '--dry-run', '--format', 'json', '--no-input',
+    ], { env: hostingEnvironment, cwd: packageDirectory, encoding: 'utf8', windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000, maxBuffer: 4 * 1024 * 1024 }));
+  } catch { throw Error('Hostinger dry-run failed; check target credentials and plan (raw output omitted)'); }
+  return validateHostingPlan(plan, manifest);
+}
+
 export async function deployHostinger({ packageDirectory, backendReceipt, output, appEnvironment,
   approval, stagingReceipt, stagingTarget, readiness, executable = 'hostinger', environment = process.env,
   runCommand = execFileSync, fetcher = fetch }) {
@@ -79,6 +115,7 @@ export async function deployHostinger({ packageDirectory, backendReceipt, output
   }
   if (existsSync(output)) throw Error('Existing deployment intent must be reconciled; do not resubmit');
   await verifyAppEnvironment(appEnvironment, manifest.target, fetcher);
+  const hostingPlan = readHostingPlan(packageDirectory, manifest, { executable, environment, runCommand });
   const domain = new URL(manifest.target.origin).hostname;
   // Keep provider secrets out of CLI argv, raw logs and uploaded source. The
   // platform masks its read API, so never round-trip those masked values.
@@ -93,7 +130,7 @@ export async function deployHostinger({ packageDirectory, backendReceipt, output
   if (!Array.isArray(priorBuilds)) throw Error('Hosting build inventory unavailable');
   const prior = priorBuilds.filter(build => build.state === 'completed')[0];
   const intent = { format: 'actv-hosting-intent-v1', sourceSha: manifest.sourceSha, releaseId: digest(manifest),
-    target: manifest.target, startedAt: new Date().toISOString(), previousBuildId: prior?.uuid ?? null,
+    target: manifest.target, hostingPlan, startedAt: new Date().toISOString(), previousBuildId: prior?.uuid ?? null,
     status: 'started', environmentUpdate: 'not_submitted', buildSubmission: 'not_submitted' };
   writeFileSync(output, JSON.stringify(intent, null, 2) + '\n', { flag: 'wx' });
   const save = () => writeFileSync(output, JSON.stringify(intent, null, 2) + '\n');
@@ -101,9 +138,7 @@ export async function deployHostinger({ packageDirectory, backendReceipt, output
   invoke(['hosting', 'nodejs', 'replace-environment-variables', domain, '--env-vars', '-'],
     JSON.stringify(Object.entries(appEnvironment).map(([key, value]) => ({ key, value }))));
   intent.environmentUpdate = 'acknowledged'; intent.buildSubmission = 'submitted_unknown'; save();
-  const started = invoke(['up', join(packageDirectory, 'source'), '--domain', domain, '--type', 'nodejs', '--source', 'upload',
-    '--app-type', 'next', '--node-version', String(manifest.target.nodeMajor), '--output-directory', '.next',
-    '--package-manager', 'npm', '--build-script', 'build', '--yes', '--no-wait']);
+  const started = invoke([...hostingDeploymentArguments(packageDirectory, manifest.target), '--yes', '--no-wait']);
   intent.buildSubmission = 'acknowledged';
   // The uploaded overlay contains the release identity; wait for the actual
   // deployment, never guess success from an accepted upload.

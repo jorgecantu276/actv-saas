@@ -200,7 +200,7 @@ W7's explicitly post-switch outcomes are not fabricated as predeployment passes.
 Production database/functions/jobs maintenance, coordinated old-writer shutdown,
 actual equipment/provider acceptance, sales reopening and first-shift acceptance
 remain the existing W6/W7 procedure. The app workflow does not migrate production
-or open sales. Deployment metadata does not establish transactional health.
+or open sales. Hostinger dry-run checks the verified package, target, file count and build settings before staging backend changes, and again before deployment submission. An instant app rollback still requires a compatible observed database/functions state. Deployment metadata does not establish transactional health.
 
 ## Recovery
 

@@ -12,7 +12,10 @@
     "typecheck": "tsc --noEmit",
     "test:unit": "node scripts/verification/unit.mjs",
     "test:staging:full": "node scripts/full-staging.mjs",
-    "test:staging:native": "node scripts/native-workflow-rehearsal.mjs"
+    "test:staging:native": "node scripts/native-workflow-rehearsal.mjs",
+    "check": "node scripts/verification/check.mjs",
+    "test:feature": "node scripts/verification/unit.mjs --feature",
+    "schema": "node scripts/verification/schema.mjs"
   },
   "dependencies": {
     "@stripe/react-stripe-js": "^7.1.0",

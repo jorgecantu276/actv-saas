@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('actv-verify-pr-{0}', github.event.pull_request.number) || format('actv-verify-run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   verify:
     runs-on: ubuntu-24.04
@@ -23,6 +27,12 @@ jobs:
           node-version: 24.22.2
           cache: npm
       - run: npm ci
+      - name: Cache Next.js build intermediates
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: .next/cache
+          key: ${{ runner.os }}-actv-next-24-${{ hashFiles('package-lock.json') }}-${{ github.event.pull_request.head.sha || github.sha }}
+          restore-keys: ${{ runner.os }}-actv-next-24-${{ hashFiles('package-lock.json') }}-
       - run: node node_modules/playwright/cli.js install --with-deps --only-shell chromium
       - run: npm run verify
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

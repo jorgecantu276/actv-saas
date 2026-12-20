@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { createClient } from '@supabase/supabase-js';
 import { verifyBaselineParity } from '../tests/staging/baseline-parity.mjs';
+import { verifySchemaIndex } from './verification/schema.mjs';
 import { assertLocalDockerEndpoint, ensureOwnedLoopbackBindings } from './verification/staging-bindings.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -379,6 +380,12 @@ export async function runFullStaging() {
     const effectiveSchemaPath = join(root, '.verification/effective-schema.json');
     const adoptionFingerprint = await schemaFingerprint(db, effectiveSchemaPath);
     evidence.effectiveSchemaSha256 = hash(readFileSync(effectiveSchemaPath));
+    verifySchemaIndex(JSON.parse(readFileSync(effectiveSchemaPath, 'utf8')));
+    const generatedTypes = await localCli(contextDirectory, projectId, ['gen', 'types', '--schema', 'public'], 'database-types', 120000);
+    assert(generatedTypes.includes('export type Database'), 'Supabase did not produce TypeScript database contracts');
+    const typesPath = join(root, '.verification/database.types.ts');
+    writeFileSync(typesPath, generatedTypes);
+    evidence.databaseTypesSha256 = hash(readFileSync(typesPath));
     assert.equal(adoptionFingerprint, cleanFingerprint, 'Clean/adoption schema results must match');
     assert.equal((await db.query('select paused from actv_payments.sales_control')).rows[0].paused, true);
     await db.query('update actv_payments.sales_control set paused=false');
