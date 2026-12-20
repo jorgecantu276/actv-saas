@@ -1,0 +1,155 @@
+/* Authentication shares one compact form measure. The runner entry pairs the
+   form with archive photography; organizer entry belongs to the workspace. */
+.surface.accountEntry,
+.consoleAccess {
+  --actv-control-height: 48px;
+  --actv-control-radius: 6px;
+  --actv-command-size: .94rem;
+  --actv-command-edge: #a8a8a2;
+  min-width: 0;
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px 14px;
+  font-size: .85rem;
+  font-weight: 700;
+}
+.nav a { display: inline-flex; align-items: center; gap: 6px; }
+.nav a:hover { text-decoration: underline; text-underline-offset: 4px; }
+
+.surface.accountEntry {
+  display: flow-root;
+  background: var(--actv-paper);
+  color: var(--actv-ink);
+}
+.accountEntryHeading {
+  background: var(--actv-ink);
+  color: white;
+  padding-block: clamp(1.25rem, 3.4vw, 2.9rem) clamp(3.8rem, 7vw, 5.8rem);
+}
+.accountEntryHeading h1 {
+  width: min(var(--actv-content), 100% - 2 * var(--actv-gutter));
+  margin-inline: auto;
+  font: 850 clamp(2.35rem, 5.8vw, 4.5rem)/1.02 var(--actv-ui);
+  letter-spacing: -.052em;
+}
+.accountEntry .layout {
+  display: grid;
+  width: min(var(--actv-content), 100% - 2 * var(--actv-gutter));
+  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+  gap: clamp(1.4rem, 4vw, 4rem);
+  align-items: stretch;
+  margin: clamp(-4.5rem, -5vw, -3rem) auto var(--actv-public-section-space);
+}
+.accountEntry .formPanel {
+  grid-area: 1 / 1;
+  min-width: 0;
+  padding-block: clamp(4rem, 6.2vw, 5.6rem) .5rem;
+}
+.accountEntry .imagePanel {
+  grid-area: 1 / 2;
+  position: relative;
+  min-height: clamp(350px, 31vw, 480px);
+  overflow: hidden;
+  margin: 0;
+  background: var(--actv-ink);
+}
+.imagePanel img { object-fit: cover; object-position: 65% 48%; }
+.imagePanel figcaption {
+  position: absolute;
+  inset: auto 0 0 auto;
+  z-index: 1;
+  max-width: 100%;
+  padding: 8px 12px;
+  background: var(--actv-ink);
+  color: white;
+  font-size: .77rem;
+  font-weight: 700;
+}
+
+.formInner { width: 100%; min-width: 0; max-width: 30rem; }
+.formInner :is(h1, h2) { margin: 0 0 8px; font: 780 clamp(1.65rem, 3vw, 2.35rem)/1.08 var(--actv-ui); letter-spacing: -.035em; }
+.formInner p:not(.error) { color: var(--actv-neutral); line-height: 1.55; }
+.formInner form { display: grid; gap: 9px; margin-top: 1.5rem; }
+.formInner label { font-size: .875rem; font-weight: 650; }
+.formInner input {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--actv-control-height);
+  padding: .65rem .75rem;
+  font: inherit;
+  font-size: 1rem;
+}
+.formInner input::placeholder { color: var(--actv-neutral); }
+.formInner input + label { margin-top: 7px; }
+.formInner :is(button, a)[data-actv-command="primary"].submit { width: 100%; margin-top: 7px; min-height: var(--actv-control-height); padding-inline: 1rem; font-size: .95rem; }
+.formInner .error { color: var(--actv-danger); font-size: .875rem; font-weight: 650; }
+.formInner button[data-actv-command="text"].textButton { width: fit-content; margin-top: .75rem; padding-inline: 0; text-align: left; text-decoration: underline; text-underline-offset: .22em; }
+
+.sent { display: grid; gap: 15px; }
+.sent button[data-actv-command="text"].textButton { margin: 0; }
+.sent strong { overflow-wrap: anywhere; }
+.mailIcon { display: grid; width: 46px; height: 46px; place-items: center; border: 1px solid var(--actv-ink); border-radius: var(--actv-control-radius); }
+
+.accountEntry .switcher { display: flex; width: 100%; gap: 0; padding: 0; margin-bottom: 1.15rem; border: 0; border-bottom: 1px solid var(--actv-rule); border-radius: 0; background: transparent; }
+.accountEntry .switcher button { justify-content: center; flex: 1 1 50%; padding-inline: .5rem; border: 0; border-bottom: 3px solid transparent; border-radius: 0; box-shadow: none; }
+.accountEntry .switcher button[aria-pressed="true"] { border-color: var(--actv-highlight); color: var(--actv-ink); background: transparent; box-shadow: none; }
+.accountEntry .switcher button [data-actv-check] { display: none; }
+
+:global([data-actv-console="organizer"]) .consoleAuth { display: grid; place-items: start center; padding: clamp(28px, 6vh, 64px) 20px; background: white; }
+.consoleAccess { width: min(100%, 400px); }
+.consoleAccess .layout { width: 100%; }
+.consoleAccess .formInner { max-width: none; }
+.consoleAccess .formInner h1 { font-size: clamp(1.6rem,2.5vw,2rem); text-transform: none; font-style: normal; }
+.consoleAccess .formInner p:not(.error) { font-size: .94rem; }
+.accountAlternative { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--actv-rule); color: var(--actv-neutral); font-size: .88rem; }
+.accountAlternative button { display: flex; align-items: center; gap: 6px; min-height: var(--actv-control-height); color: var(--actv-ink); font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: .2em; }
+.accountAlternative button:disabled { opacity: .5; cursor: not-allowed; }
+
+@media (max-width: 760px) {
+  .accountEntryHeading { padding-block: 1.35rem 1.55rem; }
+  .accountEntry .layout { grid-template-columns: minmax(0, 1fr); margin-block: var(--actv-public-item-gap) 0; gap: var(--actv-public-item-gap); }
+  .accountEntry .formPanel { grid-area: 1 / 1; padding: 0; }
+  .accountEntry .formInner { max-width: none; }
+  .accountEntry .imagePanel { grid-area: 2 / 1; height: auto; min-height: 0; aspect-ratio: 16 / 9; }
+  .surface.accountEntry { background: linear-gradient(to bottom, var(--actv-paper) 0 calc(100% - 4rem), var(--actv-ink) calc(100% - 4rem)); }
+  :global([data-actv-console="organizer"]) .consoleAuth { min-height: 0; padding: 24px 20px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .accountEntry .imagePanel img { scale: calc(1.04 + (1 - var(--section-entry, 1)) * .13); translate: 0 calc((1 - var(--section-entry, 1)) * 3%); }
+}
+
+
+.accountEntryHeading { background: #d6d6d8; color: #171717; padding-block: 1.25rem; }
+.accountEntryHeading h1 { font-size: clamp(2.2rem,4vw,3.3rem); }
+.accountEntryHeading > p { width: min(var(--actv-content),100% - 2 * var(--actv-gutter)); margin: .35rem auto 0; font-weight: 650; }
+.accountEntry .layout { grid-template-columns: minmax(0,1fr) minmax(0,.95fr); margin-block: 1.3rem 2.5rem; gap: clamp(1rem,3vw,3rem); }
+.accountEntry .formPanel { padding: clamp(1rem,2.4vw,2rem); border: 1px solid #dedee0; border-radius: 14px; background: #fff; }
+.accountEntry .formInner { max-width: none; }
+.runnerBenefits { grid-area: 1 / 2; background: #171717; color: #fff; border-radius: 14px; overflow: hidden; }
+.accountEntry .runnerBenefits .imagePanel { aspect-ratio: 2/1; min-height: 0; height: auto; }
+.runnerBenefits > div { padding: clamp(1rem,2vw,1.65rem); }
+.runnerBenefits h2 { font: 850 clamp(1.65rem,2.9vw,2.6rem)/1.08 var(--actv-ui); letter-spacing: -.04em; margin-bottom: .75rem; }
+.runnerBenefits ul { display: grid; gap: .6rem; }
+.runnerBenefits li { display: flex; align-items: flex-start; gap: .6rem; line-height: 1.4; }
+.runnerBenefits li::before { content: "✓"; color: #d6d6d8; font-weight: 800; }
+@media (max-width: 760px) {
+ .accountEntry .layout { grid-template-columns: 1fr; margin-block: 1.1rem 2rem; }
+ .runnerBenefits { grid-area: 2 / 1; }
+ .surface.accountEntry { background: var(--actv-paper); }
+}
+.accountEntryHeading { background: #202022; color: white; padding-block: 1.7rem; }
+.accountEntryHeading h1 { font: 800 italic clamp(3rem,6vw,5.2rem)/.87 var(--actv-editorial-display); text-transform: uppercase; letter-spacing: -.01em; }
+.accountEntryHeading > p { color: #dedee0; margin-top: .7rem; }
+.accountEntry .formPanel { border-radius: 4px 20px 4px 4px; padding: clamp(1.1rem,3vw,2.3rem); }
+.accountEntry .switcher button[aria-pressed="true"] { border-bottom-color: #19191a; color: #19191a; }
+.runnerBenefits { background: #202022; border-radius: 4px 22px 4px 4px; }
+.runnerBenefits h2 { font: 800 italic clamp(2.4rem,4.6vw,3.8rem)/.9 var(--actv-editorial-display); letter-spacing: -.01em; text-transform: uppercase; }
+.runnerBenefits li::before { color: #d6d6d8; }
+@media (max-width: 760px) { .accountEntryHeading h1 { font-size: 3rem; } }
+.accountEntry .switcher button[aria-pressed="true"] { color: #19191a; border-bottom-color: #19191a; }
+.runnerBenefits li::before { color: #d6d6d8; }

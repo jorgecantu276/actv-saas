@@ -9,25 +9,48 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('actv-verify-pr-{0}', github.event.pull_request.number) || format('actv-verify-run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-node@v6
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: '24'
+          node-version: 24.22.2
           cache: npm
       - run: npm ci
+      - run: npm audit --audit-level=high
+      - name: Cache Next.js build intermediates
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: .next/cache
+          key: ${{ runner.os }}-actv-next-24-${{ hashFiles('package-lock.json') }}-${{ github.event.pull_request.head.sha || github.sha }}
+          restore-keys: ${{ runner.os }}-actv-next-24-${{ hashFiles('package-lock.json') }}-
       - run: node node_modules/playwright/cli.js install --with-deps --only-shell chromium
+      - run: node node_modules/playwright/cli.js install --with-deps firefox webkit
       - run: npm run verify
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: actv-source-evidence-${{ github.event.pull_request.head.sha || github.sha }}
+          name: actv-source-evidence-${{ github.event.pull_request.head.sha || github.sha }}${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
           path: .verification/
           include-hidden-files: true
+          if-no-files-found: error
           retention-days: 14
+      - name: Publish CI identity
+        if: always()
+        env:
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          VERIFICATION_RESULT: ${{ job.status }}
+        run: |
+          printf '### ACTV candidate verification\n\n' >> "$GITHUB_STEP_SUMMARY"
+          printf -- '- CI run ID: `%s`\n- CI attempt: `%s`\n- Source SHA: `%s`\n- Job result: `%s`\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$SOURCE_SHA" "$VERIFICATION_RESULT" >> "$GITHUB_STEP_SUMMARY"

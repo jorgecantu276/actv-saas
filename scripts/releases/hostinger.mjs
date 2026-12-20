@@ -7,14 +7,28 @@ import { argsToObject } from './package.mjs';
 import { observeDeployment } from './probe.mjs';
 import { verifyPayload } from './payload.mjs';
 
+export function parseAppEnvironment(input) {
+  try { return JSON.parse(input ?? 'null'); }
+  catch { throw Error('ACTV_APP_ENV_JSON must contain valid JSON'); }
+}
+
 export function validateAppEnvironment(values, target) {
   const permitted = ['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY',
-    'ACTV_LEGACY_WORDPRESS_ORIGIN', 'ACTV_PUBLIC_RACE_MODE', 'ACTV_STAFF_ORIGIN', 'NEXT_TELEMETRY_DISABLED'];
+    'ACTV_LEGACY_WORDPRESS_ORIGIN', 'ACTV_PUBLIC_RACE_MODE', 'ACTV_STAFF_ORIGIN', 'NEXT_TELEMETRY_DISABLED', 'ACTV_OPS_HEALTH_TOKEN',
+    'NEXT_PUBLIC_ACTV_TURNSTILE_SITE_KEY', 'ACTV_TURNSTILE_SECRET_KEY'];
   if (!values || Object.keys(values).some(key => !permitted.includes(key)) ||
     values.NEXT_PUBLIC_SUPABASE_URL !== `https://${target.supabaseProjectRef}.supabase.co` ||
     !values.NEXT_PUBLIC_SUPABASE_ANON_KEY || !values.SUPABASE_SERVICE_ROLE_KEY || values.ACTV_PUBLIC_RACE_MODE !== target.stripeMode ||
     Object.values(values).some(value => typeof value !== 'string' || /[\r\n\0]/.test(value) || value === '********')) {
     throw Error('Full, real target-bound application configuration is required');
+  }
+  if (values.ACTV_OPS_HEALTH_TOKEN !== undefined && (values.ACTV_OPS_HEALTH_TOKEN.length < 32 || /\s/.test(values.ACTV_OPS_HEALTH_TOKEN))) {
+    throw Error('Invalid dedicated operational health token');
+  }
+  if (!values.NEXT_PUBLIC_ACTV_TURNSTILE_SITE_KEY || !values.ACTV_TURNSTILE_SECRET_KEY ||
+      [values.NEXT_PUBLIC_ACTV_TURNSTILE_SITE_KEY, values.ACTV_TURNSTILE_SECRET_KEY].some(value => /^[123]x0{10,}/.test(value) || /\s/.test(value)) ||
+      values.NEXT_PUBLIC_ACTV_TURNSTILE_SITE_KEY === values.ACTV_TURNSTILE_SECRET_KEY) {
+    throw Error('Provide separate public Turnstile site key and private secret for the reviewed target');
   }
   const publicKey = values.NEXT_PUBLIC_SUPABASE_ANON_KEY, serverKey = values.SUPABASE_SERVICE_ROLE_KEY;
   const legacyRole = (key, role) => {
@@ -36,6 +50,59 @@ export function validateAppEnvironment(values, target) {
   return values;
 }
 
+export async function verifyAppEnvironment(appEnvironment, target, fetcher = fetch) {
+  validateAppEnvironment(appEnvironment, target);
+  for (const [path, key] of [['/auth/v1/settings', appEnvironment.NEXT_PUBLIC_SUPABASE_ANON_KEY],
+    ['/auth/v1/admin/users?page=1&per_page=1', appEnvironment.SUPABASE_SERVICE_ROLE_KEY]]) {
+    try {
+      const check = await fetcher(appEnvironment.NEXT_PUBLIC_SUPABASE_URL + path, {
+        headers: { apikey: key, Authorization: 'Bearer ' + key }, redirect: 'error', signal: AbortSignal.timeout(15000),
+      });
+      await check.body?.cancel();
+      if (!check.ok) throw Error('Auth check failed');
+    } catch {
+      // Transport/provider errors may contain private endpoint or request details.
+      throw Error('Supabase configuration failed read-only target/credential verification');
+    }
+  }
+}
+
+export function hostingDeploymentArguments(packageDirectory, target) {
+  return ['up', join(packageDirectory, 'source'), '--domain', new URL(target.origin).hostname,
+    '--type', 'nodejs', '--source', 'upload', '--app-type', 'next', '--node-version', String(target.nodeMajor),
+    '--output-directory', '.next', '--package-manager', 'npm', '--build-script', 'build'];
+}
+
+export function validateHostingPlan(plan, manifest) {
+  const target = manifest.target;
+  const domain = new URL(target.origin).hostname;
+  const data = plan?.data;
+  const settings = data?.settings;
+  if (plan?.dryRun !== true || plan.target !== domain || plan.reachable !== true ||
+      data?.domain !== domain || data.created !== false || data.type !== 'nodejs' || data.source !== 'upload' ||
+      settings?.node_version !== target.nodeMajor || settings.app_type !== 'next' ||
+      settings.output_directory !== '.next' || settings.build_script !== 'build' || settings.package_manager !== 'npm' ||
+      data.files !== manifest.sourceFiles.length + 1) {
+    throw Error('Hostinger dry-run does not match the reviewed target, source or build settings');
+  }
+  return { domain, files: data.files, overwritesContent: data.overwritesContent === true };
+}
+
+export function readHostingPlan(packageDirectory, manifest, {
+  executable = 'hostinger', environment = process.env, runCommand = execFileSync,
+} = {}) {
+  const hostingEnvironment = Object.fromEntries(Object.entries(environment).filter(([key]) => key !== 'ACTV_APP_ENV_JSON'));
+  // The read-only CLI never receives app secrets. Keep its output private.
+  let plan;
+  try {
+    plan = JSON.parse(runCommand(executable, [
+      ...hostingDeploymentArguments(packageDirectory, manifest.target), '--dry-run', '--format', 'json', '--no-input',
+    ], { env: hostingEnvironment, cwd: packageDirectory, encoding: 'utf8', windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000, maxBuffer: 4 * 1024 * 1024 }));
+  } catch { throw Error('Hostinger dry-run failed; check target credentials and plan (raw output omitted)'); }
+  return validateHostingPlan(plan, manifest);
+}
+
 export async function deployHostinger({ packageDirectory, backendReceipt, output, appEnvironment,
   approval, stagingReceipt, stagingTarget, readiness, executable = 'hostinger', environment = process.env,
   runCommand = execFileSync, fetcher = fetch }) {
@@ -53,14 +120,8 @@ export async function deployHostinger({ packageDirectory, backendReceipt, output
     validateW6Coverage(approval, readiness);
   }
   if (existsSync(output)) throw Error('Existing deployment intent must be reconciled; do not resubmit');
-  for (const [path, key] of [['/auth/v1/settings', appEnvironment.NEXT_PUBLIC_SUPABASE_ANON_KEY],
-    ['/auth/v1/admin/users?page=1&per_page=1', appEnvironment.SUPABASE_SERVICE_ROLE_KEY]]) {
-    const check = await fetcher(appEnvironment.NEXT_PUBLIC_SUPABASE_URL + path, {
-      headers: { apikey: key, Authorization: 'Bearer ' + key }, redirect: 'error', signal: AbortSignal.timeout(15000),
-    });
-    if (!check.ok) throw Error('Supabase configuration failed read-only target/credential verification');
-    await check.body?.cancel();
-  }
+  await verifyAppEnvironment(appEnvironment, manifest.target, fetcher);
+  const hostingPlan = readHostingPlan(packageDirectory, manifest, { executable, environment, runCommand });
   const domain = new URL(manifest.target.origin).hostname;
   // Keep provider secrets out of CLI argv, raw logs and uploaded source. The
   // platform masks its read API, so never round-trip those masked values.
@@ -75,7 +136,7 @@ export async function deployHostinger({ packageDirectory, backendReceipt, output
   if (!Array.isArray(priorBuilds)) throw Error('Hosting build inventory unavailable');
   const prior = priorBuilds.filter(build => build.state === 'completed')[0];
   const intent = { format: 'actv-hosting-intent-v1', sourceSha: manifest.sourceSha, releaseId: digest(manifest),
-    target: manifest.target, startedAt: new Date().toISOString(), previousBuildId: prior?.uuid ?? null,
+    target: manifest.target, hostingPlan, startedAt: new Date().toISOString(), previousBuildId: prior?.uuid ?? null,
     status: 'started', environmentUpdate: 'not_submitted', buildSubmission: 'not_submitted' };
   writeFileSync(output, JSON.stringify(intent, null, 2) + '\n', { flag: 'wx' });
   const save = () => writeFileSync(output, JSON.stringify(intent, null, 2) + '\n');
@@ -83,9 +144,7 @@ export async function deployHostinger({ packageDirectory, backendReceipt, output
   invoke(['hosting', 'nodejs', 'replace-environment-variables', domain, '--env-vars', '-'],
     JSON.stringify(Object.entries(appEnvironment).map(([key, value]) => ({ key, value }))));
   intent.environmentUpdate = 'acknowledged'; intent.buildSubmission = 'submitted_unknown'; save();
-  const started = invoke(['up', join(packageDirectory, 'source'), '--domain', domain, '--type', 'nodejs', '--source', 'upload',
-    '--app-type', 'next', '--node-version', String(manifest.target.nodeMajor), '--output-directory', '.next',
-    '--package-manager', 'npm', '--build-script', 'build', '--yes', '--no-wait']);
+  const started = invoke([...hostingDeploymentArguments(packageDirectory, manifest.target), '--yes', '--no-wait']);
   intent.buildSubmission = 'acknowledged';
   // The uploaded overlay contains the release identity; wait for the actual
   // deployment, never guess success from an accepted upload.
@@ -122,7 +181,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     if (Object.keys(args).some(key => !allowed.includes(key)) || !args.package || !args['backend-receipt'] || !args.output) throw Error('Missing deployment inputs');
     const read = name => args[name] ? JSON.parse(readFileSync(args[name], 'utf8')) : undefined;
     const result = await deployHostinger({ packageDirectory: resolve(args.package), backendReceipt: read('backend-receipt'), output: args.output,
-      appEnvironment: JSON.parse(process.env.ACTV_APP_ENV_JSON ?? 'null'), approval: read('approval'), stagingReceipt: read('staging-receipt'),
+      appEnvironment: parseAppEnvironment(process.env.ACTV_APP_ENV_JSON), approval: read('approval'), stagingReceipt: read('staging-receipt'),
       stagingTarget: read('staging-target'), readiness: read('readiness'), executable: process.env.HOSTINGER_EXECUTABLE ?? 'hostinger' });
     writeFileSync(args.output + '.observed.json', JSON.stringify(result, null, 2) + '\n', { flag: 'wx' });
     console.log(JSON.stringify({ status: result.status, sourceSha: result.identity.sourceSha, releaseId: result.identity.releaseId, buildId: result.hosting.buildId }));

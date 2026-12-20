@@ -1,0 +1,221 @@
+{
+  "source": "https://actv.mx/calendario/",
+  "captured_on": "2026-12-18",
+  "title": "Calendario de Carreras Matamoros 2026",
+  "months": [
+    {
+      "name": "Enero",
+      "placeholder": "",
+      "races": [
+        {
+          "name": "Primer Reto ACTV",
+          "lines": [
+            "🏅5K",
+            "🗓️ 04 de enero 2026",
+            "📍Parque Olímpico"
+          ],
+          "sourcePoster": "/wp-content/uploads/2026/04/5K-Primer-Reto.jpg",
+          "poster": "/historico/flyers/2026/5K-Primer-Reto.jpg"
+        },
+        {
+          "name": "Carrera 8k Cross Country CT",
+          "lines": [
+            "🏅8K",
+            "🗓️ 04 de enero 2026",
+            "📍Parque Olímpico"
+          ],
+          "sourcePoster": "/wp-content/uploads/2026/04/8K-Cross-Country-.jpg",
+          "poster": "/historico/flyers/2026/8K-Cross-Country-.jpg"
+        }
+      ]
+    },
+    {
+      "name": "Febrero",
+      "placeholder": "",
+      "races": [
+        {
+          "name": "Duatlón Matamoros 2026 Aquatic Multisport",
+          "lines": [
+            "🏅2K 🚲 20K 2K",
+            "🗓️ 08 de febrero 2026",
+            "📍Parque Industrial Palmares"
+          ],
+          "sourcePoster": "/wp-content/uploads/2026/04/Duatlon-Matamoros-2026.jpg",
+          "poster": "/historico/flyers/2026/Duatlon-Matamoros-2026.jpg"
+        },
+        {
+          "name": "Carrera 5K Somos Niños, somos fuertes Esc. Prim. General Josefa Ortíz de Dominguez",
+          "lines": [
+            "🏅5K",
+            "🗓️ 15 de febrero 2026",
+            "📍Primaria Josefa Ortíz de Dominguez"
+          ],
+          "sourcePoster": "/wp-content/uploads/2026/04/Carrera-5k-Somos-ninos-somos-fuertes.jpg",
+          "poster": "/historico/flyers/2026/Carrera-5k-Somos-ninos-somos-fuertes.jpg"
+        },
+        {
+          "name": "Carrera 10K Carrera con causa Trail 10K de Corazón | Habaneros",
+          "lines": [
+            "🏅10K",
+            "🗓️ 22 de febreri 2026",
+            "📍Bordo del Río Bravo"
+          ],
+          "sourcePoster": "/wp-content/uploads/2026/04/10K-de-Corazon-Matamoros.jpg",
+          "poster": "/historico/flyers/2026/10K-de-Corazon-Matamoros.jpg"
+        }
+      ]
+    },
+    {
+      "name": "Marzo",
+      "placeholder": "",
+      "races": [
+        {
+          "name": "Carrera 5K 8M - Gobierno Municipal de Matamoros",
+          "lines": [
+            "🏅5K",
+            "🗓️ 08 de marzo 2026",
+            "📍Plaza Principal"
+          ],
+          "sourcePoster": "/wp-content/uploads/2026/03/Carrera-5K-8M-2da-Edicion.jpg",
+          "poster": "/historico/flyers/2026/Carrera-5K-8M-2da-Edicion.jpg"
+        },
+        {
+          "name": "Carrera 5K Bennigans 8va Edición",
+          "lines": [
+            "🏅5K",
+            "🗓️ 15 de marzo 2026",
+            "📍Primaria Josefa Ortíz de Dominguez"
+          ],
+          "sourcePoster": "/wp-content/uploads/2026/04/Carrera-5k-Bennigans.jpg",
+          "poster": "/historico/flyers/2026/Carrera-5k-Bennigans.jpg"
+        },
+        {
+          "name": "Carrera 10K RoadRunners 5ta Edición",
+          "lines": [
+            "🏅10K",
+            "🗓️ 22 de marzo 2026",
+            "📍Periférico Matamoros"
+          ],
+          "sourcePoster": "/wp-content/uploads/2026/03/RoadRunners-10k.jpg",
+          "poster": "/historico/flyers/2026/RoadRunners-10k.jpg"
+        },
+        {
+          "name": "Carrera 5K Rigo es Amor",
+          "lines": [
+            "🏅5K",
+            "🗓️ 29 de marzo 2026",
+            "📍Parque Olímpico"
+          ],
+          "sourcePoster": "/wp-content/uploads/2026/03/Carrera-5K-Rigo-Es-Amor.jpg",
+          "poster": "/historico/flyers/2026/Carrera-5K-Rigo-Es-Amor.jpg"
+        }
+      ]
+    },
+    {
+      "name": "Abril",
+      "placeholder": "",
+      "races": [
+        {
+          "name": "Carrera 5K Atleta Playero 2026 - Gobierno Municipal de Matamoros",
+          "lines": [
+            "🏅5K",
+            "🗓️ 03 de abril 2026",
+            "📍Playa Bagdad"
+          ],
+          "sourcePoster": "/wp-content/uploads/2026/03/Atleta-Playero-5k-Matamoros.jpg",
+          "poster": "/historico/flyers/2026/Atleta-Playero-5k-Matamoros.jpg"
+        },
+        {
+          "name": "Carrera 10K TTR Médanos – 5ª Edición",
+          "lines": [
+            "🏅10K",
+            "🗓️ 11 de abril 2026",
+            "📍Playa Bagdad"
+          ],
+          "sourcePoster": "/wp-content/uploads/2026/04/10K-medanos-5ta-Edicion-.jpg",
+          "poster": "/historico/flyers/2026/10K-medanos-5ta-Edicion-.jpg"
+        },
+        {
+          "name": "Carrera 5K CTS - Norteño Run",
+          "lines": [
+            "🏅10K",
+            "🗓️ 18 de abril 2026",
+            "📍Rancho Campestre SJOIM"
+          ],
+          "sourcePoster": "/wp-content/uploads/2026/04/Carrera-5K-CTS-.jpg",
+          "poster": "/historico/flyers/2026/Carrera-5K-CTS-.jpg"
+        },
+        {
+          "name": "Carrera 6K UAT - Corre por la copa",
+          "lines": [
+            "🏅5K",
+            "🗓️ 19 de abril 2026",
+            "📍Parque Olímpico"
+          ],
+          "sourcePoster": "/wp-content/uploads/2026/04/Carrera-6K-UAT.jpg",
+          "poster": "/historico/flyers/2026/Carrera-6K-UAT.jpg"
+        },
+        {
+          "name": "Carrera 3K + Pilates Class Weekends Run",
+          "lines": [
+            "🏅3K + Pilates Class",
+            "🗓️ 25 de abril 2026",
+            "📍Playa Bagdad"
+          ],
+          "sourcePoster": "/wp-content/uploads/2026/04/Carrera-3K-Pilates-Run.jpg",
+          "poster": "/historico/flyers/2026/Carrera-3K-Pilates-Run.jpg"
+        },
+        {
+          "name": "Carrera 10K Super XHAB",
+          "lines": [
+            "🏅5K",
+            "🗓️ 29 de marzo 2026",
+            "📍Parque Olímpico"
+          ],
+          "sourcePoster": "/wp-content/uploads/2026/04/Carrera-10K-Super-XHAB-Matamoros.jpg",
+          "poster": "/historico/flyers/2026/Carrera-10K-Super-XHAB-Matamoros.jpg"
+        }
+      ]
+    },
+    {
+      "name": "Mayo",
+      "placeholder": "Próximamente",
+      "races": []
+    },
+    {
+      "name": "Junio",
+      "placeholder": "Próximamente",
+      "races": []
+    },
+    {
+      "name": "Julio",
+      "placeholder": "Próximamente",
+      "races": []
+    },
+    {
+      "name": "Agosto",
+      "placeholder": "Próximamente",
+      "races": []
+    },
+    {
+      "name": "Septiembre",
+      "placeholder": "Próximamente",
+      "races": []
+    },
+    {
+      "name": "Octubre",
+      "placeholder": "Próximamente",
+      "races": []
+    },
+    {
+      "name": "Noviembre",
+      "placeholder": "Próximamente",
+      "races": []
+    },
+    {
+      "name": "Diciembre",
+      "placeholder": "Próximamente",
+      "races": []
+    }
+  ]
+}

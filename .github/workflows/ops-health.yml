@@ -1,0 +1,47 @@
+name: ACTV read-only health monitor
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        type: choice
+        options: [staging, production]
+        default: staging
+        required: true
+      expected_sha:
+        description: Exact observed release SHA to monitor
+        required: true
+        type: string
+  schedule:
+    - cron: '*/15 * * * *'
+permissions:
+  contents: read
+jobs:
+  probe:
+    if: github.event_name == 'workflow_dispatch' || vars.ACTV_MONITOR_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.22.2
+      - name: Check exact target and operational signals
+        env:
+          TARGET: ${{ inputs.target || vars.ACTV_MONITOR_TARGET }}
+          ACTV_HEALTH_EXPECTED_SHA: ${{ inputs.expected_sha || vars.ACTV_MONITOR_EXPECTED_SHA }}
+          ACTV_STAGING_HEALTH_TOKEN: ${{ secrets.ACTV_STAGING_HEALTH_TOKEN }}
+          ACTV_PRODUCTION_HEALTH_TOKEN: ${{ secrets.ACTV_PRODUCTION_HEALTH_TOKEN }}
+        run: |
+          case "$TARGET" in
+            staging)
+              export ACTV_HEALTH_PROBE_ORIGIN=https://staging.actv.mx ACTV_HEALTH_EXPECTED_MODE=sandbox
+              export ACTV_OPS_HEALTH_TOKEN="$ACTV_STAGING_HEALTH_TOKEN" ;;
+            production)
+              export ACTV_HEALTH_PROBE_ORIGIN=https://actv.mx ACTV_HEALTH_EXPECTED_MODE=live
+              export ACTV_OPS_HEALTH_TOKEN="$ACTV_PRODUCTION_HEALTH_TOKEN" ;;
+            *) exit 1 ;;
+          esac
+          unset ACTV_STAGING_HEALTH_TOKEN ACTV_PRODUCTION_HEALTH_TOKEN
+          node ops/health-probe.mjs

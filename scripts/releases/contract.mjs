@@ -27,10 +27,10 @@ export function validateTarget(value) {
     'Canonical WordPress origin required');
   require(value.productionProjectRef === 'ndjqyootqtnygyzhbjrz', 'Production backend denylist identity changed');
   if (value.environment === 'staging') {
-    require(value.supabaseProjectRef !== value.productionProjectRef && origin.hostname !== 'pdv.actv.mx', 'Staging refuses production');
+    require(value.supabaseProjectRef !== value.productionProjectRef && origin.hostname === 'staging.actv.mx', 'Staging refuses production');
     require(value.syntheticOnly === true, 'Staging requires synthetic-only data');
   } else {
-    require(value.supabaseProjectRef === value.productionProjectRef && origin.hostname === 'pdv.actv.mx', 'Production identity mismatch');
+    require(value.supabaseProjectRef === value.productionProjectRef && origin.hostname === 'actv.mx', 'Production identity mismatch');
   }
   // Retain only explicitly public target bindings. Extra keys cannot smuggle
   // secrets into manifests, fingerprints or evidence artifacts.
@@ -46,6 +46,9 @@ export function validateCi(run, evidence, sourceSha) {
   require(run.path === '.github/workflows/actv-pdv.yml' && ['push', 'pull_request', 'workflow_dispatch'].includes(run.event), 'Wrong verification workflow');
   require(evidence?.sourceSha === sourceSha && evidence.status === 'passed' && evidence.dirtySource === false &&
     evidence.scope === 'source_candidate_synthetic_only' && evidence.configurationMode === 'synthetic_test', 'CI artifact is not clean exact-source verification');
+  const legacyFirstAttempt = run.run_attempt === 1 && evidence.ciRunId === undefined && evidence.ciRunAttempt === undefined;
+  require(legacyFirstAttempt || (evidence.ciRunId === String(run.id) && evidence.ciRunAttempt === run.run_attempt),
+    'CI artifact run ID or attempt does not match GitHub');
   const required = ['lint', 'unit', 'record', 'types', 'build', 'edge-unit', 'financial-sql', 'edge-postgres', 'portal-contracts', 'full-staging'];
   require(required.every(name => evidence.steps?.filter(step => step.name === name && step.status === 'passed').length === 1), 'Incomplete verification artifact');
   require(isDigest(evidence.fullStagingEvidenceSha256) && isDigest(evidence.baselineCatalogSha256), 'Missing full-stack evidence binding');
@@ -82,6 +85,12 @@ export function validateStageReceipt(receipt, manifest, stagingTarget) {
 }
 
 export function validateProductionAcceptance(approval, manifest, stageReceipt, stagingTarget) {
+  // The public and PDV routes share one application at cutover. If WordPress
+  // still resolves to an application host or its retained aliases, store and
+  // editorial links can redirect back into this application indefinitely.
+  const retainedHost = new URL(validateTarget(manifest.target).configuration.wordpressOrigin).hostname.toLowerCase().replace(/\.$/, '');
+  require(!['actv.mx', 'www.actv.mx', 'pdv.actv.mx', 'staging-pdv.actv.mx', 'staging.actv.mx'].includes(retainedHost),
+    'A distinct retained WordPress origin is required for production cutover');
   validateStageReceipt(stageReceipt, manifest, stagingTarget);
   require(approval?.format === 'actv-w6-approval-v1' && approval.sourceSha === manifest.sourceSha,
     'Exact-source W6 approval is required');
@@ -106,8 +115,14 @@ export function validateW6Coverage(approval, readiness) {
   require(readiness?.capability_inventory_complete === true, 'Readiness capability inventory remains incomplete');
   require(Object.values(readiness.named_owners ?? {}).length > 0 &&
     Object.values(readiness.named_owners).every(name => typeof name === 'string' && name.trim()), 'Readiness owners are unassigned');
+  const owners = readiness.named_owners;
+  const requiredRoles = new Set([
+    ...(readiness.domains ?? []).map(domain => domain.owner_role),
+    ...readiness.items.flatMap(item => [...(item.owner_roles ?? []), item.decision?.owner_role]),
+  ].filter(Boolean));
+  require([...requiredRoles].every(role => typeof owners[role] === 'string' && owners[role].trim()), 'A required readiness owner is missing');
   const expected = readiness.items.flatMap(item => item.acceptance ?? []).filter(row => (row.gate ?? readiness.acceptance_gate_default) !== 'W7');
-  require(expected.length > 0 && expected.every(row => approval.scenarios.some(result => result.id === row.id)), 'W6 scenario coverage is incomplete');
+  require(expected.length > 0 && expected.every(row => row.status === 'PASS' && approval.scenarios.some(result => result.id === row.id)), 'W6 scenario coverage or recorded acceptance is incomplete');
   for (const item of readiness.items) {
     if (item.decision) require(item.decision.status === 'CLOSED' && item.closure_evidence?.length > 0, `Open decision: ${item.id}`);
   }

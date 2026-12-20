@@ -1,0 +1,930 @@
+.kicker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: .71rem;
+  font-weight: 800;
+  letter-spacing: .15em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.kicker::before {
+  content: '';
+  flex: 0 0 19px;
+  height: 3px;
+  background: #777;
+  transform: skewX(-18deg);
+}
+
+.photo {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--actv-chrome);
+  color: white;
+}
+
+.photo img { object-fit: cover; object-position: 55% 48%; }
+
+.photo figcaption {
+  position: absolute;
+  z-index: 1;
+  right: 12px;
+  bottom: 12px;
+  padding: 5px 8px;
+  background: var(--actv-night-deep);
+  color: var(--actv-night-ink);
+  font-size: .64rem;
+  font-weight: 650;
+  line-height: 1.4;
+  letter-spacing: .04em;
+}
+
+.photoContext {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .7fr);
+  align-items: center;
+  gap: clamp(10px, 2.5vw, 24px);
+}
+.contextPhoto {
+  width: 100%;
+  height: clamp(134px, 18vw, 222px);
+  border-radius: 12px;
+}
+.photoContext[data-compact='true'] .contextPhoto { height: clamp(90px, 12vw, 135px); }
+.contextPhoto figcaption {
+  inset: auto 0 0;
+  padding: 13px 8px 6px;
+  background: linear-gradient(transparent, #151515e8);
+  color: var(--actv-night-ink);
+  line-height: 1.2;
+}
+@media (max-width: 620px) {
+  .photoContext { grid-template-columns: minmax(0, 1fr); }
+  .photoContext .contextPhoto { height: clamp(100px, 30vw, 142px); }
+  .photoContext[data-compact='true'] { grid-template-columns: minmax(0, 1fr); }
+  .photoContext[data-compact='true'] .contextPhoto { height: clamp(104px, 25vw, 138px); border-radius: 12px; }
+}
+
+.section {
+  width: min(var(--actv-content), 100% - 2 * var(--actv-gutter));
+  margin-inline: auto;
+  padding-block: var(--actv-page-inset) var(--actv-section-gap);
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  color: #504c44;
+  font-size: .82rem;
+  font-weight: 700;
+}
+
+.back:hover, .textButton:hover { text-decoration: underline; text-underline-offset: 4px; }
+
+.heading { margin-top: clamp(24px, 4vw, 48px); }
+.entryContext {
+  margin-top: 14px;
+}
+.entryContext h1 { font-size: clamp(1.2rem, 3vw, 1.6rem); font-weight: 850; line-height: 1.15; }
+.entryContext .raceMeta { margin-top: 0; }
+
+.heading h1 {
+  margin-top: 8px;
+  max-width: 22ch;
+  font-family: var(--actv-display), 'Arial Narrow', sans-serif;
+  font-size: clamp(3.35rem, 8vw, 7.5rem);
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: -.028em;
+  line-height: .88;
+  text-transform: uppercase;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.statusHeading h1 {
+  font-family: inherit;
+  font-size: clamp(2rem, 5vw, 3.75rem);
+  font-style: normal;
+  line-height: 1.08;
+  text-transform: none;
+}
+
+.raceMeta {
+  display: flex;
+  margin-top: 15px;
+  gap: 4px 10px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  color: #4d483e;
+  font-size: .88rem;
+  line-height: 1.45;
+  font-weight: 700;
+}
+
+.raceMeta > * + *::before { content: '·'; margin-right: 10px; color: #857e73; }
+.description { max-width: 65ch; margin-top: 10px; white-space: pre-line; color: var(--actv-neutral); line-height: 1.5; }
+
+.workflowPanel {
+  max-width: 72ch;
+  margin-block: 24px;
+  padding: 18px;
+  border: 1px solid var(--actv-rule);
+  background: var(--actv-control-paper);
+}
+.workflowPanel h2, .workflowTitle { font-size: 1.22rem; font-weight: 800; }
+.workflowPanel p { margin-top: 10px; }
+.workflowPanel .outline { margin-top: 12px; }
+.workflowTitle { margin-bottom: 15px; }
+.reviewItems { margin-block: 10px 15px; }
+.reviewItems li {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 5px 14px;
+  padding-block: 9px;
+  border-bottom: 1px solid var(--actv-rule);
+}
+.reviewItems li:last-child { border-bottom: 0; }
+.reviewContact, .reviewActions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.reviewContact { justify-content: space-between; }
+.reviewContact strong { display: block; overflow-wrap: anywhere; }
+.reviewActions { justify-content: space-between; }
+.reviewActions .textButton, .reviewContact .textButton, .participantHeader .textButton, .removeConfirm .textButton {
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.layout {
+  margin-top: clamp(24px, 4vw, 43px);
+  border-top: 1px solid var(--actv-ink);
+  padding-top: clamp(23px, 4vw, 35px);
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(265px, 1fr);
+  gap: clamp(25px, 4vw, 57px);
+  align-items: start;
+}
+.entryContext ~ .layout { margin-top: 17px; padding-top: 19px; }
+.focusedEdit { max-width: 38rem; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.focusedEdit .summary { position: static; }
+.focusedEdit .emailField { padding-bottom: 0; border-bottom: 0; }
+
+.fields, .participant { min-inline-size: 0; }
+.participant { padding-block: 20px; border-bottom: 1px solid var(--actv-rule); }
+.participantHeader, .total, .summaryTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.participantHeader { margin-bottom: 12px; }
+.participantHeader h3, .summary h2 { font-size: 1.15rem; font-weight: 850; letter-spacing: -.03em; }
+.emailField, .field { display: grid; gap: 8px; font-size: .9rem; font-weight: 700; }
+.emailField { padding-bottom: 21px; border-bottom: 1px solid var(--actv-rule); }
+.fieldGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
+.inputHint { color: #5b5246; font-size: .84rem; font-weight: 500; }
+.fieldError { color: #842917; font-size: .85rem; font-weight: 700; }
+.errorSummary {
+  margin-block: 0 20px;
+  padding: 14px 16px;
+  border: 2px solid #a6351e;
+  background: #fff8f5;
+  color: #792311;
+}
+.errorSummary:focus { outline: 2px solid #a6351e; outline-offset: 4px; }
+.workflowTitle:focus:not(:focus-visible), .participantHeader h3:focus:not(:focus-visible) { outline: none; }
+.workflowTitle:focus-visible, .participantHeader h3:focus-visible { outline: 1px solid var(--actv-ink); outline-offset: 4px; }
+.errorSummary h3 { margin-bottom: 5px; font-weight: 850; }
+.errorSummary a { display: inline-block; padding-block: 5px; text-decoration: underline; text-underline-offset: 3px; }
+.errorSummary a:focus-visible { outline: 2px solid currentColor; }
+.participantPicker { display: grid; gap: 6px; margin-top: 18px; }
+.participantSwitch {
+  display: flex;
+  min-height: 44px;
+  width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 8px 12px;
+  text-align: left;
+}
+.participantSwitch span { font-size: .8rem; }
+.fixedPackage { margin-top: 17px; }
+.consent:not(:empty), .removeConfirm { margin-top: 17px; }
+.removeConfirm > p { margin-bottom: 8px; }
+.removeConfirm button + button { margin-left: 12px; }
+.choiceGroup { min-width: 0; margin-top: 20px; }
+.choiceGroup legend { margin-bottom: 8px; font-size: .9rem; font-weight: 700; }
+.packageChoices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: 8px; }
+.packageChoices :global(.actv-choice) > span { width: 100%; min-height: 52px; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; text-align: left; }
+.sizeChoices { display: grid; grid-template-columns: repeat(6, minmax(44px, 1fr)); gap: 6px; }
+.sizeChoices :global(.actv-choice) > span { min-inline-size: 44px; width: 100%; }
+.choiceGroup[data-invalid='true'] :global(.actv-choice) > span { border-color: #a6351e; }
+.choiceGroup > .fieldError { margin-top: 7px; }
+.input {
+  min-width: 0;
+  width: 100%;
+  min-height: 43px;
+  padding: 9px 11px;
+  border: 1px solid var(--actv-control-edge);
+  background: var(--actv-control-paper);
+  font-size: .93rem;
+  font-weight: 500;
+}
+
+.input:focus-visible, .outline:focus-visible, .action:focus-visible, .textButton:focus-visible {
+  outline: 2px solid #a6351e;
+  outline-offset: 3px;
+}
+
+.input:disabled { opacity: .65; }
+.textButton { font-size: .83rem; font-weight: 750; text-decoration-thickness: 1px; }
+.add { margin-top: 17px; }
+.summary { position: sticky; top: 22px; }
+.summaryBody { border-bottom: 1px solid var(--actv-ink); padding-block: 18px 20px; }
+.summaryTitle { align-items: baseline; }
+.summaryTitle > span { font-size: .8rem; color: #595145; }
+.total { margin-block: 10px 15px; }
+.total > span { color: var(--actv-neutral); font-size: .86rem; font-weight: 700; }
+.total strong { font-size: 1.55rem; letter-spacing: -.045em; }
+.providers { margin-bottom: 17px; display: flex; gap: 8px 14px; flex-wrap: wrap; font-size: .85rem; }
+.providers legend { margin-bottom: 6px; font-weight: 750; }
+.providers label { display: flex; align-items: center; gap: 6px; }
+.providers input { accent-color: #a6351e; }
+
+.action, .outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  width: fit-content;
+  min-height: 47px;
+  padding: 9px 15px;
+  font-size: .87rem;
+  font-weight: 800;
+  line-height: 1.3;
+}
+.action { color: var(--actv-on-action); background: var(--actv-action); border-radius: var(--actv-radius); }
+.action:hover { background: var(--actv-action-hover); }
+.outline { border: 1px solid var(--actv-ink); }
+.outline:hover { background: var(--actv-ink); color: var(--actv-paper); }
+.action:disabled, .outline:disabled { opacity: .55; cursor: wait; }
+.action svg, .outline svg { flex-shrink: 0; }
+.summary .action { width: 100%; }
+.notice { margin-top: 22px; color: var(--actv-neutral); line-height: 1.5; }
+.error { margin-block: 15px; border-left: 3px solid #a6351e; padding: 6px 11px; color: #842917; font-size: .87rem; }
+.inlineActions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-block: 12px; }
+.copyFallback { display: grid; gap: 6px; flex-basis: 100%; }
+.ticketRows > li { padding-block: 12px; border-bottom: 1px solid var(--actv-rule); }
+.ticketRows > li:last-child { border-bottom: 0; }
+.ticketCode { font-size: 1.19rem; font-weight: 850; overflow-wrap: anywhere; }
+.checkTime { font-size: .85rem; color: var(--actv-neutral); }
+
+.ticketLayout {
+  max-width: 42rem;
+  margin-top: clamp(30px, 4vw, 48px);
+}
+
+.ticket {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--actv-ink);
+  background: var(--actv-control-paper);
+}
+
+.ticketHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 7px;
+  padding: 12px 23px;
+  background: var(--actv-orange);
+  color: var(--actv-ink);
+  border-bottom: 1px solid var(--actv-ink);
+  letter-spacing: .09em;
+  text-transform: uppercase;
+  font-size: .73rem;
+  font-weight: 850;
+}
+
+.ticketBody { padding: 20px 23px 17px; }
+.ticketBody h2 { font-size: clamp(1.2rem, 3vw, 1.55rem); font-weight: 850; letter-spacing: -.035em; line-height: 1.15; }
+.ticketBody .raceMeta { margin-top: 5px; }
+.folios { display: flex; flex-wrap: wrap; gap: 10px 22px; margin-top: 10px; }
+.folios li {
+  font-family: var(--actv-display), 'Arial Narrow', sans-serif;
+  font-size: clamp(2.6rem, 6vw, 5rem);
+  font-weight: 800;
+  font-style: italic;
+  font-variant-numeric: tabular-nums;
+  line-height: .95;
+  letter-spacing: -.04em;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.singleFolio li { font-size: clamp(4.4rem, 9vw, 8.3rem); }
+
+.ticketFoot {
+  margin-top: auto;
+  padding: 16px 23px 20px;
+  border-top: 1px dashed #827b70;
+  display: grid;
+  align-items: start;
+  gap: 12px;
+}
+.ticketFoot p, .statePanel p { max-width: 50ch; color: var(--actv-neutral); font-size: .88rem; line-height: 1.45; }
+.ticketFoot .outline { min-height: 39px; }
+.statePanel { margin-top: 28px; max-width: 38rem; padding: clamp(14px, 3vw, 24px); }
+.statePanel > .inlineActions:last-child { margin-bottom: 0; }
+.statePanel > .inlineActions:only-child { margin-top: 0; }
+.stateActions { display: flex; flex-wrap: wrap; gap: 11px; margin-top: 16px; }
+
+@media (max-width: 760px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .summary { position: static; }
+}
+
+@media (max-width: 490px) {
+  .heading:not(.statusHeading) h1 { font-size: clamp(2.8rem, 12.4vw, 4rem); }
+  .fieldGrid { grid-template-columns: minmax(0, 1fr); }
+  .sizeChoices { grid-template-columns: repeat(3, minmax(44px, 1fr)); }
+  .ticketHead, .ticketBody, .ticketFoot { padding-inline: 16px; }
+}
+
+@media (max-width: 360px) {
+  .section[data-registration-intro='true'] { padding-top: 15px; }
+  .section[data-registration-intro='true'] .heading { margin-top: 12px; }
+  .section[data-registration-intro='true'] .workflowPanel { margin-top: 17px; padding: 14px; }
+  .section[data-registration-intro='true'] .reviewItems { margin-block: 8px 10px; }
+}
+
+
+.statePanel { background: var(--actv-surface); border: 1px solid var(--actv-surface-border); border-top: 4px solid var(--actv-focus); border-radius: var(--actv-radius); box-shadow: var(--actv-card-shadow); }
+.statusHeading { color: var(--actv-ink); }
+.statusHeading h1 { font-size: clamp(2.1rem, 5vw, 3.9rem); line-height: .98; }
+.guestReceipt > header { margin-bottom: 12px; padding-block: 7px 12px; border-bottom: 2px solid var(--actv-focus); }
+.guestReceipt > header h2 { font: 800 clamp(1.7rem, 4.8vw, 3.2rem)/1 var(--actv-december-display); }
+.guestReceipt > dl > div:last-child { padding-inline: 8px; background: var(--actv-wash); color: var(--actv-focus); }
+.ticketHead { background: var(--actv-night); color: var(--actv-night-ink); border-color: var(--actv-night-edge); }
+.folios li, .ticketCode { color: var(--actv-focus); }
+.ticketFoot { background: var(--actv-surface); border-color: var(--actv-control-edge); }
+.back { color: var(--actv-neutral); }
+.providers input { accent-color: var(--actv-action); }
+:is(.participantSwitch, .providers label):focus-within { outline-color: var(--actv-focus); }
+
+.raceHero {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-items: end;
+  margin-top: 12px;
+  overflow: hidden;
+  border-radius: var(--actv-photo-edge);
+  background: var(--actv-night);
+  color: var(--actv-night-ink);
+}
+
+.raceHero:has(.raceHeroPhoto) { min-height: clamp(290px, 43vw, 490px); }
+.raceHero > .raceHeroPhoto { position: absolute; inset: 0; z-index: -1; }
+.raceHeroPhoto::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--actv-photo-shade), linear-gradient(90deg, #10172d78, transparent 72%);
+}
+.raceHeroCopy { padding: clamp(20px, 5vw, 54px); }
+.raceHero .raceHeroCopy h1 {
+  max-width: 17ch;
+  font: 850 clamp(2.35rem, 6vw, 5.3rem)/.97 var(--actv-ui);
+  letter-spacing: -.06em;
+  text-wrap: balance;
+}
+.raceHero .raceMeta { color: var(--actv-night-ink); }
+.raceHero .raceMeta > * + *::before { color: var(--actv-highlight); }
+.workflowPanel {
+  max-width: none;
+  border: 0;
+  border-block-start: 2px solid var(--actv-ink);
+  border-block-end: 1px solid var(--actv-rule);
+  background: transparent;
+  padding: 16px 0;
+}
+.summaryBody {
+  border-block-start: 2px solid var(--actv-ink);
+  border-block-end: 1px solid var(--actv-rule);
+  background: var(--actv-panel);
+  padding-inline: clamp(12px, 2vw, 20px);
+  padding-block: clamp(14px, 2vw, 24px);
+}
+.entryContext { padding-block: 6px 15px; border-bottom: 1px solid var(--actv-rule); }
+
+.workflowPanel h2, .workflowTitle { font: 800 clamp(1.3rem, 3vw, 1.9rem)/1.1 var(--actv-ui); letter-spacing: -.035em; }
+
+.statusHeading { margin-block: clamp(1.25rem, 3vw, 2.25rem); }
+.raceHero.statusHero { min-height: clamp(170px, 26vw, 300px); }
+.statusHero .raceHeroCopy h1 { font-size: clamp(2rem, 5.2vw, 4.6rem); }
+.statusContent { display: grid; gap: 1.1rem; align-items: start; margin-top: clamp(1rem, 3vw, 2rem); }
+.statusContent > * { min-width: 0; margin: 0; }
+.statusContent .ticketLayout { max-width: none; }
+.statusContent .ticket { border-color: var(--actv-surface-border); border-radius: var(--actv-radius); overflow: hidden; }
+.statusContent .singleFolio li { font-size: clamp(2.9rem, 6.5vw, 5.4rem); }
+.statusContent .guestReceipt {
+  background: var(--actv-surface);
+  padding: clamp(.85rem, 2.5vw, 1.4rem);
+  border: 1px solid var(--actv-surface-border);
+  border-top: 2px solid var(--actv-night);
+  border-radius: var(--actv-radius);
+}
+.guestReceipt > header { margin-bottom: .25rem; border: 0; padding-top: 0; }
+.guestReceipt > header h2 { font: 800 clamp(1.35rem, 3vw, 1.95rem)/1.1 var(--actv-ui); letter-spacing: -.037em; }
+.guestReceipt dl > div {
+  display: grid;
+  grid-template-columns: minmax(6.4rem, .9fr) minmax(0, 1.3fr);
+  gap: .5rem;
+  align-items: start;
+  padding: .55rem 0;
+  border-top: 1px solid var(--actv-rule);
+  font-size: .875rem;
+}
+.guestReceipt dt { color: var(--actv-neutral); }
+.guestReceipt dd { text-align: right; font-weight: 680; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.guestReceipt > dl > div:last-child { background: var(--actv-panel); padding-inline: .5rem; color: var(--actv-ink); }
+.guestReceipt > ul { margin-block: .8rem; color: var(--actv-neutral); font-size: .85rem; }
+@media (min-width: 860px) {
+  .statusContent[data-confirmed="true"][data-receipt="true"] { grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr); }
+}
+
+@media (max-width: 720px) {
+  .section { width: calc(100% - 2 * var(--actv-gutter)); padding-block: .75rem 2.25rem; }
+  .raceHero:has(.raceHeroPhoto) { min-height: clamp(210px, 64vw, 320px); }
+  .raceHero.statusHero:has(.raceHeroPhoto) { min-height: 155px; }
+  .raceHero .raceHeroCopy h1 { font-size: clamp(2rem, 9vw, 3rem); }
+  .raceHeroCopy { padding: 1rem; }
+  .entryContext ~ .layout { margin-top: .75rem; padding-top: .75rem; }
+  .workflowPanel { margin-block: 1rem; }
+  .statusContent { gap: 1.25rem; }
+  .guestReceipt dl > div { grid-template-columns: minmax(0, .85fr) minmax(0, 1.25fr); }
+}
+
+.checkoutNavigation {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .55rem;
+  flex-wrap: wrap;
+}
+.checkoutNavigation a {
+  min-height: 44px;
+  font-size: .88rem;
+  font-weight: 710;
+  padding-inline: .15rem;
+}
+.entryContext { margin-top: .6rem; }
+.entryContext h1 {
+  font: 800 clamp(1.45rem, 3.8vw, 2.5rem)/var(--actv-heading-line) var(--actv-ui);
+  letter-spacing: var(--actv-heading-track);
+}
+.entryContext .raceMeta { margin-top: .45rem; }
+.entryContext ~ .layout { border-top: 0; }
+.workflowTitle { border-bottom: 1px solid var(--actv-rule); padding-bottom: .6rem; }
+.summaryBody { background: var(--actv-surface); border-radius: 0 0 var(--actv-radius) var(--actv-radius); }
+.summaryTitle h2 { font-size: 1.04rem; font-weight: 760; }
+@media (max-width: 720px) {
+  .checkoutNavigation a { font-size: .84rem; }
+  .entryContext { margin-top: .3rem; padding-bottom: .85rem; }
+  .entryContext ~ .layout { margin-top: .45rem; padding-top: .45rem; gap: 1.15rem; }
+}
+
+.racePackages, .raceLogistics {
+  margin-block-start: var(--actv-public-section-space, var(--actv-section-gap));
+  scroll-margin-block-start: 1rem;
+}
+.section .raceLogistics { margin-block-end: var(--actv-section-gap); }
+:is(.racePackages, .raceLogistics) > h2 {
+  padding-block-end: .65rem;
+  border-bottom: 2px solid var(--actv-ink);
+  font: 800 clamp(1.5rem, 3.2vw, 2.8rem)/var(--actv-heading-line) var(--actv-ui);
+  letter-spacing: var(--actv-heading-track);
+}
+.racePackageRows li, .raceLogistics dl > div {
+  display: grid;
+  align-items: baseline;
+  gap: .2rem 1rem;
+  padding-block: .85rem;
+  border-bottom: 1px solid var(--actv-rule);
+  overflow-wrap: anywhere;
+}
+.racePackageRows li { grid-template-columns: minmax(0, 1fr) auto; }
+.racePackageRows span, .raceLogistics dt { font-weight: 730; }
+.racePackageRows strong { font-variant-numeric: tabular-nums; }
+.raceLogistics dl > div { grid-template-columns: minmax(7rem, .34fr) minmax(0, 1fr); }
+.packageActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem 1rem;
+  padding-block-start: .9rem;
+}
+.packageActions p, .raceLogistics > p { color: var(--actv-neutral); }
+.raceLogistics > p {
+  padding-block: .85rem;
+  border-bottom: 1px solid var(--actv-rule);
+}
+.raceLogistics dd { color: var(--actv-neutral); white-space: pre-line; }
+@media (max-width: 720px) {
+  .raceLogistics dl > div { grid-template-columns: minmax(0, 1fr); }
+}
+
+.runnerStatus > header { padding-block-end: var(--actv-public-item-gap); border-block-end: 2px solid var(--actv-ink); }
+.runnerStatus .statusContent { gap: var(--actv-public-item-gap); margin-block-start: var(--actv-public-item-gap); }
+.runnerStatus .ticket, .runnerStatus .guestReceipt { border-radius: var(--actv-photo-edge); }
+.runnerStatus .ticketHead { padding-block: .85rem; }
+.runnerStatus .ticketFoot { padding-block: var(--actv-public-item-gap); }
+.runnerStatus .statePanel { max-width: 44rem; }
+
+.runnerStatus .singleFolio li {
+  color: var(--actv-ink);
+  font: 750 clamp(2.15rem, 5.5vw, 4rem)/1.05 var(--font-geist-mono), monospace;
+  letter-spacing: -.055em;
+  overflow-wrap: anywhere;
+}
+
+.checkoutPage { min-width: 0; }
+
+.checkoutPage .checkoutNavigation {
+  gap: 0 var(--actv-public-item-gap);
+  border-block-end: 1px solid var(--actv-rule);
+}
+.checkoutPage .checkoutNavigation a { padding-inline: 0; }
+.checkoutPage .entryContext {
+  margin-block-start: 0;
+  padding-block: var(--actv-public-item-gap);
+  border-block-end: 2px solid var(--actv-ink);
+}
+.checkoutPage .entryContext h1 {
+  max-width: 28ch;
+  font: 800 clamp(1.65rem, 3.8vw, 2.85rem)/1.08 var(--actv-ui);
+  letter-spacing: -.045em;
+}
+.checkoutPage .entryContext ~ .layout {
+  margin-block-start: var(--actv-public-item-gap);
+  padding-block-start: 0;
+  gap: var(--actv-public-item-gap) clamp(1.75rem, 5vw, 5rem);
+}
+.checkoutPage .workflowTitle, .checkoutPage .paymentPanel h2 {
+  font: 800 clamp(1.3rem, 2.5vw, 2rem)/1.14 var(--actv-ui);
+  letter-spacing: -.035em;
+}
+.checkoutPage :is([id]:focus, .workflowTitle) { scroll-margin-block-start: calc(var(--actv-compact-masthead, 0px) + 1rem); }
+.checkoutPage .summaryBody {
+  padding: clamp(.85rem, 2.1vw, 1.35rem);
+  border-block-start: 2px solid var(--actv-ink);
+  border-block-end: 1px solid var(--actv-rule);
+  border-radius: 0;
+  background: #f0f0f1;
+}
+.checkoutPage .focusedEdit .summaryBody { padding: 0; border: 0; background: transparent; }
+.checkoutPage .summaryTitle h2 { font-size: clamp(1.15rem, 2vw, 1.4rem); }
+.checkoutPage .summaryTitle > span { color: var(--actv-neutral); }
+.checkoutPage .total strong { font-variant-numeric: tabular-nums; }
+.checkoutPage .raceLogistics { margin-block-start: var(--actv-public-section-space); }
+
+.paymentPanel {
+  max-width: 46rem;
+  margin-block-start: var(--actv-public-item-gap);
+  padding-block: .6rem var(--actv-public-item-gap);
+  border-block-end: 1px solid var(--actv-rule);
+}
+.paymentPanel > p { max-width: 62ch; line-height: 1.55; }
+.paymentPanel > ul { margin-block: .65rem; }
+.paymentPanel > form { display: grid; gap: .8rem; }
+.paymentPanel :is(button, a) { max-width: 100%; text-wrap: pretty; }
+.paymentPanel > :is(button,a) { margin-block-start: .65rem; margin-inline-end: .55rem; }
+
+@media (max-width: 820px) {
+  .checkoutPage .layout { grid-template-columns: minmax(0, 1fr); }
+  .checkoutPage .summary { position: static; }
+}
+
+/* Public race information shares the masthead and photographic transitions. */
+.raceDetailHeading { background: var(--actv-ink); color: white; --actv-neutral: #dfdfdf; --actv-rule: #ffffff45; }
+.raceDetailNav { display: flex; align-items: center; flex-wrap: wrap; gap: 0 clamp(.85rem, 3vw, 2.5rem); border-bottom: 1px solid var(--actv-rule); }
+.raceDetailNav a { text-decoration: none; }
+.raceDetailNav a:hover { text-decoration: underline; text-decoration-color: var(--actv-highlight); }
+.raceDetailHeading a:focus-visible { outline-color: var(--actv-highlight); }
+.raceDetailTitle { padding-block: clamp(1.5rem, 4vw, 3.5rem) clamp(1.3rem, 3.5vw, 3rem); }
+.raceDetailTitle h1 { max-width: 24ch; font: 850 clamp(2.3rem, 5.6vw, 5rem)/1.02 var(--actv-ui); letter-spacing: -.052em; text-wrap: balance; overflow-wrap: anywhere; }
+.raceDetailTitle > p { margin-block-start: .9rem; }
+.raceDetailTitle .raceDetailEyebrow { margin-block: 0 .65rem; font-weight: 750; color: var(--actv-highlight); }
+.raceDetailHeading[data-checkout-heading] .raceDetailTitle { padding-block: clamp(.9rem, 2.1vw, 1.55rem); }
+.raceDetailHeading[data-checkout-heading] h1 { max-width: 32ch; font-size: clamp(1.65rem, 3.7vw, 2.9rem); line-height: 1.08; letter-spacing: -.04em; }
+.raceDetailHeading[data-checkout-heading] .raceDetailTitle > p { margin-block-start: .45rem; }
+.raceBridgePhoto { width: 100%; height: 100%; margin: 0; background: var(--actv-ink); }
+.raceBridgePhoto[data-portrait] img { object-fit: contain; scale: 1; translate: none; }
+.raceBridgePhoto figcaption { right: 0; bottom: 0; padding: .45rem .7rem; background: #151515e8; letter-spacing: normal; font-size: .78rem; }
+.originalPhoto { position: absolute; bottom: .6rem; right: .6rem; z-index: 2; padding: .65rem .8rem; background: var(--actv-ink); color: var(--actv-highlight); font-size: .83rem; font-weight: 750; text-decoration: underline; }
+.raceDetailBody { padding-block-start: clamp(1.1rem, 3vw, 2.5rem); }
+.raceDetailBody .racePackages { margin-block-start: clamp(.85rem, 2vw, 2rem); }
+.raceDetailBody .racePackages h2 { font-size: clamp(1.9rem, 3.7vw, 3.45rem); line-height: 1.02; text-wrap: balance; }
+.raceDetailBody .description { font-size: clamp(1rem, 1.35vw, 1.12rem); line-height: 1.6; margin-bottom: var(--actv-public-item-gap); }
+.raceLogisticsDetails { flex-basis: 100%; width: 100%; min-width: 0; }
+.raceLogisticsDetails dl > div { display: grid; grid-template-columns: minmax(7.5rem, .45fr) minmax(0, 1fr); gap: .6rem 1rem; padding-block: .9rem; border-bottom: 1px solid var(--actv-rule); align-items: start; overflow-wrap: anywhere; }
+.raceLogisticsDetails dt { font-weight: 750; }
+.raceLogisticsDetails dd, .raceLogisticsDetails p { line-height: 1.5; color: var(--actv-neutral); white-space: pre-line; }
+.checkoutClosing { color: white; background: var(--actv-ink); --actv-neutral: #dfdfdf; --actv-rule: #ffffff45; }
+.checkoutClosingLayout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr); align-items: start; gap: clamp(1.1rem, 5vw, 5rem); padding-block: clamp(1.55rem, 4vw, 3rem); border-bottom: 1px solid var(--actv-rule); }
+.checkoutClosingLayout h2 { font: 850 clamp(1.6rem, 3.3vw, 3rem)/1.08 var(--actv-ui); letter-spacing: -.035em; }
+.checkoutClosingLayout .raceLogisticsDetails { border-top: 1px solid var(--actv-rule); }
+.checkoutPage { padding-block-start: var(--actv-public-item-gap); }
+.checkoutPage > .layout { margin-block-start: 0; padding-block-start: 0; border-top: 0; gap: var(--actv-public-item-gap) clamp(1.75rem, 5vw, 5rem); }
+.checkoutPage .summary { top: calc(var(--actv-compact-masthead, 0px) + 1rem); }
+.checkoutPage .summaryBody { position: relative; border-block-start: 1px solid var(--actv-rule); border-block-end: 1px solid var(--actv-rule); background: var(--actv-paper); padding-inline: 0; }
+.checkoutPage .summaryBody::before { content: ''; position: absolute; inset: -1px auto auto 0; width: min(5.5rem, 35%); height: 3px; background: var(--actv-highlight); }
+.checkoutPage .focusedEdit .summaryBody::before { display: none; }
+.checkoutPage :is([id], input, button, select, textarea), .raceDetailBody [id], .checkoutClosing, .racePackages, .checkoutPage .workflowTitle:focus { scroll-margin-block-start: calc(var(--actv-compact-masthead, 0px) + .8rem); }
+@media (min-width: 701px) {
+  .raceDetailBody .racePackages { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: .15rem clamp(1.5rem, 6vw, 6rem); align-items: start; }
+  .raceDetailBody .racePackages > h2 { grid-row: 1 / 3; border-bottom: 0; padding-top: .75rem; }
+  .raceDetailBody .racePackageRows { border-top: 2px solid var(--actv-ink); }
+  .raceDetailBody .packageActions { grid-column: 2; }
+}
+@media (max-width: 700px) {
+  .raceDetailNav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .8rem; }
+  .raceDetailNav a { font-size: .83rem; min-height: 44px; }
+  .raceDetailTitle { padding-block: 1.35rem 1.55rem; }
+  .checkoutClosingLayout { grid-template-columns: minmax(0, 1fr); }
+  .raceLogisticsDetails dl > div { grid-template-columns: minmax(0, 1fr); gap: .2rem; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :global(main):has(.checkoutClosing) + :global(footer[data-compact-footer]) :global([data-footer-directory]) > * {
+    translate: 0 calc((1 - var(--section-entry, 1)) * 1rem);
+    opacity: calc(.84 + var(--section-entry, 1) * .16);
+  }
+}
+
+.runnerStatus { padding-block-start: var(--actv-public-item-gap); }
+.runnerStatus .statusContent { margin-block-start: 0; }
+.statusClosing { background: linear-gradient(to bottom, var(--actv-paper) 0 38%, var(--actv-ink) 38%); color: white; }
+.statusClosingGrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; gap: clamp(1rem, 5vw, 4rem); padding-block: 0 var(--actv-public-item-gap); }
+.statusClosingGrid > div { padding-block: 1.2rem; }
+.statusClosingGrid h2 { font: 820 clamp(1.5rem, 3vw, 2.5rem)/1.08 var(--actv-ui); letter-spacing: -.035em; }
+.statusClosingGrid p { margin-block: .65rem; }
+.statusClosingGrid a { color: var(--actv-highlight); }
+.statusClosingPhoto { position: relative; min-height: 0; aspect-ratio: 16 / 9; overflow: hidden; }
+.statusClosingPhoto[data-portrait] img { object-fit: contain; }
+@media (prefers-reduced-motion: no-preference) {
+  .statusClosingPhoto:not([data-portrait]) img { scale: calc(1.05 + (1 - var(--section-entry, 1)) * .1); translate: 0 calc((1 - var(--section-entry, 1)) * 3%); }
+}
+@media (max-width: 700px) {
+  .statusClosing { background: linear-gradient(to bottom, var(--actv-paper) 0 20%, var(--actv-ink) 20%); }
+  .statusClosingGrid { grid-template-columns: minmax(0, 1fr); gap: .3rem; }
+}
+@media print { .statusClosing { display: none; } }
+
+/* Registration is an action in the race heading, ahead of the full photo. */
+.raceHeadingAction { margin-block-start: 1.35rem; }
+.raceHeadingAction a { min-height: 50px; justify-content: space-between; gap: 1.5rem; }
+
+/* Keep the checkout controls legible and aligned to the race's price list. */
+:global([data-actv-december]) .checkoutPage .packageChoices { grid-template-columns: minmax(0, 1fr); gap: 0; border-top: 1px solid var(--actv-rule); }
+:global([data-actv-december]) .checkoutPage .packageChoices :global(.actv-choice) > span {
+  min-height: 52px;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  gap: .75rem;
+  border: 1px solid transparent;
+  border-bottom-color: var(--actv-rule);
+  border-radius: 0;
+  background: transparent;
+  font-variant-numeric: tabular-nums;
+}
+:global([data-actv-december]) .checkoutPage .packageChoices :global(.actv-choice) > span strong { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+:global([data-actv-december]) .checkoutPage .sizeChoices :global(.actv-choice) > span {
+  border: 1px solid var(--actv-control-edge);
+  border-radius: 4px;
+  background: var(--actv-control-paper);
+  justify-content: center;
+}
+:global([data-actv-december]) .checkoutPage :is(.packageChoices, .sizeChoices) :global(.actv-choice):hover > span { background: #f0f0f1; }
+:global([data-actv-december]) .checkoutPage :is(.packageChoices, .sizeChoices) :global(.actv-choice) > input:checked + span {
+  background: #f0f0f1;
+  border-color: var(--actv-ink);
+  color: var(--actv-ink);
+}
+:global([data-actv-december]) .checkoutPage :is(.packageChoices, .sizeChoices) :global(.actv-choice) > input:focus-visible + span {
+  outline: 2px solid var(--actv-ink);
+  outline-offset: -2px;
+}
+:global([data-actv-december]) .checkoutPage .choiceGroup[data-invalid='true'] :global(.actv-choice) > span { border-color: #a6351e; }
+:global([data-actv-december]) .checkoutPage .emailField > .textButton {
+  justify-self: start;
+  width: fit-content;
+  min-height: 44px;
+  padding-inline: 0;
+  color: var(--actv-neutral);
+  text-decoration: underline;
+  text-underline-offset: .22em;
+  background: transparent;
+}
+
+/* Folios are operational documents. Align them with the information on race day. */
+.runnerStatus .statusContent .ticket {
+  border-radius: 0;
+  border-color: var(--actv-rule);
+  background: var(--actv-paper);
+}
+.runnerStatus .ticketHead {
+  align-items: center;
+  color: var(--actv-night-ink);
+  background: var(--actv-ink);
+  border-color: var(--actv-highlight);
+  border-bottom-width: 3px;
+  font-size: .85rem;
+  letter-spacing: .045em;
+}
+.runnerStatus .ticketHead svg { color: var(--actv-highlight); }
+.runnerStatus .ticketBody, .runnerStatus .ticketFoot { padding: clamp(1rem, 2.5vw, 2rem); }
+.runnerStatus .ticketBody h2 { font-size: clamp(1.3rem, 2.5vw, 2.1rem); }
+.runnerStatus .ticketRows { margin-top: 1.15rem; border-top: 1px solid var(--actv-rule); }
+.runnerStatus .ticketRows > li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); align-items: center; gap: .65rem 1rem; padding-block: 1rem; }
+.runnerStatus .ticketRows > li > div { min-width: 0; }
+.runnerStatus .ticketIdentity { overflow-wrap: anywhere; }
+.runnerStatus .ticketIdentity .ticketCode { margin-top: .25rem; }
+.runnerStatus .ticketCode, .runnerStatus .folios li { color: var(--actv-ink); font-family: var(--actv-ui); font-style: normal; font-variant-numeric: tabular-nums; }
+.runnerStatus .ticketCode { font-size: clamp(1.35rem, 3vw, 2.1rem); letter-spacing: -.04em; line-height: 1.12; }
+.runnerStatus .singleTicket { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem 2rem; padding-block-start: .8rem; }
+.runnerStatus .singleTicket .folios { margin: 0; }
+.runnerStatus .singleTicket li { font-size: clamp(2.1rem, 4vw, 3.9rem); line-height: 1.08; }
+.runnerStatus .ticketFoot { background: var(--actv-paper); border-color: var(--actv-rule); gap: .75rem; }
+.runnerStatus .ticketFoot .inlineActions { margin: 0; gap: .25rem .85rem; align-items: flex-start; }
+.runnerStatus .ticketFoot .inlineActions a { text-decoration: underline; text-underline-offset: .24em; text-align: left; padding-inline: 0; }
+.runnerStatus .ticketFoot small { color: var(--actv-neutral); line-height: 1.5; }
+.runnerStatus .statePanel { max-width: 42rem; border: 0; border-block-start: 2px solid var(--actv-ink); border-radius: 0; box-shadow: none; background: transparent; padding: 1rem 0; }
+.runnerStatus .statePanel > p + p { margin-top: .8rem; }
+.runnerStatus .singleTicketParticipant { flex: 1 0 100%; font-size: .95rem; overflow-wrap: anywhere; }
+.runnerStatus .guestReceipt { border: 0; border-radius: 0; border-top: 2px solid var(--actv-ink); background: transparent; padding-inline: 0; }
+.runnerStatus .guestReceipt header p { margin-block: .6rem; color: var(--actv-neutral); font-size: .9rem; line-height: 1.5; }
+.runnerStatus .guestReceipt header p strong { display: block; color: var(--actv-ink); }
+@media (max-width: 700px) {
+  .runnerStatus .statePanel .inlineActions > [data-actv-command='primary'] { width: 100%; white-space: normal; }
+  .runnerStatus .ticketFoot .inlineActions { display: grid; justify-items: start; }
+}
+
+/* A compact summary stays in the flow before the participant editor on phones. */
+.mobileOrderOverview { display: none; }
+.checkoutPage .participantPicker { gap: .4rem; margin-block: 1rem 0; }
+.checkoutPage .participantPicker label { font-size: .9rem; font-weight: 720; }
+.checkoutPage .participantPicker select { width: 100%; min-width: 0; }
+.checkoutPage .errorSummary { border-width: 0 0 0 3px; padding-block: .6rem; }
+.checkoutPage .errorSummary ul { display: flex; flex-wrap: wrap; column-gap: 1rem; }
+.checkoutPage .errorSummary a { min-height: 44px; display: inline-flex; align-items: center; }
+.paymentPanel .cardFields { display: grid; gap: 1rem; }
+.paymentPanel .secureCardHint { font-size: .85rem; color: var(--actv-neutral); line-height: 1.5; }
+.paymentPanel .providerLoading { font-size: .9rem; color: var(--actv-neutral); }
+.paymentPanel .providerError { display: grid; gap: .5rem; }
+.paymentPanel .providerError button { justify-self: start; }
+@media (max-width: 700px) {
+  .checkoutPage .mobileOrderOverview {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: .3rem 1rem;
+    border-block: 1px solid var(--actv-rule);
+    padding: .75rem 0;
+    font-size: .875rem;
+  }
+  .checkoutPage .mobileOrderOverview strong { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+  .checkoutPage .desktopSummary { display: none; }
+  .checkoutPage .summaryBody { padding-block: .75rem; }
+  .checkoutPage .summaryBody::before { display: none; }
+  .checkoutPage .errorSummary { margin-block-end: .85rem; }
+  .checkoutPage .participantPicker select { font-size: .95rem; }
+  .checkoutPage .paymentPanel > :is(button, a) { width: 100%; margin-inline-end: 0; }
+}
+@media (min-width: 900px) {
+  .runnerStatus .statusContent[data-confirmed="true"][data-receipt="false"] .ticket {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, .9fr);
+  }
+  .runnerStatus .statusContent[data-confirmed="true"][data-receipt="false"] .ticketHead { grid-column: 1 / -1; }
+  .runnerStatus .statusContent[data-confirmed="true"][data-receipt="false"] .ticketFoot { margin: 0; border-top: 0; border-left: 1px dashed var(--actv-rule); align-content: start; }
+}
+@media (max-width: 700px) {
+  .raceHeadingAction a, .raceDetailBody .packageActions button { width: 100%; }
+  .runnerStatus .ticketRows > li { align-items: start; }
+  .runnerStatus .ticketRows > li button { min-height: 44px; padding-inline: .65rem; }
+}
+@media (max-width: 350px) {
+  .runnerStatus .ticketRows > li { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (min-width: 1581px) {
+  .checkoutPage, .runnerStatus {
+    --actv-control-height: 50px;
+    --actv-command-size: .95rem;
+  }
+  .checkoutPage > .layout { max-width: 1280px; margin-inline: auto; }
+  .checkoutPage :is(.field, .emailField, .choiceGroup legend), .runnerStatus .ticketFoot p { font-size: 1rem; }
+  .checkoutPage .inputHint, .runnerStatus .ticketFoot small { font-size: .92rem; }
+  .checkoutPage .summaryTitle > span { font-size: .9rem; }
+  .raceHeadingAction a { min-height: 54px; font-size: 1rem; }
+}
+
+
+.raceDetailHeading { background: #d6d6d8; color: #171717; --actv-neutral: #383838; --actv-rule: #17171730; }
+.raceDetailHeading a:focus-visible { outline-color: #171717; }
+.raceDetailHeading[data-checkout-heading] { background: #fafafa; }
+.raceDetailTitle { padding-block: clamp(1rem,2.5vw,2.2rem); }
+.raceDetailTitle h1 { font-size: clamp(2.1rem,4.1vw,3.7rem); max-width: 26ch; }
+.raceDetailTitle .raceDetailEyebrow { color: #171717; }
+.raceHeadingGrid[data-has-photo] { display: grid; grid-template-columns: minmax(0,1.4fr) minmax(0,.8fr); gap: 1.25rem; align-items: center; }
+.eventPoster { position: relative; min-height: 230px; height: 100%; max-height: 350px; margin: 0; border-radius: 10px; overflow: hidden; background: #171717; }
+.eventPoster img { object-fit: cover; }
+.eventPoster[data-portrait] img { object-fit: contain; }
+.eventPoster figcaption { display: none; }
+.raceDecision { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 1.4rem; margin-top: .9rem; }
+.raceDecision strong { font-size: 1.1rem; }
+.raceDecision p { font-size: .9rem; margin-top: .25rem; }
+.raceDecision a[data-actv-command] { background: #171717; color: #fff; border-color: #171717; }
+.raceDecision a[data-actv-command]:hover { background: #303030; color: #fff; }
+.raceDetailBody .racePackages { margin-block-start: 1rem; }
+.raceDetailBody .racePackages h2 { font-size: clamp(1.5rem,2.6vw,2.35rem); }
+.raceDetailBody .workflowPanel { border-radius: 10px; border-left: 4px solid #977000; }
+.checkoutPage .summaryBody { background: #fff; border: 1px solid #dedee0; padding: 1rem; border-radius: 10px; }
+@media (max-width: 700px) {
+ .raceHeadingGrid[data-has-photo] { grid-template-columns: 1fr; gap: 0; padding-bottom: 1rem; }
+ .eventPoster { min-height: 0; aspect-ratio: 2/1; }
+ .raceDecision a[data-actv-command] { width: 100%; }
+}
+.raceShare { display: grid; gap: .3rem; }
+.raceShare button[data-actv-command] { border: 1px solid #171717; color: #171717; background: transparent; }
+.raceShare button[data-actv-command]:hover { background: #f0f0f1; }
+.raceShare label { display: grid; gap: .25rem; font-size: .8rem; }
+.raceShare input { min-width: 0; width: 100%; }
+@media (max-width: 700px) { .raceShare { width: 100%; } }
+.raceDetailHeading { background: #202022; color: #fff; --actv-neutral: #e4e4e6; --actv-rule: #ffffff36; }
+.raceDetailHeading a:focus-visible { outline-color: #d6d6d8; }
+.raceDetailHeading[data-checkout-heading] { background: #fafafa; color: #19191a; --actv-neutral: #555558; --actv-rule: #dedee0; }
+.raceDetailTitle h1 { font: 800 italic clamp(3rem,6.4vw,6rem)/.9 var(--actv-editorial-display); letter-spacing: -.01em; text-transform: uppercase; }
+.raceDetailTitle .raceDetailEyebrow { color: #dedee0; }
+.raceDetailTitle > p { color: #e4e4e6; }
+.raceDetailHeading[data-checkout-heading] .raceDetailTitle > p { color: #555558; }
+.raceDetailHeading[data-checkout-heading] .raceDetailTitle h1 { font: 800 clamp(1.65rem,3vw,2.6rem)/1.1 var(--actv-ui); text-transform: none; letter-spacing: -.035em; }
+.raceDecision { gap: .7rem 1.25rem; margin-top: 1.15rem; }
+.raceDecision > div:first-child { border-left: 3px solid #d6d6d8; padding-left: .75rem; }
+.raceDecision strong { color: #fff; }
+.raceDecision a[data-actv-command] { background: #fff; color: #19191a; border-color: #bbb; }
+.raceDecision a[data-actv-command]:hover { background: #4b4b50; }
+.raceShare button[data-actv-command] { border-color: #d6d6d8; color: #fff; background: transparent; }
+.raceShare button[data-actv-command]:hover { background: #ffffff16; color: #fff; }
+.raceShare label, .raceShare input { color: #fff; }
+.raceShare input { background: #151516; border: 1px solid #d6d6d8; }
+.eventPoster { border-radius: 4px 20px 4px 4px; box-shadow: 0 12px 28px #17171744; }
+.raceDetailBody .racePackages h2 { font: 800 italic clamp(2.1rem,4.2vw,3.3rem)/.92 var(--actv-editorial-display); text-transform: uppercase; letter-spacing: -.01em; }
+.raceDetailBody .workflowPanel { border-left-color: #888; }
+.checkoutPage .summaryBody::before { background: #555558; }
+@media (max-width: 700px) { .raceDetailTitle h1 { font-size: clamp(2.7rem,11vw,4rem); } }
+.raceDetailHeading { background: linear-gradient(108deg,#202022,#2b2b2d); }
+.raceHeadingGrid[data-has-action]:not([data-has-photo]) { display: grid; grid-template-columns: minmax(0,1.35fr) minmax(280px,.65fr); align-items: center; gap: 1.5rem; padding-block: .55rem; }
+.raceHeadingGrid[data-has-action]:not([data-has-photo]) > .raceHeadingAction { margin-block: 1rem; }
+.raceHeadingGrid[data-has-action]:not([data-has-photo]) .raceDecision { display: grid; grid-template-columns: 1fr; gap: .7rem; background: #fff; color: #19191a; padding: 1.15rem; border-radius: 4px 16px 4px 4px; margin-top: 0; }
+.raceHeadingGrid[data-has-action]:not([data-has-photo]) .raceDecision > div:first-child { border-left-color: #888; }
+.raceHeadingGrid[data-has-action]:not([data-has-photo]) .raceDecision strong { color: #19191a; font-size: 1.05rem; }
+.raceHeadingGrid[data-has-action]:not([data-has-photo]) .raceDecision a { width: 100%; }
+.raceHeadingGrid[data-has-action]:not([data-has-photo]) .raceShare button[data-actv-command] { color: #4b4b50; border-color: #dedee0; }
+.raceHeadingGrid[data-has-action]:not([data-has-photo]) .raceShare button[data-actv-command]:hover { background: #f0f0f1; }
+.raceHeadingGrid[data-has-action]:not([data-has-photo]) .raceShare label,.raceHeadingGrid[data-has-action]:not([data-has-photo]) .raceShare input { color: #19191a; }
+.raceHeadingGrid[data-has-action]:not([data-has-photo]) .raceShare input { background: #fff; }
+.raceDetailHeading[data-checkout-heading] { background: #fafafa; }
+@media (max-width: 760px) {
+ .raceHeadingGrid[data-has-action]:not([data-has-photo]) { grid-template-columns: 1fr; gap: 0; padding-block: 0 .75rem; }
+ .raceHeadingGrid[data-has-action]:not([data-has-photo]) > .raceHeadingAction { margin-block: 0 .25rem; }
+ .raceDetailTitle h1 { font-size: clamp(2.5rem,10.5vw,3.75rem); }
+}
+.raceDecision > div:first-child { border-left-color: #888; }
+.raceHeadingGrid[data-has-action]:not([data-has-photo]) .raceDecision > div:first-child { border-left-color: #777; }
+.raceHeadingGrid[data-has-action]:not([data-has-photo]) .raceShare button[data-actv-command] { color: #19191a; border-color: #dedee0; }
+.raceDetailBody .workflowPanel { border-left-color: #888; }
+.checkoutPage .summaryBody::before { background: #555558; }
+.kicker::before { background: #777; }
+.raceDecision a[data-actv-command="secondary"] { color: #19191a; background: #fff; border-color: #bbb; }
+.raceDecision a[data-actv-command="secondary"]:hover { color: #19191a; background: #f0f0f1; }
+.raceDecision a[data-actv-command="primary"] { background: #6d28d9; border-color: #6d28d9; color: white; }
+.raceDecision a[data-actv-command="primary"]:hover { background: #5421ac; }

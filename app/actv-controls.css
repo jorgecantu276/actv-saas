@@ -1,0 +1,297 @@
+/* Control roles are scoped to the ACTV race and operations workspaces. */
+[data-actv-december] {
+  --actv-control-height: 44px;
+  --actv-control-radius: var(--actv-radius);
+  --actv-control-weight: 710;
+  --actv-control-hover: var(--actv-wash);
+  --actv-command-face: var(--actv-control-paper);
+  --actv-command-edge: var(--actv-control-edge);
+  --actv-choice-track: var(--actv-panel);
+  --actv-danger: #7b2d3c;
+  --actv-danger-hover: #692332;
+  --actv-danger-wash: #efdee4;
+  --actv-on-danger: #fff;
+}
+
+[data-actv-december] :is(button, a, summary)[data-actv-command] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--actv-control-height);
+  padding: 7px 13px;
+  border: 1px solid transparent;
+  border-radius: var(--actv-control-radius);
+  background: transparent;
+  box-shadow: none;
+  color: var(--actv-ink);
+  font-family: var(--actv-ui);
+  font-size: var(--actv-command-size, .875rem);
+  font-weight: var(--actv-control-weight);
+  letter-spacing: normal;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+  text-transform: none;
+  cursor: pointer;
+}
+
+[data-actv-december] [data-actv-command] > svg { flex: none; margin: 0; color: inherit; }
+[data-actv-december] :is(button, a)[data-actv-command]:not(:disabled):hover { background: var(--actv-control-hover); color: var(--actv-ink); }
+[data-actv-december] :is(button, a)[data-actv-command="primary"] {
+  background: var(--actv-action);
+  border-color: var(--actv-action);
+  color: var(--actv-on-action);
+  padding-inline: clamp(13px, 2vw, 22px);
+}
+[data-actv-december] :is(button, a)[data-actv-command="primary"]:not(:disabled):hover {
+  background: var(--actv-action-hover);
+  color: var(--actv-on-action);
+}
+
+[data-actv-december] :is(button, a)[data-actv-command="secondary"] {
+  background: var(--actv-command-face);
+  border-color: var(--actv-command-edge);
+}
+[data-actv-december] :is(button, a)[data-actv-command="secondary"]:not(:disabled):hover {
+  border-color: var(--actv-focus);
+  color: var(--actv-focus);
+}
+[data-actv-december] :is(button, a)[data-actv-command="danger"] { color: var(--actv-danger); }
+[data-actv-december] :is(button, a)[data-actv-command="danger"]:not(:disabled):hover {
+  background: var(--actv-danger-wash); color: var(--actv-danger-hover);
+}
+[data-actv-december] :is(button, a)[data-actv-command="confirm-danger"] {
+  border-color: var(--actv-danger);
+  background: var(--actv-danger);
+  color: var(--actv-on-danger);
+}
+[data-actv-december] :is(button, a)[data-actv-command="confirm-danger"]:not(:disabled):hover {
+  background: var(--actv-danger-hover); color: var(--actv-on-danger);
+}
+
+[data-actv-december] :is(button, a)[data-actv-command="icon"],
+[data-actv-december] :is(button, a)[data-actv-command][data-actv-icon] {
+  flex: none;
+  width: var(--actv-control-height);
+  padding-inline: 0;
+}
+[data-actv-december] :is(button, a)[data-actv-command="text"] {
+  justify-content: start;
+  text-align: start;
+}
+[data-actv-december] :is(button, a)[data-actv-command="row"] {
+  justify-content: space-between;
+  width: 100%;
+  text-align: start;
+}
+[data-actv-december] :is(button, a)[data-actv-command]:disabled { opacity: .53; cursor: not-allowed; }
+
+/* Destinations have a location indicator. It moves to the edge in a vertical rail. */
+[data-actv-december] :is(a, button, summary)[data-actv-nav-item] {
+  min-height: var(--actv-control-height);
+  border: 0;
+  border-radius: var(--actv-control-radius);
+  background: none;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+[data-actv-december] :is(a, button, summary)[data-actv-nav-item]:hover { background-color: var(--actv-nav-hover, var(--actv-control-hover)); }
+[data-actv-december] :is(a, button, summary)[data-actv-nav-item]:is([aria-current]:not([aria-current="false"]), [aria-pressed="true"], [data-active="true"]) {
+  background: linear-gradient(var(--actv-nav-mark, var(--actv-action)), var(--actv-nav-mark, var(--actv-action)))
+    var(--actv-nav-mark-position, center bottom) / var(--actv-nav-mark-size, calc(100% - 16px) 3px) no-repeat var(--actv-nav-current, var(--actv-wash));
+  color: var(--actv-nav-ink, var(--actv-focus));
+}
+[data-actv-december] :is(button, a)[data-actv-nav-item]:disabled { opacity: .55; cursor: not-allowed; }
+[data-actv-december] :is(a, button, summary)[data-actv-nav-item="rail"] {
+  --actv-nav-mark-size: 3px calc(100% - 14px);
+  --actv-nav-mark-position: left center;
+}
+@media (min-width: 1100px) {
+  [data-actv-december] [data-actv-nav-item="station"] {
+    --actv-nav-mark-size: 3px calc(100% - 14px);
+    --actv-nav-mark-position: left center;
+  }
+}
+
+[data-actv-december] a[data-actv-nav-item="tabs"] {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+}
+
+[data-actv-masthead] {
+  --actv-nav-mark: var(--actv-focus);
+  --actv-nav-current: var(--actv-wash);
+  --actv-nav-hover: var(--actv-chrome-hover);
+  --actv-nav-ink: var(--actv-focus);
+}
+[data-actv-december] [data-actv-masthead] :is(button, a)[data-actv-command] { color: inherit; }
+[data-actv-december] [data-actv-masthead] :is(button, a)[data-actv-command]:hover {
+  background: var(--actv-chrome-hover);
+  color: var(--actv-chrome-ink);
+}
+
+/* Selection uses a recessed group and a visible check. Rows have the same check. */
+[data-actv-december] [data-actv-selection] {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px;
+  border: 1px solid var(--actv-surface-border);
+  border-radius: calc(var(--actv-control-radius) + 3px);
+  background: var(--actv-choice-track);
+}
+[data-actv-december] button[data-actv-select] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: start;
+  gap: .5rem;
+  min-height: var(--actv-control-height);
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--actv-control-radius);
+  background: transparent;
+  color: var(--actv-ink);
+  font-family: var(--actv-ui);
+  font-size: .875rem;
+  font-weight: var(--actv-control-weight);
+  line-height: 1.25;
+  text-align: start;
+  cursor: pointer;
+}
+[data-actv-december] button[data-actv-select]:hover:not(:disabled) { background: var(--actv-control-hover); }
+[data-actv-december] button[data-actv-select][aria-pressed="true"] {
+  background: var(--actv-control-paper);
+  border-color: var(--actv-command-edge);
+  color: var(--actv-focus);
+  box-shadow: 0 1px 2px #302d3424;
+}
+[data-actv-december] button[data-actv-select]:disabled { opacity: .55; cursor: not-allowed; }
+[data-actv-december] button[data-actv-select] > [data-actv-check] {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--actv-focus);
+  visibility: hidden;
+}
+[data-actv-december] button[data-actv-select][aria-pressed="true"] > [data-actv-check] { visibility: visible; }
+[data-actv-december] button[data-actv-select="row"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px .5rem;
+  width: 100%;
+}
+[data-actv-december] button[data-actv-select="row"] > [data-actv-check] { grid-area: 1 / 2 / span 2; }
+
+[data-actv-december] .actv-choice > span {
+  gap: 6px;
+  min-height: var(--actv-control-height);
+  border-radius: var(--actv-control-radius);
+  border: 1px solid transparent;
+  background: var(--actv-choice-track);
+  color: var(--actv-ink);
+  font-weight: var(--actv-control-weight);
+}
+[data-actv-december] .actv-choice > span::before {
+  content: "";
+  display: block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--actv-command-edge);
+  border-radius: 3px;
+  background: var(--actv-control-paper);
+}
+[data-actv-december] .actv-choice > input[type="radio"] + span::before { border-radius: 50%; }
+[data-actv-december] .actv-choice:hover > span { background: var(--actv-control-hover); }
+[data-actv-december] .actv-choice > input:checked + span {
+  border-color: var(--actv-command-edge);
+  background: var(--actv-control-paper);
+  color: var(--actv-focus);
+}
+[data-actv-december] .actv-choice > input[type="radio"]:checked + span::before {
+  background: var(--actv-ink);
+  border-color: var(--actv-ink);
+  box-shadow: inset 0 0 0 3px var(--actv-control-paper);
+}
+
+[data-actv-december] .actv-choice > input[type="checkbox"]:checked + span::before {
+  background: linear-gradient(45deg, transparent 43%, var(--actv-ink) 44% 62%, transparent 63%) 2px 5px / 4px 5px no-repeat,
+    linear-gradient(-47deg, transparent 41%, var(--actv-on-action) 42% 60%, transparent 61%) 4px 1px / 7px 10px no-repeat var(--actv-action);
+  border-color: var(--actv-ink);
+}
+
+[data-actv-december] [data-actv-window] {
+  background: var(--actv-surface);
+  color: var(--actv-ink);
+  border-color: var(--actv-surface-border);
+}
+[data-actv-december][data-actv-window] { background: var(--actv-surface); }
+
+[data-actv-december] :is(input, textarea, select).actv-control {
+  min-width: 0;
+  max-width: 100%;
+  border-radius: var(--actv-control-radius);
+  border-color: var(--actv-command-edge);
+  background-color: var(--actv-control-paper);
+  font-family: var(--actv-ui);
+}
+[data-actv-december] :is(input, select, textarea)[data-actv-field] {
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--actv-control-height);
+  border: 1px solid var(--actv-command-edge);
+  border-radius: var(--actv-control-radius);
+  background-color: var(--actv-control-paper);
+  color: var(--actv-ink);
+  font-family: var(--actv-ui);
+}
+[data-actv-december] :is(input[type="checkbox"], input[type="radio"]) { accent-color: var(--actv-action); }
+
+[data-actv-december] summary[data-actv-disclosure] {
+  min-height: var(--actv-control-height);
+  padding-block: 11px;
+  color: var(--actv-focus);
+  cursor: pointer;
+}
+[data-actv-december] summary[data-actv-disclosure]:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+[data-actv-december] button[data-actv-disclosure][aria-expanded="true"] {
+  background: var(--actv-control-hover);
+}
+[data-actv-december] button[data-actv-disclosure][aria-expanded="true"] [data-actv-chevron] { rotate: 180deg; }
+
+@media (max-width: 720px) {
+  [data-actv-december] :is(input, select, textarea):is(.actv-control, [data-actv-field]):not([type="checkbox"], [type="radio"]) { font-size: 1rem; }
+}
+@media (max-width: 540px) {
+  [data-actv-december] [data-actv-selection] > button { flex: 1 1 auto; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-actv-december] button[data-actv-disclosure] [data-actv-chevron] {
+    transition: rotate var(--actv-motion-fast) var(--actv-motion-out);
+  }
+  [data-actv-december] :is([data-actv-command], [data-actv-select], [data-actv-nav-item]) {
+    transition: background-color var(--actv-motion-fast) ease-out,
+      border-color var(--actv-motion-fast) ease-out, color var(--actv-motion-fast) ease-out;
+  }
+}
+@media (forced-colors: active) {
+  [data-actv-december] [data-actv-nav-item]:is([aria-current]:not([aria-current="false"]), [aria-pressed="true"]),
+  [data-actv-december] button[data-actv-select][aria-pressed="true"] { outline: 1px solid Highlight; }
+  [data-actv-december] .actv-choice > input[type="radio"]:checked + span::before {
+    background: Highlight; box-shadow: inset 0 0 0 3px Canvas; forced-color-adjust: none;
+  }
+  [data-actv-december] .actv-choice > input[type="checkbox"]:checked + span::before {
+    background: Highlight; box-shadow: inset 0 0 0 2px Canvas; forced-color-adjust: none;
+  }
+  [data-actv-december] button[data-actv-select][aria-pressed="true"] > [data-actv-check] { color: Highlight; }
+}

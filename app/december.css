@@ -1,0 +1,111 @@
+/* ACTV's editorial and operating surfaces use the same colors, rhythm and controls. */
+[data-actv-december] {
+  --actv-ink: #19191a;
+  --actv-neutral: #495166;
+  --actv-paper: #fafafa;
+  --actv-surface: #fff;
+  --actv-panel: #eeeeef;
+  --actv-rule: #dedee0;
+  --actv-control-paper: #fff;
+  --actv-control-edge: #777;
+  --actv-surface-border: #dedee0;
+  --actv-chrome: #f2f2f2;
+  --actv-chrome-hover: #eeeeef;
+  --actv-chrome-ink: #151515;
+  --actv-chrome-edge: var(--actv-rule);
+  --actv-night: #242426;
+  --actv-night-deep: #151516;
+  --actv-night-blue: #343436;
+  --actv-photo-shade: linear-gradient(0deg, #10172df0 0%, #10172d73 43%, transparent 82%);
+  --actv-night-ink: #fff;
+  --actv-night-muted: #e2e8f4;
+  --actv-night-edge: #ffffff45;
+  --actv-highlight: #d6d6d8;
+  --actv-accent: #6d28d9;
+  --actv-accent-deep: #5421ac;
+  --actv-accent-soft: #f0f0f1;
+  --actv-brand-red: #a6432c;
+  --actv-focus-on-chrome: #d6d6d8;
+  --actv-on-action: #fff;
+  --actv-action: #6d28d9;
+  --actv-action-hover: #5421ac;
+  --actv-focus: #3d3d40;
+  --actv-wash: #f0f0f1;
+  --actv-radius: 8px;
+  --actv-card-shadow: none;
+  --actv-gutter: clamp(16px, 4vw, 60px);
+  --actv-wide: 1340px;
+  --actv-content: 1140px;
+  --actv-page-inset: clamp(.8rem, 2.8vw, 2.25rem);
+  --actv-section-gap: clamp(1.3rem, 3.3vw, 2.75rem);
+  --actv-heading-track: -.045em;
+  --actv-heading-line: 1.06;
+  --actv-photo-edge: 8px;
+  --actv-ui: var(--font-geist-sans), system-ui, sans-serif;
+  --actv-december-display: var(--actv-display, var(--font-geist-sans)), system-ui, sans-serif;
+  color: var(--actv-ink);
+  background: var(--actv-paper);
+  color-scheme: light;
+}
+
+[data-actv-december] h1 {
+  font-family: var(--actv-december-display);
+  font-weight: 800;
+  letter-spacing: -.025em;
+  line-height: .98;
+  overflow-wrap: anywhere;
+}
+
+[data-actv-december] [data-window-heading] h1 {
+  font-family: var(--actv-ui);
+  font-weight: 790;
+  letter-spacing: -.045em;
+  line-height: 1.05;
+}
+
+[data-actv-december] [data-actv-masthead] {
+  --actv-nav-mark: var(--actv-highlight);
+  --actv-nav-current: #ffffff16;
+  --actv-nav-hover: #ffffff19;
+  --actv-nav-ink: var(--actv-night-ink);
+  --actv-chrome-hover: #ffffff19;
+  --actv-chrome-ink: var(--actv-night-ink);
+  --actv-chrome-edge: var(--actv-night-edge);
+  --actv-focus-on-chrome: var(--actv-highlight);
+  background: var(--actv-night-deep);
+  color: var(--actv-night-ink);
+  border-bottom: 1px solid var(--actv-night-edge);
+}
+
+[data-actv-december] [data-actv-masthead] :is(a, summary, button) { color: inherit; }
+[data-actv-december] [data-actv-masthead] img { filter: grayscale(1); }
+[data-actv-december] :is(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--actv-focus);
+  outline-offset: 3px;
+}
+
+[data-actv-december] [data-actv-masthead] :focus-visible {
+  outline: 2px solid var(--actv-focus-on-chrome);
+  outline-offset: 3px;
+}
+
+[data-actv-december] :where(input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"]), select, textarea) {
+  accent-color: var(--actv-focus);
+  scroll-margin-block: 1rem;
+}
+
+[data-actv-page-shell] {
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+}
+[data-actv-page-shell] > main { flex: 1 0 auto; min-width: 0; }
+
+[data-actv-december] [data-actv-work-heading] {
+  margin-bottom: .55rem;
+  padding-bottom: .6rem;
+  border-bottom: 1px solid var(--actv-rule);
+  color: var(--actv-ink);
+  font: 800 clamp(1.25rem, 3vw, 1.8rem)/1.08 var(--actv-ui);
+  letter-spacing: -.035em;
+}

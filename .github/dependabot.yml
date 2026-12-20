@@ -1,0 +1,25 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      development:
+        dependency-type: development
+        update-types: [patch, minor]
+      payment-providers:
+        patterns: ['@stripe/*']
+        update-types: [patch, minor]
+      framework:
+        patterns: [next, react, react-dom, eslint-config-next]
+        update-types: [patch, minor]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    groups:
+      workflow-actions:
+        update-types: [patch, minor]

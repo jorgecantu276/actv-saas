@@ -1,135 +1,177 @@
 import Image from 'next/image';
-import Link from 'next/link';
+import Link from '@/shared/ui/RouteLink';
 import type { Metadata } from 'next';
+import { editorialMetadata } from '@/features/race-discovery/public-discovery';
+import { Suspense } from 'react';
 import { ArrowDown, ArrowRight, ArrowUpRight } from 'lucide-react';
-import { PublicSite, raceDate } from '../_pagos/public-site';
-import { loadPublicRaces } from '../_pagos/public-races';
-import { RacePhoto } from '../_pagos/race-art';
-import journey from '../_pagos/race-journey.module.css';
-import { additionalRaceArticles, raceArchive, wordpressAccountLinks, wordpressPaths, wordpressResources, wordpressSite } from './wordpress-content';
-import styles from './home.module.css';
+import { PublicSite, raceDate } from '../../shared/ui/public-site';
+import { actvPhotography } from '../../features/race-discovery/race-photography';
+import { HomeHero } from '../../features/race-discovery/home-hero';
+import { loadHomeSchedule } from '../../features/race-discovery/home-schedule';
+import { openRegistrationOptions, registrationOptionLabel } from '../../features/race-discovery/public-community-calendar';
+import { additionalRaceArticles, eventProducts, raceArchive, storyHref } from '../../features/race-discovery/wordpress-content';
+import layout from '../../shared/ui/public-site.module.css';
+import styles from '../../features/race-discovery/home.module.css';
 
-export const metadata: Metadata = {
-  title: 'ACTV | Carreras en Matamoros',
-  description: 'Descubre carreras en Matamoros, compra tu folio y guarda tus asistencias en Mi ACTV.',
-};
-
+export const metadata: Metadata = editorialMetadata('/inicio', 'ACTV | Carreras en Matamoros', 'Descubre carreras en Matamoros, compra tu folio y guarda tus asistencias en Mi ACTV.');
 export const dynamic = 'force-dynamic';
-const price = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 2 });
 
-export default async function PublicHome() {
-  const { races } = await loadPublicRaces();
-  const featured = races.find((race) => race.available > 0);
-  const nextRaces = races.filter((race) => race.event_id !== featured?.event_id).slice(0, 3);
+const months = new Intl.DateTimeFormat('es-MX', { month: 'short', timeZone: 'UTC' });
+
+async function ScheduleBoard() {
+  const { next, hasOpenRegistration, salesUnavailable, calendarUnavailable } = await loadHomeSchedule();
   return (
-    <PublicSite active="/inicio">
-      <section className={styles.hero} aria-labelledby="home-title">
-        <div className={styles.heroCanvas}>
-          <RacePhoto priority sizes="100vw" className={styles.heroPhoto} />
-          <div className={styles.heroCopy}>
-            <p className={journey.kicker}>{featured ? 'Próxima carrera' : 'Matamoros, Tamaulipas'}</p>
-            <h1 id="home-title">{featured?.name ?? 'Carreras en Matamoros'}</h1>
-          </div>
-        </div>
-        <div className={styles.heroDetails}>
-          <div className={styles.heroDetailsInner}>
-            {featured ? (
-              <div className={styles.raceFacts}>
-                <time dateTime={featured.date}>{raceDate(featured.date)}</time>
-                {featured.distance && featured.distance !== 'Por confirmar' && <span>{featured.distance}</span>}
-                <span>Desde {price.format(featured.price / 100)} MXN</span>
+    <div className={styles.scheduleBoard} data-editorial-enter>
+      {next.length > 0 && (
+        <ul>
+          {next.map(event => {
+            const purchases = openRegistrationOptions(event.registrationOptions);
+            const multiple = (event.registrationOptions?.length ?? 0) > 1;
+            return <li key={event.id} data-multiple-registrations={multiple || undefined}>
+              <time dateTime={event.date} className={styles.eventDate}>
+                <span className="sr-only">{raceDate(event.date)}</span>
+                <span aria-hidden="true">{event.date.slice(-2)}</span>
+                <small aria-hidden="true">{months.format(new Date(event.date + 'T12:00:00Z'))}</small>
+              </time>
+              <div className={styles.scheduleRace}>
+                <p className={styles.scheduleStatus} data-open={purchases.length > 0 || undefined}>{purchases.length > 0 ? 'Inscripciones abiertas' : event.tentative ? 'Fecha por confirmar' : 'Calendario comunitario'}</p>
+                <h3>{event.name}</h3>
+                {(event.details || event.tentative || event.reference) && <p>{[event.details, event.reference && 'Cartel 2027', event.tentative && 'Fecha por confirmar'].filter(Boolean).join(' · ')}</p>}
               </div>
-            ) : <p>Encuentra tu próxima salida y empieza tu historia en Mi ACTV.</p>}
-            <Link className={journey.action} href={featured ? '/carreras/' + encodeURIComponent(featured.slug) : '/carreras'}>
-              {featured ? 'Inscríbete' : 'Ver calendario'} <ArrowRight size={19} aria-hidden="true" />
+              {purchases.length > 0 ? <div className={styles.registrationOptions}>
+                {purchases.map(option => <Link key={option.eventId} className={styles.registrationLink} href={option.purchaseUrl}
+                  aria-label={'Comprar folio para ' + (multiple ? registrationOptionLabel(option) + ' · ' + event.name : event.name)}>
+                  {multiple ? 'Comprar folio · ' + registrationOptionLabel(option) : 'Comprar folio'} <ArrowUpRight size={16} aria-hidden="true" />
+                </Link>)}
+              </div> : <Link href={'/carreras?q=' + encodeURIComponent(event.name) + '#calendar-filters'} className={styles.eventDetailsLink} aria-label={'Ver calendario para ' + event.name}>Ver calendario <ArrowUpRight size={16} aria-hidden="true" /></Link>}
+            </li>;
+          })}
+        </ul>
+      )}
+      {next.length === 0 && <p className={styles.scheduleEmpty}>
+        {calendarUnavailable ? 'El calendario no está disponible en este momento.' : 'Por ahora no hay próximas fechas publicadas.'}
+      </p>}
+      {next.some(event => event.reference) && <p className={styles.salesNote}>Fechas del cartel de referencia, sujetas a cambios.</p>}
+      {salesUnavailable && <p className={styles.salesNote} role="status">{hasOpenRegistration ? 'No pudimos comprobar todas las inscripciones de ACTV.' : 'No pudimos comprobar las inscripciones de ACTV.'} <Link href="/carreras#upcoming-races">Volver a consultar</Link></p>}
+      {!hasOpenRegistration && !salesUnavailable && <p className={styles.salesNote}>Por ahora no hay inscripciones abiertas en ACTV.</p>}
+    </div>
+  );
+}
+
+export default function PublicHome() {
+  const [feature, ...otherRaceStories] = raceArchive;
+  const featuredStories = otherRaceStories.filter(story => story.image !== '/historico/yageo-kemet-5k.jpg').slice(0, 2);
+  const featuredPaths = new Set(featuredStories.map(story => story.path));
+  const moreStories = [...otherRaceStories.filter(story => !featuredPaths.has(story.path)), ...additionalRaceArticles]
+    .sort((first, second) => second.date.localeCompare(first.date));
+  return (
+    <PublicSite editorial compact active="/inicio">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({
+        '@context': 'https://schema.org', '@type': 'Organization', name: 'ACTV',
+        url: 'https://actv.mx/inicio', logo: 'https://actv.mx/icon-public.png',
+        description: 'Carreras, clubes y comunidad corredora.',
+      }) }} />
+      <HomeHero />
+
+      <section className={styles.schedule} aria-labelledby="home-schedule" data-editorial-reveal>
+        <div className={layout.wrap + ' ' + styles.scheduleLayout}>
+          <div className={styles.scheduleIntro} data-editorial-enter>
+            <h2 id="home-schedule" tabIndex={-1}>Tu próxima carrera</h2>
+            <p>Las carreras de la comunidad en Matamoros y sus alrededores.</p>
+            <Link href="/carreras#calendario-comunitario" className={styles.inlineAction}>
+              Calendario completo <ArrowRight size={17} aria-hidden="true" />
             </Link>
           </div>
+          <Suspense fallback={<div className={styles.scheduleBoard} data-editorial-enter><p className={styles.scheduleEmpty} role="status">Consultando próximas fechas…</p></div>}>
+            <ScheduleBoard />
+          </Suspense>
         </div>
       </section>
 
-      {nextRaces.length > 0 && (
-        <section className={styles.schedule} aria-labelledby="home-schedule">
-          <div className={styles.sectionHead}>
-            <h2 id="home-schedule">En el calendario</h2>
-            <Link href="/carreras" className={styles.textLink}>Ver todas <ArrowRight size={17} aria-hidden="true" /></Link>
+      <section className={styles.passportPromo} aria-labelledby="passport-promo-title" data-editorial-reveal>
+        <div className={layout.wrap + ' ' + styles.passportPromoInner} data-editorial-enter-children>
+          <div><p className={styles.campaignLocation}>Mi ACTV · Pasaporte de carreras</p><h2 id="passport-promo-title">Tus metas.<br />Tu historia.</h2>
+            <p>Consulta tus folios, reúne tus asistencias confirmadas y comparte el recuerdo de cada carrera.</p>
+            <Link data-actv-command="primary" href="/mi-actv">Abrir mi pasaporte <ArrowRight size={18} aria-hidden="true" /></Link>
           </div>
-          <ul>
-            {nextRaces.map((race) => (
-              <li key={race.event_id}>
-                <time dateTime={race.date}>{raceDate(race.date)}</time>
-                <span>{race.name}</span>
-                {race.available > 0
-                  ? <Link href={'/carreras/' + encodeURIComponent(race.slug)} aria-label={`Inscríbete a ${race.name}`}>Inscríbete <ArrowUpRight size={16} aria-hidden="true" /></Link>
-                  : <span>Sin lugares</span>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <section className={styles.archive} aria-labelledby="race-archive-title">
-        <div className={styles.sectionHead}>
-          <h2 id="race-archive-title">Nuestra comunidad en la ruta</h2>
-          <a className={styles.textLink} href={wordpressSite + wordpressPaths.archive}>Archivo de eventos <ArrowUpRight size={17} aria-hidden /></a>
+          <div className={styles.passportVisual}>
+            <Image src={actvPhotography.podium.src} alt={actvPhotography.podium.alt} width={680} height={440} sizes="(max-width: 760px) 100vw, 45vw" />
+            <div className={styles.passportMock} aria-hidden="true"><span>ACTV</span><strong>Mi pasaporte<br />de carreras</strong><small>Asistencias confirmadas</small></div>
+          </div>
         </div>
-        <ul className={styles.stories}>
-          {raceArchive.map((race, index) => (
-            <li key={race.path} className={index === 0 ? styles.leadStory : undefined}>
-              <article>
-                <a href={wordpressSite + race.path} className={styles.storyLink}>
-                  <Image src={race.image} alt={race.alt} width={768} height={512} sizes={index === 0 ? '(max-width: 760px) 100vw, 56vw' : '(max-width: 760px) 40vw, 19vw'} />
-                  <div className={styles.storyCopy}>
-                    <time dateTime={race.date}>{raceDate(race.date)}</time>
-                    <h3>{race.title}</h3>
-                    <ArrowUpRight size={18} aria-hidden />
-                  </div>
-                </a>
-              </article>
-            </li>
-          ))}
-        </ul>
-        <details className={styles.otherStories}>
-          <summary>Más crónicas de 2026 <ArrowDown size={17} aria-hidden /></summary>
-          <ul>
-            {additionalRaceArticles.map((race) => (
-              <li key={race.path}>
-                <a href={wordpressSite + race.path}>{race.title}</a>
-                <time dateTime={race.date}>{raceDate(race.date)}</time>
-              </li>
-            ))}
-          </ul>
-        </details>
       </section>
 
-      <footer className={styles.footer}>
-        <div className={styles.footerInner}>
-          <div className={styles.footerBrand}>
-            <Link href="/inicio" aria-label="Inicio de ACTV"><Image src="/icon-public.png" alt="" width={55} height={55} /></Link>
-            <p>Matamoros, Tamaulipas</p>
+      <section id="race-photo-moments" className={styles.archive} aria-labelledby="race-archive-title" data-editorial-reveal>
+        <div className={styles.archiveHead}>
+          <div className={layout.wrap + ' ' + layout.sectionHead}>
+            <h2 id="race-archive-title" className={layout.sectionTitle}>Momentos ACTV</h2>
+            <Link className={layout.textLink} href="/eventos">Archivo de eventos <ArrowUpRight size={16} aria-hidden="true" /></Link>
           </div>
-          <nav aria-label="Recursos para corredores">
-            <h2>Corredores</h2>
-            <Link href="/mi-actv">Mi pasaporte de carreras</Link>
-            {wordpressResources.filter(({ href }) => href !== wordpressSite + wordpressPaths.services).map(({ href, title }) => (
-              <a href={href} key={href}>{title}</a>
-            ))}
-          </nav>
-          <nav aria-label="Recursos para organizadores">
-            <h2>Organizadores</h2>
-            <Link href="/organizadores">Publicar una carrera</Link>
-            <a href={wordpressSite + wordpressPaths.services}>Servicios para eventos</a>
-            <a href={wordpressSite + '/tienda/'}>Tienda ACTV</a>
-          </nav>
-          <details className={styles.legacy}>
-            <summary>Cuenta del sitio anterior</summary>
+        </div>
+        <div className={layout.wrap + ' ' + styles.editorialStories}>
+          <article className={styles.storyLead} data-editorial-enter>
+            <Image src="/historico/contas-meta.jpg" alt="Corredores reunidos bajo el arco de meta del 5K de los Contas"
+              fill sizes="(max-width: 760px) 92vw, 58vw" />
+            <div className={styles.storyLeadContent}>
+              <time dateTime={feature.date}>{raceDate(feature.date)}</time>
+              <h3>Así se vivió el 5K de los Contas</h3>
+              <div className={styles.storyLeadActions}>
+                <Link href={storyHref(feature.path) + '/fotos'}>Ver fotos <ArrowUpRight size={16} aria-hidden="true" /></Link>
+                <Link href={storyHref(feature.path)}>Leer crónica <ArrowRight size={16} aria-hidden="true" /></Link>
+              </div>
+            </div>
+          </article>
+          <div className={styles.storyColumn} data-editorial-enter-children>
+            {featuredStories.map(race => <article key={race.path}>
+              <Link href={storyHref(race.path)} className={styles.storyTile}>
+                <figure><Image src={race.image} alt={race.alt} fill sizes="(max-width: 760px) 92vw, 30vw" /></figure>
+                <div><time dateTime={race.date}>{raceDate(race.date)}</time><h3>{race.title}</h3></div>
+                <ArrowUpRight size={20} aria-hidden="true" />
+              </Link>
+            </article>)}
+          </div>
+        </div>
+        <div className={layout.wrap}>
+          <details className={styles.otherStories}>
+            <summary data-actv-disclosure>Más crónicas de 2026 <ArrowDown size={17} data-actv-chevron aria-hidden="true" /></summary>
             <ul>
-              {wordpressAccountLinks.map((link) => (
-                <li key={link.path}><a href={wordpressSite + link.path}>{link.title}</a></li>
+              {moreStories.map(race => (
+                <li key={race.path}>
+                  <time dateTime={race.date}>{raceDate(race.date)}</time>
+                  <Link href={storyHref(race.path)}>{race.title}</Link>
+                </li>
               ))}
             </ul>
           </details>
         </div>
-      </footer>
+      </section>
+
+      <section className={styles.services} aria-labelledby="home-organizers" data-editorial-reveal data-editorial-exit>
+        <div className={layout.wrap + ' ' + styles.servicesLayout}>
+          <header className={styles.servicesHeading} data-editorial-enter>
+            <h2 id="home-organizers">¿Estás organizando una carrera?</h2>
+          </header>
+          <figure className={styles.servicesFigure}>
+            <div className={styles.servicesPhoto}>
+              <Image src={actvPhotography.expo.src} alt={actvPhotography.expo.alt} fill
+                sizes="(max-width: 700px) 92vw, (max-width: 1450px) 48vw, 680px" />
+            </div>
+            <figcaption>{actvPhotography.expo.caption}</figcaption>
+          </figure>
+          <div className={styles.servicesCopy} data-editorial-reveal>
+            <div data-editorial-enter>
+              <h3>Nuestros productos</h3>
+              <ul aria-label="Productos y servicios de ACTV">
+                {eventProducts.map(product => <li key={product.file}>{product.title}</li>)}
+              </ul>
+              <div className={styles.servicesActions}>
+                <Link data-actv-command="primary" href="/nosotros">Servicios para eventos <ArrowRight size={16} aria-hidden="true" /></Link>
+                <Link className={layout.textLink} href="/organizadores">Organizadores <ArrowUpRight size={16} aria-hidden="true" /></Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
     </PublicSite>
   );
 }

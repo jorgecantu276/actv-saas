@@ -1,0 +1,616 @@
+
+.hero {
+  --hero-gutter: clamp(1rem, 4vw, 4rem);
+  --hero-height: clamp(470px, calc(100svh - var(--actv-compact-masthead, 0px)), 950px);
+  --hero-travel: clamp(150px, 27svh, 300px);
+  overflow: clip;
+  background: var(--actv-ink);
+  color: white;
+}
+.heroFrame {
+  border-radius: 0;
+}
+
+.heroCanvas {
+  display: grid;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  align-items: end;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: var(--hero-height);
+  border-radius: inherit;
+}
+.heroCanvas::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(0deg, #090909e8, transparent 72%),
+    linear-gradient(90deg, #090909b8, transparent 72%);
+}
+.heroMedia { z-index: -2; }
+.heroCopy { padding: 2rem var(--hero-gutter) clamp(.9rem, 2.5vw, 2.2rem); }
+.hero .heroCopy :is(h1, h2) {
+  max-width: 15ch;
+  font: 900 clamp(3.25rem, 7.4vw, 7rem)/.94 var(--actv-ui);
+  letter-spacing: -.062em;
+  text-wrap: balance;
+}
+.hero .heroCopy h2 { font-size: clamp(2.65rem, 6.3vw, 5.5rem); }
+.heroCopy a { margin-top: 1.35rem; }
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .12rem clamp(.3rem, 1vw, .75rem);
+  padding: 0 var(--hero-gutter) clamp(.7rem, 2vw, 1.5rem);
+}
+
+.controls > a {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 44px;
+  flex: 0 0 100%;
+  width: fit-content;
+  justify-self: start;
+  font-size: .89rem;
+  font-weight: 700;
+}
+.controls > a:hover { text-decoration: underline; text-underline-offset: .2em; }
+.hero :focus-visible { outline-color: var(--actv-highlight); }
+
+/* The race calendar is the continuation of the dark opening. */
+.schedule {
+  padding-block: clamp(2rem, 6vw, 5.25rem) clamp(1.8rem, 4vw, 3.2rem);
+  background: var(--actv-ink);
+  color: white;
+}
+.scheduleLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  gap: clamp(1.25rem, 7vw, 7rem);
+  align-items: start;
+}
+.scheduleIntro h2, .servicesHeading h2 {
+  max-width: 14ch;
+  font: 850 clamp(2.35rem, 5vw, 4.75rem)/.98 var(--actv-ui);
+  letter-spacing: -.052em;
+  text-wrap: balance;
+}
+.scheduleIntro p { max-width: 29ch; margin-block: .85rem .4rem; line-height: 1.5; color: #dfdfdf; }
+.inlineAction {
+  display: inline-flex;
+  align-items: center;
+  gap: .55rem;
+  min-height: 44px;
+  color: var(--actv-highlight);
+  font-weight: 750;
+  text-decoration: underline;
+  text-underline-offset: .24em;
+}
+.schedule a:focus-visible { outline-color: var(--actv-highlight); }
+.scheduleBoard { position: relative; border-top: 1px solid #ffffff54; }
+.scheduleBoard::before {
+  content: '';
+  position: absolute;
+  inset: -1px auto auto 0;
+  width: min(5.5rem, 35%);
+  height: 3px;
+  background: var(--actv-highlight);
+  transform-origin: left;
+}
+.scheduleBoard li {
+  display: grid;
+  grid-template-columns: 3.65rem minmax(0, 1fr) auto;
+  gap: .45rem clamp(.6rem, 2vw, 1.45rem);
+  align-items: center;
+  padding-block: .85rem;
+  border-bottom: 1px solid #ffffff45;
+}
+.eventDate {
+  display: grid;
+  justify-items: start;
+  color: var(--actv-highlight);
+  font-variant-numeric: tabular-nums;
+  font-weight: 850;
+  line-height: 1;
+}
+.eventDate span[aria-hidden] { font-size: clamp(1.85rem, 3.75vw, 3.3rem); letter-spacing: -.06em; }
+.eventDate small { margin-top: .16rem; color: white; font-size: .79rem; text-transform: uppercase; }
+.scheduleRace h3 { font: 750 clamp(1.12rem, 2.25vw, 1.7rem)/1.14 var(--actv-ui); letter-spacing: -.025em; }
+.scheduleRace p, .scheduleEmpty, .salesNote { color: #dfdfdf; font-size: .92rem; }
+.scheduleRace p { margin-top: .35rem; }
+.scheduleEmpty { padding-block: 1rem; border-bottom: 1px solid #ffffff45; }
+.salesNote { padding-block-start: .85rem; }
+.salesNote a { color: inherit; text-decoration: underline; text-underline-offset: .15em; }
+.registrationLink {
+  display: inline-flex;
+  align-items: center;
+  gap: .42rem;
+  min-height: 44px;
+  padding: .45rem .8rem;
+  background: var(--actv-action);
+  color: var(--actv-ink);
+  border-radius: 3px;
+  font-size: .88rem;
+  font-weight: 750;
+}
+.registrationLink:hover { background: var(--actv-action-hover); }
+
+.archive { padding-block-end: var(--actv-public-section-space); }
+.archive h2 { scroll-margin-block-start: calc(var(--actv-compact-masthead, 0px) + .85rem); }
+.archiveHead {
+  color: white;
+  background: var(--actv-ink);
+  padding-block: 0 clamp(1rem, 2.5vw, 2rem);
+}
+.archiveHead > div {
+  border-top: 1px solid #ffffff45;
+  border-bottom: 0;
+  padding-block: clamp(1.1rem, 2.75vw, 2.2rem) 0;
+}
+.archiveHead a { color: var(--actv-highlight); }
+.archiveHead a:focus-visible { outline-color: var(--actv-highlight); }
+.archiveFeature { margin-block-end: clamp(1.1rem, 3vw, 2.45rem); }
+.archiveFeatureMedia {
+  background: linear-gradient(to bottom, var(--actv-ink) 0 47%, var(--actv-paper) 47% 100%);
+}
+.archiveFeatureLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  gap: clamp(.75rem, 3vw, 3rem);
+  align-items: end;
+  padding-block-start: clamp(.85rem, 2.5vw, 2.2rem);
+}
+.archiveFeaturePhoto, .servicesPhoto { overflow: hidden; }
+.archiveFeaturePhoto img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  object-position: center 58%;
+}
+.archiveFeaturePhoto img { aspect-ratio: 2 / 1; object-position: center 42%; }
+.archiveFeatureCopy h3 {
+  max-width: 25ch;
+  font: 850 clamp(2.1rem, 4vw, 4rem)/1.02 var(--actv-ui);
+  letter-spacing: -.045em;
+  text-wrap: balance;
+}
+.archiveFeatureCopy p { margin-bottom: .55rem; color: var(--actv-neutral); font-size: .88rem; }
+.featureActions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: .25rem 1.15rem; margin-top: .45rem; }
+.stories {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--actv-public-item-gap);
+  border-top: 1px solid var(--actv-rule);
+}
+.storyLink {
+  display: grid;
+  grid-template-columns: minmax(5.5rem, .68fr) minmax(0, 1.32fr) auto;
+  align-items: center;
+  gap: clamp(.55rem, 1.5vw, 1.05rem);
+  padding-block: .85rem;
+  border-bottom: 1px solid var(--actv-rule);
+}
+.storyImage { position: relative; aspect-ratio: 4 / 3; overflow: hidden; }
+.storyImage img { object-fit: cover; }
+.storyCopy time { color: var(--actv-neutral); font-size: .82rem; }
+.storyCopy h3 { margin-top: .22rem; font: 750 clamp(1.03rem, 2vw, 1.5rem)/1.14 var(--actv-ui); letter-spacing: -.025em; }
+.storyLink:hover h3, .otherStories a:hover { text-decoration: underline; text-underline-offset: .2em; }
+.storyArrow { justify-self: end; }
+.otherStories { margin-top: .6rem; }
+.otherStories summary[data-actv-disclosure] {
+  display: flex;
+  justify-content: space-between;
+  gap: .65rem;
+  padding-inline: 0;
+  border-radius: 0;
+  color: var(--actv-ink);
+  font-weight: 700;
+}
+.otherStories li {
+  display: grid;
+  grid-template-columns: minmax(9rem, 1fr) minmax(0, 3fr);
+  gap: .25rem 1rem;
+  align-items: baseline;
+  border-top: 1px solid var(--actv-rule);
+  padding-block: .65rem;
+}
+.otherStories li time { color: var(--actv-neutral); font-size: .85rem; }
+.otherStories li a { font-weight: 700; }
+
+.services { background: var(--actv-ink); color: white; --actv-rule: #ffffff45; --services-inset: clamp(1.75rem, 4vw, 3.4rem); }
+.servicesLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+  column-gap: clamp(1.4rem, 5vw, 5rem);
+  grid-template-rows: auto 1fr;
+  isolation: isolate;
+  position: relative;
+  border-top: 1px solid var(--actv-rule);
+  padding-block: var(--services-inset);
+}
+.servicesHeading {
+  grid-column: 1;
+  grid-row: 1;
+  padding-block: 0 1.35rem;
+}
+.servicesHeading h2 { max-width: 19ch; font-size: clamp(2.2rem, 4vw, 3.8rem); }
+.servicesCopy {
+  grid-column: 1;
+  grid-row: 2;
+  align-self: center;
+  padding-block: 0;
+  color: white;
+}
+.servicesCopy h3 {
+  font: 800 clamp(1.65rem, 3vw, 2.75rem)/1.05 var(--actv-ui);
+  letter-spacing: -.035em;
+}
+.servicesCopy ul {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0 .85rem;
+  margin-block: 1.1rem;
+  border-top: 1px solid #ffffff45;
+}
+.servicesCopy ul::before {
+  content: '';
+  position: absolute;
+  inset: -1px auto auto 0;
+  width: min(5.5rem, 35%);
+  height: 3px;
+  background: var(--actv-highlight);
+  transform-origin: left;
+}
+.servicesCopy li { padding-block: .65rem; border-bottom: 1px solid #ffffff45; font-weight: 650; font-size: .9rem; line-height: 1.4; }
+.servicesActions { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem 1.3rem; }
+.servicesActions a:last-child { color: var(--actv-highlight); }
+.servicesActions a:focus-visible { outline-color: var(--actv-highlight); }
+.servicesFigure {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  margin: calc(-1 * var(--services-inset) - 1.35rem) 0 0;
+  min-width: 0;
+}
+.servicesPhoto { position: relative; flex: 1 1 auto; min-height: clamp(230px, 30vw, 480px); }
+.servicesPhoto img { object-fit: cover; object-position: 56% 48%; }
+.servicesFigure figcaption { color: #dfdfdf; font-size: .8rem; margin-block-start: .5rem; line-height: 1.4; }
+
+@media (max-width: 700px) {
+  .hero { --hero-height: clamp(390px, 112vw, 570px); --hero-travel: clamp(44px, 8svh, 72px); }
+  .heroCopy { padding-bottom: 1.4rem; }
+  .hero .heroCopy :is(h1, h2) { font-size: clamp(2.5rem, 11vw, 4.5rem); }
+  .controls > a { font-size: .82rem; }
+  .scheduleLayout, .archiveFeatureLayout, .servicesLayout { grid-template-columns: minmax(0, 1fr); }
+  .archiveFeatureCopy h3 { max-width: 19ch; }
+  .archiveFeaturePhoto img { aspect-ratio: 16 / 10; }
+  .featureActions { justify-content: flex-start; margin-top: 0; }
+  .stories { grid-template-columns: minmax(0, 1fr); }
+  .servicesLayout { grid-template-rows: auto auto auto; }
+  .servicesHeading { grid-row: 2; padding-block: 1.2rem .7rem; }
+  .servicesFigure { grid-column: 1; grid-row: 1; margin: calc(-1 * var(--services-inset) - .85rem) 0 0; }
+  .servicesPhoto { min-height: 0; aspect-ratio: 16 / 10; }
+  .servicesCopy { grid-row: 3; padding-block: .3rem 0; }
+}
+@media (max-width: 480px) {
+  .scheduleBoard li { grid-template-columns: 2.75rem minmax(0, 1fr); }
+  .registrationLink { grid-column: 2; justify-self: start; }
+  .otherStories li { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero { min-height: calc(var(--hero-height) + var(--hero-travel)); }
+  .heroFrame {
+    position: sticky;
+    top: var(--actv-compact-masthead, 0px);
+    margin-inline: calc(var(--hero-scroll, 0) * clamp(12px, 3.1vw, 56px));
+    border-radius: calc(var(--hero-scroll, 0) * clamp(16px, 2.3vw, 34px));
+  }
+  .heroCanvas { min-height: calc(var(--hero-height) - var(--hero-scroll, 0) * clamp(65px, 17svh, 180px)); }
+  .heroMedia { inset: -7% 0; translate: 0 calc(var(--hero-scroll, 0) * -4%); }
+  .scheduleBoard::before { scale: var(--section-entry, 1) 1; }
+  :is(.scheduleIntro, .scheduleBoard, .archiveFeatureCopy) {
+    translate: 0 calc((1 - var(--section-entry, 1)) * 2.2rem);
+    opacity: calc(.8 + var(--section-entry, 1) * .2);
+  }
+  .archiveFeaturePhoto img {
+    scale: calc(1 + (1 - var(--section-entry, 1)) * .18);
+    translate: 0 calc((1 - var(--section-entry, 1)) * 5%);
+  }
+  .archiveFeaturePhoto {
+    clip-path: inset(0 calc((1 - var(--section-entry, 1)) * 2.5%) round calc((1 - var(--section-entry, 1)) * 12px));
+  }
+  .servicesPhoto img {
+    scale: calc(1.08 + (1 - var(--section-entry, 1)) * .12);
+    translate: 0 calc((1 - var(--section-entry, 1)) * 3% - var(--section-exit, 0) * 3.5%);
+  }
+  .servicesCopy ul::before { scale: var(--section-entry, 1) 1; }
+  :global(main):has(.services) + :global(footer[data-compact-footer]) :global([data-footer-directory]) > * {
+    translate: 0 calc((1 - var(--section-entry, 1)) * 1rem);
+    opacity: calc(.84 + var(--section-entry, 1) * .16);
+  }
+  .storyLink { translate: 0 calc((1 - var(--section-entry, 1)) * 1.2rem); }
+  .storyImage img { transition: scale .38s ease-out; }
+  .storyLink:is(:hover, :focus-visible) img { scale: 1.045; }
+  .controls > a svg { animation: scrollCue 1.65s .6s ease-in-out 3; }
+  .heroCopy { animation: heroEnter .62s cubic-bezier(.2,.72,.25,1) both; }
+}
+@keyframes heroEnter {
+  from { opacity: .42; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes scrollCue {
+  0%, 75%, 100% { translate: 0 0; }
+  35% { translate: 0 5px; }
+}
+
+.schedule { scroll-margin-block-start: var(--actv-compact-masthead, 0px); }
+@media (max-width: 420px) {
+  .servicesCopy ul { grid-template-columns: minmax(0, 1fr); }
+  .servicesCopy li { font-size: .96rem; padding-block: .75rem; }
+  .servicesCopy .servicesActions { align-items: flex-start; flex-direction: column; }
+  .featureActions { gap: .15rem 1rem; }
+}
+@media (min-width: 1580px) {
+  .heroCopy, .controls {
+    width: min(var(--actv-wide), calc(100% - 2 * var(--hero-gutter)));
+    margin-inline: auto;
+    padding-inline: 0;
+  }
+}
+
+.registrationOptions { display: flex; flex-wrap: wrap; gap: .45rem; min-width: 0; }
+.scheduleBoard li[data-multiple-registrations] .registrationOptions { grid-column: 2 / -1; }
+.registrationOptions a { max-width: 100%; overflow-wrap: anywhere; }
+.registrationOptions a svg { flex: none; }
+@media (max-width: 480px) { .registrationOptions { grid-column: 2; justify-self: start; } }
+
+
+/* Runner-first campaign and compact upcoming schedule. */
+.campaign { background: #171717; color: white; }
+.campaignInner { display: grid; grid-template-columns: minmax(0,.87fr) minmax(0,1.13fr); min-height: 370px; max-width: 1600px; margin: auto; }
+.campaignCopy { padding: clamp(1.5rem,4vw,3.5rem) clamp(1.25rem,4vw,4rem); align-self: center; }
+.campaignLocation { color: #171717; background: #d6d6d8; display: inline-block; padding: .35rem .6rem; font-size: .78rem; font-weight: 800; letter-spacing: .055em; text-transform: uppercase; }
+.campaignCopy h1 { margin-block: .75rem .65rem; font: 850 clamp(2.7rem,5.3vw,5.3rem)/.97 var(--actv-ui); letter-spacing: -.062em; }
+.campaignCopy > p:not(.campaignLocation) { max-width: 38ch; font-size: clamp(1rem,1.5vw,1.16rem); line-height: 1.5; color: #e3e3e3; }
+.campaignPhoto { margin: 0; position: relative; min-height: 100%; overflow: hidden; clip-path: polygon(7% 0,100% 0,100% 100%,0 100%); }
+.campaignPhoto img { object-fit: cover; object-position: 47% 56%; }
+.campaignPhoto figcaption { position: absolute; bottom: 1rem; right: 1rem; background: #171717; color: white; padding: .35rem .65rem; font-size: .75rem; }
+.campaignActions { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: 1.35rem; }
+.campaignActions a { display: inline-flex; align-items: center; justify-content: center; gap: .65rem; padding: .65rem 1rem; min-height: 48px; font-weight: 750; border-radius: 6px; }
+.campaignPrimary { background: #d6d6d8; color: #171717; }
+.campaignSecondary { color: #fff; border: 1px solid #aaa; }
+.campaignActions a:hover { text-decoration: underline; }
+.campaign a:focus-visible { outline-color: #d6d6d8; }
+.homeQuickLinks { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); color: #171717; background: #d6d6d8; padding-inline: max(1.25rem,calc((100% - 1340px)/2)); }
+.homeQuickLinks a { min-height: 65px; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .65rem; padding: .8rem clamp(.45rem,2vw,1.5rem); font-weight: 750; }
+.homeQuickLinks a + a { border-left: 1px solid #17171735; }
+.homeQuickLinks a:hover { background: #f0f0f1; }
+.homeQuickLinks a:focus-visible { outline-color: #171717; outline-offset: -4px; }
+.schedule { background: #fafafa; color: #171717; padding-block: clamp(1.65rem,3.3vw,3rem); }
+.scheduleLayout { grid-template-columns: minmax(0,.72fr) minmax(0,1.28fr); gap: clamp(1.1rem,4vw,3.5rem); }
+.scheduleIntro h2 { font-size: clamp(1.85rem,3.1vw,3rem); }
+.scheduleIntro p, .scheduleRace p, .scheduleEmpty, .salesNote { color: #525252; }
+.schedule .inlineAction { color: #171717; }
+.scheduleBoard { background: #fff; border: 1px solid #dedee0; border-radius: 12px; padding: .35rem 1rem .75rem; }
+.scheduleBoard::before { display: none; }
+.scheduleBoard li { border-bottom: 1px solid #dedbd3; }
+.scheduleRace h3 { font-size: clamp(1.05rem,1.65vw,1.4rem); }
+.eventDate { color: #171717; }
+.eventDate span[aria-hidden] { font-size: clamp(1.8rem,2.5vw,2.4rem); }
+.eventDate small { color: #575757; }
+.schedule a:focus-visible { outline-color: #6d28d9; }
+.passportPromo { background: #d6d6d8; color: #171717; }
+.passportPromoInner { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: clamp(1rem,4vw,3.5rem); padding-block: clamp(1.5rem,3vw,3rem); }
+.passportPromoInner h2 { font: 850 clamp(2rem,4vw,3.7rem)/1 var(--actv-ui); letter-spacing: -.055em; margin-block: .6rem; }
+.passportPromoInner p:not(.campaignLocation) { max-width: 40ch; margin-block: .6rem 1.1rem; line-height: 1.55; }
+.passportPromoInner .campaignLocation { background: #171717; color: white; }
+.passportPromoInner a[data-actv-command] { background: #171717; color: white; }
+.passportPromoInner img { width: 100%; aspect-ratio: 16/10; object-fit: cover; border-radius: 12px; }
+.archiveHead { color: #171717; background: var(--actv-paper); padding-block: 2rem 1rem; }
+.archiveHead > div { border-top: 0; }
+.archiveHead a { color: #171717; }
+.archiveFeatureMedia { background: var(--actv-paper); }
+.archiveFeaturePhoto img { border-radius: 12px; aspect-ratio: 2.5/1; }
+@media (max-width: 760px) {
+  .campaignInner { grid-template-columns: 1fr; min-height: 0; }
+  .campaignCopy { padding: 1.4rem 1.25rem 1.5rem; }
+  .campaignCopy h1 { font-size: clamp(2.5rem,9vw,3.8rem); }
+  .campaignPhoto { min-height: 0; aspect-ratio: 2.15/1; clip-path: none; }
+  .campaignActions { margin-top: .9rem; }
+  .homeQuickLinks { padding-inline: .4rem; }
+  .homeQuickLinks a { grid-template-columns: 1fr; justify-items: center; text-align: center; gap: .3rem; font-size: .76rem; line-height: 1.3; min-height: 72px; }
+  .homeQuickLinks a > svg:last-child { display: none; }
+  .scheduleLayout, .passportPromoInner { grid-template-columns: 1fr; }
+  .scheduleBoard { padding-inline: .75rem; }
+  .archiveFeaturePhoto img { aspect-ratio: 16/9; }
+}
+@media (max-width: 760px) {
+ .campaignActions { display: grid; grid-template-columns: minmax(0,1.35fr) minmax(0,1fr); }
+ .campaignActions a { padding-inline: .5rem; font-size: .83rem; gap: .3rem; }
+ .campaignActions a svg { flex-shrink: 0; width: 16px; }
+ .campaignPhoto { aspect-ratio: 2.5/1; }
+}
+.campaign { background: #151516; color: white; }
+.campaignInner { width: min(100%,1600px); min-height: clamp(430px,43vw,650px); grid-template-columns: minmax(0,.93fr) minmax(0,1.07fr); position: relative; }
+.campaignCopy { position: relative; z-index: 2; padding: clamp(2.1rem,5vw,5rem) 0 clamp(2rem,4vw,4rem) max(var(--actv-gutter),calc((100% - 1340px)/2)); }
+.campaignLocation { padding: 0; color: #dedee0; background: transparent; letter-spacing: .12em; font-size: .78rem; }
+.campaignCopy h1 { font: 800 italic clamp(4.35rem,8.4vw,8.25rem)/.84 var(--actv-editorial-display); letter-spacing: -.022em; text-transform: uppercase; margin-block: 1.15rem; }
+.campaignCopy h1 span { display: block; white-space: nowrap; }
+.campaignCopy h1 em { font-style: inherit; color: #d6d6d8; }
+.campaignCopy > p:not(.campaignLocation) { font-size: clamp(1rem,1.4vw,1.16rem); color: #e4e4e6; max-width: 39ch; line-height: 1.55; }
+.campaignPhoto { clip-path: none; margin: clamp(.7rem,2vw,1.6rem) clamp(.7rem,2vw,1.6rem) clamp(.7rem,2vw,1.6rem) 0; border-radius: 3px 32px 3px 3px; isolation: isolate; }
+.campaignPhoto img { object-position: 54% 44%; object-fit: cover; }
+.campaignPhoto::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg,#151516 0%,#15151648 13%,transparent 36%),linear-gradient(0deg,#151516a0,transparent 40%); pointer-events: none; }
+.campaignPhoto figcaption { z-index: 1; background: #151516b8; color: #fff; right: 1.25rem; bottom: 1rem; padding: .5rem .65rem; }
+.campaignActions { margin-top: 1.5rem; gap: .8rem; }
+.campaignActions a { min-height: 54px; padding-inline: 1.25rem; font-size: .95rem; font-weight: 750; border-radius: 5px; }
+.campaignPrimary { color: #fff; background: #6d28d9; border: 1px solid #858589; }
+.campaignPrimary:hover { background: #4b4b50; }
+.campaignSecondary { border-color: #d6d6d8; color: #fff; }
+.homeQuickLinks { background: #fff; border-top: 1px solid #dedee0; border-bottom: 1px solid #dedee0; color: #19191a; }
+.homeQuickLinks a { min-height: 74px; font-size: .95rem; }
+.homeQuickLinks a > svg:first-child { color: #19191a; }
+.homeQuickLinks a + a { border-left-color: #dedee0; }
+.homeQuickLinks a:hover { background: #f0f0f1; }
+.homeQuickLinks a:focus-visible { outline-color: #6d28d9; }
+.schedule { background: #fafafa; padding-block: clamp(2rem,4vw,4rem); }
+.scheduleLayout { grid-template-columns: 1fr; gap: 1.35rem; }
+.scheduleIntro { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: .25rem 1rem; }
+.scheduleIntro h2 { font: 800 italic clamp(2.8rem,5.3vw,5rem)/.9 var(--actv-editorial-display); letter-spacing: -.01em; max-width: none; text-transform: uppercase; }
+.scheduleIntro p { max-width: 50ch; margin: 0; color: #555558; }
+.scheduleIntro .inlineAction { grid-column: 2; grid-row: 1 / 3; color: #19191a; }
+.scheduleBoard { padding: 0; background: transparent; border: 0; border-radius: 0; }
+.scheduleBoard ul { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 1rem; }
+.scheduleBoard li { border: 1px solid #dedee0; border-top: 1px solid #dedee0; background: #fff; padding: 1rem; border-radius: 4px 14px 4px 4px; grid-template-columns: minmax(0,1fr) auto; gap: .7rem; align-items: start; min-height: 185px; }
+.scheduleBoard li .eventDate { grid-column: 2; grid-row: 1; color: #19191a; align-items: center; border-left: 1px solid #dedee0; padding-left: .8rem; }
+.eventDate span[aria-hidden] { font: 800 italic clamp(2.6rem,4.4vw,3.9rem)/.88 var(--actv-editorial-display); letter-spacing: -.01em; }
+.eventDate small { color: #555558; font-weight: 700; }
+.scheduleRace { grid-column: 1; grid-row: 1; min-width: 0; }
+.scheduleRace h3 { font-size: clamp(1.1rem,1.8vw,1.5rem); line-height: 1.15; margin-top: .55rem; }
+.scheduleRace .scheduleStatus { font-size: .72rem; color: #525255; font-weight: 750; background: #f0f0f1; width: fit-content; padding: .25rem .45rem; border-radius: 4px; margin: 0; line-height: 1.3; }
+.scheduleRace .scheduleStatus[data-open] { color: #116146; background: #e9f6ed; }
+.scheduleBoard li .registrationOptions, .scheduleBoard li .eventDetailsLink { grid-column: 1 / -1; align-self: end; }
+.registrationLink { background: #242426; color: #fff; border-radius: 5px; }
+.registrationLink:hover { background: #3c3c3f; }
+.eventDetailsLink { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: .5rem; color: #19191a; font-weight: 700; border-top: 1px solid #dedee0; }
+.eventDetailsLink:hover { text-decoration: underline; }
+.passportPromo { background: #202022; color: #fff; overflow: hidden; }
+.passportPromoInner { gap: clamp(2rem,6vw,6rem); padding-block: clamp(2.25rem,5vw,5rem); }
+.passportPromoInner h2 { font: 800 italic clamp(3rem,6vw,6.1rem)/.85 var(--actv-editorial-display); letter-spacing: -.01em; text-transform: uppercase; }
+.passportPromoInner .campaignLocation { background: transparent; color: #dedee0; }
+.passportPromoInner p:not(.campaignLocation) { color: #e8e8ea; }
+.passportPromoInner a[data-actv-command] { background: #fff; color: #202022; border-color: #fff; }
+.passportPromoInner a[data-actv-command]:hover { background: #f0f0f1; color: #202022; }
+.passportVisual { position: relative; padding: 0 2.5rem 1.2rem 0; }
+.passportVisual img { border-radius: 4px 24px 4px 4px; }
+.passportMock { position: absolute; right: 0; bottom: 0; transform: rotate(-5deg); background: #303032; border: 1px solid #7c7c80; padding: 1.1rem; border-radius: 8px; width: 43%; box-shadow: 0 16px 34px #17171765; }
+.passportMock span { font: 800 italic 1.4rem/1 var(--actv-editorial-display); }
+.passportMock strong { display: block; font: 800 italic clamp(1.5rem,3.3vw,2.8rem)/.95 var(--actv-editorial-display); text-transform: uppercase; margin-block: 1.3rem; }
+.passportMock small { font-size: .7rem; color: #ececee; }
+.archiveHead { padding-block: 3rem 1.4rem; }
+.archiveFeaturePhoto img { border-radius: 4px 24px 4px 4px; aspect-ratio: 2/1; }
+.archiveFeatureCopy h3 { font: 800 italic clamp(2.2rem,4vw,3.8rem)/.92 var(--actv-editorial-display); text-transform: uppercase; letter-spacing: -.01em; }
+.storyImage { border-radius: 4px 14px 4px 4px; }
+@media (max-width: 900px) {
+ .campaignCopy h1 { font-size: clamp(3.5rem,8.2vw,6rem); }
+ .scheduleBoard ul { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 760px) {
+ .campaignInner { grid-template-columns: 1fr; min-height: 0; }
+ .campaignCopy { padding: 1.75rem var(--actv-gutter) 1.35rem; }
+ .campaignCopy h1 { font-size: clamp(3.8rem,12vw,5rem); margin-block: .7rem; }
+ .campaignCopy h1 span { white-space: normal; }
+ .campaignCopy > p:not(.campaignLocation) { font-size: .98rem; }
+ .campaignPhoto { margin: 0 var(--actv-gutter) 1rem; aspect-ratio: 1.95/1; border-radius: 3px 22px 3px 3px; }
+ .campaignPhoto::after { background: linear-gradient(0deg,#1515169f,transparent 50%); }
+ .campaignPhoto figcaption { font-size: .65rem; bottom: .45rem; right: .45rem; }
+ .campaignActions { margin-top: 1rem; grid-template-columns: minmax(0,1.3fr) minmax(0,1fr); }
+ .campaignActions a { min-height: 48px; padding-inline: .45rem; font-size: .82rem; }
+ .homeQuickLinks { padding-inline: .3rem; }
+ .homeQuickLinks a { min-height: 65px; font-size: .73rem; padding: .45rem; }
+ .schedule { padding-block: 1.8rem; }
+ .scheduleIntro { display: block; }
+ .scheduleIntro h2 { font-size: clamp(2.25rem,10vw,3.6rem); }
+ .scheduleIntro p { margin-block: .45rem .25rem; }
+ .scheduleBoard ul { grid-template-columns: 1fr; gap: .75rem; }
+ .scheduleBoard li { min-height: 0; padding: .85rem; }
+ .eventDate span[aria-hidden] { font-size: 2.8rem; }
+ .scheduleRace h3 { font-size: 1.2rem; }
+ .passportMock { width: 49%; padding: .8rem; }
+ .passportMock strong { margin-block: .65rem; font-size: clamp(1.3rem,5vw,2.15rem); }
+ .passportPromoInner { gap: 1.4rem; }
+ .archiveFeaturePhoto img { aspect-ratio: 16/9; }
+}
+.campaignInner { min-height: clamp(400px,35vw,530px); }
+.campaignPhoto { min-height: 0; height: auto; align-self: stretch; }
+.campaignCopy { padding-block: clamp(1.6rem,3.6vw,3.25rem); }
+.scheduleBoard ul { grid-template-columns: repeat(auto-fit,minmax(min(100%,280px),1fr)); }
+.scheduleBoard li { min-height: 155px; }
+@media (max-width: 760px) {
+ .campaignInner { min-height: 0; }
+ .campaignCopy { padding-block: 1.5rem 1.15rem; }
+ .campaignPhoto { aspect-ratio: 2.1/1; }
+ .scheduleBoard ul { grid-template-columns: 1fr; }
+ .scheduleBoard li { min-height: 0; }
+}
+.editorialStories { display: grid; grid-template-columns: minmax(0,1.5fr) minmax(0,1fr); gap: 1rem; }
+.storyLead { position: relative; min-height: 410px; isolation: isolate; overflow: hidden; border-radius: 4px 24px 4px 4px; color: white; background: #151516; }
+.storyLead > img { object-fit: cover; z-index: -2; object-position: center 45%; }
+.storyLead::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(0deg,#151516f2,transparent 65%); }
+.storyLeadContent { position: absolute; inset: auto 0 0; padding: clamp(1.25rem,3vw,2.35rem); }
+.storyLeadContent time { color: #dedee0; font-size: .9rem; font-weight: 750; }
+.storyLeadContent h3 { font: 800 italic clamp(2.5rem,5vw,4.65rem)/.9 var(--actv-editorial-display); text-transform: uppercase; letter-spacing: -.015em; max-width: 15ch; margin-block: .55rem .85rem; }
+.storyLeadActions { display: flex; align-items: center; flex-wrap: wrap; gap: 1.1rem; }
+.storyLeadActions a { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; color: white; font-weight: 750; text-decoration: underline; text-underline-offset: .2em; }
+.storyLeadActions a:focus-visible { outline-color: #d6d6d8; }
+.storyColumn { display: grid; gap: 1rem; }
+.storyTile { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; height: 100%; background: white; border: 1px solid #dedee0; border-radius: 4px 16px 4px 4px; overflow: hidden; }
+.storyTile figure { grid-column: 1 / -1; position: relative; min-height: 120px; aspect-ratio: 2.7/1; margin: 0; }
+.storyTile figure img { object-fit: cover; object-position: center 49%; }
+.storyTile > div { padding: .75rem 1rem; min-width: 0; }
+.storyTile time { color: #555558; font-size: .8rem; }
+.storyTile h3 { color: #19191a; font-weight: 780; font-size: 1.15rem; line-height: 1.2; margin-top: .2rem; }
+.storyTile > svg { margin-inline-end: 1rem; color: #19191a; }
+.storyTile:hover h3 { text-decoration: underline; }
+@media (max-width: 760px) {
+ .editorialStories { grid-template-columns: 1fr; }
+ .storyLead { min-height: 320px; }
+ .storyLeadContent h3 { font-size: 2.8rem; }
+ .storyColumn { grid-template-columns: repeat(2,minmax(0,1fr)); }
+ .storyTile figure { aspect-ratio: 1.2/1; min-height: 0; }
+ .storyTile > div { padding: .55rem; }
+ .storyTile > svg { width: 15px; margin-inline-end: .35rem; }
+ .storyTile h3 { font-size: .92rem; }
+}
+.campaignCopy h1 em { color: #fff; }
+.campaignLocation { color: #d6d6d8; }
+.campaignPrimary { background: #6d28d9; color: #fff; border-color: #6d28d9; }
+.campaignPrimary:hover { background: #5421ac; }
+.campaignSecondary { border-color: #b1b1b4; }
+.homeQuickLinks a > svg:first-child { color: #19191a; }
+.homeQuickLinks a:hover { background: #f0f0f1; }
+.scheduleIntro .inlineAction { color: #19191a; }
+.scheduleBoard li { border-top: 1px solid #dedee0; }
+.scheduleBoard li .eventDate { color: #19191a; }
+.scheduleRace .scheduleStatus { background: #f0f0f1; color: #3d3d40; }
+.scheduleRace .scheduleStatus[data-open] { background: #e8f4eb; color: #155937; }
+.eventDetailsLink { color: #19191a; }
+.registrationLink { background: #242426; color: #fff; }
+.registrationLink:hover { background: #3c3c3f; }
+.passportPromoInner a[data-actv-command] { background: #6d28d9; color: white; border-color: #6d28d9; }
+.passportPromoInner a[data-actv-command]:hover { background: #5421ac; color: white; }
+.passportMock { background: #303032; color: white; border: 1px solid #777; }
+.storyTile > svg { color: #19191a; }
+
+/* Editorial motion follows the runner's reading order and keeps links available. */
+@media (prefers-reduced-motion: no-preference) {
+  .campaignCopy > .campaignLocation { animation: campaign-arrive 380ms cubic-bezier(.2,.75,.25,1) both; }
+  .campaignCopy h1 span { display: block; animation: campaign-headline 560ms cubic-bezier(.2,.75,.25,1) both; }
+  .campaignCopy h1 span + span { animation-delay: 75ms; }
+  .campaignCopy > p:not(.campaignLocation) { animation: campaign-arrive 420ms 110ms cubic-bezier(.2,.75,.25,1) both; }
+  .campaignActions { animation: campaign-arrive 420ms 145ms cubic-bezier(.2,.75,.25,1) both; }
+  .campaignPhoto img { animation: campaign-image 850ms cubic-bezier(.2,.75,.25,1) both; }
+  .campaignPhoto:focus-within img, .campaignCopy:focus-within * { animation: none; }
+  .homeQuickLinks a svg:last-child, .campaignActions a svg, .storyLeadActions a svg { transition: transform 180ms cubic-bezier(.2,.75,.25,1); }
+  .homeQuickLinks a:is(:hover,:focus-visible) svg:last-child, .campaignActions a:is(:hover,:focus-visible) svg, .storyLeadActions a:is(:hover,:focus-visible) svg { transform: translateX(4px); }
+  .scheduleBoard li { transition: border-color 180ms ease-out, box-shadow 180ms ease-out; }
+  .scheduleBoard li:focus-within { border-color: #737376; box-shadow: 0 4px 16px #20202212; }
+  .storyLead > img { transition: transform 550ms cubic-bezier(.2,.75,.25,1); }
+  .storyLead:is(:hover,:focus-within) > img { transform: scale(1.045); }
+}
+@media (min-width: 761px) and (prefers-reduced-motion: no-preference) {
+  .campaignPhoto img { scale: calc(1.02 + .03 * var(--section-exit, 0)); translate: 0 calc(-1% * var(--section-exit, 0)); }
+}
+@keyframes campaign-arrive { from { transform: translateY(9px); opacity: .72; } to { transform: translateY(0); opacity: 1; } }
+@keyframes campaign-headline { from { transform: translateY(15px); opacity: .65; } to { transform: translateY(0); opacity: 1; } }
+@keyframes campaign-image { from { transform: scale(1.065); opacity: .84; } to { transform: scale(1); opacity: 1; } }

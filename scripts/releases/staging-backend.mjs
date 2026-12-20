@@ -1,7 +1,7 @@
 // Forward-only bootstrap of the enrolled, synthetic staging project. Production
 // database transitions intentionally have no automatic entry point here.
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +12,9 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const enrolledRef = 'fwbvbppwixzbearrlsza';
 const organization = 'vdslwhphazjkobbfngws';
 const quote = value => "'" + value.replaceAll("'", "''") + "'";
+// Fail a blocked forward migration before the management HTTP deadline. A
+// statement budget is per SQL statement, not a guarantee of a whole release.
+const migrationBudgets = "set local lock_timeout = '5s';\nset local statement_timeout = '60s';";
 
 export function migrationTransaction(sql, path, expectedHash) {
   let offset = 0;
@@ -39,9 +42,33 @@ export function migrationTransaction(sql, path, expectedHash) {
   const endsTransaction = /commit;\s*$/i.test(sql);
   if (startsTransaction !== endsTransaction) throw Error('Incomplete outer migration transaction');
   const ledger = `insert into actv_release.migrations(path,sha256) values (${quote(path)},${quote(expectedHash)});`;
-  return startsTransaction ? sql.replace(/commit;\s*$/i, ledger + '\ncommit;') : `begin;\n${sql}\n${ledger}\ncommit;`;
+  if (!startsTransaction) return `begin;\n${migrationBudgets}\n${sql}\n${ledger}\ncommit;`;
+  const transactionStart = offset + /^begin\s*;/i.exec(sql.slice(offset))[0].length;
+  return (sql.slice(0, transactionStart) + '\n' + migrationBudgets + '\n' + sql.slice(transactionStart))
+    .replace(/commit;\s*$/i, ledger + '\ncommit;');
 }
 
+export function verifyMigrationLedger(expected, observed) {
+  if (observed.length !== expected.length || expected.some((entry, index) =>
+    observed[index]?.path !== entry.path || observed[index]?.sha256 !== entry.sha256)) {
+    throw Error('Observed migration ledger differs from the complete release history');
+  }
+}
+
+export async function enrollSyntheticCapture(target, query) {
+  validateTarget(target);
+  if (target.environment !== 'staging' || target.supabaseProjectRef !== enrolledRef || !target.syntheticOnly) {
+    throw Error('Only the enrolled synthetic staging backend can enable test capture');
+  }
+  if ((await query('select paused from actv_payments.sales_control'))[0]?.paused !== true) {
+    throw Error('Staging sales must remain paused during capture enrollment');
+  }
+  const updated = await query('update actv_payments.public_capture_configuration set sandbox_enabled=true where singleton returning sandbox_enabled');
+  if (updated.length !== 1 || updated[0].sandbox_enabled !== true) throw Error('Synthetic capture enrollment did not update its singleton');
+  const observed = (await query('select public.actv_public_capture_status() as capture'))[0]?.capture;
+  if (observed?.sandbox_enabled !== true || observed?.allowed !== true) throw Error('Synthetic capture enrollment readback differs');
+  return { sandboxEnabled: true, captureAllowed: true };
+}
 export async function updateStagingBackend({ target, sourceSha, output, environment = process.env, fetcher = fetch }) {
   validateTarget(target);
   if (target.environment !== 'staging' || target.supabaseProjectRef !== enrolledRef) throw Error('Only the enrolled synthetic staging backend is writable');
@@ -64,6 +91,11 @@ export async function updateStagingBackend({ target, sourceSha, output, environm
   }
   const query = query => api(`projects/${enrolledRef}/database/query`, { query });
   const source = readSourceManifest(sourceSha);
+  const journal = output + '.journal';
+  writeFileSync(journal, JSON.stringify({ sourceSha, sourceTree: source.sourceTree, projectRef: enrolledRef }) + '\n', { flag: 'wx' });
+  const record = (operation, target, status) => {
+    appendFileSync(journal, JSON.stringify({ operation, target, status, at: new Date().toISOString() }) + '\n');
+  };
   const sqlFile = path => execFileSync('git', ['show', `${sourceSha}:${path}`], { cwd: root, encoding: 'utf8', windowsHide: true, maxBuffer: 8 * 1024 * 1024 });
   const gateExists = (await query("select to_regclass('actv_payments.sales_control') is not null as present"))[0];
   if (gateExists.present && (await query('select paused from actv_payments.sales_control'))[0]?.paused !== true) {
@@ -84,11 +116,16 @@ export async function updateStagingBackend({ target, sourceSha, output, environm
     const original = sqlFile(path);
     // Hosted postgres cannot alter supabase_admin defaults; their exact existing
     // values were verified above. All application baseline statements remain.
-    const baseline = original.replace(/^ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin[^;]+;/gm, '');
-    await query(`begin; ${baseline}
+    // pg_dump also disables statement and lock budgets. Retain the original
+    // ledger hash, but keep this application's transaction-scoped budgets.
+    const baseline = original.replace(/^ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin[^;]+;/gm, '')
+      .replace(/^SET (?:statement_timeout|lock_timeout) = 0;\r?$/gm, '');
+    record('bootstrap', path, 'started');
+    await query(`begin; ${migrationBudgets}\n${baseline}
       create schema actv_release; revoke all on schema actv_release from public,anon,authenticated,service_role;
       create table actv_release.migrations(path text primary key,sha256 text not null,applied_at timestamptz not null default now());
       insert into actv_release.migrations(path,sha256) values (${quote(path)},${quote(sha256(original))}); commit;`);
+    record('bootstrap', path, 'acknowledged');
   }
   const applied = await query('select path,sha256 from actv_release.migrations order by path');
   for (const previous of applied) {
@@ -104,11 +141,20 @@ export async function updateStagingBackend({ target, sourceSha, output, environm
   for (const migration of migrations.filter(input => !applied.some(previous => previous.path === input.path))) {
     // No automatic retry of a lost mutation acknowledgement. Its atomic ledger
     // is inspected on the next invocation before any subsequent application.
-    await query(migrationTransaction(sqlFile(migration.path), migration.path, migration.sha256));
+    const transaction = migrationTransaction(sqlFile(migration.path), migration.path, migration.sha256);
+    record('migration', migration.path, 'started');
+    await query(transaction);
+    record('migration', migration.path, 'acknowledged');
     console.log('Applied forward staging migration: ' + migration.path.split('/').at(-1));
   }
+  const expectedLedger = source.inputs.filter(input => input.path === 'tests/staging/legacy-baseline.sql' || input.path.startsWith('supabase/migrations/'))
+    .sort((a, b) => a.path.localeCompare(b.path));
+  verifyMigrationLedger(expectedLedger, await query('select path,sha256 from actv_release.migrations order by path'));
   const controls = (await query('select paused from actv_payments.sales_control'))[0];
   if (controls?.paused !== true) throw Error('Staging sales gate must remain paused');
+  record('configuration', 'synthetic-public-capture', 'started');
+  const publicCapture = await enrollSyntheticCapture(target, query);
+  record('configuration', 'synthetic-public-capture', 'acknowledged');
   const cli = join(root, 'node_modules/supabase/dist/supabase.js');
   const env = { ...environment, SUPABASE_ACCESS_TOKEN: token };
   const run = args => {
@@ -122,11 +168,15 @@ export async function updateStagingBackend({ target, sourceSha, output, environm
     // No provider key, webhook destination, mail or scheduled external action
     // is enabled by app delivery. Test-provider enrollment is a separate gate.
     writeFileSync(secrets, `ACTV_STRIPE_MODE=test\nACTV_APP_URL=${target.origin}\nACTV_STAFF_ORIGIN=${target.origin}\n`, { mode: 0o600 });
+    record('configuration', 'staging-edge', 'started');
     run(['secrets', 'set', `--remote=${enrolledRef}`, '--env-file', secrets, '--yes']);
+    record('configuration', 'staging-edge', 'acknowledged');
   } finally { rmSync(secretDirectory, { recursive: true, force: true }); }
   for (const name of source.functions) {
     if (!/^[a-z][a-z0-9-]+$/.test(name) || !readdirSync(join(root, 'supabase/functions')).includes(name)) throw Error('Invalid candidate function');
+    record('function', name, 'started');
     run(['functions', 'deploy', name, `--remote=${enrolledRef}`, '--use-api', '--no-verify-jwt', '--yes']);
+    record('function', name, 'acknowledged');
     console.log('Deployed staging function: ' + name);
   }
   await query("notify pgrst, 'reload schema'");
@@ -137,7 +187,8 @@ export async function updateStagingBackend({ target, sourceSha, output, environm
     return { name, id: observed.id, version: observed.version, status: observed.status };
   });
   const ledger = await query('select path,sha256 from actv_release.migrations order by path');
-  const observation = { projectRef: enrolledRef, ledger, functions, salesPaused: true };
+  verifyMigrationLedger(expectedLedger, ledger);
+  const observation = { projectRef: enrolledRef, ledger, functions, salesPaused: true, publicCapture };
   const receipt = { format: 'actv-backend-receipt-v1', sourceSha, sourceTree: source.sourceTree, supabaseProjectRef: enrolledRef,
     contractSha256: digest(source.inputs), status: 'contract_deployed', salesPaused: true, observedAt: new Date().toISOString(),
     evidenceSha256: digest(observation), observation, providerAcceptance: 'not_run', scheduledJobs: 'not_enrolled', productionQualified: false };

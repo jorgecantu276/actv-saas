@@ -1,47 +1,77 @@
-import Link from 'next/link';
+import Image from 'next/image';
+import Link from '@/shared/ui/RouteLink';
 import type { Metadata } from 'next';
-import { cache } from 'react';
 import { notFound } from 'next/navigation';
-import { createClient } from '@supabase/supabase-js';
-import { Award, ArrowUpRight } from 'lucide-react';
-import { PublicSite, publicButton, raceDate } from '../../_pagos/public-site';
+import { ArrowUpRight } from 'lucide-react';
+import { PublicSite, raceDate } from '../../../shared/ui/public-site';
+import layout from '../../../shared/ui/public-site.module.css';
+import styles from '../../../features/runner-account/achievement.module.css';
+import { getAchievement } from '../../../features/runner-account/achievement-data';
+import { DownloadAchievement, ShareAchievement } from '../../../features/runner-account/share-achievement';
 
 export const dynamic = 'force-dynamic';
 
-const getAchievement = cache(async (slug: string) => {
-  if (!/^[a-f0-9]{32}$/.test(slug)) return null;
-  const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  const { data, error } = await db.rpc('actv_public_achievement', { p_slug: slug });
-  if (error) throw new Error('No se pudo consultar el logro.');
-  if (typeof data?.event_name !== 'string' || typeof data?.event_date !== 'string') return null;
-  return data as { event_name: string; event_date: string };
-});
-
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
-  const achievement = await getAchievement((await params).slug);
+  const achievement = await getAchievement((await params).slug).catch(() => null);
   if (!achievement) return { title: 'Logro | ACTV', robots: { index: false, follow: false } };
   const title = 'Estuve en ' + achievement.event_name + ' | ACTV';
   const description = 'Asistencia registrada el ' + raceDate(achievement.event_date) + '.';
-  return { title, description, robots: { index: false, follow: false }, openGraph: { title, description, type: 'website' }, twitter: { card: 'summary', title, description } };
+  const configured = URL.parse(process.env.ACTV_APP_URL ?? '');
+  const metadataBase = configured?.protocol === 'https:' && !configured.username && !configured.password
+    ? new URL(configured.origin) : undefined;
+  return {
+    ...(metadataBase && { metadataBase }),
+    title, description, robots: { index: false, follow: false },
+    openGraph: { title, description, type: 'website' },
+    twitter: { card: 'summary_large_image', title, description },
+  };
 }
 
 export default async function AchievementPage({ params }: { params: Promise<{ slug: string }> }) {
-  const achievement = await getAchievement((await params).slug);
-  if (!achievement) notFound();
-  return (
-    <PublicSite>
-      <section className="mx-auto max-w-3xl px-6 py-12 sm:py-20">
-        <div className="border border-[#d6d2c8] bg-[#202d29] px-7 py-12 text-white sm:px-14">
-          <p className="text-xs font-bold tracking-[.14em] text-[#ff8c6c]">MI PASAPORTE / ACTV</p>
-          <Award className="mt-9 text-[#ff8c6c]" size={46} aria-hidden="true" />
-          <p className="mt-8 text-sm font-semibold text-[#ff8c6c]">Asistencia confirmada</p>
-          <h1 className="mt-3 text-4xl font-black tracking-tight sm:text-6xl">Estuve en {achievement.event_name}</h1>
-          <p className="mt-5 text-lg text-white/85">{raceDate(achievement.event_date)}</p>
-          <Link href="/carreras" className={publicButton + ' mt-9'}>Encuentra tu próxima carrera <ArrowUpRight size={17} aria-hidden="true" /></Link>
+  const { slug } = await params;
+  let achievement;
+  try {
+    achievement = await getAchievement(slug);
+  } catch {
+    return <PublicSite editorial compact task>
+      <section className={layout.wrap + ' ' + layout.page} aria-labelledby="logro-consulta">
+        <h1 id="logro-consulta" className={layout.title}>No pudimos consultar el logro</h1>
+        <p className={layout.note}>Intenta de nuevo para comprobar si el enlace sigue disponible.</p>
+        <div className={layout.actions}>
+          <a href={'/logros/' + encodeURIComponent(slug)} data-actv-command="primary">Volver a intentar</a>
+          <Link href="/mi-actv#pasaporte" className={layout.textLink}>Ir a Mi ACTV <ArrowUpRight size={16} aria-hidden="true" /></Link>
         </div>
       </section>
+    </PublicSite>;
+  }
+  if (!achievement) notFound();
+  return (
+    <PublicSite editorial compact task>
+      <div className={layout.wrap + ' ' + layout.page}>
+        <article className={styles.achievement} aria-labelledby="achievement-title">
+          <header className={styles.poster}>
+            <div className={styles.posterHeader}>
+              <Image src="/icon-public.png" width={56} height={56} alt="ACTV" />
+              <p>Asistencia confirmada</p>
+            </div>
+            <h1 id="achievement-title" className={styles.title}>
+              <span>Estuve en</span>{' '}{achievement.event_name}
+            </h1>
+            <p className={styles.date}><time dateTime={achievement.event_date}>{raceDate(achievement.event_date)}</time></p>
+            <p className={styles.posterFooter}>Mi pasaporte de carreras</p>
+          </header>
+          <div className={styles.commands}>
+            <DownloadAchievement slug={slug} />
+            <ShareAchievement eventName={achievement.event_name} />
+          </div>
+          <nav aria-label="Seguir en ACTV" className={layout.closing + ' ' + styles.followUp}>
+            <Link href="/mi-actv#pasaporte" className={layout.textLink}>
+              Ir a mi pasaporte <ArrowUpRight size={16} aria-hidden="true" />
+            </Link>
+            <Link href="/carreras" className={layout.textLink}>Ver próximas carreras <ArrowUpRight size={16} aria-hidden="true" /></Link>
+          </nav>
+        </article>
+      </div>
     </PublicSite>
   );
 }

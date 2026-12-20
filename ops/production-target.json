@@ -1,7 +1,7 @@
 {
   "format": "actv-release-target-v1",
   "environment": "production",
-  "origin": "https://pdv.actv.mx",
+  "origin": "https://actv.mx",
   "supabaseProjectRef": "ndjqyootqtnygyzhbjrz",
   "productionProjectRef": "ndjqyootqtnygyzhbjrz",
   "stripeMode": "live",
@@ -11,6 +11,6 @@
     "publicRaceMode": "live",
     "wordpressOrigin": "https://actv.mx",
     "supabaseAnonKeySha256": "0c8d2c74fb74d087d77f6c0da364ef59d64d4435da7a5fbc3686df3d6d109d7c",
-    "staffOrigin": "https://pdv.actv.mx"
+    "staffOrigin": "https://actv.mx"
   }
 }

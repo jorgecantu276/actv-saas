@@ -1,8 +1,46 @@
-# Excluded Mercado Pago experiment
-
-This document preserves historical sandbox research. The supported 0.2.0-rc.1 candidate hard-disables Mercado Pago checkout even when test credentials are present. It is not an enabled buyer option or launch requirement. Shared SQL dependencies remain; see consolidation.md and ops/source-candidate.json. Re-enabling requires a separately reviewed scope and qualification change.
-
 # Mercado Pago en ACTV
+
+## Integración vigente en staging
+
+ACTV usa Checkout API Payments dentro de la inscripción en MXN. La app de prueba
+está vinculada por OAuth al vendedor mexicano de ensayo. Se comprobó el cobro,
+la recuperación del mismo pedido, los avisos repetidos y la devolución de un
+cobro tardío. La simulación de Contracargos del panel recibió HTTP 200. El
+recorrido de conciliación y bloqueo de kits se ensayó con un caso simulado.
+La prueba con un contracargo emitido por Mercado Pago sigue abierta.
+
+Ante un pago sin confirmar, **Pagos → Detalle del pago → Conciliación de
+Mercado Pago** muestra la referencia del intento y la próxima hora de consulta.
+Buscar el intento original en el proveedor antes de considerar otro cobro.
+Si el detalle muestra un movimiento adicional, cotejar sus referencias en el
+panel de Mercado Pago y conservar el cargo que financia los folios. Una
+devolución externa solo cuenta tras verificarla en el proveedor.
+
+La configuración de Checkout API en ACTV es de prueba. El candidato incluye
+soporte para credenciales de prueba con prefijo TEST o APP_USR, después de
+verificar la identidad del vendedor mexicano de prueba y rechazar el modo real
+en OAuth. Los avisos de pago que llegan desde la aplicación sin attempt_id
+pueden reactivar la consulta del pago previamente vinculado. El trabajador de
+conciliación verifica el vendedor, monto, moneda, intento y estado del cargo
+antes de actualizar los folios y reembolsos.
+
+Para aceptar el piloto con el cliente, confirmar en un ambiente hospedado y
+aislado la vinculación de su vendedor de prueba, una compra de $350 y otra
+de $700 con comisión efectiva, la recuperación de pedidos, rechazo y 3DS,
+notificaciones con y sin attempt_id, reversión y devolución sin folios nuevos.
+Conservar por separado la evidencia del vendedor y del integrador. Las pruebas
+sintéticas del candidato no acreditan un abono real de comisión.
+
+El soporte de modo real requiere una extensión coordinada de las reglas SQL de
+configuración, las credenciales OAuth y los adaptadores de pago, webhook,
+conciliación, contracargos y reembolsos. Los contratos SQL 134/135 de
+vinculación/configuración, 142 de contracargos y 150 de recuperación de
+reembolsos incluyen restricciones de prueba. La ruta directa y el reconciliador
+también están cerrados en modo real. Mantener ese límite hasta implementar y
+verificar los cambios con la identidad, cuenta de liquidación, comisiones y
+responsabilidades fiscales aprobadas del organizador y de ACTV.
+
+## Investigación histórica de Checkout Pro
 
 ## Qué se habilita
 

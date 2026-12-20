@@ -1,28 +1,34 @@
 {
   "name": "actv-saas",
-  "version": "0.2.0-rc.4",
+  "version": "0.2.0-rc.5",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
-    "test:payments:staging": "node tests/staging-payments.mjs",
+    "test:payments:staging": "node tests/payments/staging-payments.mjs",
     "verify": "node scripts/verify.mjs",
     "typecheck": "tsc --noEmit",
-    "test:unit": "node --test ops/tests/status.test.mjs tests/runner-history.test.mjs tests/legacy-store.test.mjs tests/candidate-composition.test.mjs tests/staff-provisioning.test.mjs tests/staging-bindings.test.mjs tests/release-delivery.test.mjs",
-    "test:staging:full": "node scripts/full-staging.mjs"
+    "test:unit": "node scripts/verification/unit.mjs",
+    "test:staging:full": "node scripts/full-staging.mjs",
+    "test:staging:native": "node scripts/native-workflow-rehearsal.mjs",
+    "check": "node scripts/verification/check.mjs",
+    "test:feature": "node scripts/verification/unit.mjs --feature",
+    "schema": "node scripts/verification/schema.mjs"
   },
   "dependencies": {
     "@stripe/react-stripe-js": "^7.1.0",
     "@stripe/stripe-js": "^10.3.0",
     "@supabase/supabase-js": "^2.103.3",
+    "cheerio": "^1.2.0",
     "clsx": "^2.1.1",
     "lucide-react": "^1.8.0",
-    "next": "16.2.4",
+    "next": "16.5.1",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "react-qr-code": "^2.0.18",
+    "sanitize-html": "^2.19.0",
     "tailwind-merge": "^3.5.0"
   },
   "devDependencies": {
@@ -30,13 +36,18 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/sanitize-html": "^2.16.2",
+    "axe-core": "4.14.1",
     "deno": "2.9.6",
     "eslint": "^9",
-    "eslint-config-next": "16.2.4",
+    "eslint-config-next": "16.5.1",
     "pg": "^8.23.1",
     "playwright": "1.65.1",
     "supabase": "3.1.0",
     "tailwindcss": "^4",
     "typescript": "^5"
+  },
+  "overrides": {
+    "css-what": "8.1.0"
   }
 }
