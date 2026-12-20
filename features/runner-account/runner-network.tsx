@@ -1,10 +1,13 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowRight, ArrowUpRight, Heart, Search, UsersRound, CheckCircle2, UserRound, RefreshCw } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Heart, Search, UsersRound, CheckCircle2, UserRound, RefreshCw, Flag } from 'lucide-react';
 import Link from '@/shared/ui/RouteLink';
+import Image from 'next/image';
 import { supabase } from '@/shared/supabase/client';
 import { raceDate } from '@/shared/ui/race-date';
+import { ShareAchievement } from './share-achievement';
+import { raceArchive, storyHref } from '@/features/race-discovery/wordpress-content';
 import styles from './runner-network.module.css';
 
 export type NetworkCounts = { followers: number; following: number };
@@ -55,6 +58,10 @@ export function RunnerCommunity({ refresh, onCounts, view, setView }: { refresh:
   const [error, setError] = useState('');
   const [working, setWorking] = useState<string>();
   const [note, setNote] = useState('');
+  const [clubFilter, setClubFilter] = useState('');
+  const clubs = [...new Set(community?.feed.map(item => item.club_name).filter(Boolean) ?? [])].sort((a,b) => a.localeCompare(b, 'es-MX'));
+  const feed = community?.feed.filter(item => !clubFilter || item.club_name === clubFilter) ?? [];
+  const discoverClubs = [...new Set(community?.people.map(person => person.club_name).filter(Boolean) ?? [])].sort((a,b) => a.localeCompare(b, 'es-MX'));
 
   useEffect(() => {
     const request = new AbortController();
@@ -90,7 +97,7 @@ export function RunnerCommunity({ refresh, onCounts, view, setView }: { refresh:
   }
 
   return <section id="comunidad" className={styles.community} aria-labelledby="community-title">
-    <div className={styles.sectionHeading}><div><h2 id="community-title">Comunidad</h2><p>Logros de los corredores que sigues.</p></div><button type="button" aria-label="Actualizar comunidad" className={styles.textButton} onClick={() => setRetry(n => n + 1)}><RefreshCw size={18} aria-hidden="true"/></button></div>
+    <div className={styles.sectionHeading}><div><h2 id="community-title">Comunidad</h2><p>Las últimas carreras y los logros de quienes sigues.</p></div><button type="button" aria-label="Actualizar comunidad" className={styles.textButton} onClick={() => setRetry(n => n + 1)}><RefreshCw size={18} aria-hidden="true"/></button></div>
     {!community && !error && <p role="status" className={styles.empty}>Cargando comunidad…</p>}
     {error && <p role="alert" className={styles.empty}>{error} <button type="button" className={styles.textButton} onClick={() => setRetry(n => n + 1)}><RefreshCw size={15} aria-hidden="true"/> Reintentar</button></p>}
     {community && !community.ready && <div className={styles.empty}><h3>Tu comunidad empieza con tu perfil.</h3><p>Activa tu perfil compartible para seguir corredores y celebrar sus carreras.</p><a href="#perfil" data-actv-command="secondary" className={styles.action}>Ir a mi perfil <ArrowRight size={17} aria-hidden="true"/></a></div>}
@@ -102,11 +109,18 @@ export function RunnerCommunity({ refresh, onCounts, view, setView }: { refresh:
       </div>
       {note && <p role="status" className={styles.notice}>{note}</p>}
       {view === 'feed' && <div className={styles.feed}>
-        {community.feed.length ? community.feed.map(item => <article className={styles.feedCard} key={item.achievement_slug}>
+        {clubs.length > 0 && <label className={styles.feedFilter}>Filtrar por club<select className="actv-control" value={clubFilter} onChange={event => setClubFilter(event.target.value)}><option value="">Todos los clubes</option>{clubs.map(club => <option key={club}>{club}</option>)}{clubFilter && !clubs.includes(clubFilter) && <option>{clubFilter}</option>}</select></label>}
+        {feed.length ? feed.map(item => <article className={styles.feedCard} key={item.achievement_slug}>
           <header><RunnerAvatar person={item}/><div><Link href={'/corredores/' + item.slug}>{item.display_name}</Link><p>{item.club_name || 'Corredor ACTV'} · {raceDate(item.event_date)}</p></div></header>
-          <div className={styles.resultCard}><span><CheckCircle2 size={16} aria-hidden="true"/> Asistencia confirmada</span><h3>{item.event_name}</h3><Link href={'/logros/' + item.achievement_slug}>Ver logro <ArrowUpRight size={16} aria-hidden="true"/></Link></div>
-          <KudosButton slug={item.slug} achievement={item.achievement_slug} count={item.kudos} liked={item.liked} enabled onChange={(count, liked) => setCommunity(value => value && ({ ...value, feed: value.feed.map(r => r.achievement_slug === item.achievement_slug ? {...r, kudos: count, liked} : r) }))}/>
-        </article>) : <div className={styles.empty}><UsersRound size={34} aria-hidden="true"/><h3>Encuentra tu equipo.</h3><p>Los logros que compartan las personas que sigues aparecerán aquí.</p><button type="button" data-actv-command="primary" className={styles.action} onClick={() => setView('people')}>Descubrir corredores <ArrowRight size={17} aria-hidden="true"/></button></div>}
+          <div className={styles.resultCard}><span><CheckCircle2 size={16} aria-hidden="true"/> Asistencia confirmada</span><div className={styles.resultTitle}><Flag size={36} aria-hidden="true"/><h3>{item.event_name}</h3></div><Link href={'/logros/' + item.achievement_slug}>Ver logro <ArrowUpRight size={16} aria-hidden="true"/></Link></div>
+          <div className={styles.feedActions}><KudosButton slug={item.slug} achievement={item.achievement_slug} count={item.kudos} liked={item.liked} enabled onChange={(count, liked) => setCommunity(value => value && ({ ...value, feed: value.feed.map(r => r.achievement_slug === item.achievement_slug ? {...r, kudos: count, liked} : r) }))}/><ShareAchievement eventName={item.event_name} title={item.display_name + ' · ' + item.event_name} href={'/logros/' + item.achievement_slug} label="Compartir"/></div>
+        </article>) : clubFilter ? <div className={styles.empty}><p>No hay logros recientes de este club.</p><button type="button" className={styles.textButton} onClick={() => setClubFilter('')}>Ver todos los clubes</button></div> : <div className={styles.empty}><UsersRound size={34} aria-hidden="true"/><h3>Encuentra tu equipo.</h3><p>Los logros que compartan las personas que sigues aparecerán aquí.</p><button type="button" data-actv-command="primary" className={styles.action} onClick={() => setView('people')}>Descubrir corredores <ArrowRight size={17} aria-hidden="true"/></button></div>}
+        <aside className={styles.recaps} aria-labelledby="community-recaps">
+          <div><h3 id="community-recaps">Crónicas ACTV</h3><Link href="/eventos#cronicas">Ver todas <ArrowUpRight size={16} aria-hidden="true"/></Link></div>
+          {raceArchive.slice(0,2).map(story => <Link key={story.path} className={styles.recapLink} href={storyHref(story.path)}>
+            <Image src={story.image} alt={story.alt} width={120} height={86} sizes="120px"/><span><time dateTime={story.date}>{raceDate(story.date)}</time><strong>{story.title}</strong></span><ArrowUpRight size={18} aria-hidden="true"/>
+          </Link>)}
+        </aside>
       </div>}
       {view === 'connections' && <div className={styles.connections}>
         <h3>Siguiendo · {community.network.following}</h3>
@@ -121,6 +135,8 @@ export function RunnerCommunity({ refresh, onCounts, view, setView }: { refresh:
       </div>}
       {view === 'people' && <div className={styles.directory}>
         <form onSubmit={search} className={styles.search}><label className="sr-only" htmlFor="runner-search">Buscar por nombre o club</label><input id="runner-search" className="actv-control" placeholder="Nombre o club" value={query} maxLength={80} onChange={event => setQuery(event.target.value)}/><button type="submit" aria-label="Buscar corredores"><Search size={19} aria-hidden="true"/></button></form>
+        {discoverClubs.length > 0 && <div className={styles.clubDiscovery}><h3>Explora por club</h3><div>{discoverClubs.map(club => <button type="button" key={club} aria-pressed={submitted === club} onClick={() => { setQuery(club); setSubmitted(club); }}><UsersRound size={15} aria-hidden="true"/>{club}</button>)}</div><Link href="/clubs">Directorio de clubes <ArrowUpRight size={16} aria-hidden="true"/></Link></div>}
+        {submitted && <button className={styles.textButton} type="button" onClick={() => {setQuery(''); setSubmitted('');}}>Quitar filtro</button>}
         {community.people.length ? community.people.map(person => <div className={styles.person} key={person.slug}><Link href={'/corredores/' + person.slug}><RunnerAvatar person={person}/><span><strong>{person.display_name}</strong><small>{person.club_name || 'Corredor ACTV'}</small></span></Link><button type="button" className={styles.smallButton} aria-label={(person.following ? "Dejar de seguir a " : "Seguir a ") + person.display_name} aria-pressed={Boolean(person.following)} disabled={working === person.slug} onClick={() => void toggleFollow(person,Boolean(person.following))}>{person.following ? 'Siguiendo' : 'Seguir'}</button></div>) : <p className={styles.empty}>No encontramos perfiles disponibles. Prueba otro nombre o club.</p>}
       </div>}
     </>}

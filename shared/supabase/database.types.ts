@@ -531,6 +531,9 @@ isOneToOne: false
 "actv_my_participant_links":
 { Args: { "p_limit"?: number,"p_offset"?: number }; Returns: Json
                            },
+"actv_my_runner_bests":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "actv_my_runner_profile":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
@@ -808,6 +811,9 @@ isOneToOne: false
                            },
 "actv_save_race_logistics_guarded":
 { Args: { "p_event_id": string,"p_expected": Json,"p_pickup_details": string,"p_start_time": string,"p_venue": string }; Returns: Json
+                           },
+"actv_save_runner_best":
+{ Args: { "p_achieved_on": string,"p_distance": string,"p_elapsed_seconds": number,"p_remove"?: boolean }; Returns: Json
                            },
 "actv_save_runner_network_profile":
 { Args: { "p_bio": string,"p_club_name": string,"p_cover_theme": string,"p_discoverable": boolean,"p_display_name": string,"p_next_goal": string,"p_photo_jpeg": string,"p_publish": boolean,"p_share_achievements": boolean }; Returns: Json

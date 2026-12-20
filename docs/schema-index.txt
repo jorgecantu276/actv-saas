@@ -213,6 +213,7 @@ FUNCTION public.actv_mp_oauth_save(p_operator uuid, p_event_id uuid, p_organizer
 FUNCTION public.actv_mp_organizer_status(p_event_id uuid) RETURNS jsonb
 FUNCTION public.actv_my_online_orders(p_live_mode boolean, p_offset integer DEFAULT 0) RETURNS jsonb
 FUNCTION public.actv_my_participant_links(p_offset integer DEFAULT 0, p_limit integer DEFAULT 25) RETURNS jsonb
+FUNCTION public.actv_my_runner_bests() RETURNS jsonb
 FUNCTION public.actv_my_runner_profile() RETURNS jsonb
 FUNCTION public.actv_my_unresolved_online_orders(p_live_mode boolean, p_offset integer DEFAULT 0) RETURNS jsonb
 FUNCTION public.actv_note_mp_chargeback(p_case text, p_version bigint, p_lease timestamp with time zone, p_error text) RETURNS void
@@ -306,6 +307,7 @@ FUNCTION public.actv_save_community_event(p_id uuid, p_expected_revision integer
 FUNCTION public.actv_save_privacy_policy(p_expected_revision integer, p_action text, p_controller_name text, p_domicile text, p_arco_email text, p_notice_text text, p_source_reference text) RETURNS jsonb
 FUNCTION public.actv_save_race_logistics(p_event_id uuid, p_venue text, p_start_time text, p_pickup_details text) RETURNS jsonb
 FUNCTION public.actv_save_race_logistics_guarded(p_event_id uuid, p_expected jsonb, p_venue text, p_start_time text, p_pickup_details text) RETURNS jsonb
+FUNCTION public.actv_save_runner_best(p_distance text, p_elapsed_seconds integer, p_achieved_on date, p_remove boolean DEFAULT false) RETURNS jsonb
 FUNCTION public.actv_save_runner_network_profile(p_display_name text, p_bio text, p_publish boolean, p_share_achievements boolean, p_photo_jpeg text, p_club_name text, p_next_goal text, p_discoverable boolean, p_cover_theme text) RETURNS jsonb
 FUNCTION public.actv_save_runner_profile(p_display_name text, p_bio text, p_publish boolean, p_share_achievements boolean, p_photo_jpeg text) RETURNS jsonb
 FUNCTION public.actv_set_account(p_operator uuid, p_event_id uuid, p_account_id text, p_live_mode boolean, p_ready boolean) RETURNS jsonb
@@ -386,6 +388,7 @@ TABLE actv_payments.runner_blocks (blocker_id uuid, blocked_id uuid)
 TABLE actv_payments.runner_entries (registration_id uuid, event_id uuid, user_id uuid, achievement_slug text)
 TABLE actv_payments.runner_follows (follower_id uuid, followed_id uuid, created_at timestamp with time zone)
 TABLE actv_payments.runner_kudos (user_id uuid, registration_id uuid, created_at timestamp with time zone)
+TABLE actv_payments.runner_personal_bests (user_id uuid, distance text, elapsed_seconds integer, achieved_on date)
 TABLE actv_payments.runner_social_profiles (user_id uuid, display_name text, bio text, public_slug text, share_achievements boolean, photo_jpeg text, club_name text, next_goal text, cover_theme text, discoverable boolean)
 TABLE actv_payments.sales_control (singleton boolean, paused boolean, reason text, changed_at timestamp with time zone, changed_by uuid)
 TABLE actv_payments.sales_control_history (id bigint, paused boolean, reason text, actor uuid, happened_at timestamp with time zone)

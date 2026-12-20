@@ -3,6 +3,7 @@ import Link from '@/shared/ui/RouteLink';
 import { ArrowRight, CalendarDays, Medal, Camera } from 'lucide-react';
 
 import styles from './home.module.css';
+import { actvPhotography } from './race-photography';
 
 export function HomeHero() {
   return <section className={styles.campaign} aria-labelledby="home-title">
@@ -17,9 +18,8 @@ export function HomeHero() {
         </div>
       </div>
       <figure className={styles.campaignPhoto} data-editorial-exit>
-        <Image src="/historico/yageo-kemet-5k.jpg" alt="Corredor saludando a la cámara durante el 5K YAGEO Kemet" fill priority
-          sizes="(max-width: 760px) 100vw, 58vw" />
-        <figcaption>10.ª Carrera 5K YAGEO Kemet · Archivo ACTV</figcaption>
+        <Image src={actvPhotography.startingLine.src} alt={actvPhotography.startingLine.alt} fill preload sizes="100vw" />
+        <figcaption>{actvPhotography.startingLine.caption}</figcaption>
       </figure>
     </div>
     <nav className={styles.homeQuickLinks} aria-label="Accesos para corredores">

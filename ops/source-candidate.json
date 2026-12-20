@@ -2,7 +2,7 @@
   "version": "0.2.0-rc.5",
   "product": "ACTV",
   "kind": "source_candidate",
-  "sourceRef": "codex/actv-maintainability-consolidation",
+  "sourceRef": "codex/actv-experience-refinement",
   "productionQualified": false,
   "supported": [
     "legacy staff workflows",
@@ -46,7 +46,8 @@
     "authoritative public race absence and unchanged order recovery",
     "response protection headers and retained WordPress cutover origin guard",
     "manager-scoped deduplicated backlog inspection from original order IDs",
-    "calendar staff flyer filter and visible-entry public calendar hydration"
+    "calendar staff flyer filter and visible-entry public calendar hydration",
+    "runner community-first feed, club discovery, seasonal attendance and private athlete-entered personal bests"
   ],
   "excluded": [
     "new merchandise storefront",
@@ -157,7 +158,8 @@
     "20261220000100_actv_runner_photos.sql",
     "20261220000200_actv_runner_social_profiles.sql",
     "20261220000300_actv_runner_network.sql",
-    "20261220019200_actv_public_admission.sql"
+    "20261220019200_actv_public_admission.sql",
+    "20261220019300_actv_runner_personal_bests.sql"
   ],
   "functions": [
     "actv-checkout",

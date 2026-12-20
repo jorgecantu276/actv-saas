@@ -333,6 +333,12 @@
       "scope": "2026-12-20_composed_runner_social_and_maintainability_candidate",
       "reference": "GitHub PR #16 https://github.com/jorgecantu276/actv-saas/pull/16; composed merge 0f70e85 and follow-up merge ee2e820; parents runner redesign 092d02c, admission/security 2f96d841, cross-browser smoke correction cee8823 (PR #15).",
       "supports": "Reconciled the staged runner redesign and parallel security/maintainability source on one candidate, including relocated feature/shared modules, Turnstile admission controls, immutable ordered migrations, generated public database contracts and effective schema index. Local full-staging clean and retained-data schema migration reached generated inventory; repaired owned synthetic Storage reset for the new empty profile-photo bucket and its exact policies. Local merged TypeScript and unit suite (87 passed), product record and targeted conflict review passed. Added focused portal contract coverage of verified race publication, follow feed, idempotent kudos, blocking and revocation; composed exact-head verification remains required. The upstream accessibility correction retains Chromium axe and three-engine keyboard/width smoke. No hosted changes or production acceptance."
+    },
+    {
+      "id": "E44",
+      "scope": "2026-12-20_experience_refinement_candidate",
+      "reference": "Branch codex/actv-experience-refinement from a1dd12686bd726ca648adb4ed79040903aa7381a, incorporating PR #25 and the active security session's completed Turnstile work. Focused independent source review by the parallel ACTV maintainability session.",
+      "supports": "Editorial race photography and one purple homepage primary action, responsive community-first runner experience, club discovery and feed filtering, shareable achievement links, official ACTV recaps, mobile shortcuts, attendance by month and visible seasons, private athlete-entered distance marks. The additive personal-best migration was applied to clean and retained synthetic database schemas; regenerated effective inventory and public TypeScript contracts. Independent review found no blocking access concerns. Added cross-account, anonymous and direct-grant denial, validation, idempotent update/delete and account-deletion cascade SQL coverage. TypeScript, 88 unit cases, production-mode build and focused local synthetic browser checks passed; exact-head complete verification remains required. Personal bests remain private and separate from official timing. No hosted acceptance or deployment."
     }
   ],
   "benchmark_method": {

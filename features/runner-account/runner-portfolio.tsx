@@ -50,6 +50,8 @@ export function RunnerPortfolio({ profile, slug }: { profile: PublicRunnerProfil
   const active = Boolean(sessionId && connection?.ready && !connection.own && !connection.blocked);
   const own = Boolean(sessionId && connection?.own);
   const races = achievements.filter(race => (race.event_name + ' ' + race.event_date).toLocaleLowerCase('es-MX').includes(query.trim().toLocaleLowerCase('es-MX')));
+  const years = [...new Set(achievements.map(race => race.event_date.slice(0,4)))].sort().reverse();
+  const totalKudos = achievements.reduce((total, race) => total + (race.kudos ?? 0), 0);
 
   async function act(kind: 'follow' | 'block') {
     if (!connection) return;
@@ -105,7 +107,7 @@ export function RunnerPortfolio({ profile, slug }: { profile: PublicRunnerProfil
         </div>
       </div>
     </header>
-    <nav className={styles.profileNav} aria-label="Perfil del corredor"><a href="#historias">Historias</a><a href="#metas">Próxima meta</a><a href="#tarjeta">Compartir</a></nav>
+    <nav className={styles.profileNav} aria-label="Perfil del corredor"><a href="#historias">Historial</a><a href="#temporadas">Temporadas</a><a href="#metas">Próxima meta</a><a href="#tarjeta">Compartir</a></nav>
     <div className={styles.portfolio}>
       <section className={styles.activity} id="historias" aria-labelledby="profile-activity">
         <div className={styles.activityIntro}><h2 id="profile-activity">Historial de carreras</h2><span><CheckCircle2 size={17} aria-hidden="true"/> Logros confirmados</span></div>
@@ -123,8 +125,13 @@ export function RunnerPortfolio({ profile, slug }: { profile: PublicRunnerProfil
             </div>
           </li>)}
         </ol> : <p className={styles.empty}>{achievements.length ? 'No hay carreras que coincidan con tu búsqueda.' : 'Aún no hay logros visibles en este perfil.'}</p>}
+        <Link className={styles.officialResults} href="/eventos#resultados">Consultar resultados oficiales <ArrowUpRight size={16} aria-hidden="true"/></Link>
       </section>
       <aside className={styles.sidebar}>
+        <section className={styles.seasons} id="temporadas" aria-labelledby="season-title">
+          <Award size={25} aria-hidden="true"/><h2 id="season-title">Temporadas</h2>
+          {years.length ? <><dl><div><dt>Kudos recibidos</dt><dd>{totalKudos}</dd></div><div><dt>Temporadas compartidas</dt><dd>{years.length}</dd></div></dl><ul>{years.map(year => <li key={year}><button type="button" aria-pressed={query === year} onClick={() => {setQuery(query === year ? '' : year); document.getElementById('historias')?.scrollIntoView();}}><span>{year}</span><strong>{achievements.filter(race => race.event_date.startsWith(year)).length} logros</strong><ArrowRight size={16} aria-hidden="true"/></button></li>)}</ul></> : <p>Las temporadas aparecerán al compartir logros.</p>}
+        </section>
         <section className={styles.goal} id="metas" aria-labelledby="goal-title"><Flag size={25} aria-hidden="true"/><h2 id="goal-title">Próxima meta</h2><p>{profile.next_goal || 'Aún no hay una meta compartida.'}</p><Link href="/carreras">Explorar carreras <ArrowRight size={16} aria-hidden="true"/></Link></section>
         <section className={styles.profileShare} id="tarjeta" aria-labelledby="card-title"><Award size={25} aria-hidden="true"/><h2 id="card-title">Mi tarjeta ACTV</h2><details className={styles.socialCard}><summary>Crear imagen para redes</summary><DownloadSocialCard slug={slug} profile /></details></section>
         {!own && <section className={styles.invitation}><h2>Tu propia historia empieza aquí.</h2><p>Reúne tus asistencias y comparte tus próximas metas.</p><Link href="/mi-actv" data-actv-command="secondary">Mi ACTV <ArrowRight size={19} aria-hidden="true"/></Link></section>}

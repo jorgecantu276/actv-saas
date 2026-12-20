@@ -107,3 +107,16 @@
   .coverBody .stats,.coverBody .message,.coverBody .confirm { grid-column: 1 / -1; }
   .coverBody .stats { margin-top: .5rem; }
 }
+.seasons { background: #fff; border: 1px solid #dedee0; padding: clamp(1rem,2vw,1.5rem); display: grid; gap: .7rem; border-radius: 4px; scroll-margin-block-start: calc(var(--actv-compact-masthead,0px) + 1rem); }
+.seasons h2 { font: 800 italic clamp(1.8rem,3.4vw,2.5rem)/.95 var(--actv-editorial-display); text-transform: uppercase; }
+.seasons dl { display: grid; gap: .7rem; margin-block: .5rem; }
+.seasons dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: .7rem; }
+.seasons dt { color: #555; font-size: .85rem; }
+.seasons dd { font-size: 1.4rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.seasons ul { display: grid; gap: .3rem; list-style: none; padding: 0; }
+.seasons li button { display: flex; width: 100%; align-items: center; gap: .65rem; justify-content: space-between; min-height: 44px; padding: .4rem .5rem; border-top: 1px solid #dedee0; text-align: left; font-size: .84rem; }
+.seasons li button[aria-pressed=true] { background: #ededee; }
+.seasons li button svg { flex: none; }
+.officialResults { display: inline-flex; align-items: center; gap: .35rem; min-height: 44px; margin-top: .8rem; font-size: .86rem; font-weight: 750; }
+.profileNav { flex-wrap: wrap; }
+@media (prefers-reduced-motion:no-preference) { .timeline li { transition: background-color 160ms ease; } .timeline li:focus-within { background: #f1f1f1; } }
