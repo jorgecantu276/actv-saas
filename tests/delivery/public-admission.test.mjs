@@ -47,6 +47,7 @@ test('Cloudflare dummy proof is usable repeatedly only on the exact synthetic st
     assert.equal(await verifyPublicAdmission({...options,...blocked,fetcher:async()=>{throw Error('must not contact provider');}}),'challenge_unavailable');
   }
   assert.equal(await verifyPublicAdmission({...options,token:null}),'challenge_required');
+  assert.equal(await verifyPublicAdmission({...options,token:'arbitrary-nonempty',fetcher:async()=>{throw Error('must not contact provider');}}),'challenge_required');
   assert.equal(await verifyPublicAdmission({...options,fetcher:async()=>Response.json({success:false})}),'challenge_required');
   assert.equal(await verifyPublicAdmission({...options,fetcher:async()=>Response.json({success:true,hostname:'staging.actv.mx',action:'checkout'})}),'challenge_required');
 });

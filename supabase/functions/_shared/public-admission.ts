@@ -24,6 +24,7 @@ export async function verifyPublicAdmission({ token, secret, origin, mode, backe
   const testing = secret === turnstileTestSecretKey && stagingTestAdmission(mode, origin, backend);
   if (!secret || !hostname || (/^[123]x0{10,}/.test(secret) && !testing)) return 'challenge_unavailable';
   if (typeof token !== 'string' || token.length < 1 || token.length > 2048) return 'challenge_required';
+  if (testing && !/^[A-Za-z0-9_-]+\.DUMMY\.TOKEN\.[A-Za-z0-9_-]+$/.test(token)) return 'challenge_required';
   try {
     const response = await fetcher('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
