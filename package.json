@@ -19,7 +19,7 @@
   },
   "dependencies": {
     "@stripe/react-stripe-js": "^7.1.0",
-    "@stripe/stripe-js": "^10.3.0",
+    "@stripe/stripe-js": "^10.5.1",
     "@supabase/supabase-js": "^2.103.3",
     "cheerio": "^1.2.0",
     "clsx": "^2.1.1",
