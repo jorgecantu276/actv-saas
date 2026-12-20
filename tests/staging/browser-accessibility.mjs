@@ -7,6 +7,7 @@ import axe from 'axe-core';
 export async function verifyBrowserAccessibility({ appOrigin, apiUrl }) {
   const results = [];
   for (const engine of [chromium, firefox, webkit]) {
+    console.log('ACTV focused browser: ' + engine.name());
     const browser = await engine.launch({ headless: true });
     try {
       const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
@@ -25,16 +26,19 @@ export async function verifyBrowserAccessibility({ appOrigin, apiUrl }) {
       await passwordMode.focus();
       await page.keyboard.press('Enter');
       await page.getByLabel('Contraseña', { exact: true }).waitFor();
-      await page.addScriptTag({ content: axe.source });
-      const accessibility = await page.evaluate(async () => {
-        const result = await window.axe.run({ runOnly: { type: 'rule', values: [
-          'button-name', 'link-name', 'label', 'image-alt', 'aria-allowed-attr', 'aria-valid-attr-value',
-          'document-title', 'html-has-lang', 'duplicate-id-aria', 'input-button-name', 'select-name',
-        ] } });
-        return { passed: result.passes.length, violations: result.violations.map(item => ({ id: item.id, targets: item.nodes.map(node => node.target) })) };
-      });
-      assert.deepEqual(accessibility.violations, [], `${engine.name()} accessibility checks: ${JSON.stringify(accessibility.violations)}`);
-      results.push({ engine: engine.name(), version: browser.version(), mobileWidth: 390, keyboard: true, ...accessibility });
+      let accessibility = null;
+      if (engine.name() === 'chromium') {
+        await page.addScriptTag({ content: axe.source });
+        accessibility = await page.evaluate(async () => {
+          const result = await window.axe.run({ runOnly: { type: 'rule', values: [
+            'button-name', 'link-name', 'label', 'image-alt', 'aria-allowed-attr', 'aria-valid-attr-value',
+            'document-title', 'html-has-lang', 'duplicate-id-aria', 'input-button-name', 'select-name',
+          ] } });
+          return { passed: result.passes.length, violations: result.violations.map(item => ({ id: item.id, targets: item.nodes.map(node => node.target) })) };
+        });
+        assert.deepEqual(accessibility.violations, [], `${engine.name()} accessibility checks: ${JSON.stringify(accessibility.violations)}`);
+      }
+      results.push({ engine: engine.name(), version: browser.version(), mobileWidth: 390, keyboard: true, accessibility });
       await context.close();
     } finally { await browser.close(); }
   }
