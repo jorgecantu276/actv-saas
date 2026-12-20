@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_on": "2026-12-19",
+  "updated_on": "2026-12-20",
   "purpose": "Single current record for discovery decisions, known defects and required acceptance. Dated research is supporting evidence, not a competing task list.",
   "readiness": "NOT_QUALIFIED",
   "capability_inventory_complete": false,
@@ -285,6 +285,12 @@
       "scope": "2026-12-19_single_domain_pdv_candidate",
       "reference": "Local candidate based on 2450ca182b0e753c35af153bba2d568ecf910e43; app/pdv/[[...station]]/page.tsx, lib/actv-payment-paths.ts, ops/{staging,production}-target.json, tests/auth-recovery-path.test.mjs and tests/staging/public-discovery-browser.mjs; .verification/full-staging.json SHA256 e7f1744808cb197890a8692cf3113b8910f48751dff0c8650a5d8e00dd7faac8.",
       "supports": "Owner approved one canonical host per environment: actv.mx and staging.actv.mx, public homepage at root, private staff workspace at /pdv. Staff stations: carreras, folios, caja, kits, finanzas, reportes, atletas, calendario, cotizaciones, ajustes, alta, clubes, usuarios, evidencias, privacidad, nueva-carrera. Existing /operaciones and /pagos remain compatible, including event/order IDs, legacy query stations and payment login recovery; normal staff links and browser history use /pdv. Legacy PDV host roots enter /pdv; new staging root opens public home. Separate public and PDV PWA start URLs. No schema or RLS change. Existing 89 staged files remain intact; implementation in working tree. Source target bindings and smoke routes updated; actual DNS/Hostinger enrollment, legacy host redirect deployment, Supabase Auth allowlist, provider OAuth callback and verified retained WordPress origin remain open hosted acceptance items. Production release gate still refuses the existing WordPress origin when it conflicts with actv.mx. Local verification: 80/80 unit tests, production-mode build and TypeScript passed; lint zero errors and 15 pre-existing warnings. Full isolated Supabase suite passed 39/39 phases, 99 core browser assertions, 20 linking assertions, 18 private station/compatibility route checks, and 1440/390px desktop/mobile checks. No off-origin browser or provider requests; owned resources cleaned. No deployment; NOT_QUALIFIED."
+    },
+    {
+      "id": "E36",
+      "scope": "2026-12-20_hosted_staging_actv_mx_exact_candidate_and_sandbox",
+      "reference": "Source f30cf94da5f3e88e8d9387122f61ee568f5fe822; GitHub exact-source CI 50589222139 PASS; release workflow 50589974948 backend receipt contract_deployed then initial Hostinger submission timeout; local recovery used the same verified manifest and backend receipt. Hostinger build 01a2921c-2d79-7558-8579-723e764d8da0, release f91aa06cacccfd8b2ca8404bc63222db13ec8f9f059db61c1e1fefa136b7471b. ACTV-Staging project fwbvbppwixzbearrlsza. local-observed.json SHA256 7f03dac439407579471cbc19f3c6f8e49240e4eb1bc0e11d2a3d94cd7de66f0c; hosted-route-results.json 36bd813145a0e7da213be5b796c455671cf2bfd10e4c6e9e503211efe116c3d9; hosted-portal-results.json 26d8978d15a1a831e4e5ef6c817c1a600c70926fa35f890bd46ca2670a16351a. Reviewer: Codex.",
+      "supports": "New staging hostname provisioned on existing Hostinger hosting; served exact identity observed. Backend receipt: 100 migration ledger entries and 11 active candidate functions, sales initially paused. Auth site URL and redirect allowlist updated for staging.actv.mx; prior two staging-pdv redirects retained. Mercado Pago Edge callback configuration aligned; a fresh provider-dashboard OAuth connection has not been verified. Thirty hosted public/private routes passed ordinary HTTP/noindex checks incl. /pdv and legacy routes, eight desktop/mobile views passed, empty sitemap and crawler user-agent HTTP403 observed. Cash sandbox order 88d986bf-28e8-4f39-9814-11a8af28dfee MXN100, one folio, same-order retry and zero closing variance; scoped cashier browser /pdv/caja and /pdv/folios passed. Stripe sandbox 04a5a30e-64df-4593-b184-c09132ed44a8 and Mercado Pago sandbox fe66d7ff-89c1-493e-9fd7-8bf6d0ca0e43 each MXN300, three folios, MXN45 recorded application fee, one original capture and idempotent reservation/status receipt recovery. All three issued and explicitly live_mode=false. Runner mobile login and original Stripe ownership retry passed; organizer mobile login/create-once unpublished draft passed. A Mercado Pago submitted test order e7748972-faf5-43f5-877b-ef756f0888b7 received HTTP400 cause4050 for invalid synthetic payer email, no provider payment found, no capture/folio. Guarded cancellation returned pending, retained for reconciliation; valid provider test email passed subsequent order. Original pilot cohort and 15 prior MP flags restored, scoped test users revoked, two test races disabled, global sales paused, zero live events. Existing reconciliation jobs active; physical hardware and fresh OAuth enrollment, alerts and full W6 acceptance remain unqualified. No production deployment or live transactions."
     }
   ],
   "benchmark_method": {
@@ -867,7 +873,8 @@
         "E19",
         "E23",
         "E24",
-        "E26"
+        "E26",
+        "E36"
       ],
       "source_targets": [
         "docs/wordpress-preservation.md",
@@ -984,7 +991,8 @@
         "E23",
         "E24",
         "E25",
-        "E26"
+        "E26",
+        "E36"
       ],
       "source_targets": [
         "supabase/functions/",
@@ -1093,7 +1101,8 @@
         "E22",
         "E23",
         "E24",
-        "E26"
+        "E26",
+        "E36"
       ],
       "source_targets": [
         "supabase/operations/",
@@ -1382,17 +1391,16 @@
     "scope": "Source candidate incorporates pilot improvements through the exact staged observation 7500a74 and subsequent audit corrections in progress. Full provider, device, legal, operator and cutover acceptance remain unqualified."
   },
   "latest_hosted_observation": {
-    "source_sha": "af47194808e73c515d72e0e08e93de4d8ae7bfb6",
+    "source_sha": "f30cf94da5f3e88e8d9387122f61ee568f5fe822",
     "environment": "ACTV-Staging sandbox",
-    "observed_at": "2026-12-19T14:58:52Z",
+    "observed_at": "2026-12-20T06:23:56Z",
     "project_ref": "fwbvbppwixzbearrlsza",
-    "origin": "https://staging-pdv.actv.mx",
-    "ci_run": "https://github.com/jorgecantu276/actv-saas/actions/runs/50445269057",
-    "hosting_build": "01a28ca9-035c-7862-bcc1-fb2fa0d10c6a",
-    "migrations_observed": 96,
+    "origin": "https://staging.actv.mx",
+    "ci_run": "https://github.com/jorgecantu276/actv-saas/actions/runs/50589222139",
+    "hosting_build": "01a2921c-2d79-7558-8579-723e764d8da0",
+    "migrations_observed": 100,
     "evidence": [
-      "E27",
-      "E28"
+      "E36"
     ],
     "sales_paused": true,
     "production_qualified": false,
