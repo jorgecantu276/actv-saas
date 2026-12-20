@@ -1,5 +1,4 @@
 type Turnstile = {
-  ready: (callback: () => void) => void;
   render: (container: HTMLElement, options: Record<string, unknown>) => string;
   execute: (widget: string) => void;
   remove: (widget: string) => void;
@@ -9,7 +8,8 @@ const api = () => (window as Window & { turnstile?: Turnstile }).turnstile;
 
 function loadTurnstile(): Promise<Turnstile> {
   if (loadingScript) return loadingScript;
-  if (api()) return new Promise(resolve => api()!.ready(() => resolve(api()!)));
+  const existing = api();
+  if (existing) return Promise.resolve(existing);
   if (!loadingScript) {
     loadingScript = new Promise<Turnstile>((resolve, reject) => {
       const script = document.createElement('script');
@@ -17,7 +17,7 @@ function loadTurnstile(): Promise<Turnstile> {
       script.async = true;
       const fail = () => { clearTimeout(timer); script.remove(); reject(Error('Security verification unavailable')); };
       const timer = setTimeout(fail, 15000);
-      script.onload = () => { const client = api(); if (client) client.ready(() => { clearTimeout(timer); resolve(client); }); else fail(); };
+      script.onload = () => { const client = api(); if (client) { clearTimeout(timer); resolve(client); } else fail(); };
       script.onerror = fail;
       document.head.append(script);
     }).catch(error => { loadingScript = undefined; throw error; });
