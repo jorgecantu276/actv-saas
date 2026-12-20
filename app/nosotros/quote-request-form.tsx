@@ -69,7 +69,7 @@ export function QuoteRequestForm() {
         <button type="submit" data-actv-command="primary">{pending ? 'Enviando…' : 'Enviar solicitud'} <ArrowRight size={17} aria-hidden="true" /></button>
       </div>
     </fieldset>
-    <div ref={challenge} aria-label="Verificación de seguridad" />
+    <div ref={challenge} role="group" aria-label="Verificación de seguridad" />
     <noscript><p className={styles.quoteFeedback}>Habilita JavaScript para enviar tu solicitud de cotización.</p></noscript>
     {notice && <p role="status" className={styles.quoteFeedback}>{notice}</p>}
     {error && <p role="alert" className={styles.quoteFeedback}>{error}</p>}

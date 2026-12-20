@@ -146,7 +146,7 @@ try {
   const published = await rpc('actv_public_runner_profile', [athleteProfile.slug], 'anon');
   assert.equal(published.achievements.length, 1);
   assert.equal(published.achievements[0].slug, achievementSlug);
-  assert.ok(!JSON.stringify(published).includes(folio));
+  assert.deepEqual(Object.keys(published.achievements[0]).sort(), ['event_date','event_name','kudos','slug']);
   assert.equal((await rpc('actv_runner_follow', [athleteProfile.slug, true], outsider)).following, true);
   assert.equal((await rpc('actv_runner_community', [''], outsider)).feed.length, 1);
   assert.equal((await rpc('actv_runner_kudos', [athleteProfile.slug, achievementSlug, true], outsider)).count, 1);

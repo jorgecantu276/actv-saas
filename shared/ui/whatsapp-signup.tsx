@@ -90,7 +90,7 @@ export function WhatsAppSignup() {
           </button>
         </div>
         </fieldset>
-        <div ref={challenge} aria-label="Verificación de seguridad" />
+        <div ref={challenge} role="group" aria-label="Verificación de seguridad" />
         {result?.success && <div className={styles.feedback} role="status">
           {result.messageHtml
             ? <div dangerouslySetInnerHTML={{ __html: result.messageHtml }} />

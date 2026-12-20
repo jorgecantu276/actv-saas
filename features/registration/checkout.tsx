@@ -769,7 +769,7 @@ export default function Checkout({ slug, initialRecovery = false }: { slug: stri
                       <span>{providerLabels[value]}</span>
                     </label>)}
                   </fieldset>}
-                  <div ref={challenge} aria-label="Verificación de seguridad" />
+                  <div ref={challenge} role="group" aria-label="Verificación de seguridad" />
                   {error && <p id={paymentErrorId} role="alert" tabIndex={-1} className={styles.error}>{error}</p>}
                   {needsRefresh && <button data-actv-command="text" type="button" className={styles.outline} onClick={refreshRace} disabled={loading}>Actualizar disponibilidad</button>}
                   {!needsRefresh && <button data-actv-command="primary" type="submit" className={styles.action} disabled={submitting || loading || participants.length > maxParticipants || (relaySize !== null && participants.length !== relaySize)}>
