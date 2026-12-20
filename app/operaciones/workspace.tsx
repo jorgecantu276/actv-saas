@@ -1,8 +1,8 @@
-import EventOperations from '@/components/EventOperations';
-import { operationsStationPath, operationsView, paymentLoginPath, paymentPath, paymentRouteId, paymentScope } from '@/lib/actv-payment-paths';
+import EventOperations from '@/features/event-operations/EventOperations';
+import { operationsStationPath, operationsView, paymentLoginPath, paymentPath, paymentRouteId, paymentScope } from '@/features/payments/actv-payment-paths';
 
 export async function OperationsWorkspace({ searchParams, station }: {
-  station?: import('@/lib/actv-payment-paths').OperationsWorkspaceView;
+  station?: import('@/features/payments/actv-payment-paths').OperationsWorkspaceView;
   searchParams: Promise<{ evento?: string | string[]; orden?: string | string[]; continuar?: string | string[]; vista?: string | string[]; volver?: string | string[] }>;
 }) {
   const params = await searchParams;

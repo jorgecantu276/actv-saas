@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { syntheticAdmission, verifyPublicAdmission } from '../../supabase/functions/_shared/public-admission.ts';
+
+test('admission cannot be bypassed by a hosted or live backend', () => {
+  assert.equal(syntheticAdmission('test', 'http://localhost:3000', 'http://127.0.0.1:54321'), true);
+  assert.equal(syntheticAdmission('test', 'http://localhost:3000', 'https://project.supabase.co'), false);
+  assert.equal(syntheticAdmission('live', 'http://localhost:3000', 'http://127.0.0.1:54321'), false);
+  assert.equal(syntheticAdmission('test', 'https://staging.actv.mx', 'https://project.supabase.co'), false);
+});
+
+test('admission checks provider response, action and hostname before atomically consuming the proof', async () => {
+  const seen = new Set();
+  const consume = async digest => {
+    assert.match(digest, /^[a-f0-9]{64}$/);
+    if (seen.has(digest)) return false;
+    seen.add(digest); return true;
+  };
+  const options = { secret: 'fixture-secret', token: 'fixture-token', origin: 'https://staging.actv.mx', action: 'checkout', consume };
+  const verified = { success: true, hostname: 'staging.actv.mx', action: 'checkout' };
+  const fetcher = result => async (url, request) => {
+    assert.equal(url, 'https://challenges.cloudflare.com/turnstile/v0/siteverify');
+    assert.equal(request.redirect, 'error');
+    return Response.json(result);
+  };
+  for (const response of [{...verified,success:false},{...verified,hostname:'other.invalid'},{...verified,action:'quote'}]) {
+    assert.equal(await verifyPublicAdmission({...options,fetcher:fetcher(response)}), 'challenge_required');
+  }
+  assert.equal(seen.size,0);
+  assert.equal(await verifyPublicAdmission({...options,fetcher:fetcher(verified)}),'verified');
+  assert.equal(await verifyPublicAdmission({...options,fetcher:fetcher(verified)}),'challenge_required');
+  assert.equal(await verifyPublicAdmission({...options,token:null,fetcher:fetcher(verified)}),'challenge_required');
+  assert.equal(await verifyPublicAdmission({...options,secret:undefined,fetcher:fetcher(verified)}),'challenge_unavailable');
+  assert.equal(await verifyPublicAdmission({...options,secret:'1x0000000000000000000000000000000AA',fetcher:fetcher(verified)}),'challenge_unavailable');
+  assert.equal(await verifyPublicAdmission({...options,fetcher:async()=>{throw Error('offline');}}),'challenge_unavailable');
+});

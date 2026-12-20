@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { accountReturnPath } from '@/lib/auth-recovery-path';
+import { accountReturnPath } from '@/shared/auth/auth-recovery-path';
 import RecoveryForm from './recovery-form';
 
 export const metadata: Metadata = {

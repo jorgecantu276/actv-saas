@@ -26,6 +26,11 @@ end $$;
 set local role anon;
 do $$ begin
   assert public.actv_public_capture_status()->>'allowed'='false';
+  assert not has_function_privilege(current_user,'public.actv_submit_quote_request(uuid,text,text,text,text,text,date,integer,text)','EXECUTE');
+end $$;
+reset role;
+set local role service_role;
+do $$ begin
   begin
     perform public.actv_submit_quote_request('a1730000-0000-4000-8000-000000000004','Cliente sintético','',
       'capture-quote@example.invalid','8685550100','Carrera sintética',current_date+30,20,'');
@@ -48,7 +53,7 @@ reset role;
 
 insert into auth.users(id,email,raw_user_meta_data,raw_app_meta_data) values
  ('a1730000-0000-4000-8000-000000000005','capture-permitted@example.invalid','{}','{}');
-set local role anon;
+set local role service_role;
 do $$ begin
   assert public.actv_submit_quote_request('a1730000-0000-4000-8000-000000000004','Cliente sintético','',
     'capture-quote@example.invalid','8685550100','Carrera sintética',current_date+30,20,'');
@@ -61,7 +66,7 @@ do $$ begin
   assert public.actv_public_capture_status()->>'allowed'='false';
 end $$;
 reset role;
-set local role anon;
+set local role service_role;
 do $$ begin
   assert public.actv_submit_quote_request('a1730000-0000-4000-8000-000000000004','Cliente sintético','',
     'capture-quote@example.invalid','8685550100','Carrera sintética',current_date+30,20,'');

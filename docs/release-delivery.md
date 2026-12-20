@@ -81,6 +81,8 @@ forward migration in the same transaction. It refuses changed or reordered
 applied history. The candidate's explicit function list is deployed with its
 existing authorization contracts. Excluded provider functions are not added.
 
+Public intake admission uses [Cloudflare Turnstile Siteverify](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/) for new unpaid checkout reservations, quotation submissions and WhatsApp signup. Create a separate managed widget for each reviewed hostname, with appearance set to interaction-only; supply `NEXT_PUBLIC_ACTV_TURNSTILE_SITE_KEY` and `ACTV_TURNSTILE_SECRET_KEY` in the matching Hostinger configuration and the same server secret in the matching Supabase Edge secret store. Keep the site key public and secret private. Use real target-bound widgets for hosted acceptance; local synthetic verification never calls Cloudflare. Verify missing, wrong-action, wrong-host, reused and successful proofs and original order recovery. The forward migration makes the quote submission RPC service-only, so keep intake paused during the backend/application transition until the new route is observed. Do not reopen intake if configuration is incomplete. Approval and privacy review of the external challenge are part of the existing G7/L1 acceptance.
+
 This prepares the application contract with new sales paused. It does not enroll
 Stripe or Mercado Pago sandbox credentials/webhooks, SMTP, reconciliation/cleanup schedules,
 external alerts or physical devices. The backend receipt states those remaining
@@ -188,7 +190,7 @@ main's history. The production environment must hold target-bound records:
 
 Before any production mutation, approval validation checks the exact staging
 release manifest, production bindings, complete applicable W6 scenario coverage,
-closed decisions/evidence, assigned owners, inventory, backup and recovery.
+closed decisions/evidence, assigned owners, inventory, backup and recovery. Applicable W6 scenarios must also be recorded as PASS in the readiness record, and every referenced owner role must be assigned.
 It also requires the retained WordPress HTTPS origin to be distinct from the
 new ACTV public and operations hosts (including the public alias and staging).
 The present production-target WordPress binding remains a cutover blocker until
@@ -200,7 +202,7 @@ W7's explicitly post-switch outcomes are not fabricated as predeployment passes.
 Production database/functions/jobs maintenance, coordinated old-writer shutdown,
 actual equipment/provider acceptance, sales reopening and first-shift acceptance
 remain the existing W6/W7 procedure. The app workflow does not migrate production
-or open sales. Deployment metadata does not establish transactional health.
+or open sales. Hostinger dry-run checks the verified package, target, file count and build settings before staging backend changes, and again before deployment submission. An instant app rollback still requires a compatible observed database/functions state. Deployment metadata does not establish transactional health.
 
 ## Recovery
 
@@ -232,3 +234,5 @@ references used: [Hostinger CLI](https://github.com/hostinger/api-cli/tree/v5.0.
 
 See [integration rules](integration-rules.md) for branch composition,
 provider contracts and evidence handoff.
+
+The read-only `ACTV read-only health monitor` workflow uses the existing health probe. Its manual target and expected SHA must match the running release. Configure the dedicated repository secret `ACTV_STAGING_HEALTH_TOKEN` or `ACTV_PRODUCTION_HEALTH_TOKEN` for its target; leave scheduled monitoring disabled until the responsible owner accepts notification delivery. Set `ACTV_MONITOR_TARGET`, `ACTV_MONITOR_EXPECTED_SHA` and `ACTV_MONITOR_ENABLED=true` to enable the 15-minute independent probe after review. It uses no deployment or provider credentials. Demonstrate an unhealthy or stale fixture reaches the named responder and records recovery; successful local checks are not hosted alert acceptance.

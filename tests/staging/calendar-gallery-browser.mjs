@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { readFile } from 'node:fs/promises';
-import { storyHref } from '../../lib/legacy-story-paths.mjs';
+import { storyHref } from '../../features/race-discovery/legacy-story-paths.mjs';
 
 const origin = 'http://127.0.0.1:18766';
 const api = 'http://127.0.0.1:18767';
@@ -128,7 +128,7 @@ async function galleryTest(viewport, reducedMotion) {
 }
 
 async function galleryArchiveSweep(viewport) {
-  const archive = JSON.parse(await readFile(new URL('../../app/inicio/legacy-editorial-snapshot.json', import.meta.url), 'utf8'));
+  const archive = JSON.parse(await readFile(new URL('../../features/race-discovery/legacy-editorial-snapshot.json', import.meta.url), 'utf8'));
   const context = await contextFor(viewport, 'reduce');
   const results = [];
   try {

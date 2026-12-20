@@ -1,4 +1,4 @@
-import { renderProfileImage } from '../../render-profile';
+import { renderProfileImage } from '@/features/runner-account/render-profile';
 
 export const dynamic = 'force-dynamic';
 

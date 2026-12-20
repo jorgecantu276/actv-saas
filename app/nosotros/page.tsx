@@ -1,17 +1,17 @@
 import { Suspense } from 'react';
 import Image from 'next/image';
 import type { Metadata } from 'next';
-import { editorialMetadata } from '@/lib/public-discovery';
+import { editorialMetadata } from '@/features/race-discovery/public-discovery';
 import { ArrowDown, ArrowRight, ArrowUpRight } from 'lucide-react';
 import { load } from 'cheerio/slim';
-import { PublicSite } from '../_pagos/public-site';
-import { PublishedCopy } from '../_pagos/published-copy';
-import { EditorialCover } from '../_pagos/editorial-cover';
-import { PassageHeading, PassagePhoto } from '../_pagos/editorial-passage';
-import { aboutPhotos, actvPhotography } from '../_pagos/race-photography';
-import { loadEditorial, type PublishedEditorial } from '../inicio/load-editorial';
-import { wordpressPaths, wordpressSite } from '../inicio/wordpress-content';
-import layout from '../_pagos/public-site.module.css';
+import { PublicSite } from '../../shared/ui/public-site';
+import { PublishedCopy } from '../../shared/ui/published-copy';
+import { EditorialCover } from '../../shared/ui/editorial-cover';
+import { PassageHeading, PassagePhoto } from '../../shared/ui/editorial-passage';
+import { aboutPhotos, actvPhotography } from '../../features/race-discovery/race-photography';
+import { loadEditorial, type PublishedEditorial } from '../../features/race-discovery/load-editorial';
+import { wordpressPaths, wordpressSite } from '../../features/race-discovery/wordpress-content';
+import layout from '../../shared/ui/public-site.module.css';
 import { QuoteRequestForm } from './quote-request-form';
 import styles from './about.module.css';
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import Link from '@/components/RouteLink';
+import Link from '@/shared/ui/RouteLink';
 import { ArrowUpRight, Search } from 'lucide-react';
 import styles from './events.module.css';
 

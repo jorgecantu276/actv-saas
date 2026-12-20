@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { PublicSite } from '@/app/_pagos/public-site';
-import { getRunnerProfile } from './profile-data';
-import styles from './profile.module.css';
-import { RunnerPortfolio } from './runner-portfolio';
+import { PublicSite } from '@/shared/ui/public-site';
+import { getRunnerProfile } from '@/features/runner-account/profile-data';
+import styles from '@/features/runner-account/profile.module.css';
+import { RunnerPortfolio } from '@/features/runner-account/runner-portfolio';
 
 export const dynamic = 'force-dynamic';
 

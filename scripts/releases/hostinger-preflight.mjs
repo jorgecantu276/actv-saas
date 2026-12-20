@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { validateTarget } from './contract.mjs';
-import { parseAppEnvironment, verifyAppEnvironment } from './hostinger.mjs';
+import { digest, identityFor, validateTarget } from './contract.mjs';
+import { parseAppEnvironment, readHostingPlan, verifyAppEnvironment } from './hostinger.mjs';
+import { verifyPayload } from './payload.mjs';
 
 export function checkStagingHostingAccess(target, {
   executable = 'hostinger', environment = process.env, runCommand = execFileSync,
@@ -25,6 +26,17 @@ export function checkStagingHostingAccess(target, {
   if (!Array.isArray(inventory?.data)) throw Error('Hostinger returned an unexpected staging build inventory');
 }
 
+export function preflightHostingPackage(packageDirectory, target, options = {}) {
+  validateTarget(target);
+  if (target.environment !== 'staging') throw Error('Package preflight requires the reviewed staging target');
+  const manifest = JSON.parse(readFileSync(join(packageDirectory, 'release-manifest.json'), 'utf8'));
+  const receipt = JSON.parse(readFileSync(join(packageDirectory, 'package-receipt.json'), 'utf8'));
+  if (digest(manifest.target) !== digest(target) || receipt.manifestSha256 !== digest(manifest) ||
+      digest(receipt.identity) !== digest(identityFor(manifest))) throw Error('Preflight package does not match the reviewed staging target');
+  verifyPayload(join(packageDirectory, 'source'), manifest);
+  return readHostingPlan(packageDirectory, manifest, options);
+}
+
 export async function preflightStagingDeployment(target, {
   environment = process.env, runCommand = execFileSync, fetcher = fetch,
 } = {}) {
@@ -35,10 +47,11 @@ export async function preflightStagingDeployment(target, {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    if (process.argv.length !== 3) throw Error('Expected the reviewed staging target JSON path');
+    if (process.argv.length !== 4) throw Error('Expected the reviewed staging target JSON path and prepared package directory');
     const target = JSON.parse(readFileSync(process.argv[2], 'utf8'));
     await preflightStagingDeployment(target);
-    console.log('Staging build inventory, application configuration and Supabase Auth access verified');
+    const plan = preflightHostingPackage(resolve(process.argv[3]), target);
+    console.log(JSON.stringify({ status: 'staging_preflight_passed', plan }));
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

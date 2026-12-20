@@ -1,17 +1,17 @@
-import Link from '@/components/RouteLink';
+import Link from '@/shared/ui/RouteLink';
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { ArrowLeft, ArrowRight, ArrowUpRight } from 'lucide-react';
-import { PublicSite, raceDate } from '../../_pagos/public-site';
-import { legacyRaceCoverage, legacyRacePages, storyHref, wordpressSite } from '../../inicio/wordpress-content';
-import { loadEditorial } from '../../inicio/load-editorial';
-import { PublishedCopy } from '../../_pagos/published-copy';
-import { EditorialClose } from '../../_pagos/editorial-passage';
-import { RaceDetailPhoto, RaceHeading } from './race-heading';
-import layout from '../../_pagos/public-site.module.css';
-import styles from '../../_pagos/race-journey.module.css';
-import Checkout from './checkout';
-import { loadPublicRaces } from '../../_pagos/public-races';
+import { PublicSite, raceDate } from '../../../shared/ui/public-site';
+import { legacyRaceCoverage, legacyRacePages, storyHref, wordpressSite } from '../../../features/race-discovery/wordpress-content';
+import { loadEditorial } from '../../../features/race-discovery/load-editorial';
+import { PublishedCopy } from '../../../shared/ui/published-copy';
+import { EditorialClose } from '../../../shared/ui/editorial-passage';
+import { RaceDetailPhoto, RaceHeading } from '../../../features/registration/race-heading';
+import layout from '../../../shared/ui/public-site.module.css';
+import styles from '../../../features/race-discovery/race-journey.module.css';
+import Checkout from '../../../features/registration/checkout';
+import { loadPublicRaces } from '../../../features/race-discovery/public-races';
 
 export async function generateMetadata({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ pago?: string }> }): Promise<Metadata> {
   const { slug } = await params;

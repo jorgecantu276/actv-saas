@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { createClient } from '@supabase/supabase-js';
 import { verifyBaselineParity } from '../tests/staging/baseline-parity.mjs';
-import { assertLocalDockerEndpoint, ensureOwnedLoopbackBindings } from './staging-bindings.mjs';
+import { normalizeDatabaseTypes, verifyDatabaseTypes, verifySchemaIndex } from './verification/schema.mjs';
+import { assertLocalDockerEndpoint, ensureOwnedLoopbackBindings } from './verification/staging-bindings.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const cli = join(root, 'node_modules/supabase/dist/supabase.js');
@@ -133,7 +134,7 @@ async function waitForRestSchema(context, identity) {
     '; authenticated ('+authenticated.diagnostic+'): '+authenticated.absent.join(', '));
 }
 
-async function schemaFingerprint(db) {
+async function schemaFingerprint(db, inventoryPath) {
   const { rows } = await db.query(`select jsonb_build_object(
     'tables',(select jsonb_agg(jsonb_build_object('schema',n.nspname,'table',c.relname,'rls',c.relrowsecurity,
       'columns',(select jsonb_agg(jsonb_build_object('name',a.attname,'type',format_type(a.atttypid,a.atttypmod),
@@ -150,7 +151,9 @@ async function schemaFingerprint(db) {
       'roles',roles,'command',cmd,'using',qual,'check',with_check) order by schemaname,tablename,policyname)
       from pg_policies where schemaname in ('public','actv_payments','storage'))
     ) as structure`);
-  return hash(JSON.stringify(canonical(rows[0].structure)));
+  const structure = canonical(rows[0].structure);
+  if (inventoryPath) writeFileSync(inventoryPath, JSON.stringify(structure, null, 2) + '\n');
+  return hash(JSON.stringify(structure));
 }
 
 async function applyLegacyBaseline(db, adminDb, catalog) {
@@ -250,20 +253,23 @@ async function resetApplicationOnly(db, adminDb, catalog, status, platformBaseli
     objects: ['actv_evidence_read','actv_evidence_upload','actv_evidence_guard','actv_evidence_no_update',
       'actv_evidence_no_delete','actv_evidence_anon_guard','calendar_flyer_read','calendar_flyer_upload',
       'calendar_flyer_remove','calendar_flyer_read_guard','calendar_flyer_upload_guard',
-      'calendar_flyer_remove_guard','calendar_flyer_no_replace'],
-    buckets: ['actv_private_bucket_insert_guard','actv_private_bucket_update_guard','actv_private_bucket_delete_guard'],
+      'calendar_flyer_remove_guard','calendar_flyer_no_replace','actv_runner_photo_owner','actv_runner_photo_guard'],
+    buckets: ['actv_private_bucket_insert_guard','actv_private_bucket_update_guard','actv_private_bucket_delete_guard',
+      'actv_runner_photo_bucket_insert','actv_runner_photo_bucket_update','actv_runner_photo_bucket_delete'],
   };
   for (const [table, policies] of Object.entries(candidateStoragePolicies)) {
     for (const policy of policies) await db.query(`drop policy if exists ${policy} on storage.${table}`);
   }
-  // Migration 151 creates this empty bucket. Use the actual owned local
-  // Storage service to delete it with its managed protection trigger intact.
+  // Remove only empty buckets installed by the candidate in this owned clean
+  // local phase. The managed Storage protection trigger remains intact.
   assertLoopback(status.API_URL, 'Storage API');
   const storageAdmin = createClient(status.API_URL, status.SERVICE_ROLE_KEY,
     { auth: { persistSession: false, autoRefreshToken: false } });
-  const removed = await storageAdmin.storage.deleteBucket('calendar-flyers');
-  assert.equal(removed.error, null, 'Remove the clean-phase empty calendar bucket through local Storage');
-  assert.equal((await db.query("select 1 from storage.buckets where id='calendar-flyers'")).rowCount, 0);
+  for (const id of ['calendar-flyers', 'actv-runner-photos']) {
+    const removed = await storageAdmin.storage.deleteBucket(id);
+    assert.equal(removed.error, null, 'Remove clean-phase empty bucket ' + id + ' through local Storage');
+    assert.equal((await db.query('select 1 from storage.buckets where id=$1', [id])).rowCount, 0);
+  }
   // Migration 159 enables bucket RLS when the installed baseline has it off.
   // Restore that captured local platform flag if the clean phase changed it.
   const legacyBucketRls = platformBaseline.storageRls.find(row => row.table === 'buckets').rls;
@@ -365,7 +371,7 @@ export async function runFullStaging() {
     assert.equal(adoptionBaseline.actualApplicationFingerprintSha256, evidence.baseline.parity.actualApplicationFingerprintSha256);
     assert.deepEqual(await platformResetFingerprint(db), platformBaseline, 'Clean reset restores global defaults and managed Storage state');
     evidence.baseline.managedPlatformResetRestored = true;
-    const { seedLegacyState, verifyStaffLifecycle } = await import('../tests/staging/staff-contracts.mjs');
+    const { seedLegacyState, verifyStaffLifecycle } = await import('../tests/staff-access/staff-contracts.mjs');
     const context = { db, apiUrl: status.API_URL, anonKey: status.ANON_KEY, serviceKey: status.SERVICE_ROLE_KEY, mailUrl: 'http://127.0.0.1:'+mailPort, browserPort };
     console.log('[full-staging] Retained-data adoption and actual Auth/Storage lifecycle contracts');
     const retained = await seedLegacyState(context);
@@ -373,23 +379,33 @@ export async function runFullStaging() {
     // REST has to observe the newly installed RPCs and grants before API tests.
     await db.query("notify pgrst, 'reload schema'");
     await waitForRestSchema(context, retained.manager);
-    const adoptionFingerprint = await schemaFingerprint(db);
+    mkdirSync(join(root, '.verification'), { recursive: true });
+    const effectiveSchemaPath = join(root, '.verification/effective-schema.json');
+    const adoptionFingerprint = await schemaFingerprint(db, effectiveSchemaPath);
+    evidence.effectiveSchemaSha256 = hash(readFileSync(effectiveSchemaPath));
+    const generatedTypes = await localCli(contextDirectory, projectId, ['gen', 'types', '--schema', 'public'], 'database-types', 120000);
+    assert(generatedTypes.includes('export type Database'), 'Supabase did not produce TypeScript database contracts');
+    const typesPath = join(root, '.verification/database.types.ts');
+    writeFileSync(typesPath, normalizeDatabaseTypes(generatedTypes));
+    evidence.databaseTypesSha256 = hash(readFileSync(typesPath));
+    verifySchemaIndex(JSON.parse(readFileSync(effectiveSchemaPath, 'utf8')));
+    verifyDatabaseTypes(generatedTypes);
     assert.equal(adoptionFingerprint, cleanFingerprint, 'Clean/adoption schema results must match');
     assert.equal((await db.query('select paused from actv_payments.sales_control')).rows[0].paused, true);
     await db.query('update actv_payments.sales_control set paused=false');
     for (const [name, modulePath, entry] of [
       ['direct_privacy_capture', '../tests/staging/privacy-capture-contracts.mjs', 'verifyPrivacyCaptureContracts'],
       ['auth_email_delivery', '../tests/staging/auth-mail-contracts.mjs','verifyAuthMailContracts'],
-      ['private_evidence_and_cleanup', '../tests/staging/evidence-contracts.mjs', 'verifyEvidenceContracts'],
-      ['shared_sale_receipts', '../tests/staging/receipt-contracts.mjs', 'verifyReceiptContracts'],
-      ['sales_pause_and_recovery', '../tests/staging/sales-contracts.mjs', 'verifySalesContracts'],
-      ['registration_snapshots_and_corrections', '../tests/staging/registration-contracts.mjs', 'verifyRegistrationContracts'],
-      ['unified_event_operations', '../tests/staging/operations-contracts.mjs', 'verifyOperationsContracts'],
-      ['bounded_club_operations', '../tests/staging/club-contracts.mjs', 'verifyClubContracts'],
-      ['verified_participant_linking', '../tests/staging/linking-contracts.mjs', 'verifyLinkingContracts'],
-      ['participant_refunds', '../tests/staging/refund-contracts.mjs', 'verifyRefundContracts'],
-      ['event_cancellation_and_attendance_history', '../tests/staging/lifecycle-contracts.mjs', 'verifyLifecycleContracts'],
-      ['browser_event_operations', '../tests/staging/operations-browser.mjs', 'verifyOperationsBrowser'],
+      ['private_evidence_and_cleanup', '../tests/kit-handover/evidence-contracts.mjs', 'verifyEvidenceContracts'],
+      ['shared_sale_receipts', '../tests/point-of-sale/receipt-contracts.mjs', 'verifyReceiptContracts'],
+      ['sales_pause_and_recovery', '../tests/point-of-sale/sales-contracts.mjs', 'verifySalesContracts'],
+      ['registration_snapshots_and_corrections', '../tests/registration/registration-contracts.mjs', 'verifyRegistrationContracts'],
+      ['unified_event_operations', '../tests/event-operations/operations-contracts.mjs', 'verifyOperationsContracts'],
+      ['bounded_club_operations', '../tests/event-operations/club-contracts.mjs', 'verifyClubContracts'],
+      ['verified_participant_linking', '../tests/registration/linking-contracts.mjs', 'verifyLinkingContracts'],
+      ['participant_refunds', '../tests/payments/refund-contracts.mjs', 'verifyRefundContracts'],
+      ['event_cancellation_and_attendance_history', '../tests/event-operations/lifecycle-contracts.mjs', 'verifyLifecycleContracts'],
+      ['browser_event_operations', '../tests/event-operations/operations-browser.mjs', 'verifyOperationsBrowser'],
     ]) {
       console.log('[full-staging] ' + name);
       const suite = await import(modulePath);
@@ -429,10 +445,14 @@ export async function runFullStaging() {
     }
     const contracts = await verifyStaffLifecycle(context, retained);
     evidence.phases.push({ name: 'retained_state_adoption_and_staff', status: 'passed', schemaFingerprintSha256: adoptionFingerprint, contracts });
-    const stagingContracts = readdirSync(join(root, 'tests/staging'), { withFileTypes: true })
-      .filter(entry => entry.isFile() && /\.(?:mjs|ts|sql|json|toml)$/.test(entry.name))
-      .map(entry => `tests/staging/${entry.name}`).sort();
-    evidence.inputs = ['scripts/full-staging.mjs', 'scripts/staging-bindings.mjs', 'package.json', 'package-lock.json',
+    const testInputs = directory => readdirSync(join(root, directory), { withFileTypes: true })
+      .flatMap(entry => {
+        const path = directory + '/' + entry.name;
+        return entry.isDirectory() ? testInputs(path)
+          : /\.(?:mjs|ts|sql|json|toml)$/.test(entry.name) ? [path] : [];
+      });
+    const stagingContracts = testInputs('tests').sort();
+    evidence.inputs = ['scripts/full-staging.mjs', 'scripts/verification/staging-bindings.mjs', 'package.json', 'package-lock.json',
       ...stagingContracts, ...migrations.map(name => 'supabase/migrations/' + name)]
       .map(path => ({ path, sha256: hash(readFileSync(join(root, path))) }));
     evidence.status = 'passed';

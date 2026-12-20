@@ -1,12 +1,13 @@
 import { body, buyerEmail, db, field, handler, HttpError, liveMode, rpc, uuid } from '../_shared/http.ts';
+import { syntheticAdmission, verifyPublicAdmission } from '../_shared/public-admission.ts';
 import {
   mercadoPagoEnabled,
   startMercadoPagoCheckout,
   syncMercadoPagoCheckout,
-} from '../_shared/mercado-pago-checkout.ts';
-import { mercadoPagoAvailableForEvent, readMercadoPagoDirect } from '../_shared/mercado-pago-direct.ts';
-import { handleMercadoPagoDirect } from '../_shared/mercado-pago-actions.ts';
-import { handleStripeElements } from '../_shared/stripe-elements-actions.ts';
+} from '../_shared/payments/mercado-pago/mercado-pago-checkout.ts';
+import { mercadoPagoAvailableForEvent, readMercadoPagoDirect } from '../_shared/payments/mercado-pago/mercado-pago-direct.ts';
+import { handleMercadoPagoDirect } from '../_shared/payments/mercado-pago/mercado-pago-actions.ts';
+import { handleStripeElements } from '../_shared/payments/stripe/stripe-elements-actions.ts';
 import {
   checkoutReservationFailure,
   createOrder,
@@ -15,7 +16,7 @@ import {
   orderResult,
   parseItems,
   providerContext,
-} from '../_shared/orders.ts';
+} from '../_shared/registration/orders.ts';
 import {
   attachProvider,
   createCheckoutSession,
@@ -28,7 +29,7 @@ import {
   stripeRedirect,
   syncCheckout,
   syncElementsIntent,
-} from '../_shared/stripe.ts';
+} from '../_shared/payments/stripe/stripe.ts';
 
 interface Catalog {
   event_id: string;
@@ -127,6 +128,13 @@ async function onlineStatus(order: Order, checkoutUrl?: string, includeReceipt =
 
 export const checkoutHandler = handler('actv-checkout', async (request) => {
   const input = await body(request);
+  if (['start', 'reserve_elements', 'reserve_mp'].includes(String(input.action)) &&
+      !syntheticAdmission(Deno.env.get('ACTV_STRIPE_MODE'), Deno.env.get('ACTV_APP_URL'), Deno.env.get('SUPABASE_URL'))) {
+    const admission = await verifyPublicAdmission({ token: input.challengeToken, secret: Deno.env.get('ACTV_TURNSTILE_SECRET_KEY'),
+      origin: Deno.env.get('ACTV_APP_URL'), action: 'checkout',
+      consume: digest => rpc<boolean>('actv_consume_public_admission', { p_digest: digest }) });
+    if (admission !== 'verified') throw new HttpError(admission === 'challenge_required' ? 403 : 503, admission);
+  }
   if (input.action === 'event') {
     const slug = field(input.slug, 160);
     const mode = liveMode();

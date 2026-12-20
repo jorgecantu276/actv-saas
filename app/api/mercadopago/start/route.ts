@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { mercadoPagoAppOrigin } from '../../../../lib/mercado-pago-app-origin';
+import { BodyTooLarge, boundedJson } from '@/shared/http/bounded-json';
+import { mercadoPagoAppOrigin } from '../../../../features/payments/mercado-pago-app-origin';
 
 export const dynamic = 'force-dynamic';
 export async function POST(request: Request) {
@@ -7,7 +8,12 @@ export async function POST(request: Request) {
   if (!appOrigin) return new Response(null, { status: 503 });
   if (request.headers.get('origin') !== appOrigin) return new Response(null, { status: 403 });
   const authorization = request.headers.get('authorization');
-  const input = await request.json().catch(() => null);
+  let input: { eventId?: unknown } | null;
+  try {
+    input = await boundedJson(request, 4096) as typeof input;
+  } catch (error) {
+    return new Response(null, { status: error instanceof BodyTooLarge ? 413 : 400 });
+  }
   if (!authorization?.match(/^Bearer\s+\S+$/i) || typeof input?.eventId !== 'string' ||
     !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(input.eventId)) return new Response(null, { status: 400 });
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL;

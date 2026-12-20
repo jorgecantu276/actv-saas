@@ -1,7 +1,7 @@
 import { handler, HttpError, liveMode, matchesWorkerSecret, rpc } from '../_shared/http.ts';
-import { reconcileMercadoPagoDirect } from '../_shared/mercado-pago-direct.ts';
+import { reconcileMercadoPagoDirect } from '../_shared/payments/mercado-pago/mercado-pago-direct.ts';
 
-import { reconcileMercadoPagoChargeback } from '../_shared/mercado-pago-chargebacks.ts';
+import { reconcileMercadoPagoChargeback } from '../_shared/payments/mercado-pago/mercado-pago-chargebacks.ts';
 
 export const reconciliationHandler = handler('actv-mercadopago-reconcile', async (request) => {
   if (!await matchesWorkerSecret(request, 'x-actv-mp-reconcile-secret', 'ACTV_MP_RECONCILE_SECRET')) {

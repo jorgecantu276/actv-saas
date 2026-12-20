@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { mercadoPagoConnectHandler } from './index.ts';
-import { connectedMercadoPago, exchangeOAuthToken } from '../_shared/mercado-pago-oauth.ts';
-import { encryptOAuthSecret } from '../_shared/mercado-pago-oauth-crypto.ts';
-import { reserveMercadoPagoDirect } from '../_shared/mercado-pago-direct.ts';
+import { connectedMercadoPago, exchangeOAuthToken } from '../_shared/payments/mercado-pago/mercado-pago-oauth.ts';
+import { encryptOAuthSecret } from '../_shared/payments/mercado-pago/mercado-pago-oauth-crypto.ts';
+import { reserveMercadoPagoDirect } from '../_shared/payments/mercado-pago/mercado-pago-direct.ts';
 
 Deno.test('OAuth links one test organizer and refreshes its rotating token once', async () => {
   const organizer = '11111111-1111-4111-8111-111111111111';
@@ -170,7 +170,7 @@ Deno.test('only sandbox payment failures return sanitized provider diagnostics',
       error: 'bad_request', message: 'Invalid payer alice@example.invalid',
       cause: [{ code: 2034, description: 'Private payment token value123' }, { code: 'untrusted provider text' }],
     }, { status: 400 }));
-    const { requestMercadoPago, submitMercadoPagoSandboxPayment } = await import('../_shared/mercado-pago.ts');
+    const { requestMercadoPago, submitMercadoPagoSandboxPayment } = await import('../_shared/payments/mercado-pago/mercado-pago.ts');
     const { HttpError } = await import('../_shared/http.ts');
     for (const credential of ['TEST-sandbox', 'APP_USR-sandbox']) await assert.rejects(
       submitMercadoPagoSandboxPayment(credential, {}, 'fixture-attempt'), (error: unknown) => {

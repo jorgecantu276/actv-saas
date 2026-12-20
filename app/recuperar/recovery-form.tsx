@@ -3,14 +3,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import { ArrowRight } from 'lucide-react';
-import { useClientReady } from '@/lib/use-client-ready';
-import RouteLink from '@/components/RouteLink';
-import { ActvMasthead } from '../_pagos/actv-masthead';
-import { PublicSite } from '../_pagos/public-site';
-import { actvDisplay } from '../_pagos/public-type';
-import { RacePhoto } from '../_pagos/race-art';
-import { actvPhotography } from '../_pagos/race-photography';
-import styles from '../_pagos/account-entry.module.css';
+import { useClientReady } from '@/shared/ui/use-client-ready';
+import RouteLink from '@/shared/ui/RouteLink';
+import { ActvMasthead } from '../../shared/ui/actv-masthead';
+import { PublicSite } from '../../shared/ui/public-site';
+import { actvDisplay } from '../../shared/ui/public-type';
+import { RacePhoto } from '../../features/race-discovery/race-art';
+import { actvPhotography } from '../../features/race-discovery/race-photography';
+import styles from '../../shared/auth/account-entry.module.css';
 
 const invalidLink = 'Este enlace de recuperación ya no está disponible. Pide uno nuevo desde la página de acceso.';
 

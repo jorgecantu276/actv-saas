@@ -1,4 +1,4 @@
-import { renderProfileImage } from './render-profile';
+import { renderProfileImage } from '@/features/runner-account/render-profile';
 
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';

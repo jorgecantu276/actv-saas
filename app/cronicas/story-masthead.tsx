@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import layout from '../_pagos/public-site.module.css';
+import layout from '../../shared/ui/public-site.module.css';
 import styles from './story.module.css';
 
 export function StoryMasthead({ title, date, gallery = false, children }: { title: ReactNode; date?: ReactNode; gallery?: boolean; children: ReactNode }) {

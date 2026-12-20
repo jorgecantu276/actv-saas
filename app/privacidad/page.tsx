@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
-import { PublicSite } from '../_pagos/public-site';
-import layout from '../_pagos/public-site.module.css';
-import { loadPrivacyPolicy } from '@/lib/server-privacy-policy';
+import { PublicSite } from '../../shared/ui/public-site';
+import layout from '../../shared/ui/public-site.module.css';
+import { loadPrivacyPolicy } from '@/shared/auth/server-privacy-policy';
 import styles from './privacy.module.css';
 
 export const metadata: Metadata = { title: 'Privacidad y derechos ARCO | ACTV' };
@@ -23,6 +23,8 @@ async function PolicyContent() {
       <p>Puedes solicitar acceso, rectificación, cancelación u oposición al tratamiento de tus datos personales, o solicitar la revocación de un consentimiento, cuando corresponda.</p>
       <p>Escribe al contacto oficial indicando el derecho que deseas ejercer. El responsable te informará cómo acreditar tu identidad y tramitar tu solicitud por un medio adecuado.</p>
       <a data-actv-command="primary" href={'mailto:' + policy.arco_email + '?subject=' + encodeURIComponent('Solicitud de privacidad ACTV')}>Contactar al responsable</a>
+      <p>Si deseas cancelar tu cuenta de Mi ACTV, solicita su cierre al responsable de privacidad. El equipo verificará tu identidad y te indicará el proceso aplicable a tus datos y comprobantes.</p>
+      <a href={'mailto:' + policy.arco_email + '?subject=' + encodeURIComponent('Solicitud de cancelación de cuenta Mi ACTV')}>Solicitar cierre de cuenta</a>
     </section>
   </> : <section className={styles.pending} role="status">
     <h2>{unavailable ? 'Aviso temporalmente no disponible' : 'Aviso pendiente de publicación'}</h2>

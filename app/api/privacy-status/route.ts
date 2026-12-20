@@ -1,4 +1,4 @@
-import { publicCaptureAllowed } from '@/lib/server-privacy-policy';
+import { publicCaptureAllowed } from '@/shared/auth/server-privacy-policy';
 
 export const dynamic = 'force-dynamic';
 

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Organizers from './organizers';
+import Organizers from '../../features/organizer-portal/organizers';
 
 export const metadata: Metadata = {
   title: 'Organizadores | ACTV', referrer: 'no-referrer', robots: { index: false, follow: false },

@@ -1,13 +1,13 @@
 import Image from 'next/image';
-import Link from '@/components/RouteLink';
+import Link from '@/shared/ui/RouteLink';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { ArrowUpRight } from 'lucide-react';
-import { PublicSite, raceDate } from '../../_pagos/public-site';
-import layout from '../../_pagos/public-site.module.css';
-import styles from '../achievement.module.css';
-import { getAchievement } from './achievement-data';
-import { DownloadAchievement, ShareAchievement } from './share-achievement';
+import { PublicSite, raceDate } from '../../../shared/ui/public-site';
+import layout from '../../../shared/ui/public-site.module.css';
+import styles from '../../../features/runner-account/achievement.module.css';
+import { getAchievement } from '../../../features/runner-account/achievement-data';
+import { DownloadAchievement, ShareAchievement } from '../../../features/runner-account/share-achievement';
 
 export const dynamic = 'force-dynamic';
 

@@ -1,17 +1,17 @@
 import Image from 'next/image';
-import Link from '@/components/RouteLink';
+import Link from '@/shared/ui/RouteLink';
 import type { Metadata } from 'next';
-import { editorialMetadata } from '@/lib/public-discovery';
+import { editorialMetadata } from '@/features/race-discovery/public-discovery';
 import { Suspense } from 'react';
 import { ArrowDown, ArrowRight, ArrowUpRight } from 'lucide-react';
-import { PublicSite, raceDate } from '../_pagos/public-site';
-import { actvPhotography } from '../_pagos/race-photography';
-import { HomeHero } from './home-hero';
-import { loadHomeSchedule } from './home-schedule';
-import { openRegistrationOptions, registrationOptionLabel } from '../carreras/community-calendar';
-import { additionalRaceArticles, eventProducts, raceArchive, storyHref } from './wordpress-content';
-import layout from '../_pagos/public-site.module.css';
-import styles from './home.module.css';
+import { PublicSite, raceDate } from '../../shared/ui/public-site';
+import { actvPhotography } from '../../features/race-discovery/race-photography';
+import { HomeHero } from '../../features/race-discovery/home-hero';
+import { loadHomeSchedule } from '../../features/race-discovery/home-schedule';
+import { openRegistrationOptions, registrationOptionLabel } from '../../features/race-discovery/public-community-calendar';
+import { additionalRaceArticles, eventProducts, raceArchive, storyHref } from '../../features/race-discovery/wordpress-content';
+import layout from '../../shared/ui/public-site.module.css';
+import styles from '../../features/race-discovery/home.module.css';
 
 export const metadata: Metadata = editorialMetadata('/inicio', 'ACTV | Carreras en Matamoros', 'Descubre carreras en Matamoros, compra tu folio y guarda tus asistencias en Mi ACTV.');
 export const dynamic = 'force-dynamic';

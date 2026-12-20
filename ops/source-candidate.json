@@ -2,7 +2,7 @@
   "version": "0.2.0-rc.5",
   "product": "ACTV",
   "kind": "source_candidate",
-  "sourceRef": "codex/actv-december-redesign-22",
+  "sourceRef": "codex/actv-maintainability-consolidation",
   "productionQualified": false,
   "supported": [
     "legacy staff workflows",
@@ -156,7 +156,8 @@
     "20261218019300_actv_create_race_draft_once.sql",
     "20261220000100_actv_runner_photos.sql",
     "20261220000200_actv_runner_social_profiles.sql",
-    "20261220000300_actv_runner_network.sql"
+    "20261220000300_actv_runner_network.sql",
+    "20261220019200_actv_public_admission.sql"
   ],
   "functions": [
     "actv-checkout",
@@ -179,6 +180,8 @@
     "ACTV_OPS_HEALTH_TOKEN",
     "ACTV_APP_URL",
     "ACTV_STRIPE_MODE",
+    "NEXT_PUBLIC_ACTV_TURNSTILE_SITE_KEY",
+    "ACTV_TURNSTILE_SECRET_KEY",
     "ACTV_STRIPE_SECRET_KEY",
     "ACTV_STRIPE_WEBHOOK_SECRET",
     "SUPABASE_URL",

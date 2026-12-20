@@ -1,4 +1,4 @@
-import { isPublicHost, publicOrigin } from '@/lib/public-discovery';
+import { isPublicHost, publicOrigin } from '@/features/race-discovery/public-discovery';
 
 export function GET(request: Request) {
   if (!isPublicHost(request.headers.get('host'))) return new Response(null, { status: 404 });

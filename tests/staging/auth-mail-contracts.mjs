@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createClient } from '@supabase/supabase-js';
-import { accountReturnPath, passwordRecoveryPath } from '../../lib/auth-recovery-path.ts';
+import { accountReturnPath, passwordRecoveryPath } from '../../shared/auth/auth-recovery-path.ts';
 
 const appOrigin = 'http://127.0.0.1:3000';
 

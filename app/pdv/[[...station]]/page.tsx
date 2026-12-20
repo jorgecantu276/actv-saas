@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { operationsViewFromPath } from '@/lib/actv-payment-paths';
+import { operationsViewFromPath } from '@/features/payments/actv-payment-paths';
 import { OperationsWorkspace } from '../../operaciones/workspace';
 import PaymentsPage from '../../pagos/page';
 

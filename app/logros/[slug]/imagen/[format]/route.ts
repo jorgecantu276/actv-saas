@@ -1,4 +1,4 @@
-import { renderAchievementImage } from '../../render-achievement';
+import { renderAchievementImage } from '@/features/runner-account/render-achievement';
 
 export const dynamic = 'force-dynamic';
 
