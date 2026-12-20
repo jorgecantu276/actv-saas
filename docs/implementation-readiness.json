@@ -338,7 +338,7 @@
       "id": "E44",
       "scope": "2026-12-20_experience_refinement_candidate",
       "reference": "Branch codex/actv-experience-refinement from a1dd12686bd726ca648adb4ed79040903aa7381a, incorporating PR #25 and the active security session's completed Turnstile work. Focused independent source review by the parallel ACTV maintainability session.",
-      "supports": "Editorial race photography and one purple homepage primary action, responsive community-first runner experience, club discovery and feed filtering, shareable achievement links, official ACTV recaps, mobile shortcuts, attendance by month and visible seasons, private athlete-entered distance marks. The additive personal-best migration was applied to clean and retained synthetic database schemas; regenerated effective inventory and public TypeScript contracts. Independent review found no blocking access concerns. Added cross-account, anonymous and direct-grant denial, validation, idempotent update/delete and account-deletion cascade SQL coverage. TypeScript, 88 unit cases, production-mode build and focused local synthetic browser checks passed; exact-head complete verification remains required. Personal bests remain private and separate from official timing. No hosted acceptance or deployment."
+      "supports": "Editorial race photography and one purple homepage primary action, responsive community-first runner experience, club discovery and activity from discoverable athletes sharing verified achievements, shareable achievement links, official ACTV recaps, mobile shortcuts, attendance by month and visible seasons, private athlete-entered distance marks. Additive schema changes ran through clean and retained synthetic migration inventory; regenerated the effective schema index and public TypeScript contracts. Independent review found no blocking access concerns, recommended a bounded club query and additional exercises; the query now uses indexed public affiliations and published personal entries, and the portal suite checks the 20-item cap, ordering, sharing, discoverability and blocking gates. Personal-best SQL coverage includes cross-account, anonymous and direct-grant denial, validation, update/delete and account-deletion cascade. TypeScript, 88 unit cases, production-mode build and focused local synthetic browser checks passed; exact-head complete verification remains required. Personal bests remain private and separate from official timing. No hosted acceptance or deployment."
     }
   ],
   "benchmark_method": {
@@ -1435,10 +1435,10 @@
   ],
   "source_consolidation": {
     "version": "0.2.0-rc.5",
-    "ref": "codex/actv-ux-audit-redesign",
+    "ref": "codex/actv-experience-refinement",
     "manifest": "ops/source-candidate.json",
     "verification_command": "npm run verify",
-    "scope": "Composed staged pilot, runner social and public UI redesign, plus maintainability and public-admission hardening from PR #15, into PR #16. Full provider, device, legal, operator and cutover acceptance remain unqualified."
+    "scope": "Experience refinement on the integrated runner social, public UI, maintainability and public-admission candidate, including PR #25 Turnstile loading correction. Private personal bests and discoverable club activity remain subject to exact-source verification. Full provider, device, legal, operator and cutover acceptance remain unqualified."
   },
   "latest_hosted_observation": {
     "source_sha": "f30cf94da5f3e88e8d9387122f61ee568f5fe822",

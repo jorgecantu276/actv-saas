@@ -776,6 +776,9 @@ isOneToOne: false
 "actv_runner_block":
 { Args: { "p_block": boolean,"p_slug": string }; Returns: Json
                            },
+"actv_runner_club_feed":
+{ Args: { "p_club": string }; Returns: Json
+                           },
 "actv_runner_community":
 { Args: { "p_query"?: string }; Returns: Json
                            },

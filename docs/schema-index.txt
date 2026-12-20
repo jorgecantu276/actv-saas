@@ -295,6 +295,7 @@ FUNCTION public.actv_resolve_cash_tender(p_order_id uuid, p_resolution text, p_a
 FUNCTION public.actv_resolve_prepared_cash_refund(p_request uuid, p_disbursed boolean, p_reason text) RETURNS jsonb
 FUNCTION public.actv_revoke_participant_invitation(p_request_id uuid, p_reason text) RETURNS jsonb
 FUNCTION public.actv_runner_block(p_slug text, p_block boolean) RETURNS jsonb
+FUNCTION public.actv_runner_club_feed(p_club text) RETURNS jsonb
 FUNCTION public.actv_runner_community(p_query text DEFAULT ''::text) RETURNS jsonb
 FUNCTION public.actv_runner_connection(p_slug text) RETURNS jsonb
 FUNCTION public.actv_runner_dashboard() RETURNS jsonb

@@ -147,6 +147,49 @@ try {
   assert.equal(published.achievements.length, 1);
   assert.equal(published.achievements[0].slug, achievementSlug);
   assert.deepEqual(Object.keys(published.achievements[0]).sort(), ['event_date','event_name','kudos','slug']);
+  await denied('actv_runner_club_feed', ['Synthetic club'], 'anon');
+  const clubFeed = await rpc('actv_runner_club_feed', ['synthetic CLUB'], outsider);
+  assert.equal(clubFeed.length, 1);
+  assert.equal(clubFeed[0].achievement_slug, achievementSlug);
+  assert.deepEqual(Object.keys(clubFeed[0]).sort(), ['achievement_slug','club_name','display_name','event_date','event_name','kudos','liked','photo_jpeg','slug']);
+  assert.deepEqual(await rpc('actv_runner_club_feed', ['Synthetic'], outsider), []);
+  assert.deepEqual(await rpc('actv_runner_club_feed', ['Synthetic club'], unverified), []);
+  await rpc('actv_save_runner_network_profile', ['Verified runner','',true,true,null,'Synthetic club','Next 5K',false,'salida'], runner);
+  assert.deepEqual(await rpc('actv_runner_club_feed', ['Synthetic club'], outsider), []);
+  await rpc('actv_save_runner_network_profile', ['Verified runner','',true,false,null,'Synthetic club','Next 5K',true,'salida'], runner);
+  assert.deepEqual(await rpc('actv_runner_club_feed', ['Synthetic club'], outsider), []);
+  await rpc('actv_save_runner_network_profile', socialArgs('Verified runner'), runner);
+  // Seed a disposable larger club using already issued synthetic registrations.
+  // Roll it back so the attendee, finance and capacity contracts below see
+  // exactly their original state.
+  const clubClient = await db.connect();
+  try {
+    await clubClient.query('begin');
+    const entries = (await clubClient.query(`
+      select r.id,r.evento_id,gen_random_uuid() as user_id
+      from public.inscripciones r join actv_payments.events e on e.event_id=r.evento_id
+      where r.folio_asignado is not null and not exists(select 1 from actv_payments.runner_entries own where own.registration_id=r.id)
+      order by r.id limit 21`)).rows;
+    assert.equal(entries.length,21);
+    for (const [index,entry] of entries.entries()) {
+      await clubClient.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())',
+        [entry.user_id,'club-feed-'+index+'-'+suffix+'@example.invalid']);
+      await clubClient.query(`insert into actv_payments.runner_social_profiles(user_id,display_name,public_slug,share_achievements,club_name,discoverable)
+        values($1,$2,replace(gen_random_uuid()::text,'-',''),true,'Synthetic bounded club',true)`,[entry.user_id,'Club athlete '+index]);
+      await clubClient.query(`insert into actv_payments.runner_entries(registration_id,event_id,user_id,achievement_slug)
+        values($1,$2,$3,replace(gen_random_uuid()::text,'-',''))`,[entry.id,entry.evento_id,entry.user_id]);
+      await clubClient.query(`insert into actv_payments.attendance_state(registration_id,present) values($1,true)
+        on conflict(registration_id) do update set present=true`,[entry.id]);
+    }
+    await clubClient.query('set local role authenticated');
+    await clubClient.query("select set_config('request.jwt.claim.sub',$1,true)", [outsider]);
+    const capped = (await clubClient.query("select public.actv_runner_club_feed('Synthetic bounded club') as value")).rows[0].value;
+    assert.equal(capped.length,20);
+    assert.deepEqual(capped.map(item => [item.event_date,item.achievement_slug]),capped.map(item => [item.event_date,item.achievement_slug]).sort((a,b) => b[0].localeCompare(a[0])||a[1].localeCompare(b[1])));
+  } finally {
+    await clubClient.query('rollback');
+    clubClient.release();
+  }
   assert.equal((await rpc('actv_runner_follow', [athleteProfile.slug, true], outsider)).following, true);
   assert.equal((await rpc('actv_runner_community', [''], outsider)).feed.length, 1);
   assert.equal((await rpc('actv_runner_kudos', [athleteProfile.slug, achievementSlug, true], outsider)).count, 1);
@@ -155,11 +198,13 @@ try {
   await denied('actv_runner_follow', [athleteProfile.slug, true], outsider);
   await denied('actv_runner_kudos', [athleteProfile.slug, achievementSlug, true], outsider);
   assert.equal((await rpc('actv_runner_community', [''], outsider)).feed.length, 0);
+  assert.deepEqual(await rpc('actv_runner_club_feed', ['Synthetic club'], outsider), []);
   await rpc('actv_runner_block', [socialOutsider.slug, false], runner);
   await rpc('actv_save_runner_network_profile', ['Verified runner','',false,false,null,'','',false,'salida'], runner);
   assert.equal(await rpc('actv_public_runner_profile', [athleteProfile.slug], 'anon'), null);
+  assert.deepEqual(await rpc('actv_runner_club_feed', ['Synthetic club'], outsider), []);
   assert.equal(await rpc('actv_unpublish_achievement', [race.event_id, folio], runner), true);
-  assertions += 11;
+  assertions += 24;
 
   // The attended participant is refunded, while the two companions retain
   // their folios. Provider replay and a subsequent dispute must not erase history.

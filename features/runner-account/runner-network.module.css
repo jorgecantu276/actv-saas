@@ -68,5 +68,11 @@
 .recapLink span { display: grid; gap: .35rem; min-width: 0; }
 .recapLink time { color: #555; font-size: .76rem; }
 .recapLink strong { font-size: .92rem; overflow-wrap: anywhere; }
+.clubFeedTitle { overflow-wrap: anywhere; font-size: 1.35rem; font-weight: 800; }
+.clubDiscovery .search { flex-wrap: nowrap; }
+.clubDiscovery .search input { flex: 1; }
+.clubDiscovery .search button { background: #202022; color: white; }
+@media(max-width: 480px) { .tabs { gap: .65rem; } .tabs button { font-size: .78rem; } }
+@media(max-width: 350px) { .tabs { gap: .4rem; flex-wrap: wrap; } }
 @media(max-width: 350px) { .recapLink { grid-template-columns: 80px minmax(0,1fr) auto; gap: .5rem; } }
 @media(prefers-reduced-motion:no-preference) { .feedCard { animation: network-arrive 300ms ease-out both; } .kudosButton { transition: background-color 160ms ease, color 160ms ease; } .kudosButton:active svg { scale: 1.18; } }
