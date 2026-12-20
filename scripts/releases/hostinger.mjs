@@ -6,10 +6,34 @@ import { digest, identityFor, sha256, validateBackendReceipt, validateProduction
 import { argsToObject } from './package.mjs';
 import { observeDeployment } from './probe.mjs';
 import { verifyPayload } from './payload.mjs';
+import { stagingTestAdmission, turnstileTestSiteKey, turnstileTestSecretKey } from '../../supabase/functions/_shared/public-admission.ts';
 
-export function parseAppEnvironment(input) {
-  try { return JSON.parse(input ?? 'null'); }
+export function stagingTurnstileConfiguration(environment) {
+  const testing = environment.ACTV_STAGING_TURNSTILE_TEST_KEYS === 'true';
+  const encoded = environment.ACTV_STAGING_TURNSTILE_JSON;
+  if (testing && encoded) throw Error('Choose either temporary staging test keys or a real staging widget');
+  if (testing) return { NEXT_PUBLIC_ACTV_TURNSTILE_SITE_KEY: turnstileTestSiteKey, ACTV_TURNSTILE_SECRET_KEY: turnstileTestSecretKey };
+  if (!encoded) return null;
+  let values;
+  try { values = JSON.parse(encoded); } catch { throw Error('Invalid staging Turnstile configuration'); }
+  if (!values || Object.keys(values).sort().join(',') !== 'ACTV_TURNSTILE_SECRET_KEY,NEXT_PUBLIC_ACTV_TURNSTILE_SITE_KEY' ||
+      Object.values(values).some(value => typeof value !== 'string' || !/^[A-Za-z0-9_-]{10,256}$/.test(value) || /^[123]x0{10,}/.test(value)) ||
+      values.NEXT_PUBLIC_ACTV_TURNSTILE_SITE_KEY === values.ACTV_TURNSTILE_SECRET_KEY) throw Error('Invalid real staging Turnstile key pair');
+  return values;
+}
+
+export function parseAppEnvironment(input, stagingTurnstile = null) {
+  let values;
+  try { values = JSON.parse(input ?? 'null'); }
   catch { throw Error('ACTV_APP_ENV_JSON must contain valid JSON'); }
+  if (!stagingTurnstile) return values;
+  if (!values || typeof values !== 'object' || Array.isArray(values)) throw Error('Invalid staging application configuration');
+  return { ...values, ...stagingTurnstile };
+}
+
+export function hostingEnvironmentOnly(environment) {
+  return Object.fromEntries(Object.entries(environment).filter(([key]) =>
+    !['ACTV_APP_ENV_JSON', 'ACTV_STAGING_TURNSTILE_JSON', 'ACTV_STAGING_TURNSTILE_TEST_KEYS'].includes(key)));
 }
 
 export function validateAppEnvironment(values, target) {
@@ -25,9 +49,11 @@ export function validateAppEnvironment(values, target) {
   if (values.ACTV_OPS_HEALTH_TOKEN !== undefined && (values.ACTV_OPS_HEALTH_TOKEN.length < 32 || /\s/.test(values.ACTV_OPS_HEALTH_TOKEN))) {
     throw Error('Invalid dedicated operational health token');
   }
-  if (!values.NEXT_PUBLIC_ACTV_TURNSTILE_SITE_KEY || !values.ACTV_TURNSTILE_SECRET_KEY ||
+  const testPair = target.environment === 'staging' && stagingTestAdmission(target.stripeMode, target.origin, values.NEXT_PUBLIC_SUPABASE_URL) &&
+    values.NEXT_PUBLIC_ACTV_TURNSTILE_SITE_KEY === turnstileTestSiteKey && values.ACTV_TURNSTILE_SECRET_KEY === turnstileTestSecretKey;
+  if (!testPair && (!values.NEXT_PUBLIC_ACTV_TURNSTILE_SITE_KEY || !values.ACTV_TURNSTILE_SECRET_KEY ||
       [values.NEXT_PUBLIC_ACTV_TURNSTILE_SITE_KEY, values.ACTV_TURNSTILE_SECRET_KEY].some(value => /^[123]x0{10,}/.test(value) || /\s/.test(value)) ||
-      values.NEXT_PUBLIC_ACTV_TURNSTILE_SITE_KEY === values.ACTV_TURNSTILE_SECRET_KEY) {
+      values.NEXT_PUBLIC_ACTV_TURNSTILE_SITE_KEY === values.ACTV_TURNSTILE_SECRET_KEY)) {
     throw Error('Provide separate public Turnstile site key and private secret for the reviewed target');
   }
   const publicKey = values.NEXT_PUBLIC_SUPABASE_ANON_KEY, serverKey = values.SUPABASE_SERVICE_ROLE_KEY;
@@ -91,7 +117,7 @@ export function validateHostingPlan(plan, manifest) {
 export function readHostingPlan(packageDirectory, manifest, {
   executable = 'hostinger', environment = process.env, runCommand = execFileSync,
 } = {}) {
-  const hostingEnvironment = Object.fromEntries(Object.entries(environment).filter(([key]) => key !== 'ACTV_APP_ENV_JSON'));
+  const hostingEnvironment = hostingEnvironmentOnly(environment);
   // The read-only CLI never receives app secrets. Keep its output private.
   let plan;
   try {
@@ -127,7 +153,7 @@ export async function deployHostinger({ packageDirectory, backendReceipt, output
   // platform masks its read API, so never round-trip those masked values.
   const invoke = (args, input) => {
     try { return JSON.parse(runCommand(executable, [...args, '--format', 'json', '--no-input'], {
-      env: environment, cwd: packageDirectory, input, encoding: 'utf8', windowsHide: true,
+      env: hostingEnvironmentOnly(environment), cwd: packageDirectory, input, encoding: 'utf8', windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe'], timeout: 180000, maxBuffer: 4 * 1024 * 1024,
     })); } catch { throw Error('Hosting operation failed or lost acknowledgment; inspect the saved intent before retrying (raw output omitted)'); }
   };
@@ -181,7 +207,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     if (Object.keys(args).some(key => !allowed.includes(key)) || !args.package || !args['backend-receipt'] || !args.output) throw Error('Missing deployment inputs');
     const read = name => args[name] ? JSON.parse(readFileSync(args[name], 'utf8')) : undefined;
     const result = await deployHostinger({ packageDirectory: resolve(args.package), backendReceipt: read('backend-receipt'), output: args.output,
-      appEnvironment: parseAppEnvironment(process.env.ACTV_APP_ENV_JSON), approval: read('approval'), stagingReceipt: read('staging-receipt'),
+      appEnvironment: parseAppEnvironment(process.env.ACTV_APP_ENV_JSON, stagingTurnstileConfiguration(process.env)), approval: read('approval'), stagingReceipt: read('staging-receipt'),
       stagingTarget: read('staging-target'), readiness: read('readiness'), executable: process.env.HOSTINGER_EXECUTABLE ?? 'hostinger' });
     writeFileSync(args.output + '.observed.json', JSON.stringify(result, null, 2) + '\n', { flag: 'wx' });
     console.log(JSON.stringify({ status: result.status, sourceSha: result.identity.sourceSha, releaseId: result.identity.releaseId, buildId: result.hosting.buildId }));

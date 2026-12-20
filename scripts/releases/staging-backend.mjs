@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { digest, isSha, sha256, validateTarget } from './contract.mjs';
 import { argsToObject, readSourceManifest } from './package.mjs';
+import { stagingTurnstileConfiguration, hostingEnvironmentOnly } from './hostinger.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const enrolledRef = 'fwbvbppwixzbearrlsza';
@@ -75,6 +76,8 @@ export async function updateStagingBackend({ target, sourceSha, output, environm
   if (!isSha(sourceSha)) throw Error('Full source SHA required');
   const git = args => execFileSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true }).trim();
   if (git(['rev-parse', 'HEAD']) !== sourceSha || git(['status', '--porcelain'])) throw Error('Backend deployment requires clean exact-source checkout');
+  const turnstile = stagingTurnstileConfiguration(environment);
+  if (!turnstile) throw Error('Enroll staging Turnstile before backend mutation');
   const token = environment.SUPABASE_ACCESS_TOKEN;
   if (!token) throw Error('Staging Supabase management access is missing');
   async function api(path, body) {
@@ -156,7 +159,7 @@ export async function updateStagingBackend({ target, sourceSha, output, environm
   const publicCapture = await enrollSyntheticCapture(target, query);
   record('configuration', 'synthetic-public-capture', 'acknowledged');
   const cli = join(root, 'node_modules/supabase/dist/supabase.js');
-  const env = { ...environment, SUPABASE_ACCESS_TOKEN: token };
+  const env = { ...hostingEnvironmentOnly(environment), SUPABASE_ACCESS_TOKEN: token };
   const run = args => {
     try { return execFileSync(process.execPath, [cli, ...args], { cwd: root, env, windowsHide: true,
       encoding: 'utf8', timeout: 180000, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 4 * 1024 * 1024 }); }
@@ -165,9 +168,9 @@ export async function updateStagingBackend({ target, sourceSha, output, environm
   const secretDirectory = mkdtempSync(join(tmpdir(), 'actv-staging-secrets-'));
   try {
     const secrets = join(secretDirectory, 'edge.env');
-    // No provider key, webhook destination, mail or scheduled external action
-    // is enabled by app delivery. Test-provider enrollment is a separate gate.
-    writeFileSync(secrets, `ACTV_STRIPE_MODE=test\nACTV_APP_URL=${target.origin}\nACTV_STAFF_ORIGIN=${target.origin}\n`, { mode: 0o600 });
+    // The admission secret is the same isolated staging key passed to Hostinger.
+    // Payment-provider enrollment and external workers remain separate.
+    writeFileSync(secrets, `ACTV_STRIPE_MODE=test\nACTV_APP_URL=${target.origin}\nACTV_STAFF_ORIGIN=${target.origin}\nACTV_TURNSTILE_SECRET_KEY=${turnstile.ACTV_TURNSTILE_SECRET_KEY}\n`, { mode: 0o600 });
     record('configuration', 'staging-edge', 'started');
     run(['secrets', 'set', `--remote=${enrolledRef}`, '--env-file', secrets, '--yes']);
     record('configuration', 'staging-edge', 'acknowledged');

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { digest, identityFor, validateTarget } from './contract.mjs';
-import { parseAppEnvironment, readHostingPlan, verifyAppEnvironment } from './hostinger.mjs';
+import { parseAppEnvironment, readHostingPlan, verifyAppEnvironment, stagingTurnstileConfiguration, hostingEnvironmentOnly } from './hostinger.mjs';
 import { verifyPayload } from './payload.mjs';
 
 export function checkStagingHostingAccess(target, {
@@ -40,9 +40,8 @@ export function preflightHostingPackage(packageDirectory, target, options = {}) 
 export async function preflightStagingDeployment(target, {
   environment = process.env, runCommand = execFileSync, fetcher = fetch,
 } = {}) {
-  const { ACTV_APP_ENV_JSON: encodedConfiguration, ...hostingEnvironment } = environment;
-  checkStagingHostingAccess(target, { environment: hostingEnvironment, runCommand });
-  await verifyAppEnvironment(parseAppEnvironment(encodedConfiguration), target, fetcher);
+  checkStagingHostingAccess(target, { environment: hostingEnvironmentOnly(environment), runCommand });
+  await verifyAppEnvironment(parseAppEnvironment(environment.ACTV_APP_ENV_JSON, stagingTurnstileConfiguration(environment)), target, fetcher);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

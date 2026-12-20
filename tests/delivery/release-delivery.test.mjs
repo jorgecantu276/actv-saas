@@ -8,7 +8,7 @@ import { digest, identityFor, validateCi, validateProductionAcceptance, validate
 import { prepareRelease } from '../../scripts/releases/package.mjs';
 import { observeDeployment } from '../../scripts/releases/probe.mjs';
 import { migrationTransaction, enrollSyntheticCapture, verifyMigrationLedger } from '../../scripts/releases/staging-backend.mjs';
-import { deployHostinger, validateAppEnvironment, validateHostingPlan } from '../../scripts/releases/hostinger.mjs';
+import { deployHostinger, validateAppEnvironment, validateHostingPlan, parseAppEnvironment, stagingTurnstileConfiguration, hostingEnvironmentOnly } from '../../scripts/releases/hostinger.mjs';
 import { checkStagingHostingAccess, preflightHostingPackage, preflightStagingDeployment } from '../../scripts/releases/hostinger-preflight.mjs';
 import { sha256 } from '../../scripts/releases/contract.mjs';
 import { gitObject, sourceTreeHash, verifyPayload } from '../../scripts/releases/payload.mjs';
@@ -190,6 +190,16 @@ test('application secrets cannot point staging at production or round-trip maske
     NEXT_PUBLIC_ACTV_TURNSTILE_SITE_KEY: 'synthetic-site-key', ACTV_TURNSTILE_SECRET_KEY: 'synthetic-secret-key',
     ACTV_LEGACY_WORDPRESS_ORIGIN: 'https://actv.mx', ACTV_STAFF_ORIGIN: staging.origin };
   assert.equal(validateAppEnvironment(values, staging), values);
+  const testEnv = { ACTV_STAGING_TURNSTILE_TEST_KEYS:'true' };
+  const overlay = stagingTurnstileConfiguration(testEnv);
+  const config = parseAppEnvironment(JSON.stringify(values),overlay);
+  assert.equal(validateAppEnvironment(config,staging),config);
+  assert.equal(config.SUPABASE_SERVICE_ROLE_KEY,values.SUPABASE_SERVICE_ROLE_KEY);
+  assert.equal(config.NEXT_PUBLIC_ACTV_TURNSTILE_SITE_KEY,'1x00000000000000000000BB');
+  assert.throws(()=>validateAppEnvironment({...config,ACTV_PUBLIC_RACE_MODE:'live', NEXT_PUBLIC_SUPABASE_URL:`https://${production.supabaseProjectRef}.supabase.co`},production), /Turnstile/);
+  assert.throws(()=>validateAppEnvironment({...config,ACTV_TURNSTILE_SECRET_KEY:'synthetic-secret'},staging), /Turnstile/);
+  assert.throws(()=>stagingTurnstileConfiguration({...testEnv,ACTV_STAGING_TURNSTILE_JSON:'{}'}),/Choose either/);
+  assert.deepEqual(hostingEnvironmentOnly({ ...testEnv, ACTV_APP_ENV_JSON:'private', ACTV_STAGING_TURNSTILE_JSON:'private', HOSTINGER_API_TOKEN:'fixture' }),{HOSTINGER_API_TOKEN:'fixture'});
   assert.throws(() => validateAppEnvironment({ ...values, NEXT_PUBLIC_SUPABASE_URL: `https://${production.supabaseProjectRef}.supabase.co` }, staging));
   assert.throws(() => validateAppEnvironment({ ...values, SUPABASE_SERVICE_ROLE_KEY: '********' }, staging));
   assert.throws(() => validateAppEnvironment({ ...values, ACTV_STRIPE_SECRET_KEY: 'sk_live_synthetic' }, staging));
