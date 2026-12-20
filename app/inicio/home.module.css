@@ -591,3 +591,26 @@
 .passportPromoInner a[data-actv-command]:hover { background: #5421ac; color: white; }
 .passportMock { background: #303032; color: white; border: 1px solid #777; }
 .storyTile > svg { color: #19191a; }
+
+/* Editorial motion follows the runner's reading order and keeps links available. */
+@media (prefers-reduced-motion: no-preference) {
+  .campaignCopy > .campaignLocation { animation: campaign-arrive 380ms cubic-bezier(.2,.75,.25,1) both; }
+  .campaignCopy h1 span { display: block; animation: campaign-headline 560ms cubic-bezier(.2,.75,.25,1) both; }
+  .campaignCopy h1 span + span { animation-delay: 75ms; }
+  .campaignCopy > p:not(.campaignLocation) { animation: campaign-arrive 420ms 110ms cubic-bezier(.2,.75,.25,1) both; }
+  .campaignActions { animation: campaign-arrive 420ms 145ms cubic-bezier(.2,.75,.25,1) both; }
+  .campaignPhoto img { animation: campaign-image 850ms cubic-bezier(.2,.75,.25,1) both; }
+  .campaignPhoto:focus-within img, .campaignCopy:focus-within * { animation: none; }
+  .homeQuickLinks a svg:last-child, .campaignActions a svg, .storyLeadActions a svg { transition: transform 180ms cubic-bezier(.2,.75,.25,1); }
+  .homeQuickLinks a:is(:hover,:focus-visible) svg:last-child, .campaignActions a:is(:hover,:focus-visible) svg, .storyLeadActions a:is(:hover,:focus-visible) svg { transform: translateX(4px); }
+  .scheduleBoard li { transition: border-color 180ms ease-out, box-shadow 180ms ease-out; }
+  .scheduleBoard li:focus-within { border-color: #737376; box-shadow: 0 4px 16px #20202212; }
+  .storyLead > img { transition: transform 550ms cubic-bezier(.2,.75,.25,1); }
+  .storyLead:is(:hover,:focus-within) > img { transform: scale(1.045); }
+}
+@media (min-width: 761px) and (prefers-reduced-motion: no-preference) {
+  .campaignPhoto img { scale: calc(1.02 + .03 * var(--section-exit, 0)); translate: 0 calc(-1% * var(--section-exit, 0)); }
+}
+@keyframes campaign-arrive { from { transform: translateY(9px); opacity: .72; } to { transform: translateY(0); opacity: 1; } }
+@keyframes campaign-headline { from { transform: translateY(15px); opacity: .65; } to { transform: translateY(0); opacity: 1; } }
+@keyframes campaign-image { from { transform: scale(1.065); opacity: .84; } to { transform: scale(1); opacity: 1; } }

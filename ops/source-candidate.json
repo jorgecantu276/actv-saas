@@ -153,7 +153,8 @@
     "20261218019000_actv_actionable_partial_refund_review.sql",
     "20261218019100_actv_quote_intake_budget.sql",
     "20261218019200_actv_guarded_race_logistics.sql",
-    "20261218019300_actv_create_race_draft_once.sql"
+    "20261218019300_actv_create_race_draft_once.sql",
+    "20261220000100_actv_runner_photos.sql"
   ],
   "functions": [
     "actv-checkout",

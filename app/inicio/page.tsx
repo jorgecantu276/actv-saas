@@ -21,7 +21,7 @@ const months = new Intl.DateTimeFormat('es-MX', { month: 'short', timeZone: 'UTC
 async function ScheduleBoard() {
   const { next, hasOpenRegistration, salesUnavailable, calendarUnavailable } = await loadHomeSchedule();
   return (
-    <div className={styles.scheduleBoard}>
+    <div className={styles.scheduleBoard} data-editorial-enter>
       {next.length > 0 && (
         <ul>
           {next.map(event => {
@@ -75,21 +75,21 @@ export default function PublicHome() {
 
       <section className={styles.schedule} aria-labelledby="home-schedule" data-editorial-reveal>
         <div className={layout.wrap + ' ' + styles.scheduleLayout}>
-          <div className={styles.scheduleIntro}>
+          <div className={styles.scheduleIntro} data-editorial-enter>
             <h2 id="home-schedule" tabIndex={-1}>Tu próxima carrera</h2>
             <p>Las carreras de la comunidad en Matamoros y sus alrededores.</p>
             <Link href="/carreras#calendario-comunitario" className={styles.inlineAction}>
               Calendario completo <ArrowRight size={17} aria-hidden="true" />
             </Link>
           </div>
-          <Suspense fallback={<div className={styles.scheduleBoard}><p className={styles.scheduleEmpty} role="status">Consultando próximas fechas…</p></div>}>
+          <Suspense fallback={<div className={styles.scheduleBoard} data-editorial-enter><p className={styles.scheduleEmpty} role="status">Consultando próximas fechas…</p></div>}>
             <ScheduleBoard />
           </Suspense>
         </div>
       </section>
 
-      <section className={styles.passportPromo} aria-labelledby="passport-promo-title">
-        <div className={layout.wrap + ' ' + styles.passportPromoInner}>
+      <section className={styles.passportPromo} aria-labelledby="passport-promo-title" data-editorial-reveal>
+        <div className={layout.wrap + ' ' + styles.passportPromoInner} data-editorial-enter-children>
           <div><p className={styles.campaignLocation}>Mi ACTV · Pasaporte de carreras</p><h2 id="passport-promo-title">Tus metas.<br />Tu historia.</h2>
             <p>Consulta tus folios, reúne tus asistencias confirmadas y comparte el recuerdo de cada carrera.</p>
             <Link data-actv-command="primary" href="/mi-actv">Abrir mi pasaporte <ArrowRight size={18} aria-hidden="true" /></Link>
@@ -109,7 +109,7 @@ export default function PublicHome() {
           </div>
         </div>
         <div className={layout.wrap + ' ' + styles.editorialStories}>
-          <article className={styles.storyLead}>
+          <article className={styles.storyLead} data-editorial-enter>
             <Image src="/historico/contas-meta.jpg" alt="Corredores reunidos bajo el arco de meta del 5K de los Contas"
               fill sizes="(max-width: 760px) 92vw, 58vw" />
             <div className={styles.storyLeadContent}>
@@ -121,7 +121,7 @@ export default function PublicHome() {
               </div>
             </div>
           </article>
-          <div className={styles.storyColumn}>
+          <div className={styles.storyColumn} data-editorial-enter-children>
             {featuredStories.map(race => <article key={race.path}>
               <Link href={storyHref(race.path)} className={styles.storyTile}>
                 <figure><Image src={race.image} alt={race.alt} fill sizes="(max-width: 760px) 92vw, 30vw" /></figure>

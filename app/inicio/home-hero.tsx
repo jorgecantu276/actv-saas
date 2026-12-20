@@ -16,7 +16,7 @@ export function HomeHero() {
           <Link href="/mi-actv" className={styles.campaignSecondary}>Mi ACTV <ArrowRight size={17} aria-hidden="true" /></Link>
         </div>
       </div>
-      <figure className={styles.campaignPhoto}>
+      <figure className={styles.campaignPhoto} data-editorial-exit>
         <Image src="/historico/yageo-kemet-5k.jpg" alt="Corredor saludando a la cámara durante el 5K YAGEO Kemet" fill priority
           sizes="(max-width: 760px) 100vw, 58vw" />
         <figcaption>10.ª Carrera 5K YAGEO Kemet · Archivo ACTV</figcaption>

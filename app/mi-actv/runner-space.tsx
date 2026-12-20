@@ -16,6 +16,7 @@ import { actvPhotography } from '@/app/_pagos/race-photography';
 import styles from './runner-space.module.css';
 import ParticipantLinkRedeemer, { ParticipantInvitationInbox } from './participant-link';
 import { PendingOrders } from './pending-orders';
+import { ProfilePhoto } from './profile-photo';
 import { DownloadAchievement } from '../logros/[slug]/share-achievement';
 
 type RunnerDashboard = { registrations: Registration[] };
@@ -75,7 +76,7 @@ export default function RunnerSpace({ liveMode, recoverOrders }: {
       {message && <p role="alert" className={styles.error}>{message}</p>}
       {session === undefined
         ? <div className={styles.history} aria-busy="true"><header className={styles.runnerBanner}><div className={styles.runnerBannerCopy}><h1 className={styles.runnerTitle}>Mi ACTV</h1></div></header><div className={styles.runnerRecords}><p role="status" className={styles.loading}>Cargando Mi ACTV…</p></div></div>
-        : <RunnerHistory key={session.user.id + ':' + (session.user.email ?? '')} email={session.user.email} liveMode={liveMode}
+        : <RunnerHistory key={session.user.id + ':' + (session.user.email ?? '')} userId={session.user.id} email={session.user.email} liveMode={liveMode}
             recoverOrders={recoverOrders} />}
     </div>
   </PublicSite>;
@@ -90,8 +91,8 @@ function subscribeToSection(update: () => void) {
   };
 }
 
-function RunnerHistory({ email, liveMode, recoverOrders }: {
-  email?: string; liveMode: boolean; recoverOrders: boolean;
+function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
+  userId: string; email?: string; liveMode: boolean; recoverOrders: boolean;
 }) {
   const [dashboard, setDashboard] = useState<RunnerDashboard>();
   const [publishedRaces, setPublishedRaces] = useState<PublishedRace[]>([]);
@@ -172,8 +173,13 @@ function RunnerHistory({ email, liveMode, recoverOrders }: {
   return <div className={styles.history}>
     <header className={styles.runnerBanner}>
       <div className={styles.runnerBannerCopy}>
-        <h1 className={styles.runnerTitle}>Mi ACTV</h1>
-        {email && <p className={styles.runnerEmail}>{email}</p>}
+        <div className={styles.profileIdentity}>
+          <ProfilePhoto userId={userId} />
+          <div className={styles.profileName}>
+            <h1 className={styles.runnerTitle}>Mi ACTV</h1>
+            {email && <p className={styles.runnerEmail}>{email}</p>}
+          </div>
+        </div>
       </div>
     <nav className={styles.sectionNav} aria-label="Secciones de Mi ACTV">
       <a data-actv-nav-item="tabs" href="#inscripciones" aria-current={currentSection === '#inscripciones' ? 'location' : undefined}>Próximos folios</a>

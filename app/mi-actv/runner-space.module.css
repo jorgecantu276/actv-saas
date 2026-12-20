@@ -405,3 +405,20 @@
 .dashboardOverview > a:nth-child(2) { background: #242426; border-color: #242426; color: white; }
 .dashboardOverview > a:nth-child(2) strong { color: white; }
 .sharePanel { border-left-color: #888; }
+
+.profileIdentity { display: flex; align-items: center; gap: clamp(1rem, 3vw, 2rem); }
+.profileName { min-width: 0; }
+.profilePhoto { flex: none; display: grid; justify-items: center; gap: .5rem; position: relative; }
+.profilePhotoButton { position: relative; display: grid; place-items: center; width: clamp(72px, 10vw, 112px); aspect-ratio: 1; padding: 0; border: 2px solid #dedee0; border-radius: 50%; background: #38383a; color: white; cursor: pointer; }
+.profilePhotoButton img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.profileCamera { position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: #202022; background: white; border: 2px solid #202022; }
+.profilePhotoButton:focus-visible { outline: 3px solid white; outline-offset: 4px; }
+.profilePhotoButton:disabled { cursor: wait; }
+.profilePhotoHint { font-size: .75rem; color: #dedee0; }
+.profilePhotoError { position: absolute; top: 100%; left: 0; z-index: 2; width: min(250px, 80vw); padding: .6rem; background: white; color: #202022; border: 1px solid #dedee0; font-size: .8rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .profileCamera { transition: transform 180ms ease-out; }
+  .profilePhotoButton:hover .profileCamera { transform: scale(1.12); }
+  .profilePhotoButton img { animation: photo-arrive 280ms ease-out both; }
+}
+@keyframes photo-arrive { from { opacity: .55; } to { opacity: 1; } }
