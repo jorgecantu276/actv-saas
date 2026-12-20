@@ -4,6 +4,10 @@
   color: var(--actv-ink);
 }
 
+/* Keep the footer and subsequent sections outside the initial viewport while
+   server-rendered race and editorial data is streaming. */
+.loadingPanel { min-block-size: max(30rem, 85svh); }
+
 .skip {
   position: fixed;
   z-index: 40;

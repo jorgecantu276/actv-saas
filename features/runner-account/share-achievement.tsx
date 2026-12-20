@@ -58,7 +58,7 @@ export function DownloadSocialCard({ slug, profile = false }: { slug: string; pr
   </div>;
 }
 
-export function ShareAchievement({ eventName, title, label = "Compartir logro" }: { eventName: string; title?: string; label?: string }) {
+export function ShareAchievement({ eventName, title, label = "Compartir logro", href }: { eventName: string; title?: string; label?: string; href?: string }) {
   const [message, setMessage] = useState('');
   const [manual, setManual] = useState('');
   const field = useRef<HTMLInputElement>(null);
@@ -70,7 +70,7 @@ export function ShareAchievement({ eventName, title, label = "Compartir logro" }
   }, [manual]);
 
   async function share() {
-    const url = window.location.href;
+    const url = href ? new URL(href, window.location.origin).href : window.location.href;
     setMessage('');
     if (navigator.share) {
       try {

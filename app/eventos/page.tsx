@@ -95,7 +95,7 @@ export default function EventsPage() {
         <p>La comunidad ACTV</p><h1>Eventos y crónicas</h1>
         <div>Revive tus carreras, encuentra tus fotos y consulta tus resultados.</div>
       </div></header>
-      <Suspense fallback={<div id="ultimos-eventos" className={layout.wrap}><p className={layout.note} role="status">Consultando crónicas…</p></div>}>
+      <Suspense fallback={<div id="ultimos-eventos" className={layout.wrap + ' ' + layout.loadingPanel} aria-busy="true"><p className={layout.note} role="status">Consultando crónicas…</p></div>}>
         <EventsContent />
       </Suspense>
       <EditorialClose title="Más carreras" headingId="events-next-title">

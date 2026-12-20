@@ -418,6 +418,7 @@ export async function runFullStaging() {
       ['organizer_participant_scope','organizer-participant-scope.sql'],
       ['community_registration_options','community-options.sql'],
       ['legacy_access_acl','legacy-access-acl.sql'],
+      ['runner_personal_bests','runner-personal-bests.sql'],
       ['scoped_operational_writes','scoped-operational-writes.sql'],
       ['consistent_operational_exports','consistent-operational-exports.sql'],
       ['quote_inbox','quote-inbox.sql'],

@@ -5,7 +5,7 @@ import type { Session } from '@supabase/supabase-js';
 import Link from '@/shared/ui/RouteLink';
 import {
   ArrowRight, ArrowUpRight, Check, CheckCircle2, Clipboard,
-  Flag, LogOut, RefreshCw, Share2,
+  Flag, LogOut, RefreshCw, Share2, Home, UsersRound, Ticket, UserRound,
 } from 'lucide-react';
 import { PublicSite } from '@/shared/ui/public-site';
 import { AccountEntry } from '@/shared/auth/account-entry';
@@ -21,6 +21,7 @@ import { RunnerCommunity, type NetworkCounts, type CommunityView } from './runne
 import Image from 'next/image';
 import { runnerCovers, type CoverTheme } from './profile-cover';
 import { DownloadAchievement } from './share-achievement';
+import { RunnerPersonalBests } from './runner-personal-bests';
 
 type RunnerDashboard = { registrations: Registration[] };
 type PublishedRace = { eventId: string; slug: string };
@@ -78,7 +79,8 @@ export default function RunnerSpace({ liveMode, recoverOrders }: {
     <div className={styles.site + ' ' + styles.shell}>
       {message && <p role="alert" className={styles.error}>{message}</p>}
       {session === undefined
-        ? <div className={styles.history} aria-busy="true"><header className={styles.runnerBanner}><div className={styles.runnerBannerCopy}><h1 className={styles.runnerTitle}>Mi ACTV</h1></div></header><div className={styles.runnerRecords} id="actividad"><p role="status" className={styles.loading}>Cargando Mi ACTV…</p></div></div>
+        ? <div className={styles.history} aria-busy="true"><header className={styles.runnerBanner}><div className={styles.runnerBannerCopy}><h1 className={styles.runnerTitle}>Mi ACTV</h1></div></header>
+    <div className={styles.runnerRecords} id="actividad"><p role="status" className={styles.loading}>Cargando Mi ACTV…</p></div></div>
         : <RunnerHistory key={session.user.id + ':' + (session.user.email ?? '')} userId={session.user.id} email={session.user.email} liveMode={liveMode}
             recoverOrders={recoverOrders} />}
     </div>
@@ -153,15 +155,21 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
   useEffect(() => {
     // Signed-in sections are mounted after the browser first resolves the URL.
     const destination = section || (recoverOrders ? '#pedidos' : '');
-    if (['#perfil', '#actividad', '#comunidad', '#inscripciones', '#pedidos', '#invitaciones', '#pasaporte', '#folios-anteriores'].includes(destination)) {
+    if (['#perfil', '#actividad', '#comunidad', '#marcas', '#inscripciones', '#pedidos', '#invitaciones', '#pasaporte', '#folios-anteriores'].includes(destination)) {
       document.getElementById(destination.slice(1))?.scrollIntoView();
     }
   }, [section, recoverOrders]);
-  const currentSection = section || (recoverOrders ? '#pedidos' : '#actividad');
+  const currentSection = section || (recoverOrders ? '#pedidos' : '#comunidad');
   const registrations = dashboard?.registrations ?? [];
 
   const history = runnerHistory(registrations, today);
   const { upcoming, otherPast } = history;
+  const yearlyAttendance = Array.from({length: 12}, (_, month) => ({
+    month,
+    count: history.attended.filter(race => race.event_date.startsWith(today.slice(0, 4) + '-' + String(month + 1).padStart(2, '0'))).length,
+  }));
+  const largestMonth = Math.max(1, ...yearlyAttendance.map(item => item.count));
+  const yearTotal = yearlyAttendance.reduce((total, month) => total + month.count, 0);
   const changed = otherPast.filter(race => race.event_date >= today && (race.event_status === 'cancelled' || race.entry_allowed === false));
   const previous = otherPast.filter(race => !changed.includes(race));
 
@@ -187,6 +195,7 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
     <nav className={styles.sectionNav} aria-label="Secciones de Mi ACTV">
       <a data-actv-nav-item="tabs" href="#actividad" aria-current={currentSection === '#actividad' ? 'location' : undefined}>Mi actividad</a>
       <a data-actv-nav-item="tabs" href="#comunidad" aria-current={currentSection === '#comunidad' ? 'location' : undefined}>Comunidad</a>
+      <a data-actv-nav-item="tabs" href="#marcas" aria-current={currentSection === '#marcas' ? 'location' : undefined}>Mis marcas</a>
       <a data-actv-nav-item="tabs" href="#inscripciones" aria-current={currentSection === '#inscripciones' ? 'location' : undefined}>Próximos folios</a>
       <a data-actv-nav-item="tabs" href="#pedidos" aria-current={currentSection === '#pedidos' ? 'location' : undefined}>Pedidos en línea</a>
       <a data-actv-nav-item="tabs" href="#invitaciones" aria-current={currentSection === '#invitaciones' ? 'location' : undefined}>Invitaciones</a>
@@ -194,9 +203,16 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
       <a data-actv-nav-item="tabs" href="#folios-anteriores" aria-current={currentSection === '#folios-anteriores' ? 'location' : undefined}>Historial</a>
     </nav>
     </header>
-    <div className={styles.runnerRecords} id="actividad">
+    <nav className={styles.mobileDock} aria-label="Navegación rápida de Mi ACTV">
+      <a href="#comunidad" aria-current={currentSection === '#comunidad' ? 'location' : undefined}><UsersRound size={21} aria-hidden="true"/>Comunidad</a>
+      <a href="#actividad" aria-current={['#actividad','#marcas','#pasaporte','#folios-anteriores'].includes(currentSection) ? 'location' : undefined}><Home size={21} aria-hidden="true"/>Actividad</a>
+      <a href="#inscripciones" aria-current={['#inscripciones','#pedidos','#invitaciones'].includes(currentSection) ? 'location' : undefined}><Ticket size={21} aria-hidden="true"/>Folios</a>
+      <a href="#perfil" aria-current={currentSection === '#perfil' ? 'location' : undefined}><UserRound size={21} aria-hidden="true"/>Perfil</a>
+    </nav>
+    <div className={styles.runnerRecords}>
     <div className={styles.socialLayout}>
-      <div className={styles.socialMain}>
+      <RunnerCommunity refresh={networkRefresh} onCounts={setNetworkCounts} view={communityView} setView={setCommunityView} />
+      <div className={styles.socialMain} id="actividad">
         {dashboard && <section className={styles.activityOverview} aria-labelledby="activity-title" data-editorial-reveal>
           <div className={styles.activityHeader}>
             <div><h2 id="activity-title">Mi historial deportivo</h2><p>Asistencias confirmadas por ACTV</p></div>
@@ -206,6 +222,15 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
             <div><strong>{history.count}</strong><span>Asistencias</span></div>
             <div><strong>{history.attended.filter(race => race.achievement_slug).length}</strong><span>Logros compartidos</span></div>
             <div><strong>{attendanceMilestones.filter(milestone => history.count >= milestone.count).length}</strong><span>Sellos conseguidos</span></div>
+          </div>
+          <div className={styles.yearActivity} aria-label={'Asistencias confirmadas en ' + today.slice(0,4)}>
+            <div><strong>{yearTotal}</strong><span>asistencias en {today.slice(0,4)}</span></div>
+            <ol aria-label="Asistencias por mes">
+              {yearlyAttendance.map(({month, count}) => {
+                const label = new Intl.DateTimeFormat('es-MX', {month: 'short', timeZone: 'UTC'}).format(new Date(Date.UTC(2020, month, 1)));
+                return <li key={month} aria-label={label + ': ' + count}><span className={styles.chartTrack} aria-hidden="true"><i style={{height: count ? Math.max(12, count / largestMonth * 100) + '%' : '3px'}} /></span><small aria-hidden="true">{label.slice(0,1)}</small></li>;
+              })}
+            </ol>
           </div>
           {history.attended.length > 0 ? <>
             <label className={styles.historySearch}>Buscar en mi historial<input className="actv-control" type="search" value={historyFilter} onChange={event => setHistoryFilter(event.target.value)} placeholder="Nombre o año de la carrera" /></label>
@@ -220,13 +245,13 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
           </> : <p className={styles.activityEmpty}>Tu historia comienza con tu primera asistencia confirmada.</p>}
           <Link href="/eventos#resultados" className={styles.officialResults}>Consultar resultados oficiales <ArrowUpRight size={16} aria-hidden="true"/></Link>
         </section>}
+        <RunnerPersonalBests today={today} />
         {dashboard && <section className={styles.nextRaceCard} aria-labelledby="next-race-title">
           <div><p>Mi siguiente salida</p><h2 id="next-race-title">{upcoming[0]?.event_name ?? 'Encuentra tu próxima meta'}</h2>
             {upcoming[0] && <span>{raceDate.format(new Date(upcoming[0].event_date + 'T12:00:00Z'))}</span>}</div>
           <a href={upcoming.length ? "#inscripciones" : "/carreras"} data-actv-command="secondary">{upcoming.length ? 'Consultar folios' : 'Ver calendario'} <ArrowRight size={17} aria-hidden="true"/></a>
         </section>}
       </div>
-      <RunnerCommunity refresh={networkRefresh} onCounts={setNetworkCounts} view={communityView} setView={setCommunityView} />
     </div>
     <div className={styles.privateHeading}><h2>Mis próximas carreras y pedidos</h2><p>Tu información de inscripción y pago es privada.</p></div>
     <ParticipantLinkRedeemer onLinked={retry}/>

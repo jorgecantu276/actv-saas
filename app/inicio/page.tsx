@@ -82,7 +82,7 @@ export default function PublicHome() {
               Calendario completo <ArrowRight size={17} aria-hidden="true" />
             </Link>
           </div>
-          <Suspense fallback={<div className={styles.scheduleBoard} data-editorial-enter><p className={styles.scheduleEmpty} role="status">Consultando próximas fechas…</p></div>}>
+          <Suspense fallback={<div className={styles.scheduleBoard} data-opening-schedule aria-busy="true" data-editorial-enter><p className={styles.scheduleEmpty} role="status">Consultando próximas fechas…</p></div>}>
             <ScheduleBoard />
           </Suspense>
         </div>
@@ -90,9 +90,9 @@ export default function PublicHome() {
 
       <section className={styles.passportPromo} aria-labelledby="passport-promo-title" data-editorial-reveal>
         <div className={layout.wrap + ' ' + styles.passportPromoInner} data-editorial-enter-children>
-          <div><p className={styles.campaignLocation}>Mi ACTV · Pasaporte de carreras</p><h2 id="passport-promo-title">Tus metas.<br />Tu historia.</h2>
-            <p>Consulta tus folios, reúne tus asistencias confirmadas y comparte el recuerdo de cada carrera.</p>
-            <Link data-actv-command="primary" href="/mi-actv">Abrir mi pasaporte <ArrowRight size={18} aria-hidden="true" /></Link>
+          <div><p className={styles.campaignLocation}>Mi ACTV · Comunidad de corredores</p><h2 id="passport-promo-title">Tus metas.<br />Tu historia.</h2>
+            <p>Reúne tus asistencias confirmadas, sigue a otros corredores y celebra cada logro con tu comunidad.</p>
+            <Link data-actv-command="secondary" href="/mi-actv">Entrar a Mi ACTV <ArrowRight size={18} aria-hidden="true" /></Link>
           </div>
           <div className={styles.passportVisual}>
             <Image src={actvPhotography.podium.src} alt={actvPhotography.podium.alt} width={680} height={440} sizes="(max-width: 760px) 100vw, 45vw" />
@@ -165,7 +165,7 @@ export default function PublicHome() {
                 {eventProducts.map(product => <li key={product.file}>{product.title}</li>)}
               </ul>
               <div className={styles.servicesActions}>
-                <Link data-actv-command="primary" href="/nosotros">Servicios para eventos <ArrowRight size={16} aria-hidden="true" /></Link>
+                <Link data-actv-command="secondary" href="/nosotros">Servicios para eventos <ArrowRight size={16} aria-hidden="true" /></Link>
                 <Link className={layout.textLink} href="/organizadores">Organizadores <ArrowUpRight size={16} aria-hidden="true" /></Link>
               </div>
             </div>

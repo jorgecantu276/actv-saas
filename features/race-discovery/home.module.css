@@ -614,3 +614,36 @@
 @keyframes campaign-arrive { from { transform: translateY(9px); opacity: .72; } to { transform: translateY(0); opacity: 1; } }
 @keyframes campaign-headline { from { transform: translateY(15px); opacity: .65; } to { transform: translateY(0); opacity: 1; } }
 @keyframes campaign-image { from { transform: scale(1.065); opacity: .84; } to { transform: scale(1); opacity: 1; } }
+
+/* Full-bleed race-day photography, with the registration action in the foreground. */
+.campaignInner { display: grid; grid-template-columns: minmax(0, 1fr); isolation: isolate; width: 100%; max-width: none; min-height: clamp(530px, 62svh, 750px); }
+.campaignPhoto { position: absolute; z-index: -2; inset: 0; margin: 0; border-radius: 0; aspect-ratio: auto; }
+.campaignPhoto img { object-position: 50% 49%; }
+.campaignPhoto::after { background: linear-gradient(90deg, #101011f5 0%, #101011d2 25%, #10101159 59%, #10101116 100%), linear-gradient(0deg,#101011a6,transparent 36%); }
+.campaignCopy { width: min(100%, 1440px); margin-inline: auto; padding-inline: var(--actv-gutter); padding-block: clamp(3rem, 7vw, 7rem); align-self: center; }
+.campaignCopy h1 { font-size: clamp(4.8rem, 9.2vw, 9rem); max-width: 13ch; text-wrap: balance; }
+.campaignCopy > p:not(.campaignLocation) { color: #f2f2f2; }
+.campaignPrimary { border-radius: 4px; }
+.scheduleBoard[data-opening-schedule] { min-block-size: 12rem; }
+.campaignPhoto figcaption { right: var(--actv-gutter); bottom: 1rem; }
+.homeQuickLinks { background: #f6f5f2; }
+.homeQuickLinks a { border-bottom: 3px solid transparent; }
+.homeQuickLinks a:is(:hover,:focus-visible) { border-bottom-color: #202022; background: #fff; }
+.passportPromoInner a[data-actv-command] { background: #fff; color: #202022; border-color: #fff; }
+.passportPromoInner a[data-actv-command]:hover { background: #e5e4e1; color: #202022; }
+.storyTile, .storyLead { border-radius: 3px; }
+@media (max-width: 760px) {
+  .campaignInner { min-height: clamp(500px, 77svh, 650px); align-items: end; }
+  .campaignCopy { align-self: start; padding-block: clamp(190px, 36svh, 335px) 3.1rem; }
+  .campaignCopy h1 { font-size: clamp(3.6rem, 12vw, 6.2rem); }
+  .campaignPhoto { position: absolute; margin: 0; inset: 0; }
+  .campaignPhoto img { object-position: 58% center; }
+  .campaignPhoto::after { background: linear-gradient(0deg,#101011fa 0%,#101011ed 25%,#1010117a 60%,#10101118 100%); }
+  .campaignPhoto figcaption { bottom: .5rem; font-size: .64rem; }
+  .scheduleBoard[data-opening-schedule] { min-block-size: 22rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .homeQuickLinks a { transition: background-color 180ms ease, border-color 180ms ease; }
+  .storyTile img { transition: transform 600ms cubic-bezier(.2,.75,.25,1); }
+  .storyTile:is(:hover,:focus-visible) img { transform: scale(1.055); }
+}
