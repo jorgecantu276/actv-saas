@@ -16,7 +16,7 @@ import { actvPhotography } from '@/app/_pagos/race-photography';
 import styles from './runner-space.module.css';
 import ParticipantLinkRedeemer, { ParticipantInvitationInbox } from './participant-link';
 import { PendingOrders } from './pending-orders';
-import { ProfilePhoto } from './profile-photo';
+import { RunnerIdentity } from './runner-identity';
 import { DownloadAchievement } from '../logros/[slug]/share-achievement';
 
 type RunnerDashboard = { registrations: Registration[] };
@@ -75,7 +75,7 @@ export default function RunnerSpace({ liveMode, recoverOrders }: {
     <div className={styles.site + ' ' + styles.shell}>
       {message && <p role="alert" className={styles.error}>{message}</p>}
       {session === undefined
-        ? <div className={styles.history} aria-busy="true"><header className={styles.runnerBanner}><div className={styles.runnerBannerCopy}><h1 className={styles.runnerTitle}>Mi ACTV</h1></div></header><div className={styles.runnerRecords}><p role="status" className={styles.loading}>Cargando Mi ACTV…</p></div></div>
+        ? <div className={styles.history} aria-busy="true"><header className={styles.runnerBanner}><div className={styles.runnerBannerCopy}><h1 className={styles.runnerTitle}>Mi ACTV</h1></div></header><div className={styles.runnerRecords} id="actividad"><p role="status" className={styles.loading}>Cargando Mi ACTV…</p></div></div>
         : <RunnerHistory key={session.user.id + ':' + (session.user.email ?? '')} userId={session.user.id} email={session.user.email} liveMode={liveMode}
             recoverOrders={recoverOrders} />}
     </div>
@@ -145,11 +145,11 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
   useEffect(() => {
     // Signed-in sections are mounted after the browser first resolves the URL.
     const destination = section || (recoverOrders ? '#pedidos' : '');
-    if (['#inscripciones', '#pedidos', '#invitaciones', '#pasaporte', '#folios-anteriores'].includes(destination)) {
+    if (['#actividad', '#inscripciones', '#pedidos', '#invitaciones', '#pasaporte', '#folios-anteriores'].includes(destination)) {
       document.getElementById(destination.slice(1))?.scrollIntoView();
     }
   }, [section, recoverOrders]);
-  const currentSection = section || (recoverOrders ? '#pedidos' : '#inscripciones');
+  const currentSection = section || (recoverOrders ? '#pedidos' : '#actividad');
   const registrations = dashboard?.registrations ?? [];
 
   const history = runnerHistory(registrations, today);
@@ -173,15 +173,10 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
   return <div className={styles.history}>
     <header className={styles.runnerBanner}>
       <div className={styles.runnerBannerCopy}>
-        <div className={styles.profileIdentity}>
-          <ProfilePhoto userId={userId} />
-          <div className={styles.profileName}>
-            <h1 className={styles.runnerTitle}>Mi ACTV</h1>
-            {email && <p className={styles.runnerEmail}>{email}</p>}
-          </div>
-        </div>
+        <RunnerIdentity userId={userId} email={email} />
       </div>
     <nav className={styles.sectionNav} aria-label="Secciones de Mi ACTV">
+      <a data-actv-nav-item="tabs" href="#actividad" aria-current={currentSection === '#actividad' ? 'location' : undefined}>Actividad</a>
       <a data-actv-nav-item="tabs" href="#inscripciones" aria-current={currentSection === '#inscripciones' ? 'location' : undefined}>Próximos folios</a>
       <a data-actv-nav-item="tabs" href="#pedidos" aria-current={currentSection === '#pedidos' ? 'location' : undefined}>Pedidos en línea</a>
       <a data-actv-nav-item="tabs" href="#invitaciones" aria-current={currentSection === '#invitaciones' ? 'location' : undefined}>Invitaciones</a>
@@ -189,10 +184,27 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
       <a data-actv-nav-item="tabs" href="#folios-anteriores" aria-current={currentSection === '#folios-anteriores' ? 'location' : undefined}>Historial</a>
     </nav>
     </header>
-    <div className={styles.runnerRecords}>
+    <div className={styles.runnerRecords} id="actividad">
+    {dashboard && <section className={styles.activityOverview} aria-labelledby="activity-title" data-editorial-reveal>
+      <div className={styles.activityHeader}>
+        <div><p>Mi comunidad corredora</p><h2 id="activity-title">Mi actividad</h2></div>
+        <a href="#pasaporte">Ver pasaporte <ArrowRight size={16} aria-hidden="true" /></a>
+      </div>
+      <div className={styles.activityStats}>
+        <div><strong>{history.count}</strong><span>Asistencias confirmadas</span></div>
+        <div><strong>{history.attended.filter(race => race.achievement_slug).length}</strong><span>Logros compartidos</span></div>
+        <div><strong>{attendanceMilestones.filter(milestone => history.count >= milestone.count).length}</strong><span>Sellos conseguidos</span></div>
+      </div>
+      {history.attended.length > 0 ? <ol className={styles.activityTimeline}>
+        {history.attended.slice(0, 3).map(race => <li key={race.event_id}>
+          <span className={styles.activityIcon}><CheckCircle2 size={20} aria-hidden="true" /></span>
+          <div><time dateTime={race.event_date}>{raceDate.format(new Date(race.event_date + 'T12:00:00Z'))}</time><strong>{race.event_name}</strong></div>
+          {race.achievement_slug ? <Link href={'/logros/' + race.achievement_slug}>Ver logro <ArrowUpRight size={15} aria-hidden="true" /></Link> : <a href={'#logro-' + race.event_id}>Compartir <Share2 size={15} aria-hidden="true" /></a>}
+        </li>)}
+      </ol> : <p className={styles.activityEmpty}>Tu historia comienza con tu primera asistencia confirmada.</p>}
+    </section>}
     {dashboard && <div className={styles.dashboardOverview}>
       <a href={upcoming.length ? "#inscripciones" : "/carreras"}><span>Próxima carrera</span><strong>{upcoming[0]?.event_name ?? 'Encuentra tu próxima meta'}</strong><span>{upcoming.length ? 'Consultar folios' : 'Ver calendario'} <ArrowRight size={16} aria-hidden="true" /></span></a>
-      <a href="#pasaporte"><span>Mi pasaporte</span><strong>{history.count} {history.count === 1 ? 'asistencia' : 'asistencias'}</strong><span>Ver mis logros <ArrowRight size={16} aria-hidden="true" /></span></a>
     </div>}
     <ParticipantLinkRedeemer onLinked={retry}/>
     <section id="inscripciones" className={`${styles.historyPanel} ${styles.ticketPanel}`} aria-labelledby="runner-history-title" data-editorial-reveal>
@@ -340,7 +352,7 @@ function RaceRow({ race, today, publishedSlug, onShareChange }: {
     }
   }
 
-  return <li className={styles.race}>
+  return <li className={styles.race} id={race.personal && race.attended ? 'logro-' + race.event_id : undefined}>
     <div className={styles.raceInformation} data-runner-folio>
       <div className={styles.raceText}>
         <h3>{race.event_name}</h3>

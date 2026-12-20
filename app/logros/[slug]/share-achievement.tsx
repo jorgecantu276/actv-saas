@@ -5,25 +5,29 @@ import { Download, Share2 } from 'lucide-react';
 import styles from '../achievement.module.css';
 
 export function DownloadAchievement({ slug }: { slug: string }) {
+  return <DownloadSocialCard slug={slug} />;
+}
+
+export function DownloadSocialCard({ slug, profile = false }: { slug: string; profile?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   const [format, setFormat] = useState<'feed' | 'story'>('feed');
-  const imagePath = '/logros/' + encodeURIComponent(slug) + '/imagen/' + format;
+  const imagePath = (profile ? '/corredores/' : '/logros/') + encodeURIComponent(slug) + '/imagen/' + format;
   async function download() {
     setBusy(true);
     setError('');
     try {
       const response = await fetch(imagePath, { cache: 'no-store' });
       if (response.status === 404) {
-        setError('El logro ya no está disponible. Consulta tu pasaporte.');
+        setError(profile ? 'El perfil ya no está disponible.' : 'El logro ya no está disponible. Consulta tu pasaporte.');
         return;
       }
       if (!response.ok || !response.headers.get('content-type')?.startsWith('image/png')) throw Error('PNG unavailable');
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement('a');
       link.href = url;
-      link.download = 'actv-logro-' + format + '.png';
+      link.download = (profile ? 'actv-perfil-' : 'actv-logro-') + format + '.png';
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -45,16 +49,16 @@ export function DownloadAchievement({ slug }: { slug: string }) {
       <summary>Previsualizar imagen</summary>
       {/* The image is generated from the explicitly published achievement. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={imagePath} alt={'Vista previa de tu tarjeta de asistencia · ' + (format === 'story' ? 'historia' : 'publicación')} loading="lazy" />
+      <img src={imagePath} alt={(profile ? 'Vista previa de perfil · ' : 'Vista previa de tu tarjeta de asistencia · ') + (format === 'story' ? 'historia' : 'publicación')} loading="lazy" />
     </details>
-    <button data-actv-command="primary" type="button" className={styles.shareButton} disabled={busy} onClick={() => void download()}>
+    <button data-actv-command={profile ? "secondary" : "primary"} type="button" className={styles.shareButton} disabled={busy} onClick={() => void download()}>
       <Download size={17} aria-hidden="true" /> {busy ? 'Preparando imagen…' : 'Guardar imagen (PNG)'}
     </button>
     {error && <p role="alert" className={styles.downloadError}>{error}</p>}
   </div>;
 }
 
-export function ShareAchievement({ eventName }: { eventName: string }) {
+export function ShareAchievement({ eventName, title, label = "Compartir logro" }: { eventName: string; title?: string; label?: string }) {
   const [message, setMessage] = useState('');
   const [manual, setManual] = useState('');
   const field = useRef<HTMLInputElement>(null);
@@ -70,7 +74,7 @@ export function ShareAchievement({ eventName }: { eventName: string }) {
     setMessage('');
     if (navigator.share) {
       try {
-        await navigator.share({ title: `Estuve en ${eventName}`, url });
+        await navigator.share({ title: title ?? `Estuve en ${eventName}`, url });
         return;
       } catch (error) {
         if (error instanceof DOMException && error.name === 'AbortError') return;
@@ -87,7 +91,7 @@ export function ShareAchievement({ eventName }: { eventName: string }) {
 
   return <div className={styles.shareControl}>
     <button data-actv-command="secondary" type="button" onClick={() => void share()} className={styles.shareButton}>
-      <Share2 size={17} aria-hidden="true" /> Compartir logro
+      <Share2 size={17} aria-hidden="true" /> {label}
     </button>
     {manual && <label className={styles.copyLink}>Copia el enlace
       <input ref={field} readOnly value={manual} className="actv-control" />

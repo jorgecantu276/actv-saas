@@ -422,3 +422,61 @@
   .profilePhotoButton img { animation: photo-arrive 280ms ease-out both; }
 }
 @keyframes photo-arrive { from { opacity: .55; } to { opacity: 1; } }
+
+.identityLabel { font-size: .76rem; color: #ddd; text-transform: uppercase; letter-spacing: .08em; font-weight: 750; margin-bottom: .45rem; }
+.identityBio { color: #f1f1f2; font-size: .95rem; line-height: 1.45; overflow-wrap: anywhere; margin-top: .5rem; }
+.identityVisibility { display: flex; gap: .35rem; align-items: center; font-size: .75rem; color: #ddd; margin-top: .5rem; }
+.identityActions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin-block: .8rem .25rem; }
+.identityActions :is(button,a) { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 44px; padding: .5rem .8rem; border: 1px solid #b1b1b4; background: transparent; color: white; font-weight: 700; font-size: .88rem; border-radius: 3px; cursor: pointer; text-decoration: none; }
+.identityActions :is(button,a):hover { background: #ffffff20; }
+.identityActions :is(button,a):focus-visible { outline: 3px solid white; outline-offset: 3px; }
+.identityActions button:disabled { opacity: .65; cursor: wait; }
+.identityNotice { font-size: .85rem; color: white; margin: .5rem 0; display: block; }
+.identityEditor { margin: 1rem 0 1.25rem; padding: clamp(1rem,3vw,1.5rem); background: #fff; color: #202022; display: grid; gap: .75rem; border-radius: 4px; max-width: 650px; }
+.identityEditor > label:not(.identityCheck) { display: grid; gap: .4rem; font-weight: 750; }
+.identityEditor textarea { resize: vertical; font: inherit; }
+.identityEditor p { color: #444; font-size: .88rem; }
+.identityEditor .identityCheck { display: flex; align-items: flex-start; gap: .6rem; min-height: 44px; color: #202022; font-weight: 650; padding-block: .65rem; }
+.identityCheck input { flex: none; width: 20px; height: 20px; accent-color: #202022; }
+.identityOptions { padding: .5rem 1rem; border: 1px solid #dedee0; min-width: 0; }
+.identityOptions legend { font-weight: 750; padding-inline: .4rem; }
+.identityEditor .identitySave { justify-self: start; min-height: 44px; padding: .7rem 1rem; border-radius: 4px; background: #6d28d9; color: white; font-weight: 750; }
+.activityOverview { background: white; padding: clamp(1rem,3vw,1.6rem); border: 1px solid #dedee0; border-radius: 4px 16px 4px 4px; margin-bottom: var(--actv-space-4, 1.5rem); }
+.activityHeader { display: flex; align-items: end; justify-content: space-between; gap: 1rem; padding-bottom: 1rem; border-bottom: 2px solid #202022; }
+.activityHeader p { margin: 0 0 .35rem; font-size: .78rem; font-weight: 700; color: #555; }
+.activityHeader h2 { font: 800 italic clamp(2rem,4vw,3rem)/.9 var(--actv-editorial-display); text-transform: uppercase; }
+.activityHeader a, .activityTimeline a { display: inline-flex; align-items: center; gap: .35rem; min-height: 44px; font-weight: 750; text-decoration: none; color: #202022; }
+.activityStats { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); margin-block: 1.2rem; }
+.activityStats > div { display: grid; gap: .25rem; padding-inline: .8rem; }
+.activityStats > div:first-child { padding-left: 0; }
+.activityStats > div + div { border-left: 1px solid #dedee0; }
+.activityStats strong { font: 800 italic clamp(2.6rem,5vw,3.8rem)/.9 var(--actv-editorial-display); }
+.activityStats span { font-size: .86rem; color: #555; line-height: 1.3; }
+.activityTimeline { padding: 0; margin: 0; list-style: none; }
+.activityTimeline li { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: .8rem; padding-block: .75rem; border-top: 1px solid #dedee0; }
+.activityTimeline time { display: block; font-size: .78rem; color: #555; }
+.activityTimeline strong { display: block; font-size: 1rem; overflow-wrap: anywhere; }
+.activityIcon { display: grid; place-items: center; background: #ededee; width: 38px; height: 38px; border-radius: 50%; }
+.activityEmpty { color: #555; font-size: .9rem; border-top: 1px solid #dedee0; padding-top: 1rem; }
+@media (max-width: 480px) {
+  .activityHeader { gap: .5rem; }
+  .activityHeader a, .activityTimeline a { font-size: .8rem; }
+  .activityStats > div { padding-inline: .45rem; }
+  .activityStats span { font-size: .76rem; }
+  .activityTimeline li { grid-template-columns: auto minmax(0,1fr); gap: .4rem .7rem; }
+  .activityTimeline a { grid-column: 2; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .identityEditor { animation: identity-enter 250ms ease-out both; }
+  @keyframes identity-enter { from { transform: translateY(-6px); } to { transform: none; } }
+}
+
+.profileName .runnerTitle { overflow-wrap: anywhere; }
+.identityEditor .identityCheck input[type='checkbox'] { accent-color: #202022; }
+.runnerRecords li[id^='logro-'] { scroll-margin-block-start: calc(var(--actv-compact-masthead, 0px) + 1rem); }
+
+.dashboardOverview { grid-template-columns: minmax(0,1fr); }
+.dashboardOverview > a { grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: .4rem 1rem; }
+.dashboardOverview > a > span:first-child { grid-column: 1 / -1; }
+@media (max-width: 480px) { .dashboardOverview > a { grid-template-columns: minmax(0,1fr); } }
+.runnerRecords[id="actividad"] { scroll-margin-block-start: calc(var(--actv-compact-masthead, 0px) + 1rem); }
