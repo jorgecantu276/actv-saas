@@ -14,7 +14,7 @@ begin
   assert (select array_agg(proname::text order by proname) from pg_proc where pronamespace='public'::regnamespace
     and proname like 'actv_%' and has_function_privilege('anon',oid,'EXECUTE')) = array[
       'actv_calendar_flyer_access','actv_public_achievement','actv_public_capture_status','actv_public_community_calendar','actv_public_privacy_policy',
-      'actv_public_race_info','actv_public_race_schedule','actv_public_races','actv_registration_policy'];
+      'actv_public_race_info','actv_public_race_schedule','actv_public_races','actv_public_runner_profile','actv_registration_policy'];
   assert not exists(select from pg_class c where c.relnamespace='public'::regnamespace and c.relkind='r'
     and (not c.relrowsecurity and (has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE')
       or has_table_privilege('authenticated',c.oid,'SELECT,INSERT,UPDATE,DELETE'))
@@ -68,10 +68,10 @@ begin
     perform nextval('public.cotizaciones_folio_seq');
     raise exception 'Anonymous could consume a private folio';
   exception when insufficient_privilege then null; end;
-  update storage.buckets set public=true where id in ('evidencias_kits','calendar-flyers');
+  update storage.buckets set public=true where id in ('evidencias_kits','calendar-flyers','actv-runner-photos');
   assert not found;
   begin
-    delete from storage.buckets where id in ('evidencias_kits','calendar-flyers');
+    delete from storage.buckets where id in ('evidencias_kits','calendar-flyers','actv-runner-photos');
     assert not found, 'Anonymous deleted a protected bucket';
     assert not managed_delete_guard, 'Managed Storage should reject direct deletion';
   exception when insufficient_privilege then
@@ -95,7 +95,7 @@ do $$ begin
     insert into public.cotizaciones(nombre_evento) values ('Denied runner insert');
     raise exception 'Runner could create quote';
   exception when insufficient_privilege then null; end;
-  update storage.buckets set public=true where id in ('evidencias_kits','calendar-flyers');
+  update storage.buckets set public=true where id in ('evidencias_kits','calendar-flyers','actv-runner-photos');
   assert not found;
   begin
     update storage.buckets set id='evidencias_kits' where id='acl-fixture-ordinary';
@@ -117,10 +117,10 @@ begin
   assert first_folio is not null and second_folio=first_folio+1;
   saved := public.actv_save_club(null,jsonb_build_object('nombre','Fixture ACL club','responsable1','Fixture','telefono1','5551234567'));
   assert (saved->>'id')::bigint is not null;
-  update storage.buckets set public=true where id in ('evidencias_kits','calendar-flyers');
+  update storage.buckets set public=true where id in ('evidencias_kits','calendar-flyers','actv-runner-photos');
   assert not found;
   begin
-    delete from storage.buckets where id in ('evidencias_kits','calendar-flyers');
+    delete from storage.buckets where id in ('evidencias_kits','calendar-flyers','actv-runner-photos');
     assert not found, 'Manager deleted a protected bucket';
     assert not managed_delete_guard, 'Managed Storage should reject direct deletion';
   exception when insufficient_privilege then
@@ -130,6 +130,6 @@ begin
 end $$;
 reset role;
 do $$ begin
-  assert (select count(*)=2 and bool_and(not public) from storage.buckets where id in ('evidencias_kits','calendar-flyers'));
+  assert (select count(*)=3 and bool_and(not public) from storage.buckets where id in ('evidencias_kits','calendar-flyers','actv-runner-photos'));
 end $$;
 rollback;
