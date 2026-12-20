@@ -1,6 +1,8 @@
+import { Suspense } from 'react';
 import Image from 'next/image';
-import Link from 'next/link';
+import Link from '@/components/RouteLink';
 import type { Metadata } from 'next';
+import { editorialMetadata } from '@/lib/public-discovery';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import { load } from 'cheerio/slim';
 import { PublicSite } from '../_pagos/public-site';
@@ -16,8 +18,7 @@ import { loadPublishedEvents } from '../eventos/published-events';
 import { flyerCalendar2027 } from '../carreras/flyer-calendar';
 import styles from './clubs.module.css';
 
-export const metadata: Metadata = { title: 'Running Clubs | ACTV' };
-export const dynamic = 'force-dynamic';
+export const metadata: Metadata = editorialMetadata('/clubs', 'Running Clubs | ACTV', 'Conoce los clubes y la comunidad corredora.');
 
 type PublishedEvent = Awaited<ReturnType<typeof loadPublishedEvents>>[number];
 
@@ -47,18 +48,20 @@ function RaceStory({ race, featured = false, showPhoto = true }: { race: Publish
   );
 }
 
-export default async function ClubsPage() {
-  const [article, events] = await Promise.all([loadEditorial(wordpressPaths.clubs, 'pages'), loadPublishedEvents()]);
+type ClubsArticle = ReturnType<typeof loadEditorial>;
+
+async function ClubsCoverEyebrow({ article }: { article: ClubsArticle }) {
+  return (await article)?.title || 'Running Clubs';
+}
+
+async function ClubsContent({ article: articlePromise }: { article: ClubsArticle }) {
+  const [article, events] = await Promise.all([articlePromise, loadPublishedEvents()]);
   const [featuredRace, ...moreRaces] = events.slice(0, 3);
   const published = article?.body ? load(article.body, {}, false) : null;
   const hasPublishedCopy = Boolean(published?.root().text().trim() || published?.('img, a[href]').length);
 
   return (
-    <PublicSite editorial compact active="/clubs">
-      <EditorialCover title="Clubes de Matamoros" eyebrow={article?.title || 'Running Clubs'} photos={clubPhotos}>
-        <a className={layout.coverLink} href="#encuentros-clubes">Encuentros de clubes <ArrowRight size={16} aria-hidden="true" /></a>
-      </EditorialCover>
-
+    <>
       <div className={styles.communityBand}>
         <div className={layout.wrap}>
           <nav className={styles.clubNav} aria-label="Explorar ACTV">
@@ -126,6 +129,18 @@ export default async function ClubsPage() {
         <Link href="/nosotros" data-actv-command="primary">Conocer ACTV <ArrowRight size={17} aria-hidden="true" /></Link>
         <a className={layout.textLink} href={wordpressSite + wordpressPaths.clubs}>Ver publicación original <ArrowUpRight size={16} aria-hidden="true" /></a>
       </EditorialClose>
-    </PublicSite>
+    </>
   );
+}
+
+export default function ClubsPage() {
+  const article = loadEditorial(wordpressPaths.clubs, 'pages');
+  return <PublicSite editorial compact active="/clubs">
+    <EditorialCover title="Clubes de Matamoros" eyebrow={<Suspense fallback="Running Clubs"><ClubsCoverEyebrow article={article} /></Suspense>} photos={clubPhotos}>
+      <a className={layout.coverLink} href="#encuentros-clubes">Encuentros de clubes <ArrowRight size={16} aria-hidden="true" /></a>
+    </EditorialCover>
+    <Suspense fallback={<div id="encuentros-clubes" className={layout.wrap}><p role="status" className={layout.note}>Consultando contenido publicado…</p></div>}>
+      <ClubsContent article={article} />
+    </Suspense>
+  </PublicSite>;
 }

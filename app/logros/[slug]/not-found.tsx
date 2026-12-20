@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/RouteLink';
 import { ArrowRight } from 'lucide-react';
 import { PublicSite } from '../../_pagos/public-site';
 import layout from '../../_pagos/public-site.module.css';

@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { performance } from 'node:perf_hooks';
 import pg from 'pg';
+import { migrationTransaction, verifyMigrationLedger } from '../scripts/releases/staging-backend.mjs';
+import { sha256 } from '../scripts/releases/contract.mjs';
 
 const dbAddress = new URL(process.env.ACTV_STAGING_DB ?? 'postgresql://postgres@127.0.0.1:55432/actv_payment_staging');
 if (!['127.0.0.1', 'localhost'].includes(dbAddress.hostname) || dbAddress.pathname !== '/actv_payment_staging') {
@@ -146,10 +148,51 @@ try {
     .provider_payment_id, elementsIntent);
   const unaffected = await rpc('actv_close_stripe_elements', [elementsId, stripeAccount, false, null]);
   assert.equal(unaffected.state, 'pending');
+  // A forward migration waiting for a legacy writer must roll back its earlier
+  // work and ledger entry. Preserve an accepted original order throughout the
+  // failure, apply the same migration after reconciliation, then settle while
+  // sales remain paused. No provider network, only synthetic proof.
+  await db.query('update actv_payments.sales_control set paused=true');
+  await db.query(`create schema actv_release;
+    create table actv_release.migrations(path text primary key,sha256 text not null);`);
+  const migrationSql = `begin;
+    create table actv_release.synthetic_prior_step(id integer);
+    alter table public.eventos add column synthetic_release_probe boolean;
+    commit;`;
+  const migrationPath = 'supabase/migrations/synthetic-lock-recovery.sql';
+  const expectedLedger = [{path:migrationPath, sha256:sha256(migrationSql)}];
+  const transactionSql = migrationTransaction(migrationSql,migrationPath,expectedLedger[0].sha256);
+  const blocker = await db.connect();
+  const migrationClient = await db.connect();
+  const lockStart = performance.now();
+  try {
+    await blocker.query('begin');
+    await blocker.query('select id from public.eventos where id=$1 for update',[elementsRace]);
+    await assert.rejects(migrationClient.query(transactionSql),error=>error.code==='55P03');
+    await migrationClient.query('rollback');
+    const failed = (await migrationClient.query(`select to_regclass('actv_release.synthetic_prior_step') is null as rolled_back,
+      (select count(*)::int from actv_release.migrations) as applied`)).rows[0];
+    assert.deepEqual(failed,{rolled_back:true,applied:0});
+  } finally {
+    await blocker.query('rollback');
+    await migrationClient.query('rollback');
+    blocker.release();
+    migrationClient.release();
+  }
+  const lockWaitMs = Number((performance.now()-lockStart).toFixed(2));
+  assert.equal((await rpc('actv_recover_stripe_elements',[elementsRequest,elementsRace,false])).order_id,elementsId);
+  await assert.rejects(rpc('actv_reserve_stripe_elements',[elementsRace,randomUUID(),JSON.stringify([buyer]),'blocked-during-release@example.invalid',false]),/Ventas pausadas/i);
+  await db.query(transactionSql);
+  verifyMigrationLedger(expectedLedger,(await db.query('select path,sha256 from actv_release.migrations order by path')).rows);
   const captured = await capture(elementsId, 'elements', { session: null });
   assert.equal(captured.state, 'issued');
   assert.equal(captured.registrations.length, 1);
   assert.deepEqual(await capture(elementsId, 'elements', { session: null }), captured);
+  await db.query(`alter table public.eventos drop column synthetic_release_probe;
+    drop table actv_release.synthetic_prior_step,actv_release.migrations;
+    drop schema actv_release;`);
+  await db.query('update actv_payments.sales_control set paused=false');
+  console.log(JSON.stringify({ migrationConflict:'lock_timeout_55P03',lockWaitMs,atomicLedger:true,originalOrderIssuedWhilePaused:true }));
   const canceledElements = await reserve(randomUUID());
   await rpc('actv_close_stripe_elements', [canceledElements.order_id, stripeAccount, false, null]);
   const lateAttach = await rpc('actv_attach_stripe_elements', [canceledElements.order_id, stripeAccount, false, id('pi', 'lateElements')]);
@@ -532,21 +575,28 @@ try {
   assert.equal((await db.query(`select count(*)::int n from actv_payments.financial_item_state($1) where eligible`,[group.order_id])).rows[0].n,0);
   assert.equal((await db.query('select actv_payments.settled_partial_refund($1) as settled',[group.order_id])).rows[0].settled,false);
   assert.equal((await db.query('select count(*)::int n from actv_payments.actionable_payment_reviews(false) where order_id=$1',[group.order_id])).rows[0].n,1);
-  // Stress both integrated payment contracts against the same isolated database.
+  // Stress both integrated payment contracts with overlapping races and staff scans.
   for (const provider of ['stripe_elements', 'mercadopago_direct']) {
-    const stressRace = await event(1500);
-    await db.query('update actv_payments.events set mercadopago_enabled=true,sandbox_fee_per_folio=1500 where event_id=$1', [stressRace]);
+    const hotRace = await event(1200);
+    const secondaryRace = await event(300);
+    await db.query('update actv_payments.events set mercadopago_enabled=true,sandbox_fee_per_folio=1500 where event_id=any($1::uuid[])', [[hotRace,secondaryRace]]);
+    const workflowTimes = { hot: [], secondary: [] };
+    const lookupTimes = { hot: [], secondary: [] };
     let nextBuyer = 0;
     const start = performance.now();
     await Promise.all(Array.from({ length: 28 }, async () => {
       while (nextBuyer < 1500) {
         const number = ++nextBuyer;
+        const bucket = number % 25 < 5 ? 'secondary' : 'hot';
+        const stressRace = bucket === 'hot' ? hotRace : secondaryRace;
+        const workflowStart = performance.now();
         const request = randomUUID();
+        let issued;
         if (provider === 'stripe_elements') {
           const order = await rpc('actv_reserve_stripe_elements', [stressRace,request,JSON.stringify([buyer]),`stress-${number}@example.invalid`,false]);
           const suffix = 'stress' + number;
           await rpc('actv_attach_stripe_elements', [order.order_id,stripeAccount,false,id('pi',suffix)]);
-          const issued = await capture(order.order_id,suffix,{ session:null });
+          issued = await capture(order.order_id,suffix,{ session:null });
           assert.equal(issued.state,'issued');
           if (number % 5 === 0) assert.deepEqual(await capture(order.order_id,suffix,{ session:null }),issued);
         } else {
@@ -554,21 +604,39 @@ try {
           const attempt = await rpc('actv_begin_mp_direct',[order.order_id]);
           assert.equal(attempt.send,true);
           const paymentId = String(700000000 + number);
-          const issued = await rpc('actv_apply_mp_direct',[attempt.id,paymentId,'captured',0,1500,0]);
+          issued = await rpc('actv_apply_mp_direct',[attempt.id,paymentId,'captured',0,1500,0]);
           assert.equal(issued.state,'issued');
           if (number % 5 === 0) assert.deepEqual(await rpc('actv_apply_mp_direct',[attempt.id,paymentId,'captured',0,1500,0]),issued);
         }
+        workflowTimes[bucket].push(performance.now()-workflowStart);
+        if (number % 11 === 0) {
+          assert.equal(issued.registrations.length,1);
+          const registration = issued.registrations[0];
+          const lookupStart = performance.now();
+          const roster = await rpc('actv_operations_roster', [stressRace,`ACTV1|${stressRace}|${registration.id}`],cashier);
+          lookupTimes[bucket].push(performance.now()-lookupStart);
+          assert.equal(Number(roster.total),1);
+          assert.equal(roster.rows[0].id,registration.id);
+          assert.equal(roster.rows[0].folio_asignado,registration.folio_asignado);
+        }
       }
     }));
-    const summary = (await db.query(`select count(*)::int as registrations,
+    const summary = (await db.query(`select r.evento_id, count(*)::int as registrations,
       count(distinct r.folio_asignado)::int as folios,
       count(*) filter (where c.order_id is null or c.amount<>o.amount)::int as unfunded
       from inscripciones r join actv_payments.items i on i.id=r.actv_order_item_id
       join actv_payments.orders o on o.id=i.order_id left join actv_payments.captures c on c.order_id=o.id
-      where r.evento_id=$1`, [stressRace])).rows[0];
-    assert.deepEqual(summary,{ registrations:1500,folios:1500,unfunded:0 });
-    console.log(JSON.stringify({ provider, ...summary, duplicateConfirmations:300,
-      parallelBuyers:28, seconds:Number(((performance.now()-start)/1000).toFixed(2)) }));
+      where r.evento_id=any($1::uuid[]) group by r.evento_id`, [[hotRace,secondaryRace]])).rows;
+    const expected = { hot: { race: hotRace, buyers: 1200 }, secondary: { race: secondaryRace, buyers: 300 } };
+    const eventMetrics = Object.entries(expected).map(([bucket,{ race,buyers }]) => {
+      assert.deepEqual(summary.find(row => row.evento_id===race),{ evento_id:race, registrations:buyers,folios:buyers,unfunded:0 });
+      assert.equal(workflowTimes[bucket].length,buyers);
+      assert.ok(lookupTimes[bucket].length>0);
+      return { event:bucket,buyers,staffScans:lookupTimes[bucket].length,
+        p95WorkflowMs:percentile(workflowTimes[bucket],0.95),p95StaffScanMs:percentile(lookupTimes[bucket],0.95) };
+    });
+    console.log(JSON.stringify({ provider, events:eventMetrics, registrations:1500,folios:1500,unfunded:0,
+      duplicateConfirmations:300,parallelBuyers:28,seconds:Number(((performance.now()-start)/1000).toFixed(2)) }));
   }
   const mp = await mpStart(mpRequest);
   assert.equal(mp.provider,'mercadopago');

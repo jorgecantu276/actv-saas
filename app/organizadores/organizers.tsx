@@ -2,7 +2,7 @@
 
 import type { Session } from '@supabase/supabase-js';
 import { ArrowLeft, ArrowRight, ArrowUpRight, CalendarDays, ChevronDown, ClipboardList, Globe, LayoutDashboard, LogOut, Menu, Plus, RefreshCw, Search, Settings, UserRound, WalletCards } from 'lucide-react';
-import Link from 'next/link';
+import Link, { announceRouteNavigation } from '@/components/RouteLink';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AccountEntry } from '@/app/_pagos/account-entry';
@@ -84,14 +84,23 @@ function organizerHomeError(message: string, code: string | undefined) {
   return message;
 }
 
-function OrganizerHome() {
+function pendingRaceIdentity(key: string) {
+  try {
+    const value = sessionStorage.getItem(key);
+    return value && isEventUuid(value) ? value : null;
+  } catch { return null; }
+}
+
+function OrganizerHome({ userId }: { userId: string }) {
   const router = useRouter();
-  const createIdentity = useRef<string>('');
+  const attemptKey = `actv-organizer-draft:${userId}`;
+  const [pendingId, setPendingId] = useState(() => pendingRaceIdentity(attemptKey));
+  const createIdentity = useRef(pendingId ?? '');
   const submitting = useRef(false);
   const [profile, setProfile] = useState<OrganizerHomeData | null>(null);
   const [organizerName, setOrganizerName] = useState('');
   const [eventName, setEventName] = useState('');
-  const [createOpen, setCreateOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(Boolean(pendingId));
   const [raceQuery, setRaceQuery] = useState('');
   const raceNameField = useRef<HTMLInputElement>(null);
   const [eventSlug, setEventSlug] = useState<string | null>(null);
@@ -101,7 +110,8 @@ function OrganizerHome() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const { min: earliestRaceDate, max: latestRaceDate } = raceDateBounds();
-  const showCreate = createOpen || profile?.events.length === 0;
+  const savedDraft = profile?.events.find(race => race.event_id === pendingId);
+  const showCreate = !savedDraft && (createOpen || profile?.events.length === 0);
   const search = searchable(raceQuery.trim());
   const races = (profile?.events ?? []).filter(race => searchable([race.name, race.date, formatRaceDate(race.date)].join(' ')).includes(search)).sort((a,b) => {
     const dateA = a.date ?? '';
@@ -158,6 +168,17 @@ function OrganizerHome() {
     setRefresh((value) => value + 1);
   }
 
+  function openDraft(id: string) {
+    try {
+      if (pendingRaceIdentity(attemptKey) === id) sessionStorage.removeItem(attemptKey);
+    } catch { /* The same request remains available in memory. */ }
+    createIdentity.current = '';
+    setPendingId(null);
+    const destination = '/organizadores?evento=' + encodeURIComponent(id);
+    announceRouteNavigation(destination);
+    router.push(destination);
+  }
+
   async function signup(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting.current) return;
@@ -204,22 +225,25 @@ function OrganizerHome() {
 
     submitting.current = true;
     createIdentity.current ||= crypto.randomUUID();
+    setPendingId(createIdentity.current);
+    try { sessionStorage.setItem(attemptKey, createIdentity.current); }
+    catch { /* Preserve the request in memory when session storage is unavailable. */ }
     setBusy(true);
     setError('');
     try {
-      const { data, error } = await supabase.rpc('actv_operations_save_event', {
+      const { data, error } = await supabase.rpc('actv_create_race_draft_once', {
         p_event_id: createIdentity.current,
         p_values: { name, date, slug, price, capacity, distance, package_name: values.package_name,
           live_mode: mode === 'live', online_enabled: false, folio_start: 1 },
       });
       const eventId = (data as OrganizerEvent | null)?.event_id;
-      if (error || !eventId || !isEventUuid(eventId)) {
-        setError(organizerHomeError('No se pudo crear el evento. Revisa la fecha y los datos.', error?.code));
+      if (error || !eventId || !isEventUuid(eventId) || eventId !== createIdentity.current) {
+        setError(organizerHomeError('No pudimos confirmar el borrador. Consulta el guardado anterior o corrige los datos para volver a intentar.', error?.code));
         return;
       }
-      router.push('/organizadores?evento=' + encodeURIComponent(eventId));
+      openDraft(eventId);
     } catch {
-      setError('No se pudo crear el evento. Intenta de nuevo.');
+      setError('No pudimos confirmar el borrador. Puedes consultar el guardado anterior.');
     } finally {
       submitting.current = false;
       setBusy(false);
@@ -254,6 +278,16 @@ function OrganizerHome() {
         </section>
       )}
       {profile?.organizer_id && (
+        <>
+        {pendingId && <div className={styles.notice} role="status">
+          {savedDraft ? <>
+            <p>El borrador de {savedDraft.name} ya se guardó.</p>
+            <button data-actv-command="primary" type="button" onClick={() => openDraft(savedDraft.event_id)}>Abrir carrera <ArrowRight size={16} aria-hidden="true" /></button>
+          </> : <>
+            <p>Hay un borrador pendiente de confirmar. Consulta el guardado anterior antes de preparar otra carrera.</p>
+            <button data-actv-command="secondary" type="button" disabled={busy || loading} onClick={reload}>Consultar guardado <RefreshCw size={16} aria-hidden="true" /></button>
+          </>}
+        </div>}
         <div className={styles.homeGrid} data-create-open={showCreate}>
           <section aria-labelledby="organizer-events-title" className={styles.list} data-editorial-reveal>
             <div className={styles.listHeading}>
@@ -261,7 +295,7 @@ function OrganizerHome() {
                 <h2 id="organizer-events-title" className={styles.heading} data-editorial-enter>Carreras registradas</h2>
                 {profile.organizer_name && <p className={styles.muted}>{profile.organizer_name}</p>}
               </div>
-              {profile.events.length > 0 && <button type="button" data-actv-command={showCreate ? 'text' : 'primary'}
+              {profile.events.length > 0 && !savedDraft && <button type="button" data-actv-command={showCreate ? 'text' : 'primary'}
                 aria-expanded={showCreate} aria-controls="nueva-carrera" disabled={busy || loading} onClick={() => setCreateOpen(open => !open)}>
                 {!showCreate && <Plus size={16} aria-hidden="true" />}{showCreate ? 'Cerrar formulario' : 'Nueva carrera'}
               </button>}
@@ -310,7 +344,7 @@ function OrganizerHome() {
             }}>
             <div>
               <h2 className={styles.heading}>{profile.events.length ? 'Nueva carrera' : 'Crea tu primera carrera'}</h2>
-              <p className={styles.muted}>Guarda el borrador antes de abrir las inscripciones.</p>
+              <p className={styles.muted}>{pendingId ? 'Vuelve a introducir los datos del borrador pendiente para confirmar la misma carrera.' : 'Guarda el borrador antes de abrir las inscripciones.'}</p>
             </div>
             <label>Nombre de la carrera
               <input ref={raceNameField} className={paymentInput} value={eventName} onChange={(event) => setEventName(event.target.value)}
@@ -351,10 +385,11 @@ function OrganizerHome() {
               </label>
             </details>
             <button data-actv-command="primary" type="submit" disabled={busy || loading}>
-              {busy ? 'Guardando…' : 'Crear borrador'} <ArrowRight size={17} aria-hidden="true" />
+              {busy ? 'Guardando…' : pendingId ? 'Confirmar borrador' : 'Crear borrador'} <ArrowRight size={17} aria-hidden="true" />
             </button>
           </form>
         </div>
+        </>
       )}
     </div>
   );
@@ -437,6 +472,10 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
     if (!session?.user.id || !isEventUuid(initialEventId)) return;
     const controller = new AbortController();
     async function load() {
+      // The provider status and race detail are independent reads. Start both
+      // before awaiting the detail so publication controls need only one round trip.
+      const providerRequest = Promise.resolve(supabase.rpc('actv_mp_organizer_status', { p_event_id: initialEventId }).abortSignal(controller.signal))
+        .catch(() => null);
       try {
         const { data, error } = await supabase.rpc('actv_organizer_event_detail', { p_event_id: initialEventId }).abortSignal(controller.signal);
         if (controller.signal.aborted) return;
@@ -457,10 +496,10 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
         });
         setDetailError('');
         try {
-          const mp = await supabase.rpc('actv_mp_organizer_status', { p_event_id: initialEventId }).abortSignal(controller.signal);
+          const mp = await providerRequest;
           if (controller.signal.aborted) return;
-          const status = mp.data as MercadoPagoStatus | null;
-          const valid = !mp.error && status && [null, 'stripe', 'mercadopago'].includes(status.provider)
+          const status = mp?.data as MercadoPagoStatus | null;
+          const valid = mp && !mp.error && status && [null, 'stripe', 'mercadopago'].includes(status.provider)
             && typeof status.ready === 'boolean' && typeof status.online_enabled === 'boolean'
             && status.live_mode === result.live_mode;
           setMpStatus(valid ? status : null);
@@ -788,7 +827,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
         <LogOut size={15} aria-hidden /> {signingOut ? 'Cerrando…' : 'Cerrar sesión'}
       </button> : undefined} />
       <main id="contenido-organizadores" tabIndex={-1} data-actv-entry>
-      {session === undefined && <div className={styles.page}><p role="status">Cargando tu sesión…</p></div>}
+      {session === undefined && <div className={styles.page} aria-busy="true"><h1 className={styles.title}>{viewingEvent ? 'Gestionar carrera' : 'Organizadores'}</h1><p role="status">Cargando tu sesión…</p></div>}
         {session && (
           <div data-console-layout>
             <aside data-console-sidebar data-mobile-open={mobileMenu} aria-label="Navegación de organizadores" onKeyDown={event => {
@@ -801,7 +840,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
               <button data-console-menu type="button" aria-expanded={mobileMenu} onClick={() => setMobileMenu(value => !value)}><span><Menu size={20} aria-hidden="true" /> Menú de organizadores</span><ChevronDown size={18} aria-hidden="true" /></button>
               <nav data-console-nav aria-label="Mis carreras">
                 <Link href="/organizadores" data-actv-nav-item="rail" aria-current={!viewingEvent ? 'page' : undefined}><CalendarDays size={20} aria-hidden="true" />Mis carreras</Link>
-                {!viewingEvent && <Link href="/operaciones" data-actv-nav-item="rail"><LayoutDashboard size={20} aria-hidden="true" />Operaciones</Link>}
+                {!viewingEvent && <Link href="/pdv" data-actv-nav-item="rail"><LayoutDashboard size={20} aria-hidden="true" />Operaciones</Link>}
               </nav>
               {viewingEvent && detail && <nav className={styles.publicationRail} data-console-nav data-console-stations aria-label="Configuración de la inscripción" onKeyDown={event => {
                   const current = panes.findIndex(({ id }) => paneButtons.current[id] === event.target);
@@ -861,7 +900,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
               No se confirmó la vinculación con Mercado Pago. Abre la carrera y consulta Cobros antes de volver a vincular.
             </p>}
             {error && <div className={styles.notice}><PaymentAlert>{error}</PaymentAlert></div>}
-            {!viewingEvent && <OrganizerHome key={session.user.id} />}
+            {!viewingEvent && <OrganizerHome key={session.user.id} userId={session.user.id} />}
             {viewingEvent && !detail && (detailError
               ? <div className={styles.notice}>
                 <p role="alert">{detailError}</p>

@@ -5,28 +5,27 @@
   --actv-motion-out: cubic-bezier(.2, .75, .25, 1);
 }
 
-.actv-route-pending { min-height: 100svh; }
-.actv-route-progress { height: 3px; overflow: hidden; background: var(--actv-panel); }
-.actv-route-progress::before { content: ''; display: block; width: 30%; height: 100%; background: var(--actv-action); }
-.actv-route-content { width: min(calc(100% - 24px), 72rem); margin: clamp(14px, 4vw, 40px) auto; }
-.actv-route-content p { margin-bottom: .6rem; font-size: .875rem; font-weight: 650; color: var(--actv-neutral); }
-.actv-route-preview {
-  display: grid;
-  grid-template-columns: minmax(0, .36fr) minmax(0, 1fr);
-  min-height: clamp(150px, 36vh, 330px);
-  border: 1px solid var(--actv-surface-border);
-  border-radius: 12px;
+.actv-navigation-progress {
+  position: fixed;
+  z-index: 100;
+  inset: 0 0 auto;
+  height: 3px;
   overflow: hidden;
-  background: var(--actv-surface);
+  pointer-events: none;
+  opacity: 0;
 }
-.actv-route-preview > :first-child { background: var(--actv-panel); border-inline-end: 1px solid var(--actv-rule); }
-@media (max-width: 700px) {
-  .actv-route-preview { grid-template-columns: minmax(0, 1fr); grid-template-rows: 44px minmax(0, 1fr); }
-  .actv-route-preview > :first-child { border-inline-end: 0; border-bottom: 1px solid var(--actv-rule); }
+.actv-navigation-progress[data-pending] { opacity: 1; }
+.actv-navigation-progress[data-pending]::before {
+  content: '';
+  display: block;
+  width: 28%;
+  height: 100%;
+  background: #fbd64c;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .actv-route-progress::before { animation: actv-route-progress 1s .12s var(--actv-motion-out) infinite; }
+  .actv-navigation-progress[data-pending]::before { animation: actv-route-progress 1s ease-in-out infinite; }
+  [data-actv-page-shell] { animation: actv-route-arrive 180ms var(--actv-ease-out) both; }
   [data-actv-motion] > [data-actv-entry] {
     animation: actv-page-appear var(--actv-motion-reveal) var(--actv-motion-out) both;
   }
@@ -64,6 +63,7 @@
 }
 
 @keyframes actv-route-progress { from { transform: translateX(-100%); } to { transform: translateX(335%); } }
+@keyframes actv-route-arrive { from { opacity: .94; } to { opacity: 1; } }
 @keyframes actv-page-appear { from { opacity: .76; } to { opacity: 1; } }
 @keyframes actv-panel-appear { from { opacity: .45; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes actv-check-in {

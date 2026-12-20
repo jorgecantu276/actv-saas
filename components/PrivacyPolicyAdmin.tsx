@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link from './RouteLink';
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import type { PrivacyAdminState, PrivacyFields } from '@/lib/privacy-policy';

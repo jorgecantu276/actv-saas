@@ -10,7 +10,7 @@
     "test:payments:staging": "node tests/staging-payments.mjs",
     "verify": "node scripts/verify.mjs",
     "typecheck": "tsc --noEmit",
-    "test:unit": "node --test ops/tests/status.test.mjs ops/tests/health-probe.test.mjs tests/runner-history.test.mjs tests/legacy-store.test.mjs tests/candidate-composition.test.mjs tests/staff-provisioning.test.mjs tests/staging-bindings.test.mjs tests/release-delivery.test.mjs tests/receipt-message.test.mjs tests/kit-handover-recovery.test.mjs tests/auth-recovery-path.test.mjs tests/public-registration-policy.test.mjs tests/public-race-route.test.mjs tests/quote-money.test.mjs tests/community-calendar-view.test.mjs tests/editorial-selectors.test.mjs",
+    "test:unit": "node --test ops/tests/status.test.mjs ops/tests/health-probe.test.mjs tests/runner-history.test.mjs tests/legacy-store.test.mjs tests/candidate-composition.test.mjs tests/staff-provisioning.test.mjs tests/staging-bindings.test.mjs tests/release-delivery.test.mjs tests/receipt-message.test.mjs tests/kit-handover-recovery.test.mjs tests/auth-recovery-path.test.mjs tests/public-registration-policy.test.mjs tests/public-race-route.test.mjs tests/quote-money.test.mjs tests/community-calendar-view.test.mjs tests/editorial-selectors.test.mjs tests/checkout-draft.test.mjs tests/public-discovery-policy.test.mjs",
     "test:staging:full": "node scripts/full-staging.mjs",
     "test:staging:native": "node scripts/native-workflow-rehearsal.mjs"
   },

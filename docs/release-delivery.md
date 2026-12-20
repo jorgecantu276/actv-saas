@@ -17,13 +17,20 @@ contract is portable; hosting is an adapter.
 
 ## Enrolled targets
 
-The authoritative public bindings are `ops/staging-target.json` and
-`ops/production-target.json`. Staging is the existing
-`https://staging-pdv.actv.mx` site with the separate free Supabase project
+The candidate's public bindings are `ops/staging-target.json` and
+`ops/production-target.json`. The proposed canonical staging host is
+`https://staging.actv.mx`, with public pages at the root and staff at `/pdv`.
+The existing `https://staging-pdv.actv.mx` remains the old hosted site until
+an authorized migration. Staging retains the separate free Supabase project
 `ACTV-Staging` (`fwbvbppwixzbearrlsza`). It never uses the production backend
 `ndjqyootqtnygyzhbjrz`, live provider mode or copied business records.
-Production remains `https://pdv.actv.mx` and its existing backend. A target
-change requires a reviewed binding change, not an environment-variable override.
+The proposed canonical production host is `https://actv.mx`, with staff at
+`/pdv`. Production retains its existing backend. The former `pdv.actv.mx`
+entry is retained in application routing for compatibility. Provisioning the
+new host, preserving legacy-host redirects, registering Supabase Auth redirect
+URLs and updating the provider OAuth callback require separate hosted
+acceptance. The retained WordPress store must have a verified distinct origin
+before production release. These source bindings do not provision DNS or hosting.
 
 The current Supabase organization reports Free. The new staging project used
 available free capacity and did not change billing or purchase an add-on.
@@ -92,7 +99,7 @@ remain paused before hosted application or backend changes.
 | Provider | Required staging configuration | First acceptance |
 | --- | --- | --- |
 | Stripe | `ACTV_STRIPE_MODE=test`, same-sandbox `ACTV_STRIPE_SECRET_KEY` and `ACTV_STRIPE_PUBLISHABLE_KEY`, and the connected-account `ACTV_STRIPE_WEBHOOK_SECRET`. Use a charge-enabled Mexican connected test account. Enroll `ACTV_STRIPE_RECONCILE_SECRET` and the matching worker entries in sandbox Vault. | From a synthetic race, complete a 3DS challenge, verify the signed connected-account webhook, one folio per participant, receipt recovery, and the organizer charge and ACTV application fee. |
-| Mercado Pago | `ACTV_MP_OAUTH_CLIENT_ID`, `ACTV_MP_OAUTH_CLIENT_SECRET`, `ACTV_MP_OAUTH_ENCRYPTION_KEY`, and `ACTV_MP_OAUTH_REDIRECT_URL=https://staging-pdv.actv.mx/api/mercadopago/callback`. Enable PKCE on the test application. Set `ACTV_MP_TEST_WEBHOOK_SECRET` and `ACTV_MP_TEST_WEBHOOK_URL` for the enrolled Supabase project's `/functions/v1/actv-mercadopago-webhook`. Enroll `ACTV_MP_RECONCILE_SECRET` and the matching worker entries in sandbox Vault. | Link the Mexican organizer test seller, place a test-card order on its race page, and verify challenge or decline handling, seller and fee, signed payment notice, worker reconciliation, one folio per participant, and receipt recovery. Use the Payments API flow. |
+| Mercado Pago | `ACTV_MP_OAUTH_CLIENT_ID`, `ACTV_MP_OAUTH_CLIENT_SECRET`, `ACTV_MP_OAUTH_ENCRYPTION_KEY`, and `ACTV_MP_OAUTH_REDIRECT_URL=https://staging.actv.mx/api/mercadopago/callback`. Enable PKCE on the test application. Set `ACTV_MP_TEST_WEBHOOK_SECRET` and `ACTV_MP_TEST_WEBHOOK_URL` for the enrolled Supabase project's `/functions/v1/actv-mercadopago-webhook`. Enroll `ACTV_MP_RECONCILE_SECRET` and the matching worker entries in sandbox Vault. | Link the Mexican organizer test seller, place a test-card order on its race page, and verify challenge or decline handling, seller and fee, signed payment notice, worker reconciliation, one folio per participant, and receipt recovery. Use the Payments API flow. |
 
 Create separate synthetic races and organizer identities for the two tests.
 After confirming the deployed frontend, ledger and active function versions,

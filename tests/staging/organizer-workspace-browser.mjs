@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 
 /** Exercise the organizer's real, read-only navigation with the authenticated
  * disposable organizer and event already prepared by operations-browser. */
 export async function verifyOrganizerWorkspaceBrowser({ page, appOrigin, race, raceName }) {
   const eventPath = '/organizadores?evento=' + encodeURIComponent(race);
-  const settingsPath = '/operaciones?evento=' + encodeURIComponent(race) + '&vista=configuracion';
+  const settingsPath = '/pdv/ajustes?evento=' + encodeURIComponent(race);
 
   await page.goto(appOrigin + '/organizadores');
   const raceLink = page.getByRole('link', { name: raceName, exact: true });
@@ -16,7 +17,7 @@ export async function verifyOrganizerWorkspaceBrowser({ page, appOrigin, race, r
 
   const folios = page.getByRole('link', { name: 'Consultar folios', exact: true });
   const settings = page.getByRole('link', { name: 'Configurar carrera', exact: true });
-  assert.equal(await folios.getAttribute('href'), '/operaciones?evento=' + encodeURIComponent(race));
+  assert.equal(await folios.getAttribute('href'), '/pdv/folios?evento=' + encodeURIComponent(race));
   assert.equal(await settings.getAttribute('href'), settingsPath);
   await settings.click();
   await page.waitForURL(appOrigin + settingsPath);
@@ -52,5 +53,65 @@ export async function verifyOrganizerWorkspaceBrowser({ page, appOrigin, race, r
     await page.getByRole('searchbox', { name: 'Folio o participante', exact: true }).waitFor();
   } finally {
     if (originalViewport) await page.setViewportSize(originalViewport);
+  }
+}
+
+/** Commit the actual owned-local RPC, hide its response, then exercise a retry
+ * with changed form values and a reload. The original race stays intact. */
+export async function verifyOrganizerDraftRecovery({ page, appOrigin, apiUrl, db, userId }) {
+  assert.equal(new URL(apiUrl).hostname, '127.0.0.1');
+  assert.equal(new URL(appOrigin).hostname, '127.0.0.1');
+  const suffix = randomUUID().slice(0, 8);
+  const raceName = 'Synthetic recovered draft ' + suffix;
+  const pendingKey = 'actv-organizer-draft:' + userId;
+  const attempts = [];
+  const endpoint = new URL('/rest/v1/rpc/actv_create_race_draft_once', apiUrl).href;
+  const intercept = async route => {
+    const body = route.request().postDataJSON();
+    const response = await route.fetch();
+    assert(response.ok(), 'Owned organizer draft RPC must commit before simulating acknowledgment loss');
+    const result = await response.json();
+    attempts.push({ id: body.p_event_id, capacity: body.p_values.capacity, created: result.created });
+    await route.fulfill({ status: 503, contentType: 'application/json', body: '{"message":"Synthetic lost draft acknowledgment"}' });
+  };
+  await page.goto(appOrigin + '/organizadores');
+  await page.getByRole('button', { name: 'Nueva carrera', exact: true }).click();
+  const form = page.locator('#nueva-carrera');
+  await form.getByLabel('Nombre de la carrera', { exact: true }).fill(raceName);
+  const date = form.getByLabel('Fecha del evento', { exact: true });
+  const earliest = new Date((await date.getAttribute('min')) + 'T00:00:00Z');
+  earliest.setUTCDate(earliest.getUTCDate() + 3);
+  await date.fill(earliest.toISOString().slice(0, 10));
+  await form.getByLabel('Distancia (opcional)', { exact: true }).fill('5 km');
+  await form.getByLabel('Precio por folio (MXN)', { exact: true }).fill('350');
+  const capacity = form.getByLabel('Cupo de personas', { exact: true });
+  await capacity.fill('20');
+  await form.getByRole('radio', { name: 'Pruebas', exact: true }).check();
+  await page.route(endpoint, intercept);
+  try {
+    await form.getByRole('button', { name: 'Crear borrador', exact: true }).click();
+    await page.getByText('No pudimos confirmar el borrador.', { exact: false }).waitFor();
+    assert.equal(attempts.length, 1);
+    const id = attempts[0].id;
+    assert.equal(await page.evaluate(key => sessionStorage.getItem(key), pendingKey), id);
+    await capacity.fill('40');
+    await form.getByRole('button', { name: 'Confirmar borrador', exact: true }).click();
+    await page.getByText('No pudimos confirmar el borrador.', { exact: false }).waitFor();
+    assert.deepEqual(attempts, [ { id, capacity: 20, created: true }, { id, capacity: 40, created: false } ]);
+    const stored = await db.query('select nombre_carrera, cupo_maximo from public.eventos where id=$1', [id]);
+    assert.equal(stored.rowCount, 1);
+    assert.equal(stored.rows[0].nombre_carrera, raceName);
+    assert.equal(Number(stored.rows[0].cupo_maximo), 20);
+    // Reload should read the existing draft, without another creation attempt.
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.getByText(`El borrador de ${raceName} ya se guardó.`, { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Abrir carrera', exact: true }).click();
+    await page.waitForURL(appOrigin + '/organizadores?evento=' + encodeURIComponent(id));
+    await page.getByRole('heading', { name: 'Resumen de la carrera', exact: true }).waitFor();
+    assert.equal(await page.evaluate(key => sessionStorage.getItem(key), pendingKey), null);
+    assert.equal(attempts.length, 2);
+    return { sameIdentity: true, existingDraftPreserved: true, reloadRecovered: true };
+  } finally {
+    await page.unroute(endpoint, intercept);
   }
 }

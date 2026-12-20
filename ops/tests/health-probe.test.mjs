@@ -62,7 +62,13 @@ test('independent monitor catches stale build, crashed sampler and lost applicat
   assert.deepEqual((await probeHealth(config,fetcher({identity:{...identity,sourceSha:'b'.repeat(40)}}),now)).signals,['release_or_mode_mismatch']);
   const degraded={...healthy,status:'degraded',signals:['health_sampler_stale','stripe_reconciliation_failed'],sample_age_seconds:300};
   assert.deepEqual((await probeHealth(config,fetcher({},degraded),now)).signals,degraded.signals);
-  assert.deepEqual((await probeHealth(config,fetcher({},{...healthy,sample_age_seconds:500}),now)).signals,['stale_health_response']);
+  assert.deepEqual((await probeHealth(config,fetcher({},{...healthy,sample_age_seconds:500}),now)).signals,['health_sampler_stale']);
+  const inconsistent = await operationalHealthResponse(request(),{env,identity,loadSummary:async()=>({...healthy,sample_age_seconds:-61})});
+  assert.equal(inconsistent.status,503);
+  assert.deepEqual((await inconsistent.json()).signals,['health_sampler_stale']);
+  const staleResponse = await probeHealth(config,async()=>Response.json({status:'healthy',mode:'sandbox',observedAt,
+    sampleAgeSeconds:500,signals:[],build:identity,backlog:emptyBacklog}),now);
+  assert.deepEqual(staleResponse.signals,['stale_health_response']);
   assert.deepEqual((await probeHealth(config,async()=>{throw new Error('failed');},now)).signals,['application_unreachable']);
   assert.deepEqual((await probeHealth(config,async()=>new Response('unauthorized',{status:401}),now)).signals,['http_401']);
 });

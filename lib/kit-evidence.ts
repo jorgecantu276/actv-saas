@@ -27,6 +27,7 @@ export async function handoverKit(registration: string, file: File) {
   let request = localStorage.getItem(key);
   if (!request) { request = crypto.randomUUID(); localStorage.setItem(key, request); }
   let evidence = await operation(registration, request, 'reserve');
+  if (evidence.id !== request) throw new Error('La solicitud de entrega no coincide. Consulta el folio con el encargado.');
   if (evidence.state === 'reserved') {
     const uploaded = await supabase.storage.from('evidencias_kits').upload(evidence.path, file,
       { contentType: 'image/jpeg', upsert: false });
@@ -38,11 +39,12 @@ export async function handoverKit(registration: string, file: File) {
       if (evidence.state !== 'committed') throw new Error('Carga pendiente de confirmación. Reintenta con la misma inscripción.');
     } else evidence = await operation(registration, request, 'finalize');
   }
+  if (evidence.id !== request) throw new Error('La solicitud de entrega no coincide. Consulta el folio con el encargado.');
   if (evidence.state !== 'committed') {
-    localStorage.removeItem(key);
+    if (['rejected', 'superseded', 'deleted'].includes(evidence.state) && localStorage.getItem(key) === request) localStorage.removeItem(key);
     throw new Error('El folio cambió de estado. Consulta la inscripción antes de entregar el kit.');
   }
-  localStorage.removeItem(key);
+  return request;
 }
 
 export async function evidenceBlob(registration: string) {
@@ -64,10 +66,10 @@ export async function recoverKitHandover(registration: string) {
   if (error || !session) throw new Error('Inicia sesión antes de consultar una entrega.');
   const key = `actv-kit-request:${session.user.id}:${registration}`;
   const request = localStorage.getItem(key);
-  if (!request) return false;
+  if (!request) return null;
   // Reserve is idempotent even when the original reserve response was lost before
   // its transaction began; a status-only lookup could otherwise strand the key.
-  return recoverStoredKitRequest(request, {
+  const committed = await recoverStoredKitRequest(request, {
     reserve: identity => operation(registration, identity, 'reserve'),
     // HEAD reads only existence using current Storage authorization; no photo
     // is downloaded. The SDK rejects uncertain non-missing responses.
@@ -75,4 +77,11 @@ export async function recoverKitHandover(registration: string) {
     finalize: identity => operation(registration, identity, 'finalize'),
     clear: identity => { if (localStorage.getItem(key) === identity) localStorage.removeItem(key); },
   });
+  return committed ? request : null;
+}
+
+/** Only acknowledge the exact server-confirmed attempt shown to this operator. */
+export function acknowledgeKitHandover(userId: string, registration: string, request: string) {
+  const key = `actv-kit-request:${userId}:${registration}`;
+  if (localStorage.getItem(key) === request) localStorage.removeItem(key);
 }

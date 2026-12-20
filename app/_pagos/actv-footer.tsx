@@ -1,5 +1,5 @@
 import Image from 'next/image';
-import Link from 'next/link';
+import { PublicRouteLink as Link } from './public-route-link';
 import { ArrowUp, ArrowUpRight } from 'lucide-react';
 import { wordpressAccountLinks, wordpressSite } from '../inicio/wordpress-content';
 import styles from './actv-footer.module.css';
@@ -50,6 +50,7 @@ export function ActvFooter({ workspaceHref, editorial = false, runner = false, c
                 <h2>Comunidad</h2>
                 <Link href="/clubs">Clubes</Link>
                 <Link href="/nosotros">Nosotros</Link>
+                <Link href="/nosotros#cotizar">Contacto y cotizaciones</Link>
                 <a href="#novedades-whatsapp">Novedades por WhatsApp</a>
                 <Link href="/organizadores">Organizadores</Link>
               </nav>

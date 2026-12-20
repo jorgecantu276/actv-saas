@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import Link from 'next/link';
+import Link from '@/components/RouteLink';
 import {
   ArrowRight, ArrowUpRight, Check, CheckCircle2, Clipboard,
   Flag, LogOut, RefreshCw, Share2,
@@ -30,8 +30,8 @@ function achievementPath(slug: string) {
   return /^[a-f0-9]{32}$/.test(slug) ? '/logros/' + encodeURIComponent(slug) : null;
 }
 
-export default function RunnerSpace({ liveMode, recoverOrders, publishedRaces }: {
-  liveMode: boolean; recoverOrders: boolean; publishedRaces: PublishedRace[];
+export default function RunnerSpace({ liveMode, recoverOrders }: {
+  liveMode: boolean; recoverOrders: boolean;
 }) {
   const [session, setSession] = useState<Session | null>();
   const [linkFailed, setLinkFailed] = useState(false);
@@ -73,9 +73,9 @@ export default function RunnerSpace({ liveMode, recoverOrders, publishedRaces }:
     <div className={styles.site + ' ' + styles.shell}>
       {message && <p role="alert" className={styles.error}>{message}</p>}
       {session === undefined
-        ? <p role="status" className={styles.loading}>Cargando Mi ACTV…</p>
+        ? <div className={styles.history} aria-busy="true"><header className={styles.runnerBanner}><div className={styles.runnerBannerCopy}><h1 className={styles.runnerTitle}>Mi ACTV</h1></div></header><div className={styles.runnerRecords}><p role="status" className={styles.loading}>Cargando Mi ACTV…</p></div></div>
         : <RunnerHistory key={session.user.id + ':' + (session.user.email ?? '')} email={session.user.email} liveMode={liveMode}
-            recoverOrders={recoverOrders} publishedRaces={publishedRaces} />}
+            recoverOrders={recoverOrders} />}
     </div>
   </PublicSite>;
 }
@@ -89,10 +89,11 @@ function subscribeToSection(update: () => void) {
   };
 }
 
-function RunnerHistory({ email, liveMode, recoverOrders, publishedRaces }: {
-  email?: string; liveMode: boolean; recoverOrders: boolean; publishedRaces: PublishedRace[];
+function RunnerHistory({ email, liveMode, recoverOrders }: {
+  email?: string; liveMode: boolean; recoverOrders: boolean;
 }) {
   const [dashboard, setDashboard] = useState<RunnerDashboard>();
+  const [publishedRaces, setPublishedRaces] = useState<PublishedRace[]>([]);
   const [error, setError] = useState(false);
   const [refresh, setRefresh] = useState(0);
 
@@ -113,6 +114,26 @@ function RunnerHistory({ email, liveMode, recoverOrders, publishedRaces }: {
     })();
     return () => request.abort();
   }, [refresh]);
+
+  // Published links are optional for the personal dashboard. Load them after
+  // authentication in parallel with its records, so a slow public schedule
+  // cannot delay navigation, sign-in, folios or private order recovery.
+  useEffect(() => {
+    const request = new AbortController();
+    const timeout = setTimeout(() => { request.abort(); setPublishedRaces([]); }, 3000);
+    void (async () => {
+      try {
+        const { data, error } = await supabase.rpc('actv_public_race_schedule', { p_live_mode: liveMode }).abortSignal(request.signal);
+        if (request.signal.aborted) return;
+        setPublishedRaces(error || !Array.isArray(data) ? [] : data.flatMap(race =>
+          typeof race?.event_id === 'string' && typeof race?.slug === 'string' && race.slug
+            ? [{ eventId: race.event_id, slug: race.slug }] : []));
+      } catch {
+        if (!request.signal.aborted) setPublishedRaces([]);
+      } finally { clearTimeout(timeout); }
+    })();
+    return () => { clearTimeout(timeout); request.abort(); };
+  }, [liveMode, refresh]);
 
   const retry = () => {
     setError(false);

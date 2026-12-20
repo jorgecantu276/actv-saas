@@ -1,7 +1,8 @@
 import 'server-only';
 import { createClient } from '@supabase/supabase-js';
+import { connection } from 'next/server';
 import { verifyPublicRegistration } from '../_pagos/public-registration';
-import { registrationClosed, type RegistrationVerification } from '@/lib/public-registration-policy';
+import { registrationClosed, registrationVerifierForRender, type RegistrationVerification } from '@/lib/public-registration-policy';
 import { calendarFlyerBucket, type CommunityEvent } from '@/lib/community-calendar';
 import { communityCheckoutExpectation, communityOperationalConflict, communityEventMetadata, type CalendarRow, type CommunityEventMetadata } from '@/lib/community-calendar-view';
 
@@ -30,10 +31,11 @@ function calendarClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   return url && key ? createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false },
-    global: { fetch: (input, init) => fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(3000) }) } }) : null;
+    global: { fetch: (input, init) => fetch(input, { ...init, cache: 'no-store', signal: init?.signal ?? AbortSignal.timeout(3000) }) } }) : null;
 }
 
 export async function loadCommunityCalendarMetadata({ from }: { from?: string } = {}): Promise<CommunityEventMetadata[] | 'legacy' | null> {
+  await connection();
   try {
     const db = calendarClient();
     if (!db) return null;
@@ -48,18 +50,18 @@ export async function loadCommunityCalendarMetadata({ from }: { from?: string } 
   }
 }
 
-async function loadRegistrationOptions(event: CommunityEventMetadata): Promise<PublicRegistrationOption[]> {
+export async function loadRegistrationOptions(event: CommunityEventMetadata, verify: typeof verifyPublicRegistration): Promise<PublicRegistrationOption[]> {
   return Promise.all(event.registrationOptions.map(async option => {
     const expected = communityCheckoutExpectation(event, option);
     return {
       eventId: option.eventId, name: option.name, distance: option.distance, eventDate: option.eventDate,
       phase:option.phase, publicNotice:option.publicNotice,
-      ...(expected ? await verifyPublicRegistration(expected) : registrationClosed),
+      ...(expected ? await verify(expected) : registrationClosed),
     };
   }));
 }
 
-async function loadFlyerUrls(rows: CommunityEventMetadata[]) {
+export async function loadFlyerUrls(rows: CommunityEventMetadata[]) {
   const paths = [...new Set(rows.flatMap(row => row.flyer_path ? [row.flyer_path] : []))];
   try {
     const db = paths.length ? calendarClient() : null;
@@ -72,10 +74,12 @@ async function loadFlyerUrls(rows: CommunityEventMetadata[]) {
   }
 }
 
-export async function hydrateCommunityCalendar(rows: CommunityEventMetadata[], { includeFlyers = true }: { includeFlyers?: boolean } = {}): Promise<PublicCommunityEvent[]> {
+export async function hydrateCommunityCalendar(rows: CommunityEventMetadata[], {
+  includeFlyers = true, verify = registrationVerifierForRender(verifyPublicRegistration),
+}: { includeFlyers?: boolean; verify?: typeof verifyPublicRegistration } = {}): Promise<PublicCommunityEvent[]> {
   const [flyerUrls, options] = await Promise.all([
     includeFlyers ? loadFlyerUrls(rows) : new Map<string, string>(),
-    Promise.all(rows.map(loadRegistrationOptions)),
+    Promise.all(rows.map(row => loadRegistrationOptions(row, verify))),
   ]);
   return rows.map((row, index) => ({
     ...row,

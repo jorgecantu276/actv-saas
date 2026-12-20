@@ -12,6 +12,9 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const enrolledRef = 'fwbvbppwixzbearrlsza';
 const organization = 'vdslwhphazjkobbfngws';
 const quote = value => "'" + value.replaceAll("'", "''") + "'";
+// Fail a blocked forward migration before the management HTTP deadline. A
+// statement budget is per SQL statement, not a guarantee of a whole release.
+const migrationBudgets = "set local lock_timeout = '5s';\nset local statement_timeout = '60s';";
 
 export function migrationTransaction(sql, path, expectedHash) {
   let offset = 0;
@@ -39,7 +42,17 @@ export function migrationTransaction(sql, path, expectedHash) {
   const endsTransaction = /commit;\s*$/i.test(sql);
   if (startsTransaction !== endsTransaction) throw Error('Incomplete outer migration transaction');
   const ledger = `insert into actv_release.migrations(path,sha256) values (${quote(path)},${quote(expectedHash)});`;
-  return startsTransaction ? sql.replace(/commit;\s*$/i, ledger + '\ncommit;') : `begin;\n${sql}\n${ledger}\ncommit;`;
+  if (!startsTransaction) return `begin;\n${migrationBudgets}\n${sql}\n${ledger}\ncommit;`;
+  const transactionStart = offset + /^begin\s*;/i.exec(sql.slice(offset))[0].length;
+  return (sql.slice(0, transactionStart) + '\n' + migrationBudgets + '\n' + sql.slice(transactionStart))
+    .replace(/commit;\s*$/i, ledger + '\ncommit;');
+}
+
+export function verifyMigrationLedger(expected, observed) {
+  if (observed.length !== expected.length || expected.some((entry, index) =>
+    observed[index]?.path !== entry.path || observed[index]?.sha256 !== entry.sha256)) {
+    throw Error('Observed migration ledger differs from the complete release history');
+  }
 }
 
 export async function enrollSyntheticCapture(target, query) {
@@ -103,9 +116,12 @@ export async function updateStagingBackend({ target, sourceSha, output, environm
     const original = sqlFile(path);
     // Hosted postgres cannot alter supabase_admin defaults; their exact existing
     // values were verified above. All application baseline statements remain.
-    const baseline = original.replace(/^ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin[^;]+;/gm, '');
+    // pg_dump also disables statement and lock budgets. Retain the original
+    // ledger hash, but keep this application's transaction-scoped budgets.
+    const baseline = original.replace(/^ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin[^;]+;/gm, '')
+      .replace(/^SET (?:statement_timeout|lock_timeout) = 0;\r?$/gm, '');
     record('bootstrap', path, 'started');
-    await query(`begin; ${baseline}
+    await query(`begin; ${migrationBudgets}\n${baseline}
       create schema actv_release; revoke all on schema actv_release from public,anon,authenticated,service_role;
       create table actv_release.migrations(path text primary key,sha256 text not null,applied_at timestamptz not null default now());
       insert into actv_release.migrations(path,sha256) values (${quote(path)},${quote(sha256(original))}); commit;`);
@@ -131,6 +147,9 @@ export async function updateStagingBackend({ target, sourceSha, output, environm
     record('migration', migration.path, 'acknowledged');
     console.log('Applied forward staging migration: ' + migration.path.split('/').at(-1));
   }
+  const expectedLedger = source.inputs.filter(input => input.path === 'tests/staging/legacy-baseline.sql' || input.path.startsWith('supabase/migrations/'))
+    .sort((a, b) => a.path.localeCompare(b.path));
+  verifyMigrationLedger(expectedLedger, await query('select path,sha256 from actv_release.migrations order by path'));
   const controls = (await query('select paused from actv_payments.sales_control'))[0];
   if (controls?.paused !== true) throw Error('Staging sales gate must remain paused');
   record('configuration', 'synthetic-public-capture', 'started');
@@ -168,6 +187,7 @@ export async function updateStagingBackend({ target, sourceSha, output, environm
     return { name, id: observed.id, version: observed.version, status: observed.status };
   });
   const ledger = await query('select path,sha256 from actv_release.migrations order by path');
+  verifyMigrationLedger(expectedLedger, ledger);
   const observation = { projectRef: enrolledRef, ledger, functions, salesPaused: true, publicCapture };
   const receipt = { format: 'actv-backend-receipt-v1', sourceSha, sourceTree: source.sourceTree, supabaseProjectRef: enrolledRef,
     contractSha256: digest(source.inputs), status: 'contract_deployed', salesPaused: true, observedAt: new Date().toISOString(),

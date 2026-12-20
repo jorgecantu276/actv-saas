@@ -127,7 +127,7 @@ jobs:
     needs: [select, prepare]
     environment:
       name: actv-staging
-      url: https://staging-pdv.actv.mx
+      url: https://staging.actv.mx
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions:
@@ -187,7 +187,7 @@ jobs:
     needs: [select, prepare]
     environment:
       name: actv-production
-      url: https://pdv.actv.mx
+      url: https://actv.mx
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

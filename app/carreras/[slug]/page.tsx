@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/RouteLink';
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { ArrowLeft, ArrowRight, ArrowUpRight } from 'lucide-react';
@@ -12,14 +12,11 @@ import layout from '../../_pagos/public-site.module.css';
 import styles from '../../_pagos/race-journey.module.css';
 import Checkout from './checkout';
 
-export async function generateMetadata({ searchParams }: { searchParams: Promise<{ pago?: string }> }): Promise<Metadata> {
-  const recovery = (await searchParams).pago === 'retomar';
-  return {
+export const metadata: Metadata = {
     title: 'Inscripciones en línea | ACTV',
     referrer: 'no-referrer',
-    ...(recovery && { robots: { index: false, follow: false } }),
-  };
-}
+    robots: { index: false, follow: false },
+};
 
 async function checkoutAvailability(slug: string) {
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -32,7 +29,7 @@ async function checkoutAvailability(slug: string) {
       headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json' },
       body: JSON.stringify({ action: 'event', slug }),
       cache: 'no-store',
-      signal: AbortSignal.timeout(7_000),
+      signal: AbortSignal.timeout(3_000),
     });
     if (result.status === 200) return 'open';
     if (result.status === 404 && (await result.json())?.error === 'event_not_found') return 'missing';
@@ -48,20 +45,23 @@ export default async function RaceCheckoutPage({ params, searchParams }: {
 }) {
   const { slug } = await params;
   const legacyRace = legacyRacePages.find((race) => race.slug === slug);
-  if (!legacyRace || (await searchParams).pago === 'retomar') return <Checkout key={slug} slug={slug} />;
+  const recoveringOrder = (await searchParams).pago === 'retomar';
+  if (!legacyRace || recoveringOrder) return <Checkout key={slug} slug={slug} initialRecovery={recoveringOrder} />;
 
-  const availability = await checkoutAvailability(slug);
+  // Check the current checkout and pre-existing archive independently. An
+  // available race never waits for historical editorial content.
+  const racePath = `/carreras/${legacyRace.slug}/`;
+  const articlePromise = loadEditorial(racePath, 'carreras');
+  const [availability, requestHeaders] = await Promise.all([checkoutAvailability(slug), headers()]);
   if (availability === 'open') return <Checkout key={slug} slug={slug} />;
 
-  const requestHeaders = await headers();
   const requestHost = (requestHeaders.get('x-forwarded-host') || requestHeaders.get('host'))?.split(',')[0].trim();
   const requestedHostname = requestHost && URL.parse(`https://${requestHost}`)?.hostname.replace(/^www\./, '');
-  const racePath = `/carreras/${legacyRace.slug}/`;
   const coverage = legacyRaceCoverage[legacyRace.slug];
   const previousPage = new URL(racePath, wordpressSite);
   const legacyLink = requestedHostname && previousPage.hostname.replace(/^www\./, '') !== requestedHostname
     ? previousPage.href : null;
-  const article = await loadEditorial(racePath, 'carreras');
+  const article = await articlePromise;
 
   return (
     <PublicSite editorial compact active="/carreras">

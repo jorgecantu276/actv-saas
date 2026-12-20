@@ -1,4 +1,5 @@
 // @ts-check
+import identity from './lib/release-identity.generated.json' with { type: 'json' };
 import { wordpressOrigin } from './lib/wordpress-origin.mjs';
 import { legacyStoryPaths, storyHref } from './lib/legacy-story-paths.mjs';
 
@@ -28,8 +29,13 @@ const nextConfig = {
         ],
       },
       {
-        source: '/:portal(carreras|registro|recuperar|mi-actv|organizadores|operaciones|pagos|ajustes)/:path*',
+        source: '/:portal(carreras|registro|recuperar|mi-actv|organizadores|operaciones|pagos|pdv|ajustes)/:path*',
         headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
+      },
+      {
+        source: '/:path*',
+        ...(identity.environment === 'production' && { missing: [{ type: 'host', value: 'actv\\.mx' }] }),
+        headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
       },
     ];
   },

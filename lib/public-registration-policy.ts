@@ -1,11 +1,26 @@
 export type RegistrationVerification = { purchaseUrl: string | null; verificationUnavailable: boolean };
+export type RegistrationExpectation = { eventId: string; slug: string; date: string };
+
+/** Reuse the exact verification only within one schedule render. Never cache
+ * the result across requests or share evidence between race editions. */
+export function registrationVerifierForRender(verify: (expected: RegistrationExpectation) => Promise<RegistrationVerification>) {
+  const issued = new Map<string, Promise<RegistrationVerification>>();
+  return (expected: RegistrationExpectation) => {
+    const key = JSON.stringify([expected.eventId, expected.slug, expected.date]);
+    const prior = issued.get(key);
+    if (prior) return prior;
+    const result = verify(expected);
+    issued.set(key, result);
+    return result;
+  };
+}
 
 export const registrationClosed: RegistrationVerification = { purchaseUrl: null, verificationUnavailable: false };
 export const registrationUnverified: RegistrationVerification = { purchaseUrl: null, verificationUnavailable: true };
 
 // The customer must be able to register through at least one usable provider,
 // with enough remaining capacity for the configured registration format.
-export function registrationFromEvent(event: unknown, expected: { eventId: string; slug: string; date: string }): RegistrationVerification {
+export function registrationFromEvent(event: unknown, expected: RegistrationExpectation): RegistrationVerification {
   if (!event || typeof event !== 'object') return registrationUnverified;
   const e = event as Record<string, unknown>;
   if (e.date !== expected.date || !['scheduled', 'postponed', 'cancelled'].includes(String(e.phase))) return registrationUnverified;

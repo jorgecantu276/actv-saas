@@ -1,17 +1,8 @@
 import type { Metadata } from 'next';
-import EventOperations from '@/components/EventOperations';
-import { operationsStationPath, operationsView, paymentLoginPath, paymentPath, paymentRouteId, paymentScope } from '@/lib/actv-payment-paths';
+import { OperationsWorkspace } from './workspace';
 
-export const metadata: Metadata = { title: 'Operaciones | ACTV', robots: { index: false, follow: false }, referrer: 'no-referrer' };
-export default async function OperationsPage({ searchParams }: {
-  searchParams: Promise<{ evento?: string | string[]; orden?: string | string[]; continuar?: string | string[]; vista?: string | string[]; volver?: string | string[] }>;
-}) {
-  const params = await searchParams;
-  const scope = paymentScope(params.orden, params.evento);
-  const returnToReports = params.volver === 'reportes';
-  const paymentReturn = params.continuar === 'pagos' ? paymentPath(scope, returnToReports) : null;
-  const eventId = paymentRouteId(params.evento);
-  const initialView = operationsView(params.vista);
-  const loginPath = paymentReturn ? paymentLoginPath(scope, returnToReports) : operationsStationPath(eventId, initialView);
-  return <EventOperations initialEventId={eventId} initialView={initialView} paymentReturn={paymentReturn} loginPath={loginPath} />;
+export const metadata: Metadata = { title: 'Operaciones | ACTV', manifest: '/manifest.json', robots: { index: false, follow: false }, referrer: 'no-referrer' };
+
+export default function OperationsPage({ searchParams }: { searchParams: Parameters<typeof OperationsWorkspace>[0]['searchParams'] }) {
+  return <OperationsWorkspace searchParams={searchParams} />;
 }

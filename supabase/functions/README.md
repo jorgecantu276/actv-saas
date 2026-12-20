@@ -25,7 +25,7 @@ Keep Stripe secrets, webhook signing secrets, and privileged Supabase keys on th
 | `ACTV_STRIPE_PUBLISHABLE_KEY`  | Platform Stripe publishable key for the same sandbox or live mode. Set it with the matching migration, Edge Functions and race page to activate new integrated purchases. |
 | `ACTV_STRIPE_WEBHOOK_SECRET`   | Signing secret for this exact Connect event destination in the configured mode                                                                                                            |
 | `ACTV_STRIPE_RECONCILE_SECRET` | Unique unpredictable worker secret of at least 32 characters                                                                                                                              |
-| `ACTV_APP_URL`                 | `https://staging-pdv.actv.mx` for hosted staging. `http://localhost:3000` is supported for a local test |
+| `ACTV_APP_URL`                 | `https://staging.actv.mx` for hosted staging. `http://localhost:3000` is supported for a local test |
 | `ACTV_STAFF_ORIGIN`            | Optional separate HTTPS origin for the cashier site when it differs from `ACTV_APP_URL`                                                                                                   |
 
 The Supabase runtime provides `SUPABASE_URL` and `SUPABASE_SECRET_KEYS` (default `secret` key) or the legacy

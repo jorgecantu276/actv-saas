@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import Link from 'next/link';
+import Link from '@/components/RouteLink';
 import { ArrowLeft, ArrowRight, Check, Mail, MoveUpRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { PublicSite } from './public-site';

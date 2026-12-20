@@ -148,5 +148,40 @@ begin
   perform set_config('request.jwt.claim.sub','a1820000-0000-4000-8000-000000000001',true);
   assert (public.actv_operations_event(race)->'public_details')=latest;
 end $$;
+
+-- A creation acknowledgement may be lost while a separate tab completes
+-- setup. A retry with the same UUID never changes the existing race.
+select set_config('request.jwt.claim.sub','a1820000-0000-4000-8000-000000000002',true);
+do $$
+declare race constant uuid:='b1820000-0000-4000-8000-000000000002';
+  draft jsonb:=jsonb_build_object('name','Create once fixture','date',current_date+3,'distance','5K',
+    'capacity',100,'price',100,'package_name','Individual','slug','create-once-fixture',
+    'live_mode',false,'online_enabled',false,'folio_start',1);
+  result jsonb; revision text;
+begin
+  result:=public.actv_create_race_draft_once(race,draft);
+  assert result->>'event_id'=race::text and (result->>'created')::boolean;
+  perform public.actv_configure_event(race,true);
+  revision:=public.actv_operations_event(race)->>'edit_revision';
+  result:=public.actv_create_race_draft_once(race,draft||'{"capacity":150}');
+  assert result->>'event_id'=race::text and not (result->>'created')::boolean;
+  assert public.actv_operations_event(race)->>'edit_revision'=revision;
+  assert (public.actv_operations_event(race)->>'online_enabled')::boolean;
+  assert (public.actv_operations_event(race)->>'cupo_maximo')::integer=100;
+  begin
+    perform public.actv_create_race_draft_once(race,draft||'{"online_enabled":true}');
+    raise exception 'Published creation retry accepted';
+  exception when invalid_parameter_value then null; end;
+  perform set_config('request.jwt.claim.sub','a1820000-0000-4000-8000-000000000005',true);
+  begin
+    perform public.actv_create_race_draft_once(race,draft);
+    raise exception 'Unrelated organizer recovered existing draft';
+  exception when insufficient_privilege then null; end;
+  perform set_config('request.jwt.claim.sub','a1820000-0000-4000-8000-000000000003',true);
+  begin
+    perform public.actv_create_race_draft_once('b1820000-0000-4000-8000-000000000003',draft||'{"slug":"denied-draft"}');
+    raise exception 'Cashier created a race';
+  exception when insufficient_privilege then null; end;
+end $$;
 reset role;
 rollback;

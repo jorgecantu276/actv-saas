@@ -27,10 +27,10 @@ export function validateTarget(value) {
     'Canonical WordPress origin required');
   require(value.productionProjectRef === 'ndjqyootqtnygyzhbjrz', 'Production backend denylist identity changed');
   if (value.environment === 'staging') {
-    require(value.supabaseProjectRef !== value.productionProjectRef && origin.hostname !== 'pdv.actv.mx', 'Staging refuses production');
+    require(value.supabaseProjectRef !== value.productionProjectRef && origin.hostname === 'staging.actv.mx', 'Staging refuses production');
     require(value.syntheticOnly === true, 'Staging requires synthetic-only data');
   } else {
-    require(value.supabaseProjectRef === value.productionProjectRef && origin.hostname === 'pdv.actv.mx', 'Production identity mismatch');
+    require(value.supabaseProjectRef === value.productionProjectRef && origin.hostname === 'actv.mx', 'Production identity mismatch');
   }
   // Retain only explicitly public target bindings. Extra keys cannot smuggle
   // secrets into manifests, fingerprints or evidence artifacts.
@@ -85,11 +85,11 @@ export function validateStageReceipt(receipt, manifest, stagingTarget) {
 }
 
 export function validateProductionAcceptance(approval, manifest, stageReceipt, stagingTarget) {
-  // Both public ACTV and PDV will serve this application at cutover. If
-  // WordPress still resolves to either one, the retained store and editorial
-  // links can redirect back into this application indefinitely.
+  // The public and PDV routes share one application at cutover. If WordPress
+  // still resolves to an application host or its retained aliases, store and
+  // editorial links can redirect back into this application indefinitely.
   const retainedHost = new URL(validateTarget(manifest.target).configuration.wordpressOrigin).hostname.toLowerCase().replace(/\.$/, '');
-  require(!['actv.mx', 'www.actv.mx', 'pdv.actv.mx', 'staging-pdv.actv.mx'].includes(retainedHost),
+  require(!['actv.mx', 'www.actv.mx', 'pdv.actv.mx', 'staging-pdv.actv.mx', 'staging.actv.mx'].includes(retainedHost),
     'A distinct retained WordPress origin is required for production cutover');
   validateStageReceipt(stageReceipt, manifest, stagingTarget);
   require(approval?.format === 'actv-w6-approval-v1' && approval.sourceSha === manifest.sourceSha,

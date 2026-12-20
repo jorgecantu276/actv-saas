@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, type MouseEvent } from 'react';
-import Link from 'next/link';
+import Link from '@/components/RouteLink';
 import { ArrowRight, ChevronsDown } from 'lucide-react';
 import { PhotoRotationControls, PhotoRotationLayers, usePhotoRotation, type RotationPhoto } from '../_pagos/photo-rotation';
 import { actvPhotography } from '../_pagos/race-photography';
@@ -77,7 +77,7 @@ export function HomeHero({ stories }: { stories: readonly Story[] }) {
     <section ref={region} className={styles.hero} aria-label="Destacados de ACTV" aria-roledescription="carrusel" onFocus={rotation.onFocus}>
       <div className={styles.heroFrame}>
         <div id={rotation.id} className={styles.heroCanvas}>
-          <PhotoRotationLayers photos={slides.map(slide => slide.photo)} selected={selected} sizes="100vw" className={styles.heroMedia} decorative />
+          <PhotoRotationLayers photos={slides.map(slide => slide.photo)} selected={selected} mounted={rotation.mounted} warmAdjacent={rotation.warmAdjacent} sizes="100vw" className={styles.heroMedia} decorative />
           <div key={selected} className={styles.heroCopy}>
             <h1 className={selected ? 'sr-only' : undefined}>Tu carrera<br /> comienza aquí</h1>
             {selected > 0 && <h2>{current.title}</h2>}

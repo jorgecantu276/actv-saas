@@ -73,8 +73,23 @@ export async function verifyLinkingBrowser({ managerPage, browser, appOrigin, ap
     await page.getByRole('button', { name: 'Entrar', exact: true }).click();
     await page.getByRole('button', { name: 'Cerrar sesión', exact: true }).waitFor();
     mark('recipient invitation accept and lost-response recovery');
-    await page.goto(new URL('/mi-actv', appOrigin).href, { waitUntil: 'domcontentloaded', timeout: 90000 });
-    await page.getByRole('heading', { name: 'Mis próximos folios', exact: true }).waitFor();
+    // The schedule provides optional race-detail links; a slow schedule must
+    // not block the authenticated landing page or its private records.
+    const schedule = '**/rest/v1/rpc/actv_public_race_schedule';
+    const releaseSchedule = Promise.withResolvers();
+    const delayedSchedule = async route => {
+      if (route.request().method() !== 'POST') return route.continue();
+      await releaseSchedule.promise;
+      await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': appOrigin }, body: '[]' }).catch(() => {});
+    };
+    await page.route(schedule, delayedSchedule);
+    try {
+      const scheduleRequested = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname === '/rest/v1/rpc/actv_public_race_schedule', { timeout: 15000 });
+      await page.goto(new URL('/mi-actv', appOrigin).href, { waitUntil: 'domcontentloaded', timeout: 90000 });
+      await scheduleRequested;
+      await page.getByRole('heading', { name: 'Mis próximos folios', exact: true }).waitFor();
+      await page.getByText('No tienes inscripciones próximas vinculadas.', { exact: true }).waitFor();
+    } finally { releaseSchedule.resolve(); await page.unroute(schedule, delayedSchedule); }
     await page.goto(link, { waitUntil: 'domcontentloaded', timeout: 90000 });
     await page.route('**/rest/v1/rpc/actv_accept_participant_invitation', async route => {
       const response = await route.fetch(); assert(response.ok());
@@ -167,7 +182,7 @@ export async function verifyLinkingBrowser({ managerPage, browser, appOrigin, ap
     await lifecycle.getByLabel('Confirmo la acción y revisaré los pagos aceptados y sus reembolsos.', { exact: true }).check();
     await lifecycle.getByRole('button', { name: 'Cancelar carrera definitivamente', exact: true }).click();
     await lifecycle.getByRole('status').filter({ hasText: 'Carrera cancelada.' }).waitFor();
-    check(await lifecycle.getByRole('link', { name: 'Revisar pagos y reembolsos de esta carrera' }).getAttribute('href') === '/pagos?evento=' + race);
+    check(await lifecycle.getByRole('link', { name: 'Revisar pagos y reembolsos de esta carrera' }).getAttribute('href') === '/pdv/finanzas?evento=' + race);
     check((await db.query('select phase from actv_payments.event_lifecycle where event_id=$1', [race])).rows[0].phase === 'cancelled');
     mark('retained personal ownership after cancellation');
     await page.reload({ waitUntil: 'domcontentloaded' });

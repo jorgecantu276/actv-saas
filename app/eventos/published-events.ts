@@ -1,4 +1,5 @@
 import { load } from 'cheerio/slim';
+import { connection } from 'next/server';
 import { legacyStoryPaths } from '@/lib/legacy-story-paths.mjs';
 import { actvPhotography } from '../_pagos/race-photography';
 import { additionalRaceArticles, legacyRaceCoverage, raceArchive, storyHref, storySlug, wordpressPaths, wordpressSite } from '../inicio/wordpress-content';
@@ -57,9 +58,11 @@ function archivedEvents() {
 }
 
 export async function loadPublishedEvents() {
+  // Keep the archive request-bound without disabling the explicit 15-minute data cache.
+  await connection();
   const source = new URL(wordpressPaths.archive, wordpressSite);
   try {
-    const response = await fetch(source, { next: { revalidate: 900 }, signal: AbortSignal.timeout(8_000) });
+    const response = await fetch(source, { next: { revalidate: 900 }, signal: AbortSignal.timeout(3000) });
     if (!response.ok) return archivedEvents();
     const $ = load(await response.text());
     const events = $('article.elementor-post').toArray().flatMap(element => {

@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import Link from 'next/link';
+import Link from '@/components/RouteLink';
+import dynamic from 'next/dynamic';
 import { ArrowLeft, ArrowRight, Plus } from 'lucide-react';
 import {
   formattedPrice, orderStatusPath, paymentFunction, PaymentsError, providerLabels,
@@ -22,8 +23,11 @@ import {
   participantName, validateBuyer, validateParticipant, type FieldIssue, type ParticipantForm,
 } from './checkout-fields';
 import { ParticipantEditor } from './participant-editor';
-import StripePayment from './stripe-payment';
-import MercadoPagoPayment, { MercadoPagoChallenge } from './mercado-pago-payment';
+const paymentFallback = () => <p role="status">Preparando el formulario de pago…</p>;
+const StripePayment = dynamic(() => import('./stripe-payment'), { ssr: false, loading: paymentFallback });
+const MercadoPagoPayment = dynamic(() => import('./mercado-pago-payment'), { ssr: false, loading: paymentFallback });
+const MercadoPagoChallenge = dynamic(() => import('./mercado-pago-payment').then(module => module.MercadoPagoChallenge),
+  { ssr: false, loading: paymentFallback });
 
 type RequestIdentity = { eventId: string; idempotencyKey: string; provider?: OnlineProvider };
 
@@ -33,7 +37,7 @@ const beginEntryId = 'checkout-begin-entry';
 const reviewHeadingId = 'checkout-review-title';
 const paymentErrorId = 'checkout-payment-error';
 
-export default function Checkout({ slug }: { slug: string }) {
+export default function Checkout({ slug, initialRecovery = false }: { slug: string; initialRecovery?: boolean }) {
   const [race, setRace] = useState<Race | null>(null);
   const [participants, setParticipants] = useState<ParticipantForm[]>([]);
   const [buyerEmail, setBuyerEmail] = useState('');
@@ -58,6 +62,7 @@ export default function Checkout({ slug }: { slug: string }) {
   const storageKey = `actv:race-payment:${slug}`;
   const draftKey = `actv:race-draft:${slug}`;
   const requestIdentity = useRef<RequestIdentity | null>(null);
+  const [requestEventId, setRequestEventId] = useState<string | null>(null);
   const [recovering, setRecovering] = useState(true);
   const [recoveryFailed, setRecoveryFailed] = useState(false);
   const [recoveryRound, setRecoveryRound] = useState(0);
@@ -100,6 +105,7 @@ export default function Checkout({ slug }: { slug: string }) {
         if (!saved) return;
         const identity = JSON.parse(saved) as RequestIdentity;
         requestIdentity.current = identity;
+        setRequestEventId(identity.eventId);
         setProvider(identity.provider ?? 'stripe');
         setProviderLocked(true);
         try {
@@ -217,24 +223,36 @@ export default function Checkout({ slug }: { slug: string }) {
         if (request.signal.aborted) return;
         const previous = displayedRace.current;
         displayedRace.current = event;
+        const editionChanged = previous !== null && previous.id !== event.id;
         const restored = previous ? null : restoreCheckoutDraft(draftKey, event);
         const oldPolicy = previous?.registrationPolicy;
         const policy = event.registrationPolicy;
-        const noticeUnchanged = oldPolicy?.notice_version === policy?.notice_version && oldPolicy?.notice_text === policy?.notice_text;
-        const waiverUnchanged = oldPolicy?.waiver_version === policy?.waiver_version && oldPolicy?.waiver_text === policy?.waiver_text;
+        const policyUnchanged = oldPolicy?.revision === policy?.revision;
+        const noticeUnchanged = policyUnchanged && oldPolicy?.notice_version === policy?.notice_version && oldPolicy?.notice_text === policy?.notice_text;
+        const waiverUnchanged = policyUnchanged && oldPolicy?.waiver_version === policy?.waiver_version && oldPolicy?.waiver_text === policy?.waiver_text;
         setRace(event);
-        if (restored) {
+        if (editionChanged) {
+          clearCheckoutDraft(draftKey);
+          setBuyerEmail('');
+          setEntryStarted(false);
+          setDraftRestored(false);
+          setReviewing(false);
+          setReviewEdit(undefined);
+          setShowErrors(false);
+        } else if (restored) {
           setBuyerEmail(restored.buyerEmail);
           setEntryStarted(true);
           setDraftRestored(true);
         }
-        setParticipants(rows => restored?.participants ?? (rows.length && (previous?.onlineRelaySize ?? null) === (event.onlineRelaySize ?? null) ? rows.map(row => {
+        setParticipants(rows => restored?.participants ?? (!editionChanged && rows.length && (previous?.onlineRelaySize ?? null) === (event.onlineRelaySize ?? null) ? rows.map(row => {
           const oldOption = previous?.options.find(option => option.id === row.package);
           const option = event.options.find(option => option.id === row.package);
           const unchanged = oldOption && option && oldOption.name === option.name &&
             oldOption.amountMinor === option.amountMinor && oldOption.currency === option.currency;
           return {
-            ...row,
+            ...Object.fromEntries(editableFields(event).map(([key]) => [key, row[key]])),
+            rowId: row.rowId,
+            talla_playera: row.talla_playera,
             package: event.options.length === 1 ? event.options[0].id : unchanged ? row.package : '',
             noticeAccepted: noticeUnchanged && row.noticeAccepted,
             waiverAccepted: waiverUnchanged && row.waiverAccepted,
@@ -287,7 +305,8 @@ export default function Checkout({ slug }: { slug: string }) {
     amount + (race?.options.find(option => option.id === row.package)?.amountMinor ?? 0), 0);
   const hasUnselectedPackage = participants.some(row => row.package === '');
   const compactContext = entryStarted || reviewing || Boolean(reviewEdit);
-  const showRacePage = !compactContext && !order && !recoveryFailed;
+  const recoveryEditionChanged = Boolean(race && !order && providerLocked && requestEventId !== race.id);
+  const showRacePage = !compactContext && !order && !recoveryFailed && !recoveryEditionChanged && !(initialRecovery && recovering);
 
   useEffect(() => {
     if (race && !compactContext && !recovering && window.location.hash === '#registration-options') {
@@ -361,6 +380,7 @@ export default function Checkout({ slug }: { slug: string }) {
     if (order.status === 'issued') setPriorReceipt(orderStatusPath(order.orderId, order.orderToken));
     clearCheckoutDraft(storageKey);
     requestIdentity.current = null;
+    setRequestEventId(null);
     submittedPayload.current = null;
     setProviderLocked(false);
     const url = new URL(location.href);
@@ -380,7 +400,7 @@ export default function Checkout({ slug }: { slug: string }) {
 
   async function startCheckout(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!race || !selectedProvider || recovering || recoveryFailed || order || needsRefresh || loading || paymentInProgress.current || participants.length > maxParticipants || (relaySize !== null && participants.length !== relaySize)) return;
+    if (!race || !selectedProvider || recovering || recoveryFailed || recoveryEditionChanged || order || needsRefresh || loading || paymentInProgress.current || participants.length > maxParticipants || (relaySize !== null && participants.length !== relaySize)) return;
     setEntryStarted(true);
     if (issues.length) {
       setReviewing(false);
@@ -421,8 +441,14 @@ export default function Checkout({ slug }: { slug: string }) {
     setError('');
     try {
       const identity = requestIdentity.current ?? { eventId: race.id, idempotencyKey: crypto.randomUUID(), provider: selectedProvider };
+      if (identity.eventId !== payload.eventId) {
+        setRequestEventId(identity.eventId);
+        setProviderLocked(true);
+        return;
+      }
       sessionStorage.setItem(storageKey, JSON.stringify(identity));
       requestIdentity.current = identity;
+      setRequestEventId(identity.eventId);
       submittedPayload.current = payloadKey;
       setProviderLocked(true);
       const url = new URL(location.href);
@@ -440,6 +466,7 @@ export default function Checkout({ slug }: { slug: string }) {
       if (reservationChanged || invalidRegistration || holdBudget) {
         sessionStorage.removeItem(storageKey);
         requestIdentity.current = null;
+        setRequestEventId(null);
         submittedPayload.current = null;
         setProviderLocked(false);
         const url = new URL(location.href);
@@ -543,7 +570,7 @@ export default function Checkout({ slug }: { slug: string }) {
         {race && showRacePage && <a className={layout.textLink} href="#informacion-carrera">Salida y entrega de kit</a>}
         <Link className={layout.textLink} href="/mi-actv?pedidos=1#pedidos">Mis pedidos</Link>
       </RaceHeading>
-      {showRacePage && race && <RaceDetailPhoto src={race.image_url} alt={race.name} />}
+      {showRacePage && (race || loading) && <RaceDetailPhoto src={race?.image_url} alt={race?.name} />}
       <div className={layout.wrap + ' ' + layout.page + ' ' + (showRacePage ? styles.raceDetailBody : styles.checkoutPage)} data-registration-intro={!compactContext}>
       {showRacePage && race?.description && <p className={styles.description}>{race.description}</p>}
       {loading && <p role="status" className={styles.notice}>Cargando la carrera…</p>}
@@ -603,7 +630,16 @@ export default function Checkout({ slug }: { slug: string }) {
         </>)}
         <Link data-actv-command={order.status === 'issued' ? 'primary' : 'secondary'} className={styles.action} href={orderStatusPath(order.orderId, order.orderToken)}>{order.status === 'issued' ? 'Abrir folios y comprobante' : 'Consultar estado del pedido'} <ArrowRight size={18} aria-hidden="true" /></Link>
       </section>}
-      {race && !order && !recovering && !recoveryFailed && (
+      {recoveryEditionChanged && !recovering && !recoveryFailed && <div className={styles.notice} role="alert">
+        <p>Esta carrera cambió desde tu intento de pago. Consulta el pedido anterior antes de iniciar una inscripción nueva.</p>
+        <button data-actv-command="secondary" type="button" className={styles.outline} onClick={() => {
+          setRecovering(true); setRecoveryRound(round => round + 1);
+        }}>Volver a consultar</button>
+        <Link className={layout.textLink} href="/mi-actv?pedidos=1#pedidos">Mis pedidos</Link>
+        <a data-actv-command="secondary" className={styles.outline} href={`/carreras/${encodeURIComponent(slug)}`} target="_blank" rel="noopener noreferrer">Inscribirme a la nueva edición en otra pestaña</a>
+        <p>Conserva esta pestaña para consultar el intento anterior.</p>
+      </div>}
+      {race && !order && !recovering && !recoveryFailed && !recoveryEditionChanged && (
         <>
           {priorReceipt && <Link className={styles.back} href={priorReceipt}>Consultar el pedido anterior</Link>}
           {draftRestored && <p role="status" className={styles.notice}>Recuperamos el borrador de esta pestaña. Revisa los datos y acepta los avisos vigentes antes de pagar.</p>}

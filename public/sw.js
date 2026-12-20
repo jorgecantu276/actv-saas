@@ -17,7 +17,7 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET' || request.mode !== 'navigate') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin ||
-      !/^\/(?:$|carreras(?:\/|$)|registro(?:\/|$)|mi-actv(?:\/|$)|organizadores(?:\/|$)|operaciones(?:\/|$)|pagos(?:\/|$))/.test(url.pathname)) return;
+      !/^\/(?:$|carreras(?:\/|$)|registro(?:\/|$)|mi-actv(?:\/|$)|organizadores(?:\/|$)|operaciones(?:\/|$)|pdv(?:\/|$)|pagos(?:\/|$))/.test(url.pathname)) return;
   event.respondWith(fetch(request).catch(() => new Response(offlinePage, {
     status: 503,
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },

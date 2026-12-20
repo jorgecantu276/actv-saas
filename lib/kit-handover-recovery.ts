@@ -18,7 +18,7 @@ export async function recoverStoredKitRequest(request: string, operations: Pendi
     if (evidence.id !== request) throw new Error('La solicitud de entrega no coincide. Consulta el folio con el encargado.');
   }
   if (evidence.state === 'committed') {
-    operations.clear(request);
+    // Preserve the committed request until the operator acknowledges the result.
     return true;
   }
   if (evidence.state === 'rejected' || evidence.state === 'superseded') {

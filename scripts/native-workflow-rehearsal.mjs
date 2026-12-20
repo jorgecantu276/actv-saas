@@ -32,7 +32,7 @@ const filesIn = path => readdirSync(join(root, path), { withFileTypes: true }).f
   return entry.isDirectory() ? filesIn(child) : [child];
 });
 const inputDigests = () => [
-  'scripts/native-workflow-rehearsal.mjs','ops/source-candidate.json','package.json','package-lock.json',
+  'scripts/native-workflow-rehearsal.mjs','scripts/releases/staging-backend.mjs','ops/source-candidate.json','package.json','package-lock.json',
   'tests/staging-base.sql','tests/staging-payments.mjs','tests/portal-contracts.mjs','tests/staging-edge.ts',
   ...filesIn('supabase/migrations'), ...filesIn('supabase/functions'), ...filesIn('tests/staging'),
   ...filesIn('ops/legacy-containment'),
@@ -94,25 +94,45 @@ try {
   // A real logical backup and restore of the synthetic payment ledger. Do
   // not retain the dump or use any production data. The Storage API byte
   // recovery is a separate local full-stack contract.
-  const restoreTables = ['auth.users','public.eventos','public.atletas','public.inscripciones','storage.objects',
-    'actv_payments.orders','actv_payments.items','actv_payments.captures','actv_payments.adjustments',
-    'actv_payments.shifts','actv_payments.events','actv_payments.provider_events','actv_payments.refund_requests',
-    'actv_payments.mercadopago_attempts','actv_payments.registration_snapshots','actv_payments.kit_evidence',
-    'actv_payments.public_capture_configuration'];
-  const fingerprintSql = 'select jsonb_build_object(' + restoreTables.map(table => `'${table}',(select jsonb_build_object('count',count(*),`+
-    `'hash',md5(coalesce(string_agg(to_jsonb(t)::text,chr(10) order by to_jsonb(t)::text),''))) from ${table} t)`).join(',') + ')';
+  // Discover application relations from the fixture rather than maintaining a
+  // brittle list that silently excludes tables added by later migrations.
+  const restoreRelationsSql = `select coalesce(jsonb_agg(jsonb_build_object(
+    'identifier',format('%I.%I',n.nspname,c.relname),'kind',c.relkind)
+    order by n.nspname,c.relname),'[]'::jsonb)
+    from pg_class c join pg_namespace n on n.oid=c.relnamespace
+    where n.nspname in ('auth','public','storage','actv_payments','actv_release')
+      and c.relkind in ('r','p','S') and not c.relispartition;`;
+  const literal = value => "'" + value.replaceAll("'", "''") + "'";
+  const fingerprint = (phase,database) => {
+    const relations = JSON.parse(psql(`${phase}-relations`,database,['-At','-c',restoreRelationsSql]));
+    const tableExpressions = relations.filter(({kind}) => kind !== 'S').map(({identifier}) =>
+      `${literal(identifier)},(select jsonb_build_object('count',count(*),`+
+      `'hash',md5(coalesce(string_agg(to_jsonb(t)::text,chr(10) order by to_jsonb(t)::text),''))) from ${identifier} t)`);
+    const sequenceExpressions = relations.filter(({kind}) => kind === 'S').map(({identifier}) =>
+      `${literal(identifier)},(select jsonb_build_object('lastValue',last_value,'isCalled',is_called) from ${identifier})`);
+    // jsonb_build_object has a fixed argument limit; merge per-relation objects
+    // so growing the schema does not eventually break the restore rehearsal.
+    const objectExpression = (expressions) => expressions.length ? expressions.map(expression =>
+      `jsonb_build_object(${expression})`).join('||') : "'{}'::jsonb";
+    const query = `select jsonb_build_object('tables',${objectExpression(tableExpressions)},`+
+      `'sequences',${objectExpression(sequenceExpressions)})`;
+    return JSON.parse(psql(phase,database,['-At','-c',query]));
+  };
   const receiptSql = `select set_config('request.jwt.claim.sub',(select user_id::text from actv_payments.staff where role='manager' and all_events order by user_id limit 1),false);
-    select md5(public.actv_sale_receipt(p_order_id=>o.id)::text) from actv_payments.orders o
-    join actv_payments.captures c on c.order_id=o.id where o.state='issued' order by o.id limit 1;`;
-  const fingerprint = (phase,database) => JSON.parse(psql(phase,database,['-At','-c',fingerprintSql]));
+    select jsonb_build_object('count',count(*),'hash',md5(coalesce(string_agg(
+      public.actv_sale_receipt(p_order_id=>o.id)::text,chr(10) order by o.id),'')))
+    from actv_payments.orders o join actv_payments.captures c on c.order_id=o.id
+    where o.state in ('issued','review','voided') and c.amount=o.amount and c.currency=o.currency
+      and (select count(*) from actv_payments.items i join public.inscripciones r on r.actv_order_item_id=i.id
+        where i.order_id=o.id and r.folio_asignado is not null)=o.item_count;`;
   const receiptFingerprint = (phase,database) => {
-    const value = psql(phase,database,['-At','-c',receiptSql]).split(/\r?\n/).at(-1);
-    if (!/^[a-f0-9]{32}$/.test(value ?? '')) throw Error('Synthetic receipt could not be recovered');
+    const value = JSON.parse(psql(phase,database,['-At','-c',receiptSql]).split(/\r?\n/).at(-1));
+    if (value.count<1 || !/^[a-f0-9]{32}$/.test(value.hash ?? '')) throw Error('Synthetic receipts could not be recovered');
     return value;
   };
   const beforeRestore = fingerprint('backup-ledger-fingerprint','actv_payment_staging');
   const originalReceipt = receiptFingerprint('backup-original-receipt','actv_payment_staging');
-  if (beforeRestore['actv_payments.captures'].count<1 || beforeRestore['public.inscripciones'].count<1) throw Error('Empty backup fixture');
+  if (beforeRestore.tables['actv_payments.captures'].count<1 || beforeRestore.tables['public.inscripciones'].count<1) throw Error('Empty backup fixture');
   const dumpPath = join(owned,'payment-rehearsal.dump');
   run('backup-database',executable('pg_dump'),[...connection,'-Fc','-f',dumpPath,'actv_payment_staging']);
   const dumpSha256 = createHash('sha256').update(readFileSync(dumpPath)).digest('hex');
@@ -121,14 +141,15 @@ try {
   run('restore-database',executable('pg_restore'),[...connection,'--exit-on-error','-d','actv_restore_rehearsal',dumpPath]);
   const afterRestore = fingerprint('restored-ledger-fingerprint','actv_restore_rehearsal');
   const restoredReceipt = receiptFingerprint('restored-original-receipt','actv_restore_rehearsal');
-  if (JSON.stringify(beforeRestore)!==JSON.stringify(afterRestore) || originalReceipt!==restoredReceipt) throw Error('Restored ledger or original receipt differs');
+  if (JSON.stringify(beforeRestore)!==JSON.stringify(afterRestore) || JSON.stringify(originalReceipt)!==JSON.stringify(restoredReceipt)) throw Error('Restored ledger or original receipt differs');
   psql('restored-access-contract','actv_restore_rehearsal',['-c',`do $$ begin
     assert not has_function_privilege('anon','public.actv_operational_health(boolean)','execute');
     assert has_function_privilege('service_role','public.actv_operational_health(boolean)','execute');
     assert not has_table_privilege('authenticated','actv_payments.public_capture_configuration','update');
   end $$;`]);
-  evidence.databaseRestore = { dumpSha256, tableCounts:Object.fromEntries(Object.entries(afterRestore).map(([table,value])=>[table,value.count])),
-    matchingLedger:true, matchingOriginalReceipt:true, accessChecked:true, scope:'local_synthetic_database_only' };
+  evidence.databaseRestore = { dumpSha256, tableCounts:Object.fromEntries(Object.entries(afterRestore.tables).map(([table,value])=>[table,value.count])),
+    matchingLedger:true, matchingOriginalReceipt:true, matchingReceiptCount:restoredReceipt.count,
+    matchingSequences:true, sequenceCount:Object.keys(afterRestore.sequences).length, accessChecked:true, scope:'local_synthetic_database_only' };
   dropDatabase('actv_restore_rehearsal');
   psql('platform-role','postgres',['-c','create role supabase_admin nologin']);
   const platformTests = ['platform-access.sql','directory-pages.sql','organizer-participant-scope.sql','community-options.sql','legacy-access-acl.sql','scoped-operational-writes.sql','consistent-operational-exports.sql','quote-inbox.sql','kit-evidence-display.sql','manager-club-delete.sql','pilot-staff-permissions.sql','privacy-policy.sql','legacy-financial-summary.sql','quote-followup.sql','quote-money-integrity.sql','public-capture-boundary.sql','ops-health.sql','online-relays.sql','public-schedule-providers.sql','race-edit-concurrency.sql','online-hold-budget.sql','provider-change-confirmation.sql','pilot-online-cohort.sql','cash-custody.sql','kit-custody-qr.sql'];

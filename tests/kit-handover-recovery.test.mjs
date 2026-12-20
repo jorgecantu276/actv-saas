@@ -19,13 +19,20 @@ function fixture(state='reserved', exists=true, result='committed') {
 test('a stored photo after restart finalizes the same request without new evidence',async()=>{
   const f=fixture();
   assert.equal(await recoverStoredKitRequest(request,f.operations),true);
-  assert.deepEqual(f.calls,[['reserve',request],['exists',path],['finalize',request],['clear',request]]);
+  assert.deepEqual(f.calls,[['reserve',request],['exists',path],['finalize',request]]);
 });
 
 test('a committed request recovers its original record without another finalize',async()=>{
   const f=fixture('committed');
   assert.equal(await recoverStoredKitRequest(request,f.operations),true);
-  assert.deepEqual(f.calls,[['reserve',request],['clear',request]]);
+  assert.deepEqual(f.calls,[['reserve',request]]);
+});
+
+test('a committed request survives repeated recovery until the operator acknowledges it',async()=>{
+  const f=fixture('committed');
+  assert.equal(await recoverStoredKitRequest(request,f.operations),true);
+  assert.equal(await recoverStoredKitRequest(request,f.operations),true);
+  assert.deepEqual(f.calls,[['reserve',request],['reserve',request]]);
 });
 
 test('missing photo retains the original identity without a false delivery',async()=>{

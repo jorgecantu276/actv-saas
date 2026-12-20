@@ -6,8 +6,8 @@ import layout from './public-site.module.css';
 import styles from './editorial-cover.module.css';
 
 export function EditorialCover({ title, eyebrow, photos, children }: {
-  title: string;
-  eyebrow?: string;
+  title: ReactNode;
+  eyebrow?: ReactNode;
   photos: readonly RotationPhoto[];
   children?: ReactNode;
 }) {
@@ -20,7 +20,7 @@ export function EditorialCover({ title, eyebrow, photos, children }: {
     <header ref={region} className={styles.cover} data-editorial-exit aria-labelledby={titleId}
       aria-roledescription={rotating ? 'carrusel' : undefined} onFocus={rotation.onFocus}>
       <div id={rotation.id} className={styles.coverPhoto}>
-        <PhotoRotationLayers photos={photos} selected={rotation.selected} sizes="(max-width: 700px) 100vw, 75vw" />
+        <PhotoRotationLayers photos={photos} selected={rotation.selected} mounted={rotation.mounted} warmAdjacent={rotation.warmAdjacent} sizes="(max-width: 700px) 100vw, 75vw" />
       </div>
       <div className={layout.wrap + ' ' + styles.coverCopy}>
         {eyebrow && <p className={layout.eyebrow}>{eyebrow}</p>}

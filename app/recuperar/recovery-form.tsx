@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import { ArrowRight } from 'lucide-react';
 import { useClientReady } from '@/lib/use-client-ready';
+import RouteLink from '@/components/RouteLink';
 import { ActvMasthead } from '../_pagos/actv-masthead';
 import { PublicSite } from '../_pagos/public-site';
 import { actvDisplay } from '../_pagos/public-type';
@@ -98,10 +99,10 @@ function RecoveryBody({ returnPath }: { returnPath: string }) {
       <Heading id="recovery-heading">{saved ? 'Contraseña actualizada' : 'Recupera tu contraseña'}</Heading>
       {identity === undefined ? <p role="status">Comprobando el enlace…</p> : saved ? <>
         <p role="status">Ya puedes iniciar sesión con tu nueva contraseña.</p>
-        <a data-actv-command="primary" className={styles.submit} href={returnPath}>Volver a iniciar sesión <ArrowRight size={16} aria-hidden /></a>
+        <RouteLink data-actv-command="primary" className={styles.submit} href={returnPath} prefetch={false}>Volver a iniciar sesión <ArrowRight size={16} aria-hidden /></RouteLink>
       </> : identity === null ? <>
         <p className={styles.error} role="alert">{invalidLink}</p>
-        <a data-actv-command="primary" className={styles.submit} href={returnPath}>Volver al acceso <ArrowRight size={16} aria-hidden /></a>
+        <RouteLink data-actv-command="primary" className={styles.submit} href={returnPath} prefetch={false}>Volver al acceso <ArrowRight size={16} aria-hidden /></RouteLink>
       </> : <>
         <p>Escribe una nueva contraseña de al menos 8 caracteres.</p>
         <form method="post" onSubmit={submit}>

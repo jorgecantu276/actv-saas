@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link from './RouteLink';
 import { ArrowDown, ArrowUp, CalendarDays, FileImage, Link2, Pencil, Plus, Search } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { raceDate } from '@/app/_pagos/race-date';

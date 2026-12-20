@@ -15,6 +15,7 @@ export function usePhotoRotation(region: RefObject<HTMLElement | null>, labels: 
   const [playing, setPlaying] = useState(true);
   const [visible, setVisible] = useState(false);
   const [announcement, setAnnouncement] = useState('');
+  const [mounted, setMounted] = useState<number[]>([0]);
 
   useEffect(() => {
     const section = region.current;
@@ -42,6 +43,17 @@ export function usePhotoRotation(region: RefObject<HTMLElement | null>, labels: 
       setAnnouncement(labels[next] + ', ' + (next + 1) + ' de ' + labels.length);
     }
     setSelected(next);
+    // Preserve the prior layer for the crossfade. The initial render requests
+    // only the hero; subsequent slides request adjacent photos on demand.
+    warmAdjacent(next);
+  }
+
+  function warmAdjacent(index: number) {
+    if (labels.length < 2) return;
+    setMounted(previous => {
+      const next = [index, (index + 1) % labels.length, (index + labels.length - 1) % labels.length];
+      return next.every(value => previous.includes(value)) ? previous : [...new Set([...previous, ...next])];
+    });
   }
 
   function onFocus(event: FocusEvent<HTMLElement>) {
@@ -49,15 +61,17 @@ export function usePhotoRotation(region: RefObject<HTMLElement | null>, labels: 
   }
 
   return {
-    id, labels, selected, playing, announcement, onFocus, select,
+    id, labels, selected, playing, announcement, onFocus, select, mounted, warmAdjacent,
     advancing: playing && visible,
     toggle: () => setPlaying(value => !value),
   };
 }
 
-export function PhotoRotationLayers({ photos, selected, sizes, className, decorative = false }: {
+export function PhotoRotationLayers({ photos, selected, mounted, warmAdjacent, sizes, className, decorative = false }: {
   photos: readonly RotationPhoto[];
   selected: number;
+  mounted: readonly number[];
+  warmAdjacent: (index: number) => void;
   sizes: string;
   className?: string;
   decorative?: boolean;
@@ -66,7 +80,8 @@ export function PhotoRotationLayers({ photos, selected, sizes, className, decora
     {photos.map((photo, index) => (
       <div key={photo.src} className={styles.layer} data-current={selected === index} aria-hidden={decorative || selected !== index}
         style={{ '--photo-position': photo.position, '--photo-mobile-position': photo.mobilePosition } as CSSProperties}>
-        <RacePhoto fallback={photo} priority={index === 0} retainFrame decorative sizes={sizes} className={styles.photo} />
+        {(index === selected || mounted.includes(index)) && <RacePhoto fallback={photo} priority={index === 0} retainFrame decorative sizes={sizes} className={styles.photo}
+          onPhotoReady={index === selected ? () => warmAdjacent(index) : undefined} />}
         {!decorative && <span className="sr-only">{photo.alt}</span>}
       </div>
     ))}

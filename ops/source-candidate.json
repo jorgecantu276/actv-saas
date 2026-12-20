@@ -152,7 +152,8 @@
     "20261218018900_actv_cash_incident_health.sql",
     "20261218019000_actv_actionable_partial_refund_review.sql",
     "20261218019100_actv_quote_intake_budget.sql",
-    "20261218019200_actv_guarded_race_logistics.sql"
+    "20261218019200_actv_guarded_race_logistics.sql",
+    "20261218019300_actv_create_race_draft_once.sql"
   ],
   "functions": [
     "actv-checkout",

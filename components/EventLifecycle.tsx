@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import Link from 'next/link';
+import Link from './RouteLink';
 import { supabase } from '@/lib/supabase';
 import styles from './EventOperations.module.css';
 
@@ -166,7 +166,7 @@ function LifecycleBody({ eventId, onChanged, canOpenPayments }: Props) {
       <p role="status" className={notice ? styles.success + ' actv-feedback' : styles.visuallyHidden}>{notice}</p>
       {!state && !error && <p role="status">Consultando estado…</p>}
       {affected && <p className={styles.notice}>
-        {canOpenPayments ? <Link href={'/pagos?evento=' + encodeURIComponent(eventId)}>Revisar pagos y reembolsos de esta carrera</Link> : 'Pide a un administrador que revise los pagos y reembolsos de esta carrera.'}
+        {canOpenPayments ? <Link href={'/pdv/finanzas?evento=' + encodeURIComponent(eventId)}>Revisar pagos y reembolsos de esta carrera</Link> : 'Pide a un administrador que revise los pagos y reembolsos de esta carrera.'}
       </p>}
       {state?.can_manage && state.phase !== 'cancelled' && <form key={state.revision} className={styles.lifecycleForm} onSubmit={requestReview} hidden={!!review}>
         <fieldset ref={actionField}>

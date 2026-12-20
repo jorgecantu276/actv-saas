@@ -5,7 +5,7 @@ import { actvDisplay } from '@/app/_pagos/public-type';
 import { ActvMasthead } from '@/app/_pagos/actv-masthead';
 
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import Link from 'next/link';
+import Link from './RouteLink';
 import {
   ArrowDownLeft, ArrowLeft, ArrowRight, ArrowUpRight, Banknote, ChevronDown, ChevronLeft,
   ChevronRight, CreditCard, List, Search, ShieldAlert, Wallet, X, Filter, ReceiptText, History,
@@ -218,7 +218,7 @@ export default function AdminPayments({ initialQuery, returnToReports = false }:
 
   if (access === 'allowed') return <PaymentsWorkspace key={account} initialQuery={initialQuery} returnToReports={returnToReports} />;
   return <div className={actvDisplay.variable + ' ' + styles.accessPage} data-actv-page-shell data-actv-december data-actv-motion data-actv-console="payments">
-    <ActvMasthead suite="Pagos" href="/pagos" skipTo="contenido-pagos" />
+    <ActvMasthead suite="Pagos" href="/pdv/finanzas" skipTo="contenido-pagos" />
     <main id="contenido-pagos" tabIndex={-1} className={styles.accessContent} data-actv-entry>
     <section className={styles.accessPanel} data-window-heading aria-label="Acceso a Pagos">
       <span className={styles.accessIcon}><Wallet size={22} /></span>
@@ -230,7 +230,7 @@ export default function AdminPayments({ initialQuery, returnToReports = false }:
         unavailable: 'No pudimos comprobar tu acceso. Vuelve al punto de venta e inténtalo de nuevo.',
       }[access]}</p>
       {access !== 'loading' && <Link data-actv-command="primary" className={styles.primary}
-        href={access === 'signed-out' ? paymentLoginPath(initialQuery && !('reference' in initialQuery) ? initialQuery : undefined, returnToReports) : '/operaciones'}>
+        href={access === 'signed-out' ? paymentLoginPath(initialQuery && !('reference' in initialQuery) ? initialQuery : undefined, returnToReports) : '/pdv/carreras'}>
         {access === 'signed-out' ? 'Iniciar sesión en Operaciones' : 'Volver a Operaciones'}<ArrowRight size={16} aria-hidden="true" />
       </Link>}
     </section></main>
@@ -448,7 +448,7 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
   const detailPanel = selection && <PaymentDetails key={selection.payment.id} selection={selection} loading={loading} stale={detailStale}
     close={closePayment} sendRefund={sendRefund} refresh={() => void run(() => refreshPayment(selection.payment))} />;
   return <div className={actvDisplay.variable + ' ' + styles.workspace} data-actv-page-shell data-actv-december data-actv-motion data-actv-console="payments">
-    <ActvMasthead suite="Pagos" href="/pagos" skipTo="contenido-pagos"
+    <ActvMasthead suite="Pagos" href="/pdv/finanzas" skipTo="contenido-pagos"
       actions={<Link data-actv-nav-item="tabs" className={styles.back} href={operationsPath(scopedEventId ?? undefined, returnToReports)}>
         <ArrowLeft size={17} strokeWidth={1.7} aria-hidden="true" /> {returnToReports && scopedEventId ? 'Volver a Reportes' : 'Volver a Operaciones' }
       </Link>} />
@@ -517,7 +517,7 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
             <option value="">Todos los estados</option>{Object.entries(states).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select></div>
           <button data-actv-command="secondary" className={styles.filterButton} type="submit" disabled={loading}>Filtrar carrera</button>
-          <Link data-actv-nav-item="tabs" className={styles.iconButton} href="/pagos">Salir de esta carrera</Link>
+          <Link data-actv-nav-item="tabs" className={styles.iconButton} href="/pdv/finanzas">Salir de esta carrera</Link>
         </form> : <form className={styles.filter} method="post" data-view={view} onSubmit={submit} aria-label="Filtrar movimientos por periodo">
           <label>Desde<input className="actv-control" type="date" lang="es-MX" required value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} /></label>
           <label>Hasta<input className="actv-control" type="date" lang="es-MX" required value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} /></label>
@@ -799,7 +799,7 @@ function HealthPanel({ liveMode, disabled, onInspect }: {
       {health.cash_custody && (health.cash_custody.pending_tenders > 0 || health.cash_custody.prepared_refunds > 0) && <section className={styles.register}>
         <h2 className={styles.tableTitle}>Custodia de efectivo</h2>
         <p className={styles.guidance}>{health.cash_custody.pending_tenders} pedidos por verificar · {health.cash_custody.prepared_refunds} devoluciones preparadas por resolver.</p>
-        <Link data-actv-command="text" href="/operaciones?vista=caja">Abrir Caja y revisar incidencias <ArrowRight size={16} aria-hidden="true"/></Link>
+        <Link data-actv-command="text" href="/pdv/caja">Abrir Caja y revisar incidencias <ArrowRight size={16} aria-hidden="true"/></Link>
       </section>}
       {backlog && queue ? <section className={styles.register} aria-labelledby="pending-payment-queue">
         <h2 id="pending-payment-queue" className={styles.tableTitle}>Pagos por resolver <span className={styles.queueCount}>{queue.total}</span></h2>

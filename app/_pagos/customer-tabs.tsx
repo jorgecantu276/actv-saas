@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { PublicRouteLink as Link } from './public-route-link';
 import styles from './customer-tabs.module.css';
 
 const destinations = [

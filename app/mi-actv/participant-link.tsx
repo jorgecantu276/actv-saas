@@ -15,6 +15,8 @@ export default function ParticipantLinkRedeemer({ onLinked }: { onLinked?: () =>
   const [token, setToken] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [accepted, setAccepted] = useState(false);
+  const submitting = useRef(false);
   const fragmentToken = useRef<string | null>(null);
   useEffect(() => {
     let active = true;
@@ -23,9 +25,20 @@ export default function ParticipantLinkRedeemer({ onLinked }: { onLinked?: () =>
       const value = fragment.get('vincular') ?? fragmentToken.current;
       if (value && /^[a-f0-9]{64}$/.test(value)) {
         fragmentToken.current = value;
-        queueMicrotask(() => { if (active && fragmentToken.current === value) setToken(value); });
+        queueMicrotask(() => {
+          if (active && fragmentToken.current === value) {
+            setToken(value);
+            setAccepted(false);
+            setMessage('');
+          }
+        });
       } else if (fragment.has('vincular')) {
-        queueMicrotask(() => { if (active) setMessage('El enlace de invitación está incompleto. Solicita uno nuevo a quien compró tu folio.'); });
+        queueMicrotask(() => {
+          if (active) {
+            setAccepted(false);
+            setMessage('El enlace de invitación está incompleto. Solicita uno nuevo a quien compró tu folio.');
+          }
+        });
       }
       if (fragment.has('vincular')) {
         fragment.delete('vincular');
@@ -39,21 +52,28 @@ export default function ParticipantLinkRedeemer({ onLinked }: { onLinked?: () =>
       window.removeEventListener('hashchange', readInvitation);
     };
   }, []);
-  if (!token) return message ? <p role="alert" className={styles.error}>{message}</p> : null;
+  if (!token) return message ? <p role={accepted ? 'status' : 'alert'} className={accepted ? styles.loading : styles.error}>{message}</p> : null;
   async function accept() {
+    if (submitting.current) return;
+    submitting.current = true;
     setBusy(true); setMessage('');
-    const { error } = await supabase.rpc('actv_accept_participant_invitation', { p_token: token });
-    setBusy(false);
-    if (error) {
+    try {
+      const { error } = await supabase.rpc('actv_accept_participant_invitation', { p_token: token });
+      if (error) throw error;
+      if (fragmentToken.current === token) {
+        fragmentToken.current = null;
+        setToken('');
+        setAccepted(true);
+        setMessage('Invitación aceptada. El folio ya está en tu historial.');
+      }
+      window.dispatchEvent(new Event('actv-participant-linked'));
+      onLinked?.();
+    } catch {
       if (fragmentToken.current === token) setMessage('No pudimos vincular el folio. Usa el correo confirmado de la invitación; también puede haber vencido o sido revocada.');
-      return;
+    } finally {
+      submitting.current = false;
+      setBusy(false);
     }
-    if (fragmentToken.current === token) {
-      fragmentToken.current = null;
-      setToken('');
-    }
-    window.dispatchEvent(new Event('actv-participant-linked'));
-    onLinked?.();
   }
   return <section className={styles.invitation + ' actv-reveal'} aria-label="Aceptar invitación privada">
     <h2>Invitación pendiente</h2>
@@ -72,6 +92,7 @@ export function ParticipantInvitationInbox({ onLinked }: { onLinked?: () => void
   const [message, setMessage] = useState('');
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const accepting = useRef(false);
   const inboxTitle = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     const refresh = () => setRevision(value => value + 1);
@@ -80,7 +101,7 @@ export function ParticipantInvitationInbox({ onLinked }: { onLinked?: () => void
   }, []);
   useEffect(() => {
     let active = true;
-    void supabase.rpc('actv_my_participant_links', { p_offset: offset, p_limit: 10 }).then(({ data, error }) => {
+    void Promise.resolve(supabase.rpc('actv_my_participant_links', { p_offset: offset, p_limit: 10 })).then(({ data, error }) => {
       if (!active) return;
       if (error || !Array.isArray(data?.incoming) || !Array.isArray(data?.registrations)
         || !Number.isFinite(data.total) || !Number.isFinite(data.incoming_total)) { setInventory(null); setLoadFailed(true); }
@@ -90,19 +111,29 @@ export function ParticipantInvitationInbox({ onLinked }: { onLinked?: () => void
         else setInventory(data);
         setLoadFailed(false);
       }
+    }).catch(() => {
+      if (active) { setInventory(null); setLoadFailed(true); }
     });
     return () => { active = false; };
   }, [offset, revision]);
   async function accept(id: string) {
+    if (accepting.current) return;
+    accepting.current = true;
     setBusy(true); setMessage('');
-    const { error } = await supabase.rpc('actv_accept_my_participant_invitation', { p_request_id: id });
-    setBusy(false);
-    if (error) setMessage('No pudimos aceptar la invitación. Revisa que hayas entrado con el correo al que fue enviada o solicita una nueva.');
-    else {
+    try {
+      const { error } = await supabase.rpc('actv_accept_my_participant_invitation', { p_request_id: id });
+      if (error) throw error;
       setMessage('Invitación aceptada. El folio ya está en tu historial.');
       inboxTitle.current?.focus();
       setRevision(value => value + 1);
       onLinked?.();
+    } catch {
+      setMessage('No pudimos confirmar la invitación. Comprueba el correo y vuelve a intentarlo.');
+      setRevision(value => value + 1);
+      onLinked?.();
+    } finally {
+      accepting.current = false;
+      setBusy(false);
     }
   }
   const incoming = inventory?.incoming ?? [];

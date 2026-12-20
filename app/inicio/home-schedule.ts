@@ -1,9 +1,10 @@
 import 'server-only';
-import { loadCommunityCalendar, openRegistrationOptions, type PublicRegistrationOption } from '../carreras/community-calendar';
+import { hydrateCommunityCalendar, loadCommunityCalendarMetadata, openRegistrationOptions, type PublicRegistrationOption } from '../carreras/community-calendar';
 import { flyerCalendar2027 } from '../carreras/flyer-calendar';
 import { loadPublicRaces } from '../_pagos/public-races';
 import { verifyPublicRegistration } from '../_pagos/public-registration';
-import { communityOptionNotice } from '@/lib/community-calendar-view';
+import { communityOptionNotice, communityRegistrationKeys } from '@/lib/community-calendar-view';
+import { registrationVerifierForRender } from '@/lib/public-registration-policy';
 import { raceDate } from '../_pagos/race-date';
 
 type HomeEvent = {
@@ -21,13 +22,22 @@ const normalizeDetails = (...values: (string | null | undefined)[]) =>
 
 export async function loadHomeSchedule() {
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Matamoros' }).format(new Date());
-  const [{ races, unavailable }, community] = await Promise.all([
+  const [{ races, unavailable }, communityMetadata] = await Promise.all([
     loadPublicRaces(),
-    loadCommunityCalendar({ from: today, includeFlyers: false }),
+    loadCommunityCalendarMetadata({ from: today }),
+  ]);
+  const linked = communityRegistrationKeys(Array.isArray(communityMetadata) ? communityMetadata : []);
+  const eligibleRaces = races.filter(race => !linked.has(race.event_id + ':' + race.date) && race.date >= today && race.available > 0 &&
+    !race.sales_paused && (!race.phase || race.phase === 'scheduled'));
+  const verify = registrationVerifierForRender(verifyPublicRegistration);
+  const [community, verified] = await Promise.all([
+    Array.isArray(communityMetadata) ? hydrateCommunityCalendar(communityMetadata, { includeFlyers: false, verify }) : communityMetadata,
+    Promise.all(eligibleRaces.map(async race => ({
+      race, verification: await verify({ eventId: race.event_id, slug: race.slug, date: race.date }),
+    }))),
   ]);
   const entries: HomeEvent[] = [];
   let salesUnavailable = unavailable || community === null;
-  const linked = new Set<string>();
 
   if (community === 'legacy' || community === null) {
     for (const [index, month] of flyerCalendar2027.entries()) {
@@ -39,7 +49,6 @@ export async function loadHomeSchedule() {
   } else if (community) {
     for (const event of community) {
       for (const option of event.registrationOptions) {
-        linked.add(option.eventId + ':' + event.event_date);
         if (option.verificationUnavailable) salesUnavailable = true;
       }
       if (event.status === 'cancelled' || event.status === 'postponed') continue;
@@ -52,11 +61,6 @@ export async function loadHomeSchedule() {
     }
   }
 
-  const eligibleRaces = races.filter(race => !linked.has(race.event_id + ':' + race.date) && race.date >= today && race.available > 0 &&
-    !race.sales_paused && (!race.phase || race.phase === 'scheduled'));
-  const verified = await Promise.all(eligibleRaces.map(async race => ({
-    race, verification: await verifyPublicRegistration({ eventId: race.event_id, slug: race.slug, date: race.date }),
-  })));
   for (const { race, verification } of verified) {
     if (verification.verificationUnavailable) salesUnavailable = true;
     if (!verification.purchaseUrl) continue;

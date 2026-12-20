@@ -7,7 +7,7 @@ import test from 'node:test';
 import { digest, identityFor, validateCi, validateProductionAcceptance, validateTarget, validateW6Coverage } from '../scripts/releases/contract.mjs';
 import { prepareRelease } from '../scripts/releases/package.mjs';
 import { observeDeployment } from '../scripts/releases/probe.mjs';
-import { migrationTransaction, enrollSyntheticCapture } from '../scripts/releases/staging-backend.mjs';
+import { migrationTransaction, enrollSyntheticCapture, verifyMigrationLedger } from '../scripts/releases/staging-backend.mjs';
 import { deployHostinger, validateAppEnvironment } from '../scripts/releases/hostinger.mjs';
 import { checkStagingHostingAccess, preflightStagingDeployment } from '../scripts/releases/hostinger-preflight.mjs';
 import { sha256 } from '../scripts/releases/contract.mjs';
@@ -32,7 +32,7 @@ test('response headers protect ACTV pages without restricting provider-hosted ch
 
 test('Mercado Pago OAuth uses the enrolled public origin behind the hosting proxy', () => {
   const internal = 'https://0.0.0.0:3000/api/mercadopago/callback';
-  const publicOrigin = 'https://staging-pdv.actv.mx';
+  const publicOrigin = 'https://staging.actv.mx';
   assert.equal(mercadoPagoAppOrigin(internal, publicOrigin), publicOrigin);
   assert.equal(mercadoPagoAppOrigin(internal, publicOrigin + '/'), publicOrigin);
   assert.equal(mercadoPagoAppOrigin(internal, publicOrigin + '/callback'), null);
@@ -45,12 +45,12 @@ const sourceFiles = [{ path: 'lib/release-identity.generated.json', gitBlob: git
 const sourceTree = sourceTreeHash(sourceFiles);
 const syntheticKey = (role, ref = 'fwbvbppwixzbearrlsza') =>
   Buffer.from('{}').toString('base64url') + '.' + Buffer.from(JSON.stringify({ role, ref })).toString('base64url') + '.synthetic-signature';
-const staging = { format: 'actv-release-target-v1', environment: 'staging', origin: 'https://staging-pdv.actv.mx',
+const staging = { format: 'actv-release-target-v1', environment: 'staging', origin: 'https://staging.actv.mx',
   supabaseProjectRef: 'fwbvbppwixzbearrlsza', productionProjectRef: 'ndjqyootqtnygyzhbjrz', stripeMode: 'test', nodeMajor: 24, syntheticOnly: true,
-  configuration: { supabaseAnonKeySha256: sha256(syntheticKey('anon')), publicRaceMode: 'test', wordpressOrigin: 'https://actv.mx', staffOrigin: 'https://staging-pdv.actv.mx' } };
-const production = { ...staging, environment: 'production', origin: 'https://pdv.actv.mx',
+  configuration: { supabaseAnonKeySha256: sha256(syntheticKey('anon')), publicRaceMode: 'test', wordpressOrigin: 'https://actv.mx', staffOrigin: 'https://staging.actv.mx' } };
+const production = { ...staging, environment: 'production', origin: 'https://actv.mx',
   supabaseProjectRef: staging.productionProjectRef, stripeMode: 'live', syntheticOnly: false,
-  configuration: { ...staging.configuration, supabaseAnonKeySha256: sha256(syntheticKey('anon', staging.productionProjectRef)), publicRaceMode: 'live', staffOrigin: 'https://pdv.actv.mx', wordpressOrigin: 'https://retained-store.example.invalid' } };
+  configuration: { ...staging.configuration, supabaseAnonKeySha256: sha256(syntheticKey('anon', staging.productionProjectRef)), publicRaceMode: 'live', staffOrigin: 'https://actv.mx', wordpressOrigin: 'https://retained-store.example.invalid' } };
 const run = { id: 123, run_attempt: 1, path: '.github/workflows/actv-pdv.yml', head_sha: sourceSha, status: 'completed', conclusion: 'success',
   repository: { full_name: 'jorgecantu276/actv-saas' }, head_repository: { full_name: 'jorgecantu276/actv-saas' }, event: 'push' };
 const evidence = { sourceSha, status: 'passed', dirtySource: false, scope: 'source_candidate_synthetic_only', configurationMode: 'synthetic_test',
@@ -112,7 +112,7 @@ test('manual staging deployment requires the verified source branch; preparation
 test('staging refuses production backend, host, live provider and unexpected secret fields', () => {
   assert.equal(validateTarget(staging), staging);
   for (const patch of [{ supabaseProjectRef: staging.productionProjectRef }, { origin: production.origin },
-    { stripeMode: 'live' }, { nodeMajor: 22 }, { origin: 'https://staging-pdv.actv.mx/path' },
+    { stripeMode: 'live' }, { nodeMajor: 22 }, { origin: 'https://staging.actv.mx/path' },
     { serviceKey: 'never-hash-a-secret' }, { syntheticOnly: false }]) {
     assert.throws(() => validateTarget({ ...staging, ...patch }));
   }
@@ -137,6 +137,7 @@ test('source verification requires exact clean evidence and canonical workflow/r
 test('staging migration ledger commits atomically and refuses altered or nontransactional SQL', () => {
   const sql = 'begin;\nselect 1;\ncommit;\n';
   const transaction = migrationTransaction(sql, 'supabase/migrations/1.sql', sha256(sql));
+  assert.match(transaction,/^begin;\nset local lock_timeout = '5s';\nset local statement_timeout = '60s';/);
   assert(transaction.includes("insert into actv_release.migrations(path,sha256) values ('supabase/migrations/1.sql'"));
   assert(transaction.endsWith('commit;'));
   assert.throws(() => migrationTransaction(sql, 'supabase/migrations/1.sql', hash));
@@ -145,6 +146,15 @@ test('staging migration ledger commits atomically and refuses altered or nontran
   const commented = '-- Intro\n /* outer /* nested */ remaining */\n' + sql;
   assert(migrationTransaction(commented, 'supabase/migrations/1.sql', sha256(commented)).startsWith('-- Intro'));
   assert.throws(() => migrationTransaction('/* unterminated ' + sql, 'supabase/migrations/1.sql', hash));
+});
+
+test('the observed ledger must contain every expected migration and no extras', () => {
+  const expected = [{path:'supabase/migrations/1.sql',sha256:hash},{path:'tests/staging/legacy-baseline.sql',sha256:hash}];
+  verifyMigrationLedger(expected, expected.map(entry => ({ ...entry })));
+  assert.throws(() => verifyMigrationLedger(expected, expected.slice(0,1)), /complete release history/);
+  assert.throws(() => verifyMigrationLedger(expected, [...expected,{path:'extra.sql',sha256:hash}]), /complete release history/);
+  assert.throws(() => verifyMigrationLedger(expected, [...expected].reverse()), /complete release history/);
+  assert.throws(() => verifyMigrationLedger(expected,[expected[0],{...expected[1],sha256:'different'}]), /complete release history/);
 });
 
 test('every real committed migration accepts atomic ledger insertion without changing its source hash', () => {
@@ -204,7 +214,7 @@ test('staging preflight requires reviewed target, hosting inventory and both rea
   const reads = [];
   const runCommand = (executable, args, options) => {
     assert.equal(executable, 'hostinger');
-    assert.deepEqual(args, ['hosting', 'nodejs', 'list-builds', 'staging-pdv.actv.mx', '--per-page', '1', '--format', 'json', '--no-input']);
+    assert.deepEqual(args, ['hosting', 'nodejs', 'list-builds', 'staging.actv.mx', '--per-page', '1', '--format', 'json', '--no-input']);
     assert.deepEqual(options.env, { HOSTINGER_API_TOKEN: environment.HOSTINGER_API_TOKEN });
     return '{"data":[]}';
   };
@@ -290,9 +300,14 @@ test('bounded smoke records actual running identity; never calls mutation routes
   });
   assert.equal(receipt.status, 'observed');
   assert.equal(receipt.health.transactionalHealth, 'not_measured');
-  assert.deepEqual(visited.map(url => new URL(url).pathname), ['/api/version', '/inicio', '/mi-actv', '/organizadores']);
+  assert.deepEqual(visited.map(url => new URL(url).pathname), ['/api/version', '/inicio', '/carreras', '/eventos', '/clubs', '/nosotros', '/privacidad',
+    '/mi-actv', '/recuperar', '/registro/estado', '/organizadores', '/pdv', '/pdv/carreras', '/pdv/folios', '/pdv/caja', '/pdv/kits', '/pdv/finanzas', '/pdv/reportes', '/pdv/atletas', '/pdv/calendario', '/pdv/cotizaciones', '/pdv/ajustes']);
   await assert.rejects(() => observeDeployment(manifest, backend, async () => Response.json({ ...identityFor(manifest), sourceSha: 'd'.repeat(40) })), /identity/);
   await assert.rejects(() => observeDeployment(manifest, { ...backend, supabaseProjectRef: production.supabaseProjectRef }), /backend/);
+  await assert.rejects(() => observeDeployment(manifest, backend, async url => url.endsWith('/api/version')
+    ? Response.json(identityFor(manifest)) : url.endsWith('/pdv/folios')
+      ? new Response('Unavailable', { status: 503 })
+      : new Response('<html/>', { headers: { 'Content-Type': 'text/html' } })), /Release route unavailable: \/pdv\/folios/);
 });
 
 test('production requires exact staged manifest, target, W6 evidence, reviewers and recovery', async () => {
@@ -304,7 +319,7 @@ test('production requires exact staged manifest, target, W6 evidence, reviewers 
     backupReceiptSha256: hash, recoveryReceiptSha256: hash, engineeringReviewer: 'Engineer', operationsReviewer: 'Operator',
     scenarios: [{ id: 'G1-A', status: 'PASS', evidenceSha256: hash }] };
   assert.equal(validateProductionAcceptance(approval, prodManifest, stageReceipt, staging), approval);
-  for (const wordpressOrigin of ['https://actv.mx', 'https://www.actv.mx', 'https://pdv.actv.mx', 'https://staging-pdv.actv.mx']) {
+  for (const wordpressOrigin of ['https://actv.mx', 'https://www.actv.mx', 'https://pdv.actv.mx', 'https://staging-pdv.actv.mx', 'https://staging.actv.mx']) {
     const conflictingTarget = { ...production, configuration: { ...production.configuration, wordpressOrigin } };
     assert.throws(() => validateProductionAcceptance({ ...approval, productionTargetSha256: digest(conflictingTarget) },
       { ...prodManifest, target: conflictingTarget }, stageReceipt, staging), /distinct retained WordPress origin/);

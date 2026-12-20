@@ -9,7 +9,7 @@ import station from './EventOperations.module.css';
 import counter from './SaleStation.module.css';
 import { supabase } from '../lib/supabase';
 import { readExportSnapshot, spreadsheetCell } from '../lib/complete-export';
-import { handoverKit, recoverKitHandover, hasPendingKitHandover, evidenceBlob, evidenceReference, kitEvidenceStatus } from '../lib/kit-evidence';
+import { handoverKit, recoverKitHandover, acknowledgeKitHandover, hasPendingKitHandover, evidenceBlob, evidenceReference, kitEvidenceStatus } from '../lib/kit-evidence';
 import { OperationsConfirm } from './OperationsDialog';
 import KitCustodyCorrection from './KitCustodyCorrection';
 import { Package, CheckCircle, X, Camera, Upload, Eye, ChevronLeft, ChevronRight, Download, FileCode2, Calendar, Clock3, ShieldAlert, RefreshCw } from 'lucide-react';
@@ -24,22 +24,12 @@ const comprimirImagen = (file: File): Promise<File> => {
     reader.readAsDataURL(file);
     reader.onload = (event) => {
       const img = new Image();
-      img.src = event.target?.result as string;
       img.onerror = () => reject(new Error('El archivo no es una imagen válida.'));
       img.onload = () => {
         const canvas = document.createElement('canvas');
-        const MAX_WIDTH = 800; // Resolución ideal y ligera
-        let newWidth = img.width;
-        let newHeight = img.height;
-
-        if (img.width > MAX_WIDTH) {
-          const scaleSize = MAX_WIDTH / img.width;
-          newWidth = MAX_WIDTH;
-          newHeight = img.height * scaleSize;
-        }
-
-        canvas.width = newWidth;
-        canvas.height = newHeight;
+        const scale = Math.min(1, 800 / Math.max(img.naturalWidth, img.naturalHeight));
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
         const ctx = canvas.getContext('2d');
         if (!ctx) { reject(new Error('No se pudo preparar la imagen.')); return; }
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
@@ -54,6 +44,7 @@ const comprimirImagen = (file: File): Promise<File> => {
           }
         }, 'image/jpeg', 0.7);
       };
+      img.src = event.target?.result as string;
     };
   });
 };
@@ -91,6 +82,7 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
     setBusqueda(query);
     setPaginaActual(1);
     setDeliveryNotice('');
+    setAcknowledgment(null);
   };
   const changeView = (view: typeof vistaActual) => {
     if (view !== vistaActual || paginaActual !== 1) {
@@ -100,6 +92,7 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
     setVistaActual(view);
     setPaginaActual(1);
     setDeliveryNotice('');
+    setAcknowledgment(null);
   };
   const changePage = (page: number) => {
     if (page !== paginaActual) {
@@ -116,6 +109,8 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
   const [fotoArchivo, setFotoArchivo] = useState<File | null>(null);
   const [fotoPreview, setFotoPreview] = useState<string | null>(null);
   const [procesando, setProcesando] = useState(false);
+  const submittingDelivery = useRef(false);
+  const [acknowledgment, setAcknowledgment] = useState<{ registration: string; request: string } | null>(null);
   const [deliveryError, setDeliveryError] = useState('');
   const [deliveryNotice, setDeliveryNotice] = useState('');
   const [recoveryBusy, setRecoveryBusy] = useState<string | null>(null);
@@ -203,27 +198,30 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
 
   const confirmarEntrega = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!modalEntrega || procesando) return;
+    if (!modalEntrega || submittingDelivery.current) return;
     if (modalEntrega.entry_allowed !== true) {
       setDeliveryError('El acceso de este folio no está vigente. Revisa su estado antes de entregar el kit.');
       return;
     }
     setDeliveryError('');
+    submittingDelivery.current = true;
     setProcesando(true);
 
     try {
       const recovered = await recoverKitHandover(modalEntrega.id);
-      if (!recovered) {
+      let request = recovered;
+      if (!request) {
         if (!fotoArchivo) {
           setDeliveryError('No hay una entrega recuperable con foto guardada. Si el kit aún no se ha entregado, toma una foto para registrar la entrega. Si tienes dudas, consulta al encargado.');
           return;
         }
         const fotoOptimizada = await comprimirImagen(fotoArchivo);
-        await handoverKit(modalEntrega.id, fotoOptimizada);
+        request = await handoverKit(modalEntrega.id, fotoOptimizada);
       }
+      setAcknowledgment({ registration: modalEntrega.id, request });
       setDeliveryNotice(recovered
         ? 'Registro recuperado · Folio ' + modalEntrega.folio_asignado + '. Confirma con el encargado si se entregó físicamente antes de entregar otro kit.'
-        : 'Entrega registrada · Folio ' + modalEntrega.folio_asignado + '. Entrega el kit una sola vez.');
+        : 'Entrega registrada · Folio ' + modalEntrega.folio_asignado + '. Verifica que el kit no se haya entregado antes.');
       restoreSearch.current = true;
       deliveryDialog.current?.close();
       await cargarDatos();
@@ -231,6 +229,7 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
       const message = error instanceof Error ? error.message : String(error);
       setDeliveryError('No se pudo confirmar el registro. No entregues otro kit hasta consultar el estado. ' + message);
     } finally {
+      submittingDelivery.current = false;
       setProcesando(false);
     }
   };
@@ -239,9 +238,11 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
     if (recoveryBusy) return;
     setRecoveryBusy(registration.id);
     setDeliveryNotice('');
+    setAcknowledgment(null);
     setStationFeedback(null);
     try {
       const recovered = await recoverKitHandover(registration.id);
+      if (recovered) setAcknowledgment({ registration: registration.id, request: recovered });
       setDeliveryNotice((recovered ? 'Registro recuperado' : 'El historial ya registra una entrega') + ' · Folio ' + registration.folio_asignado + '. Confirma con el encargado si se entregó físicamente antes de entregar otro kit.');
     } catch (error) {
       setStationFeedback({text: 'No repitas la entrega. ' + (error instanceof Error ? error.message : 'Consulta el folio con el encargado.'),error:true});
@@ -256,6 +257,7 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
     if (restoreSearch.current) {
       restoreSearch.current = false;
       kitSearch.current?.focus();
+      kitSearch.current?.select();
     }
   };
 
@@ -368,7 +370,19 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
       {busqueda.trim() && !busqueda.startsWith('ACTV1|') && <p className={counter.kitNotice}>Comprueba el nombre y la carrera si usas un folio manual o antiguo.</p>}
       {vistaActual === 'entregados' && <p className={counter.kitNotice}>Si una entrega quedó interrumpida, confirma con el encargado si el kit se entregó físicamente antes de repetirla.</p>}
       {loadError && <p role="alert" className="rounded bg-amber-50 p-4 text-amber-900">{loadError}</p>}
-      <p role="status" className={deliveryNotice ? 'actv-feedback rounded-lg bg-green-50 p-3 font-semibold text-green-900' : 'sr-only'}>{deliveryNotice}</p>
+      <div className={deliveryNotice ? 'actv-feedback rounded-lg bg-green-50 p-3 text-green-900' : 'sr-only'}>
+        <p role="status" className="font-semibold">{deliveryNotice}</p>
+        {deliveryNotice && acknowledgment && userId && <button data-actv-command="secondary" type="button" className="mt-2" onClick={() => {
+          try {
+            acknowledgeKitHandover(userId, acknowledgment.registration, acknowledgment.request);
+            setAcknowledgment(null);
+            kitSearch.current?.focus();
+            kitSearch.current?.select();
+          } catch {
+            setStationFeedback({ text: 'No se pudo guardar la confirmación local. Puedes consultar el folio nuevamente.', error: true });
+          }
+        }}>Entendido</button>}
+      </div>
       {cargando ? (
         <p role="status" className="px-4 py-6 text-slate-700">Consultando kits…</p>
       ) : (

@@ -14,6 +14,7 @@ const owner = randomUUID();
 const outsider = randomUUID();
 const runner = randomUUID();
 const unverified = randomUUID();
+const paymentManager = randomUUID();
 const email = `runner-${suffix}@example.invalid`;
 let assertions = 0;
 
@@ -48,8 +49,12 @@ async function denied(name, parameters, actor, code = '42501') {
 try {
   assert.equal((await db.query('select current_database() as name')).rows[0].name, 'actv_payment_staging');
   await db.query(`insert into auth.users(id,email,email_confirmed_at) values
-    ($1,$2,now()), ($3,$4,now()), ($5,$6,now()), ($7,$6,null)`,
-  [owner, `organizer-${suffix}@example.invalid`, outsider, `outsider-${suffix}@example.invalid`, runner, email, unverified]);
+    ($1,$2,now()), ($3,$4,now()), ($5,$6,now()), ($7,$6,null), ($8,$9,now())`,
+  [owner, `organizer-${suffix}@example.invalid`, outsider, `outsider-${suffix}@example.invalid`, runner, email, unverified,
+    paymentManager, `manager-${suffix}@example.invalid`]);
+  await db.query("insert into public.perfiles(id,email,rol,eventos_asignados) values($1,$2,'Administrador','{}')",
+    [paymentManager,`manager-${suffix}@example.invalid`]);
+  await db.query("insert into actv_payments.staff(user_id,role,all_events) values($1,'manager',true)",[paymentManager]);
 
   await denied('actv_organizer_signup', ['Unverified organizer'], unverified);
   await denied('actv_runner_dashboard', [], 'anon');
@@ -79,18 +84,20 @@ try {
 
   const account = 'acct_portal' + suffix;
   await db.query('insert into actv_payments.accounts(organizer_id,live_mode,account_id,ready) values($1,false,$2,true)', [organizer.organizer_id, account]);
-  await db.query('update actv_payments.events set online_enabled=true where event_id=$1', [race.event_id]);
+  await db.query('update actv_payments.events set online_enabled=true,sandbox_fee_per_folio=1500 where event_id=$1', [race.event_id]);
   const participant = { nombre: 'Synthetic', apellido: 'Runner', telefono: '8685550100', telefono_emergencia: '8685550101', talla_playera: 'M', package: 1 };
   const order = await rpc('actv_create_order', [race.event_id, randomUUID(), 'online', JSON.stringify([
-    participant, { ...participant, nombre: 'Companion' },
+    participant, { ...participant, nombre: 'Companion' }, { ...participant, nombre: 'Third runner' },
   ]), null, false, email.toUpperCase(), false], 'service_role');
+  assert.equal(order.amount,150000);
+  assert.equal(order.application_fee_amount,4500);
   await rpc('actv_attach_provider', [order.order_id, account, false, 'cs_portal' + suffix, 'pi_portal' + suffix], 'service_role');
-  await rpc('actv_confirm_stripe', [order.order_id, account, false, 'pi_portal' + suffix, 100000, 'mxn', 'cs_portal' + suffix, 'ch_portal' + suffix], 'service_role');
+  await rpc('actv_confirm_stripe', [order.order_id, account, false, 'pi_portal' + suffix, 150000, 'mxn', 'cs_portal' + suffix, 'ch_portal' + suffix], 'service_role');
 
   assert.deepEqual((await rpc('actv_runner_dashboard', [], runner)).registrations, []);
   await rpc('actv_claim_online_order', [order.order_id, order.status_token], runner);
   const bought = await rpc('actv_runner_dashboard', [], runner);
-  assert.equal(bought.registrations.length, 2);
+  assert.equal(bought.registrations.length, 3);
   assert.equal(bought.attended_count, 0);
   assert.equal(bought.registrations.every(entry => !entry.personal && !entry.attended), true);
   assert.equal(bought.registrations.every(entry => !('registration_id' in entry)), true);
@@ -128,6 +135,50 @@ try {
   assert.deepEqual((await rpc('actv_runner_dashboard', [], outsider)).registrations, []);
   assertions += 6;
 
+  // The attended participant is refunded, while the two companions retain
+  // their folios. Provider replay and a subsequent dispute must not erase history.
+  const refundDetail = await rpc('actv_participant_refund_detail',[order.order_id,null],paymentManager);
+  const selected = refundDetail.items.find(item => item.registration_id===registration);
+  assert.ok(selected);
+  const originals = refundDetail.items.map(item => ({id:item.id,folio:item.folio,registration:item.registration_id}));
+  const request = randomUUID();
+  const refund = 're_Portal'+suffix;
+  const refundArgs = [paymentManager,false,order.order_id,request,[selected.id],'Synthetic attended participant refund',true,true];
+  await denied('actv_begin_participant_refund', [owner,...refundArgs.slice(1)],'service_role');
+  const prepared = await rpc('actv_begin_participant_refund',refundArgs,'service_role');
+  assert.equal(prepared.amount,50000);
+  assert.equal(prepared.refund_application_fee,true);
+  assert.equal((await rpc('actv_begin_participant_refund',refundArgs,'service_role')).id,request);
+  await rpc('actv_record_participant_refund',[false,request,refund,'succeeded'],'service_role');
+  await rpc('actv_record_participant_refund',[false,request,refund,'succeeded'],'service_role');
+  const verifyResult = async (held) => {
+    const financial = await rpc('actv_participant_refund_detail',[order.order_id,null],paymentManager);
+    assert.equal(financial.financial.captured,150000);
+    assert.equal(financial.financial.refunded,50000);
+    assert.equal(financial.financial.hold,held);
+    assert.deepEqual(financial.items.map(item => ({id:item.id,folio:item.folio,registration:item.registration_id})),originals);
+    assert.ok(financial.items.every(item => item.eligible === (!held && item.id!==selected.id)));
+    const privateHistory = await rpc('actv_runner_dashboard',[],runner);
+    assert.equal(privateHistory.attended_count,1);
+    assert.equal(privateHistory.registrations.length,3);
+    assert.equal(privateHistory.registrations.find(item => item.folio===folio).attended,true);
+    assert.equal(privateHistory.registrations.find(item => item.folio===folio).entry_allowed,false);
+    assert.equal(privateHistory.registrations.filter(item => item.entry_allowed).length,held?0:2);
+    assert.deepEqual((await rpc('actv_runner_dashboard',[],outsider)).registrations,[]);
+    assert.equal((await db.query('select actv_payments.used($1)::int as used',[race.event_id])).rows[0].used,3);
+    assert.equal((await db.query('select count(*)::int as count from actv_payments.attendance where registration_id=$1',[registration])).rows[0].count,1);
+    assertions+=13;
+  };
+  await verifyResult(false);
+  const dispute = [account,false,'dp_Portal'+suffix,'dispute','pi_portal'+suffix,100000,'mxn'];
+  await rpc('actv_record_adjustment',[...dispute,'needs_response'],'service_role');
+  await rpc('actv_record_adjustment',[...dispute,'needs_response'],'service_role');
+  await verifyResult(true);
+  await rpc('actv_record_adjustment',[...dispute,'won'],'service_role');
+  await rpc('actv_record_adjustment',[...dispute,'needs_response'],'service_role');
+  await verifyResult(false);
+  assertions+=6;
+
   const otherRace = await rpc('actv_operations_save_event', [randomUUID(), {
     ...raceInput[1], name: 'Other synthetic race', slug: 'other-' + suffix, distance: '10K',
   }], owner);
@@ -138,7 +189,7 @@ try {
   await denied('actv_record_attendance', [race.event_id, registration], owner);
 
   console.log(JSON.stringify({ profile: 'Disposable local PostgreSQL portal contracts', assertions,
-    checks: ['verified signup', 'organizer event isolation', 'runner ownership and privacy', 'attendance date and registration binding', 'idempotence', 'revocation'],
+    checks: ['verified signup', 'organizer event isolation', 'runner ownership and privacy', 'attendance date and registration binding', 'idempotence', 'participant refund, dispute and private attended history', 'revocation'],
     fullProductionSchemaParity: false }, null, 2));
 } finally {
   await db.end();

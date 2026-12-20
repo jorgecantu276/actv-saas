@@ -1,7 +1,7 @@
 {
   "format": "actv-release-target-v1",
   "environment": "staging",
-  "origin": "https://staging-pdv.actv.mx",
+  "origin": "https://staging.actv.mx",
   "supabaseProjectRef": "fwbvbppwixzbearrlsza",
   "productionProjectRef": "ndjqyootqtnygyzhbjrz",
   "stripeMode": "test",
@@ -11,6 +11,6 @@
     "publicRaceMode": "test",
     "wordpressOrigin": "https://actv.mx",
     "supabaseAnonKeySha256": "db00f2e0ad6e5302c0f501030d6e4a45b319a0d14581455ce4f539a0dabb083d",
-    "staffOrigin": "https://staging-pdv.actv.mx"
+    "staffOrigin": "https://staging.actv.mx"
   }
 }

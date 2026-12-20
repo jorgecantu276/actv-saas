@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { PublicRouteLink as Link } from './public-route-link';
 import { ArrowUpRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { actvDisplay } from './public-type';

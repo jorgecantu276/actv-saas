@@ -56,7 +56,11 @@ export async function operationalHealthResponse(request: Request, options: {
     const summary = await loadSummary(mode === 'live');
     if (!isSummary(summary, mode)) throw new Error('Invalid aggregate');
     const backlog = readHealthBacklog(summary.backlog)!;
-    const signals = [...new Set([...summary.signals, ...healthBacklogSignals(backlog)])];
+    // Keep the HTTP health contract fail-closed even if an older or inconsistent
+    // database response labels a missing or stale sampler as healthy.
+    const samplerSignals = summary.sample_age_seconds === null ? ['health_sampler_missing']
+      : summary.sample_age_seconds > 180 || summary.sample_age_seconds < -60 ? ['health_sampler_stale'] : [];
+    const signals = [...new Set([...summary.signals, ...samplerSignals, ...healthBacklogSignals(backlog)])];
     const status = signals.length ? 'degraded' : summary.status;
     const response = { status, mode, observedAt: summary.observed_at, sampleAgeSeconds: summary.sample_age_seconds,
       signals, backlog, build };

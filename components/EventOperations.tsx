@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState, useRef, useMemo, type FormEvent, type MouseEvent, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import Link from 'next/link';
+import Link, { announceRouteNavigation } from './RouteLink';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
@@ -10,7 +10,7 @@ import { actvDisplay } from '@/app/_pagos/public-type';
 import { ActvMasthead } from '@/app/_pagos/actv-masthead';
 import { supabase } from '@/lib/supabase';
 import { raceDate } from '@/app/_pagos/race-date';
-import { paymentPath, operationsStationPath, operationsView, paymentRouteId, type OperationsWorkspaceView } from '@/lib/actv-payment-paths';
+import { paymentPath, operationsStationPath, operationsViewFromPath, paymentRouteId, type OperationsWorkspaceView } from '@/lib/actv-payment-paths';
 import type { Athlete, Club, RaceEvent } from '@/lib/legacy-types';
 import { athleteDirectorySorts, loadAthleteDirectoryPage, type AthleteDirectoryFilters, type AthleteDirectoryPage } from '@/lib/athlete-directory';
 import EventOperationsRoster from './EventOperationsRoster';
@@ -159,7 +159,7 @@ function AthleteData({ directory = true, initialQuery = '', children }: {
   </>;
 }
 
-export default function EventOperations({ initialEventId = '', initialView = 'roster', paymentReturn = null, loginPath = '/operaciones' }: {
+export default function EventOperations({ initialEventId = '', initialView = 'roster', paymentReturn = null, loginPath = '/pdv/carreras' }: {
   initialEventId?: string;
   initialView?: OperationsWorkspaceView;
   paymentReturn?: string | null;
@@ -222,7 +222,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
     return()=>{active=false;data.subscription.unsubscribe();};
   },[]);
   useEffect(() => {
-    if (session && paymentReturn) router.replace(paymentReturn);
+    if (session && paymentReturn) { announceRouteNavigation(paymentReturn); router.replace(paymentReturn); }
   }, [session, paymentReturn, router]);
   useEffect(()=>{if(!session)return;const controller=new AbortController();void supabase.rpc('actv_operations_context').abortSignal(controller.signal).then(({data,error})=>{if(controller.signal.aborted)return;setContext(error?null:data as Context);setContextError(error?'No fue posible verificar tu acceso. Vuelve a consultar.':'');});return()=>controller.abort();},[session,revision,tab]);
   useEffect(() => {
@@ -251,7 +251,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
-    },180);
+    },query ? 180 : 0);
     return () => {clearTimeout(timer);controller.abort();};
   },[session,query,revision,eventId,creating,tab,deniedWorkspace]);
   useEffect(()=>{if(!session||!eventId){return;}const controller=new AbortController();void supabase.rpc('actv_operations_event',{p_event_id:eventId}).abortSignal(controller.signal).then(({data,error})=>{if(controller.signal.aborted)return;setEvent(error?null:data as OperationsEvent);setEventError(error?(error.code==='42501'?'Tu cuenta no tiene acceso a esta carrera.':'No fue posible consultar esta carrera.') : data?'':'No se encontró esta carrera.');});return()=>controller.abort();},[session,eventId,revision]);
@@ -285,9 +285,9 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
   }, [eventId, requestedTab, creating]);
   useEffect(() => {
     function restoreStation() {
-      if (window.location.pathname !== '/operaciones') return;
       const params = new URLSearchParams(window.location.search);
-      const view = operationsView(params.get('vista'));
+      const view = operationsViewFromPath(window.location.pathname, params.get('vista'));
+      if (!view) return;
       const id = view==='create' ? '' : paymentRouteId(params.get('evento')) ?? '';
       if (pendingSelection && id !== eventId) {
         window.history.pushState(null,'',operationsStationPath(eventId || undefined, creating ? 'create' : requestedTab));
@@ -307,7 +307,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
   }, [pendingSelection]);
   function requestExit(href: string) {
     if (pendingSelection) setExitRequest({ href });
-    else router.push(href);
+    else { announceRouteNavigation(href); router.push(href); }
   }
   function guardPortalLink(click: MouseEvent) {
     if (!pendingSelection || click.button !== 0 || click.metaKey || click.ctrlKey || click.shiftKey || click.altKey) return;
@@ -391,7 +391,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
   }
 
   return <div className={actvDisplay.variable + ' ' + styles.surface} data-actv-page-shell data-actv-december data-actv-motion data-actv-console="staff" onClickCapture={guardPortalLink}>
-    <ActvMasthead suite="Operaciones" href="/operaciones" skipTo="contenido-operaciones" actions={<nav aria-label="Cuenta y portales">
+    <ActvMasthead suite="Operaciones" href="/pdv" skipTo="contenido-operaciones" actions={<nav aria-label="Cuenta y portales">
       <details ref={portalMenu} className={styles.portals} data-console-portals onKeyDown={event => {
         if (event.key === 'Escape' && event.currentTarget.open) {
           event.preventDefault();
@@ -404,12 +404,12 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
       </details>
       {session&&<button data-actv-command="text" className={styles.rosterAction} title="Cerrar sesión para cambiar de operador" onClick={()=>pendingSelection ? setExitRequest({signOut:true}) : void signOut()}><LogOut size={16} aria-hidden="true"/> Cerrar sesión</button>}
     </nav>} /><main id="contenido-operaciones" tabIndex={-1} className={styles.body} data-actv-entry data-assigned-race={Boolean(event)}>
-    {session===undefined&&<p role="status">Cargando sesión…</p>}{session===null&&<Login loginPath={loginPath}/>}
+    {session===undefined&&<section className={styles.eventHeader} aria-busy="true"><h1>Operaciones</h1><p role="status">Cargando sesión…</p></section>}{session===null&&<Login loginPath={loginPath}/>}
     {session && paymentReturn && <p role="status">Abriendo Pagos…</p>}
     {session && context && raceSwitch && <OperationsConfirm label="Cambiar carrera" description="Hay participantes seleccionados en Caja. Si cambias de carrera, se perderá esa selección sin cobrar." action="Descartar selección y cambiar" onDismiss={() => setRaceSwitch(undefined)} onConfirm={async () => changeEvent(raceSwitch.id,raceSwitch.view,raceSwitch.create)} />}
     {session && context && exitRequest && <OperationsConfirm label="Salir de Caja" description="Hay participantes seleccionados en una orden que todavía no has preparado. Si sales, tendrás que volver a seleccionarlos." action="Descartar selección y salir" onDismiss={() => setExitRequest(undefined)} onConfirm={async () => {
       setPendingSelection(false);
-      if ('href' in exitRequest) router.push(exitRequest.href);
+      if ('href' in exitRequest) { announceRouteNavigation(exitRequest.href); router.push(exitRequest.href); }
       else await signOut();
     }} />}
     {session&&!paymentReturn&&context&&<div data-console-layout>
@@ -527,7 +527,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
       </div>
       </div>
     </div>}
-    {session&&!context&&!contextError&&<p role="status">Consultando permisos…</p>}
+    {session&&!context&&!contextError&&!paymentReturn&&<section className={styles.eventHeader} aria-busy="true"><h1>Operaciones</h1><p role="status">Consultando permisos…</p></section>}
     {session&&!context&&contextError&&<div className={styles.error} role="alert">{contextError} <button data-actv-command="secondary" type="button" onClick={reload}>Volver a consultar</button></div>}
   </main></div>;
 }

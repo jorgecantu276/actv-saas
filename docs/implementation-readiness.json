@@ -243,6 +243,48 @@
       "scope": "2026-12-19_exact_hosted_synthetic_workflow_rehearsal",
       "reference": "Exact af47194808e73c515d72e0e08e93de4d8ae7bfb6 on ACTV-Staging; ACTV-hosted-runner-organizer-af47194-followup.md, hosted-quote-conversion-af47194.json, workflow-hosted-mp-af47194.json, workflow-hosted-stripe-af47194.json, workflow-hosted-finance-af47194-recovery.json and hosted-cash-custody-af47194.json in pilot dossier",
       "supports": "53 linked public routes checked; verified buyer private proof claim, outsider denial and original receipt; organizer mobile enrollment, private draft and scoped edit; synthetic quote creation, conversion and audited follow-up; two-race cohort public projection; hosted Mercado Pago MXN300 relay with MXN45 fee, three folios and full sandbox refund; original Stripe test reservation recovered and provider-confirmed cancellation with zero capture after human challenge; cash-only synthetic drawer tender, exact receipt, private evidence replay, audited kit correction, prepared refund and zero variance shift close. This is sandbox software evidence; no physical transfer, live charge, actual mail or customer acceptance."
+    },
+    {
+      "id": "E29",
+      "scope": "2026-12-19_local_uncommitted_workflow_rehearsal",
+      "reference": "Local worktree based on 2450ca182b0e753c35af153bba2d568ecf910e43; native rehearsal 43a70d32-49df-4842-84af-e2187d02b018; ACTV-local-pilot-refinement-2026-12-19.md in pilot dossier",
+      "supports": "267/267 native phases, 75 source unit checks, TypeScript and build passed. 1,500 synthetic direct purchases per provider split across 1,200/300 overlapping events, 136 staff folio lookups and 300 duplicate confirmations per provider, zero unfunded or duplicate folios. Logical restore matched 71 tables, nine sequence positions and 6,011 complete original receipts. Local kit confirmation recovery and checkout draft edition isolation regressions passed; 12-route release smoke contract tested with mocks. Browser edition-isolation scenario added but standalone server start was rejected by automatic execution policy. No shared environment or production change; no hosted, physical, legal or provider acceptance inferred."
+    },
+    {
+      "id": "E30",
+      "scope": "2026-12-19_local_uncommitted_continuity_and_ui",
+      "reference": "Local worktree based on 2450ca182b0e753c35af153bba2d568ecf910e43; native evidence 28fa1228-dfa1-41f6-b3b0-b6d66275668b; ACTV-local-pilot-workflow-review-2026-12-19.md in pilot dossier",
+      "supports": "269/269 native phases with stable input hashes, 76 source unit tests, TypeScript, local production-mode build and lint 0 errors (15 existing warnings). Actual local three-person Stripe fixture exercised refund and dispute replay, preserving original folios, private attendance, companion eligibility and capacity. New create-only race RPC preserved existing edits/publication, denied unrelated organizer and cashier. Actual synthetic PostgreSQL held lock produced 55P03 after 5027ms; DDL and ledger rolled back, retried migration and original payment issued while sales paused. Full logical restore matched 71 tables, nine sequences and 6,011 complete original receipts. Manager cash incident queue and modal, organizer draft recovery and runner invitation UX refined. Mobile browser regression added for cash desk but full browser stack unavailable locally (Docker stopped and limited disk). No remote system modified."
+    },
+    {
+      "id": "E31",
+      "scope": "2026-12-19_local_full_stack_navigation_and_workflows",
+      "reference": "Uncommitted worktree based on 2450ca182b0e753c35af153bba2d568ecf910e43. ACTV-navigation-local-full-stack.json and ACTV-navigation-local-review-2026-12-19.md in pilot dossier.",
+      "supports": "39/39 actual isolated local Supabase phases passed; browser contract 99 assertions plus linking and other structured checks. Zero external browser/provider requests. Delayed client navigation preserved current route and same browser document; edition-isolated checkout, both provider reconnect paths, cash incident stale-read guard, organizer draft lost-response recovery, runner invitation and delayed schedule, staff role and calendar workflows passed. Production-mode local build, 76 source unit tests, TypeScript and lint 0 errors (15 existing warnings). Controlled loopback backend delay 1500ms: streamed home hero visible at desktop 1074ms, mobile 274ms, mobile client navigation 283ms; schedule completed later. These are local measured fixture results, not hosted latency or device acceptance. No deployment."
+    },
+    {
+      "id": "E32",
+      "scope": "2026-12-19_local_page_by_page_navigation_performance",
+      "reference": "Uncommitted worktree based on 2450ca182b0e753c35af153bba2d568ecf910e43. ACTV-page-by-page-navigation-review-2026-12-19.md, ACTV-page-navigation-full-stack.json and before/after/final browser benchmark JSON in pilot dossier.",
+      "supports": "Desktop 1440px and mobile 390px: 14 public direct loads, 14 public client journeys, 16 task direct loads, six task journeys and 26 private checkpoints. Public client destination headings appeared in 66–93ms; private mean useful time fell from 411 to 285ms desktop and 434 to 277ms mobile. Final calendar split exposed enabled search 216–841ms before visible verified purchase in four measured samples; same-document navigation and search preserved. Same-document order resume preserved the original order and displayed its folio. All recorded sizes had no horizontal overflow. Final local production-mode build, 77 unit checks, lint with zero errors and 15 existing warnings, and 39/39 isolated Supabase phases passed with 99 core browser assertions, 20 linking assertions and additional structured checks. Zero browser/provider external requests in the full-stack suite. Six retained marketplace redirects tested without loading their external destinations. Results reflect controlled local fixtures and synthetic data; no physical-device, hosted latency or production acceptance inferred. No staging or deployment."
+    },
+    {
+      "id": "E33",
+      "scope": "2026-12-19_local_calendar_gallery_independent_loading",
+      "reference": "Uncommitted worktree based on 2450ca182b0e753c35af153bba2d568ecf910e43. ACTV-calendar-gallery-performance-review-2026-12-19.md, ACTV-calendar-gallery-staggered.json, ACTV-calendar-gallery-navigation-regression.json and ACTV-calendar-gallery-full-stack.json in pilot dossier.",
+      "supports": "Calendar rows remain mounted during independent registration checks and flyer signing. Four direct/client desktop/mobile staggered samples displayed dates in 424–1090ms, while the linked race verification and flyer completed in 2412–3510ms. Independent standalone purchase links appeared before the slower linked race; linked purchase before signed flyer. Query search stayed in the same document. Gallery heading in 43–52ms, first page index in 157–179ms, adjacent pagination in 71–84ms; normal and reduced motion tested. Thumbnail failure recovered using original; independent missing image retained its original link. Eight retained gallery indices covering 3920 image records were swept on desktop/mobile, last page counts and original URL paths matching the snapshot. Synthetic legacy media responses do not establish real photo availability. Production-mode build and TypeScript, 77 unit checks, lint zero errors and 15 existing warnings, regular desktop/mobile registration and recovery navigation benchmark, and 39/39 isolated local Supabase phases including 99 core browser assertions passed. No horizontal overflow in tested viewports or external browser/provider requests in full-stack suite. Local evidence only, no staging or deployment."
+    },
+    {
+      "id": "E34",
+      "scope": "2026-12-19_local_public_site_discovery_audit",
+      "reference": "Hostinger staging AI discovery scan 35/100 F, 16 reported findings (2026-12-19); candidate worktree based on 2450ca182b0e753c35af153bba2d568ecf910e43. Local reviewer: Codex. tests/public-discovery-policy.test.mjs and tests/staging/public-discovery-browser.mjs; .verification/full-staging.json SHA256 9c2f832f85f054dcdf637e126a62602293e9ec2bb2f4c224513a189a120f5259; ACTV-public-site-audit.md.",
+      "supports": "Staging root intentionally routes to operations; public homepage remains /inicio. Canonical production URLs, public descriptions, Organization JSON-LD using published ACTV brand, contact quotation link, host-bound robots/sitemap and production-only llms.txt added. All nonproduction hosts and releases, private portals, checkout, order recovery, APIs and noncanonical routes receive noindex. Sitemap lists only canonical editorial URLs on the production release at actv.mx. Existing published privacy route remains linked; legal identity, address, telephone, social profiles and Event rich results require verified facts and separate eligible public event detail pages. Markdown negotiation and WebMCP/MCP interaction are not launch requirements; no new transactional access. Existing staged 89 files preserved. 79/79 unit tests, production-mode build and TypeScript passed; lint zero errors (15 existing warnings). Final isolated local Supabase run passed 39/39 phases, 99 core browser assertions, 20 linking assertions and additional structured checks. Discovery checks covered six server-rendered public pages with exactly one H1, canonical and description; root redirect, operations H1, robots, empty nonproduction sitemap, noindex on private portals and order recovery, and 1440/390px public and staff views with no overflow. Both provider reconnect paths, route progress, auth recovery, staff and organizer boundaries, calendar and financial operations passed; zero off-origin browser/provider requests. The initial browser cleanup failure was corrected and the final full-stack run cleaned its owned resources. Browser verification used the existing isolated Next development server; a separate loopback start of the optimized build was blocked by command execution policy. No deployment or hosted acceptance; production readiness remains NOT_QUALIFIED."
+    },
+    {
+      "id": "E35",
+      "scope": "2026-12-19_single_domain_pdv_candidate",
+      "reference": "Local candidate based on 2450ca182b0e753c35af153bba2d568ecf910e43; app/pdv/[[...station]]/page.tsx, lib/actv-payment-paths.ts, ops/{staging,production}-target.json, tests/auth-recovery-path.test.mjs and tests/staging/public-discovery-browser.mjs; .verification/full-staging.json SHA256 e7f1744808cb197890a8692cf3113b8910f48751dff0c8650a5d8e00dd7faac8.",
+      "supports": "Owner approved one canonical host per environment: actv.mx and staging.actv.mx, public homepage at root, private staff workspace at /pdv. Staff stations: carreras, folios, caja, kits, finanzas, reportes, atletas, calendario, cotizaciones, ajustes, alta, clubes, usuarios, evidencias, privacidad, nueva-carrera. Existing /operaciones and /pagos remain compatible, including event/order IDs, legacy query stations and payment login recovery; normal staff links and browser history use /pdv. Legacy PDV host roots enter /pdv; new staging root opens public home. Separate public and PDV PWA start URLs. No schema or RLS change. Existing 89 staged files remain intact; implementation in working tree. Source target bindings and smoke routes updated; actual DNS/Hostinger enrollment, legacy host redirect deployment, Supabase Auth allowlist, provider OAuth callback and verified retained WordPress origin remain open hosted acceptance items. Production release gate still refuses the existing WordPress origin when it conflicts with actv.mx. Local verification: 80/80 unit tests, production-mode build and TypeScript passed; lint zero errors and 15 pre-existing warnings. Full isolated Supabase suite passed 39/39 phases, 99 core browser assertions, 20 linking assertions, 18 private station/compatibility route checks, and 1440/390px desktop/mobile checks. No off-origin browser or provider requests; owned resources cleaned. No deployment; NOT_QUALIFIED."
     }
   ],
   "benchmark_method": {
@@ -354,9 +396,10 @@
             "E23",
             "E24",
             "E27",
-            "E28"
+            "E28",
+            "E29"
           ],
-          "remaining_validation": "Complete the full hosted/physical failure matrix, including lost response after physical collection and cleanup failures."
+          "remaining_validation": "Local committed kit request now survives restart until operator acknowledgment; still exercise the full hosted/physical failure matrix including actual interrupted handover and cleanup."
         }
       ],
       "closure_evidence": []
@@ -414,9 +457,11 @@
             "E24",
             "E25",
             "E27",
-            "E28"
+            "E28",
+            "E30",
+            "E31"
           ],
-          "remaining_validation": "Verify required receipt amount, actual printer formats/WhatsApp, old-record behavior and retained operator activities with the customer."
+          "remaining_validation": "Full local staff and organizer browser suite, original receipts, cash incident controls and navigation passed. Verify retained operator activities and physical printer/WhatsApp with customer."
         }
       ],
       "closure_evidence": []
@@ -472,9 +517,11 @@
             "E22",
             "E23",
             "E27",
-            "E28"
+            "E28",
+            "E29",
+            "E31"
           ],
-          "remaining_validation": "Confirm approved document and field policies (including minors) and acceptance points; test final configuration across web and counter."
+          "remaining_validation": "Local registration policy and checkout edition recovery browser tests passed with actual local Auth/REST. Confirm approved final consent/field policy and hosted counter/web acceptance."
         },
         {
           "id": "G3-B",
@@ -547,9 +594,10 @@
             "E23",
             "E25",
             "E27",
-            "E28"
+            "E28",
+            "E30"
           ],
-          "remaining_validation": "Hosted per-participant partial refund with attendance, fee, replay and dispute endpoints. Full relay refunds for both providers passed; partial attendance contract remains separate."
+          "remaining_validation": "Local SQL actual three-person Stripe-style synthetic contract now verifies partial refund/dispute replay, attendance, capacity, amounts and requested fee behavior. Hosted provider and actual fee reconciliation remain."
         },
         {
           "id": "G4-B",
@@ -622,9 +670,12 @@
             "E19",
             "E22",
             "E27",
-            "E28"
+            "E28",
+            "E29",
+            "E30",
+            "E31"
           ],
-          "remaining_validation": "Approve remedy/contact rules and perform complete hosted postponement/cancellation with sold or pending edition and new annual edition."
+          "remaining_validation": "Local organizer draft lost-response browser and database create-only retry passed; verify hosted annual edition/cancellation and approved remedy/contact rules."
         },
         {
           "id": "G5-B",
@@ -692,9 +743,12 @@
             "E23",
             "E24",
             "E27",
-            "E28"
+            "E28",
+            "E29",
+            "E30",
+            "E31"
           ],
-          "remaining_validation": "Exercise simultaneous physical stations, proxy/partial group collection, return after actual interruption and paper/QR recovery under approved rules."
+          "remaining_validation": "Local browser cash incident modal, stale read guard and kit workflows now passed. Physical concurrent stations, proxy/group collection and recovery acceptance remain."
         },
         {
           "id": "G6-B",
@@ -757,9 +811,10 @@
           "partial_evidence": [
             "E18",
             "E23",
-            "E27"
+            "E27",
+            "E29"
           ],
-          "remaining_validation": "Declare and accept actual arrival profile and latency goals, exercise hosted synthetic load within authorized isolated capacity. Local 1500-buyer results are baseline evidence."
+          "remaining_validation": "Local overlapping 1,200/300 race burst and staff QR lookup measured for both provider contracts; approve real arrival profile and targets and exercise hosted synthetic load within authorized capacity."
         },
         {
           "id": "G7-B",
@@ -769,9 +824,10 @@
           "partial_evidence": [
             "E19",
             "E23",
-            "E27"
+            "E27",
+            "E30"
           ],
-          "remaining_validation": "Rehearse retained-data migration with held transactions and pending callbacks, accepted budgets and observed recovery on disposable staging."
+          "remaining_validation": "Actual local PostgreSQL blocked migration rolled back DDL and ledger after five-second lock budget, retry passed and an accepted callback issued original folio while paused. Approve budgets and rehearse representative retained data and partial release recovery in an authorized isolated environment."
         },
         {
           "id": "G7-C",
@@ -837,9 +893,10 @@
             "E24",
             "E26",
             "E27",
-            "E28"
+            "E28",
+            "E29"
           ],
-          "remaining_validation": "Confirm separate retained WordPress origin and final DNS/proxy, checkout/reset routes, photos, outages and host identity."
+          "remaining_validation": "Local release probe now covers 12 core routes. Confirm actual distinct retained WordPress origin, DNS/proxy, final destinations and outages."
         }
       ],
       "closure_evidence": []
@@ -892,9 +949,12 @@
             "E25",
             "E26",
             "E27",
-            "E28"
+            "E28",
+            "E29",
+            "E30",
+            "E31"
           ],
-          "remaining_validation": "Complete exact candidate integration and hosted matrix incl. moderator/global cashier, revocation and retained real-record adoption rehearsal."
+          "remaining_validation": "Full local Supabase clean/adoption, RLS/role and 99-assertion browser suite plus navigation passed. Exact committed/hosted candidate acceptance and representative retained-data migration remain."
         }
       ],
       "closure_evidence": []
@@ -944,9 +1004,12 @@
             "E25",
             "E26",
             "E27",
-            "E28"
+            "E28",
+            "E29",
+            "E30",
+            "E31"
           ],
-          "remaining_validation": "Current hosted Mercado Pago full relay and refund passed; Stripe test intent recovery and uncaptured cancellation passed. Complete hosted Stripe payment including human challenge, remaining historical MP lookup and per-participant hosted refunds, real card sandbox terminal, hosted SMTP and separate live provider qualification before commercial use."
+          "remaining_validation": "Actual local browser both provider reconnect/edition isolation, original order recovery, organizer draft and runner invitation passed; hosted Stripe capture, provider reconciliation, partial hosted refunds, physical terminal and hosted SMTP remain."
         }
       ],
       "closure_evidence": [],
@@ -996,9 +1059,11 @@
             "E25",
             "E26",
             "E27",
-            "E28"
+            "E28",
+            "E30",
+            "E31"
           ],
-          "remaining_validation": "Run actual device/reader/print/camera and all retained operator tasks under supervised acceptance."
+          "remaining_validation": "Local browser cash incident modal and mobile staff workflows passed, including failure recovery. Verify physical reader, printer, scanner, camera and customer station behavior."
         }
       ],
       "closure_evidence": []
@@ -1045,9 +1110,12 @@
             "E22",
             "E23",
             "E26",
-            "E27"
+            "E27",
+            "E29",
+            "E30",
+            "E31"
           ],
-          "remaining_validation": "Assign primary/backup and alert receiver, test independent alert delivery and restore database AND actual synthetic kit evidence within accepted recovery limits."
+          "remaining_validation": "Full local Storage/Auth and database recovery contracts passed. Assign responders, verify actual alert delivery, hosted restore/evidence and numeric recovery goals."
         },
         {
           "id": "F4-B",
@@ -1103,9 +1171,11 @@
             "E19",
             "E24",
             "E25",
-            "E27"
+            "E27",
+            "E29",
+            "E30"
           ],
-          "remaining_validation": "Rehearse all old writers shutoff, compatible rollback and pending callback preservation on isolated copy before authorized cutover."
+          "remaining_validation": "Local held-lock migration rollback and replay accepted prior payment while paused, plus retained and legacy containment successful. Rehearse actual old-writer shutdown and rollback on representative isolated copy before cutover."
         },
         {
           "id": "F5-B",

@@ -1,5 +1,5 @@
 import type { PackageNumber, Race } from '../../_pagos/api';
-import { participantFields, type ParticipantData, type ParticipantField } from '../../../lib/registration-contract';
+import { participantFields, type ParticipantData, type ParticipantField } from '../../../lib/registration-contract.ts';
 
 export type ParticipantForm = ParticipantData & {
   rowId: string;
@@ -34,8 +34,8 @@ export function restoreCheckoutDraft(key: string, race: Race) {
   try {
     const saved = sessionStorage.getItem(key);
     if (!saved) return null;
-    const { savedAt, buyerEmail, rows, packages, onlineRelaySize } = JSON.parse(saved);
-    if (!Number.isFinite(savedAt) || savedAt > Date.now() || Date.now() - savedAt >= draftLifetime ||
+    const { savedAt, eventId, buyerEmail, rows, packages, onlineRelaySize } = JSON.parse(saved);
+    if (eventId !== race.id || !Number.isFinite(savedAt) || savedAt > Date.now() || Date.now() - savedAt >= draftLifetime ||
       (onlineRelaySize ?? null) !== (race.onlineRelaySize ?? null) || (race.onlineRelaySize != null && rows?.length !== race.onlineRelaySize) ||
       typeof buyerEmail !== 'string' || !Array.isArray(rows) || rows.length < 1 || rows.length > 20 || !Array.isArray(packages)) {
       sessionStorage.removeItem(key);
@@ -44,7 +44,7 @@ export function restoreCheckoutDraft(key: string, race: Race) {
     const participants = rows.map(row => {
       const updated = createParticipant(race.options);
       if (!row || typeof row !== 'object') return updated;
-      for (const [field, , , length] of participantFields) {
+      for (const [field, , , length] of draftFields(race)) {
         if (typeof row[field] === 'string') updated[field] = row[field].slice(0, length);
       }
       if (race.options.length > 1) {
@@ -61,10 +61,10 @@ export function restoreCheckoutDraft(key: string, race: Race) {
 
 export function saveCheckoutDraft(key: string, race: Race, buyerEmail: string, participants: ParticipantForm[]) {
   const rows = participants.map(row => {
-    const fields = Object.fromEntries(participantFields.map(([key]) => [key, row[key]]));
+    const fields = Object.fromEntries(draftFields(race).map(([key]) => [key, row[key]]));
     return { ...fields, package: row.package };
   });
-  try { sessionStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), buyerEmail, rows, packages: race.options, onlineRelaySize: race.onlineRelaySize ?? null })); }
+  try { sessionStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), eventId: race.id, buyerEmail, rows, packages: race.options, onlineRelaySize: race.onlineRelaySize ?? null })); }
   catch { /* The in-memory form remains usable when browser storage is disabled. */ }
 }
 
@@ -79,6 +79,11 @@ export function participantInputId(rowId: string, field: string) {
 export function editableFields(race: Race) {
   return participantFields.filter(([key]) => key !== 'talla_playera' &&
     (baseFields.includes(key) || race.registrationPolicy?.required_fields.includes(key)));
+}
+
+function draftFields(race: Race) {
+  return participantFields.filter(([key]) => key === 'talla_playera' ||
+    baseFields.includes(key) || race.registrationPolicy?.required_fields.includes(key));
 }
 
 export function participantName(participant: ParticipantForm) {

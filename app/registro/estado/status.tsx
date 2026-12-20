@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import Link from 'next/link';
+import Link from '@/components/RouteLink';
 import { ArrowLeft, ArrowUpRight, Check, Clipboard } from 'lucide-react';
 import { goToCheckout, orderStatusPath, paymentFunction, PaymentsError, resumeOrderPath, type OrderStatus } from '../../_pagos/api';
 import { PublicSite, raceDate } from '../../_pagos/public-site';
@@ -118,10 +118,6 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
     setResuming(true);
     setError('');
     try {
-      if (order?.resumeInApp && order.race?.slug) {
-        window.location.assign(resumeOrderPath(order.race.slug, orderId, token));
-        return;
-      }
       const result = await paymentFunction<OrderStatus & { checkoutUrl?: string }>('actv-checkout', {
         action: 'resume', orderId, orderToken: token, paymentId: paymentId(),
       });
@@ -244,7 +240,9 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
             </p>}
             {hasToken && (
               <div className={styles.stateActions}>
-                {canResume && <button data-actv-command="primary" type="button" className={styles.action} disabled={resuming} onClick={resumeCheckout}>{resuming ? 'Abriendo pago…' : 'Volver al pago'}</button>}
+                {canResume && (order?.resumeInApp && race?.slug && token
+                  ? <Link data-actv-command="primary" className={styles.action} prefetch={false} href={resumeOrderPath(race.slug, orderId, token)}>Volver al pago</Link>
+                  : <button data-actv-command="primary" type="button" className={styles.action} disabled={resuming} onClick={resumeCheckout}>{resuming ? 'Abriendo pago…' : 'Volver al pago'}</button>)}
                 <button data-actv-command="text" type="button" className={styles.outline} disabled={checking || resuming} onClick={() => { setChecking(true); setError(''); setPollRound((round) => round + 1); }}>{checking ? 'Consultando…' : 'Actualizar estado'}</button>
                 {order && <CopyText label="Copiar enlace privado del pedido" copied="Enlace privado copiado." value={statusLink} />}
               </div>

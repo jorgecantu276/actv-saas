@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { PublicRouteLink as Link } from './public-route-link';
 import { ChevronDown, Menu } from 'lucide-react';
 import { useRef } from 'react';
 import styles from './public-site.module.css';
@@ -18,7 +18,7 @@ export function PublicNavigation({ active, compact }: { active?: string; compact
   const links = destinations.filter(item => compact || item.active !== '/nosotros');
   const renderLinks = (close = false) => links.map(item => <Link key={item.href} href={item.href}
     aria-current={active === item.active ? item.active === '/cronicas' ? 'location' : 'page' : undefined}
-    onClick={close ? () => { if (menu.current) menu.current.open = false; } : undefined}>{item.label}</Link>);
+    onNavigate={close ? () => { if (menu.current) menu.current.open = false; } : undefined}>{item.label}</Link>);
   return <>
     <nav className={styles.editorialNav} aria-label="Navegación principal">{renderLinks()}</nav>
     {compact && <details ref={menu} className={styles.mobileNav} onBlur={event => {

@@ -98,6 +98,8 @@
 .raceDetails { min-width: 0; overflow-wrap: anywhere; }
 .raceDetails h4 { font: 750 clamp(1.1rem, 2.1vw, 1.65rem)/1.13 var(--actv-ui); letter-spacing: -.025em; }
 .raceDetails p, .availability { margin-top: .27rem; color: var(--actv-neutral); font-size: .9rem; }
+.raceAction { display: flex; align-items: center; min-inline-size: 9rem; min-block-size: 44px; }
+@media (max-width: 700px) { .raceAction { grid-column: 2; min-inline-size: 0; justify-self: start; } }
 .calendarDates { padding-block: var(--actv-public-section-space); }
 .community { background: var(--actv-paper); }
 .community .calendarDates { padding-block-start: clamp(.75rem, 2vw, 1.5rem); }
@@ -175,6 +177,7 @@
 .communityRace:target { background: #fcf3d8; }
 .communityStatus { font-weight: 700; }
 .communityActions { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; }
+.communityActions:not(:empty) { min-block-size: 44px; }
 .communityFlyer { display: inline-flex; align-items: center; gap: .5rem; font-size: .9rem; font-weight: 700; text-decoration: underline; }
 .communityFlyer img { width: 3.5rem; height: 4rem; object-fit: contain; background: #f0eee8; }
 @media (max-width: 700px) {

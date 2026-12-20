@@ -4,7 +4,7 @@
 import { useClientReady } from '../lib/use-client-ready';
 import type { Registration, StaffScreenProps } from '../lib/legacy-types';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import Link from 'next/link';
+import Link from './RouteLink';
 import { paymentPath } from '@/lib/actv-payment-paths';
 import { createPortal } from 'react-dom';
 import { useOperationsHistory } from '../lib/use-operations-history';

@@ -1,6 +1,8 @@
 import Image from 'next/image';
-import Link from 'next/link';
+import Link from '@/components/RouteLink';
 import type { Metadata } from 'next';
+import { editorialMetadata } from '@/lib/public-discovery';
+import { Suspense } from 'react';
 import { ArrowDown, ArrowRight, ArrowUpRight } from 'lucide-react';
 import { PublicSite, raceDate } from '../_pagos/public-site';
 import { actvPhotography, clubPhotos } from '../_pagos/race-photography';
@@ -11,16 +13,51 @@ import { additionalRaceArticles, eventProducts, raceArchive, storyHref } from '.
 import layout from '../_pagos/public-site.module.css';
 import styles from './home.module.css';
 
-export const metadata: Metadata = {
-  title: 'ACTV | Carreras en Matamoros',
-  description: 'Descubre carreras en Matamoros, compra tu folio y guarda tus asistencias en Mi ACTV.',
-};
+export const metadata: Metadata = editorialMetadata('/inicio', 'ACTV | Carreras en Matamoros', 'Descubre carreras en Matamoros, compra tu folio y guarda tus asistencias en Mi ACTV.');
 export const dynamic = 'force-dynamic';
 
 const months = new Intl.DateTimeFormat('es-MX', { month: 'short', timeZone: 'UTC' });
 
-export default async function PublicHome() {
+async function ScheduleBoard() {
   const { next, hasOpenRegistration, salesUnavailable, calendarUnavailable } = await loadHomeSchedule();
+  return (
+    <div className={styles.scheduleBoard}>
+      {next.length > 0 && (
+        <ul>
+          {next.map(event => {
+            const purchases = openRegistrationOptions(event.registrationOptions);
+            const multiple = (event.registrationOptions?.length ?? 0) > 1;
+            return <li key={event.id} data-multiple-registrations={multiple || undefined}>
+              <time dateTime={event.date} className={styles.eventDate}>
+                <span className="sr-only">{raceDate(event.date)}</span>
+                <span aria-hidden="true">{event.date.slice(-2)}</span>
+                <small aria-hidden="true">{months.format(new Date(event.date + 'T12:00:00Z'))}</small>
+              </time>
+              <div className={styles.scheduleRace}>
+                <h3>{event.name}</h3>
+                {(event.details || event.tentative || event.reference) && <p>{[event.details, event.reference && 'Cartel 2027', event.tentative && 'Fecha por confirmar'].filter(Boolean).join(' · ')}</p>}
+              </div>
+              {purchases.length > 0 && <div className={styles.registrationOptions}>
+                {purchases.map(option => <Link key={option.eventId} className={styles.registrationLink} href={option.purchaseUrl}
+                  aria-label={'Comprar folio para ' + (multiple ? registrationOptionLabel(option) + ' · ' + event.name : event.name)}>
+                  {multiple ? 'Comprar folio · ' + registrationOptionLabel(option) : 'Comprar folio'} <ArrowUpRight size={16} aria-hidden="true" />
+                </Link>)}
+              </div>}
+            </li>;
+          })}
+        </ul>
+      )}
+      {next.length === 0 && <p className={styles.scheduleEmpty}>
+        {calendarUnavailable ? 'El calendario no está disponible en este momento.' : 'Por ahora no hay próximas fechas publicadas.'}
+      </p>}
+      {next.some(event => event.reference) && <p className={styles.salesNote}>Fechas del cartel de referencia, sujetas a cambios.</p>}
+      {salesUnavailable && <p className={styles.salesNote} role="status">{hasOpenRegistration ? 'No pudimos comprobar todas las inscripciones de ACTV.' : 'No pudimos comprobar las inscripciones de ACTV.'} <Link href="/carreras#upcoming-races">Volver a consultar</Link></p>}
+      {!hasOpenRegistration && !salesUnavailable && <p className={styles.salesNote}>Por ahora no hay inscripciones abiertas en ACTV.</p>}
+    </div>
+  );
+}
+
+export default function PublicHome() {
   const [feature, ...otherRaceStories] = raceArchive;
   const featuredStories = otherRaceStories.slice(0, 2);
   const moreStories = [...otherRaceStories.slice(featuredStories.length), ...additionalRaceArticles]
@@ -30,6 +67,11 @@ export default async function PublicHome() {
 
   return (
     <PublicSite editorial compact active="/inicio">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({
+        '@context': 'https://schema.org', '@type': 'Organization', name: 'ACTV',
+        url: 'https://actv.mx/inicio', logo: 'https://actv.mx/icon-public.png',
+        description: 'Carreras, clubes y comunidad corredora.',
+      }) }} />
       <HomeHero stories={[
         { title: currentArchive.title, photo: { src: currentArchive.image, alt: currentArchive.alt, caption: currentArchive.title, position: '50% 50%' },
           href: storyHref(currentArchive.path), label: 'Ver crónica' },
@@ -48,39 +90,9 @@ export default async function PublicHome() {
               Calendario completo <ArrowRight size={17} aria-hidden="true" />
             </Link>
           </div>
-          <div className={styles.scheduleBoard}>
-            {next.length > 0 && (
-              <ul>
-                {next.map(event => {
-                  const purchases = openRegistrationOptions(event.registrationOptions);
-                  const multiple = (event.registrationOptions?.length ?? 0) > 1;
-                  return <li key={event.id} data-multiple-registrations={multiple || undefined}>
-                    <time dateTime={event.date} className={styles.eventDate}>
-                      <span className="sr-only">{raceDate(event.date)}</span>
-                      <span aria-hidden="true">{event.date.slice(-2)}</span>
-                      <small aria-hidden="true">{months.format(new Date(event.date + 'T12:00:00Z'))}</small>
-                    </time>
-                    <div className={styles.scheduleRace}>
-                      <h3>{event.name}</h3>
-                      {(event.details || event.tentative || event.reference) && <p>{[event.details, event.reference && 'Cartel 2027', event.tentative && 'Fecha por confirmar'].filter(Boolean).join(' · ')}</p>}
-                    </div>
-                    {purchases.length > 0 && <div className={styles.registrationOptions}>
-                      {purchases.map(option => <Link key={option.eventId} className={styles.registrationLink} href={option.purchaseUrl}
-                        aria-label={'Comprar folio para ' + (multiple ? registrationOptionLabel(option) + ' · ' + event.name : event.name)}>
-                        {multiple ? 'Comprar folio · ' + registrationOptionLabel(option) : 'Comprar folio'} <ArrowUpRight size={16} aria-hidden="true" />
-                      </Link>)}
-                    </div>}
-                  </li>;
-                })}
-              </ul>
-            )}
-            {next.length === 0 && <p className={styles.scheduleEmpty}>
-              {calendarUnavailable ? 'El calendario no está disponible en este momento.' : 'Por ahora no hay próximas fechas publicadas.'}
-            </p>}
-            {next.some(event => event.reference) && <p className={styles.salesNote}>Fechas del cartel de referencia, sujetas a cambios.</p>}
-            {salesUnavailable && <p className={styles.salesNote} role="status">{hasOpenRegistration ? 'No pudimos comprobar todas las inscripciones de ACTV.' : 'No pudimos comprobar las inscripciones de ACTV.'} <Link href="/carreras#upcoming-races">Volver a consultar</Link></p>}
-            {!hasOpenRegistration && !salesUnavailable && <p className={styles.salesNote}>Por ahora no hay inscripciones abiertas en ACTV.</p>}
-          </div>
+          <Suspense fallback={<div className={styles.scheduleBoard}><p className={styles.scheduleEmpty} role="status">Consultando próximas fechas…</p></div>}>
+            <ScheduleBoard />
+          </Suspense>
         </div>
       </section>
 

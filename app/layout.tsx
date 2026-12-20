@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { Suspense } from 'react';
+import RouteProgress from '@/components/RouteProgress';
 import "./globals.css";
 import "./december.css";
 import "./actv-controls.css";
@@ -26,11 +28,11 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   title: "ACTV | Punto de venta",
   description: "Sistema de gestión de atletas, carreras e inscripciones para ACTV.",
-  manifest: "/manifest.json", // <-- Enlace crucial para la PWA
+  manifest: "/manifest-public.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "ACTV PDV",
+    title: "ACTV",
   },
   formatDetection: {
     telephone: false,
@@ -51,6 +53,7 @@ export default function RootLayout({
         <link rel="apple-touch-icon" href="/icon-public.png" />
       </head>
       <body className="min-h-full flex flex-col">
+        <Suspense fallback={null}><RouteProgress /></Suspense>
         {children}
         
         {/* MOTOR PWA: Registro del Service Worker */}

@@ -1,8 +1,9 @@
+import { isPublicHost, isIndexablePath } from './lib/public-discovery';
 import { NextResponse, type NextRequest } from 'next/server';
 import { legacyRacePages } from './lib/legacy-race-pages';
 import { missingPublicRaceResponse, publicRaceIsMissing } from './lib/public-race-route';
 
-export async function proxy(request: NextRequest) {
+async function raceResponse(request: NextRequest) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return NextResponse.next();
   const segment = /^\/carreras\/([^/]+)\/?$/.exec(request.nextUrl.pathname)?.[1];
   if (!segment) return NextResponse.next();
@@ -18,4 +19,13 @@ export async function proxy(request: NextRequest) {
   return await publicRaceIsMissing(slug) ? missingPublicRaceResponse(request.method) : NextResponse.next();
 }
 
-export const config = { matcher: '/carreras/:slug' };
+export async function proxy(request: NextRequest) {
+  const response = await raceResponse(request);
+  const path = request.nextUrl.pathname;
+  if (!isPublicHost(request.headers.get('host')) || !isIndexablePath(path) || request.nextUrl.searchParams.has('pago')) {
+    response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  }
+  return response;
+}
+
+export const config = { matcher: '/((?!_next/static|_next/image).*)' };

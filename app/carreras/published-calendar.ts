@@ -1,4 +1,5 @@
 import { load } from 'cheerio/slim';
+import { connection } from 'next/server';
 import { wordpressPaths, wordpressSite } from '../inicio/wordpress-content';
 import snapshot from './legacy-calendar-2026.json';
 
@@ -6,12 +7,14 @@ const localPosters = new Map(snapshot.months.flatMap(month => month.races.map(ra
 const archived = { title: snapshot.title, months: snapshot.months, archived: true };
 
 export async function loadPublishedCalendar() {
+  // Keep the archive request-bound without disabling the explicit 15-minute data cache.
+  await connection();
   const source = new URL(wordpressPaths.calendar, wordpressSite);
   const endpoint = new URL('/wp-json/wp/v2/pages', source);
   endpoint.search = new URLSearchParams({ slug: 'calendario', _fields: 'slug,content' }).toString();
 
   try {
-    const response = await fetch(endpoint, { next: { revalidate: 900 }, signal: AbortSignal.timeout(8_000) });
+    const response = await fetch(endpoint, { next: { revalidate: 900 }, signal: AbortSignal.timeout(3000) });
     if (!response.ok) return archived;
     const pages: { slug: string; content?: { rendered: string; protected?: boolean } }[] = await response.json();
     const page = pages.find(item => item.slug === 'calendario');

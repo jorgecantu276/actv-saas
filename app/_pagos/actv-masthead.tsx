@@ -1,5 +1,5 @@
 import Image from 'next/image';
-import Link from 'next/link';
+import { PublicRouteLink as Link } from './public-route-link';
 import type { ReactNode } from 'react';
 import styles from './actv-masthead.module.css';
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
+import Link from '@/components/RouteLink';
 import { paymentRouteId } from '@/lib/actv-payment-paths';
 import { supabase } from '@/lib/supabase';
 import styles from './runner-space.module.css';

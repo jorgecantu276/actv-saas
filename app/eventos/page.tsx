@@ -1,5 +1,7 @@
-import Link from 'next/link';
+import Link from '@/components/RouteLink';
 import type { Metadata } from 'next';
+import { editorialMetadata } from '@/lib/public-discovery';
+import { Suspense } from 'react';
 import { ArrowDown, ArrowRight, ArrowUpRight } from 'lucide-react';
 import { EditorialCover } from '../_pagos/editorial-cover';
 import { EditorialClose } from '../_pagos/editorial-passage';
@@ -11,8 +13,7 @@ import { wordpressPaths, wordpressSite } from '../inicio/wordpress-content';
 import { loadPublishedEvents } from './published-events';
 import styles from './events.module.css';
 
-export const metadata: Metadata = { title: 'Eventos | ACTV' };
-export const dynamic = 'force-dynamic';
+export const metadata: Metadata = editorialMetadata('/eventos', 'Eventos | ACTV', 'Explora crónicas, fotografías y resultados de carreras de la comunidad ACTV.');
 
 type PublishedEvent = Awaited<ReturnType<typeof loadPublishedEvents>>[number];
 
@@ -42,13 +43,9 @@ function EventStory({ event, featured = false, showPhoto = true }: { event: Publ
   );
 }
 
-export default async function EventsPage() {
+async function EventsContent() {
   const [latest, ...archive] = await loadPublishedEvents();
-  return (
-    <PublicSite editorial compact active="/eventos">
-      <EditorialCover title="Eventos" eyebrow="Crónicas, fotos y resultados" photos={eventPhotos}>
-        <a className={layout.coverLink} href="#ultimos-eventos">Últimos eventos <ArrowDown size={16} aria-hidden="true" /></a>
-      </EditorialCover>
+  return (<>
       <div className={styles.featureBand}>
         <div className={layout.wrap}>
           <nav className={styles.eventNav} aria-label="Explorar ACTV">
@@ -82,6 +79,18 @@ export default async function EventsPage() {
           </div>
         </section>
       )}
+    </>);
+}
+
+export default function EventsPage() {
+  return (
+    <PublicSite editorial compact active="/eventos">
+      <EditorialCover title="Eventos" eyebrow="Crónicas, fotos y resultados" photos={eventPhotos}>
+        <a className={layout.coverLink} href="#ultimos-eventos">Últimos eventos <ArrowDown size={16} aria-hidden="true" /></a>
+      </EditorialCover>
+      <Suspense fallback={<div id="ultimos-eventos" className={layout.wrap}><p className={layout.note} role="status">Consultando crónicas…</p></div>}>
+        <EventsContent />
+      </Suspense>
       <EditorialClose title="Resultados" id="resultados" headingId="event-results-title">
         <a className={styles.directoryLink} href="https://www.mitiempochip.com/">Consultar en Mi Tiempo Chip <ArrowUpRight size={20} aria-hidden="true" /></a>
         <Link className={styles.directoryLink} href="/carreras">Calendario <ArrowRight size={20} aria-hidden="true" /></Link>

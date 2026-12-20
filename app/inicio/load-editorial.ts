@@ -1,5 +1,6 @@
 import 'server-only';
 import { load } from 'cheerio/slim';
+import { connection } from 'next/server';
 import sanitizeHtml from 'sanitize-html';
 import { storyHref, storySlug, wordpressSite } from './wordpress-content';
 import editorialSnapshot from './legacy-editorial-snapshot.json';
@@ -49,6 +50,8 @@ function archivedEditorial(path: string, includeGalleryPhotos: boolean): Publish
 }
 
 export async function loadEditorial(path: string, collection: Collection, includeGalleryPhotos = false): Promise<PublishedEditorial | null> {
+  // Keep the archive request-bound without disabling the explicit 15-minute data cache.
+  await connection();
   const fallback = () => archivedEditorial(path, includeGalleryPhotos);
   const original = new URL(path, wordpressSite);
   const slug = storySlug(original.pathname);
@@ -61,7 +64,7 @@ export async function loadEditorial(path: string, collection: Collection, includ
   try {
     const response = await fetch(endpoint, {
       next: { revalidate: 900 },
-      signal: AbortSignal.timeout(8_000),
+      signal: AbortSignal.timeout(3000),
     });
     if (response.status === 401 || response.status === 403) return null;
     if (!response.ok) return fallback();

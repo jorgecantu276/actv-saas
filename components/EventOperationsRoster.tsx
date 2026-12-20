@@ -80,7 +80,7 @@ export default function EventOperationsRoster({ eventId, eventDate, initialFolio
         setError(error ? query.trim().startsWith('ACTV1|') && error.code==='22023' ? error.message : 'No se pudieron consultar las inscripciones.' : '');
         setLoading(false);
       });
-    }, 180);
+    }, query.trim() ? 180 : 0);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [eventId, query, filter, offset, revision, initialFolio]);
 

@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import AdminPayments from '@/components/AdminPayments';
 import { paymentScope } from '@/lib/actv-payment-paths';
 
-export const metadata: Metadata = { title: 'Pagos | ACTV' };
+export const metadata: Metadata = { title: 'Pagos | ACTV', manifest: '/manifest.json', robots: { index: false, follow: false }, referrer: 'no-referrer' };
 
 export default async function PaymentsPage({ searchParams }: { searchParams: Promise<{ orden?: string | string[]; evento?: string | string[]; volver?: string | string[] }> }) {
   const { orden, evento, volver } = await searchParams;

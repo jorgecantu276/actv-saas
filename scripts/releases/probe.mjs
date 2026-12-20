@@ -10,7 +10,8 @@ export async function observeDeployment(manifest, backendReceipt, fetcher = fetc
   const identity = identityFor(manifest);
   const response = await fetcher(manifest.target.origin + '/api/version', { redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(15000) });
   if (!response.ok || digest(await response.json()) !== digest(identity)) throw Error('Running release identity differs');
-  for (const path of ['/inicio', '/mi-actv', '/organizadores']) {
+  for (const path of ['/inicio', '/carreras', '/eventos', '/clubs', '/nosotros', '/privacidad',
+    '/mi-actv', '/recuperar', '/registro/estado', '/organizadores', '/pdv', '/pdv/carreras', '/pdv/folios', '/pdv/caja', '/pdv/kits', '/pdv/finanzas', '/pdv/reportes', '/pdv/atletas', '/pdv/calendario', '/pdv/cotizaciones', '/pdv/ajustes']) {
     const page = await fetcher(manifest.target.origin + path, { redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(15000) });
     if (!page.ok || !page.headers.get('content-type')?.includes('text/html')) throw Error(`Release route unavailable: ${path}`);
     // Keep the request bounded. No signin, new sale, email, provider or device action.

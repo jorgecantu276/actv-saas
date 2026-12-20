@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import Link from 'next/link';
+import Link from './RouteLink';
 import { CalendarDays, CreditCard, FileText, Globe, Package, ShieldAlert } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import type { OperationsEvent } from './EventOperations';

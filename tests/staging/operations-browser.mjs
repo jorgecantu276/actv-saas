@@ -13,7 +13,9 @@ import { chromium } from 'playwright';
 import { verifyLinkingBrowser } from './linking-browser.mjs';
 import { verifyCheckoutReconnect } from './checkout-reconnect-browser.mjs';
 import { verifyAuthRecoveryBrowser } from './auth-mail-contracts.mjs';
-import { verifyOrganizerWorkspaceBrowser } from './organizer-workspace-browser.mjs';
+import { verifyOrganizerWorkspaceBrowser, verifyOrganizerDraftRecovery } from './organizer-workspace-browser.mjs';
+import { verifyRouteProgress } from './navigation-browser.mjs';
+import { verifyDiscoveryBrowser } from './public-discovery-browser.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const delay = milliseconds => new Promise(done => setTimeout(done, milliseconds));
@@ -206,6 +208,7 @@ export async function verifyOperationsBrowser(context) {
     // Finish those anonymous compilations before opening any staff draft/modal;
     // production builds serve precompiled routes and do not run this HMR path.
     mark('anonymous public route warming');
+    let routeProgress, publicDiscovery;
     const warming = await browser.newContext({ serviceWorkers: 'block' });
     try {
       await warming.route('**/*', route => {
@@ -246,9 +249,29 @@ export async function verifyOperationsBrowser(context) {
         'Mi ACTV mobile image must cover its photo frame throughout the editorial motion');
       equal(await warmPage.evaluate(() => document.documentElement.scrollWidth), 320,
         'Mi ACTV at 320px must have no horizontal document overflow');
-    } finally { await warming.close(); }
+      mark('public discovery');
+      publicDiscovery = await verifyDiscoveryBrowser({ page: warmPage, appOrigin });
+      mark('client navigation preserves current page on delayed destination');
+      routeProgress = await verifyRouteProgress({ page: warmPage, appOrigin });
+    } finally { await warming.unrouteAll({ behavior: 'wait' }); await warming.close(); }
     mark('checkout reconnect');
-    const checkoutReconnect = await verifyCheckoutReconnect({ browser, appOrigin, apiUrl });
+    // The new edition opens a separate document, so its server-side public
+    // race check needs an actual fixture in the isolated database. Browser
+    // interception alone cannot create a route recognized by the server.
+    const editionOrganizer = randomUUID();
+    const editionRace = '7870ccd4-f4c0-4719-9cdd-d7b49b85a594';
+    await db.query("insert into actv_payments.organizers(id,name) values($1,'Synthetic checkout edition')",[editionOrganizer]);
+    await db.query('insert into actv_payments.accounts(organizer_id,live_mode,account_id,ready) values($1,false,$2,true)',
+      [editionOrganizer,'acct_Edition'+editionOrganizer.replaceAll('-','')]);
+    await db.query(`insert into public.eventos(id,nombre_carrera,fecha,organizador,distancia,precio_1,nombre_precio_1,cupo_maximo,folio_inicial)
+      values($1,'Synthetic current edition',current_date+7,'Synthetic checkout edition','5K',350,'General',5,1)`,[editionRace]);
+    await db.query("insert into actv_payments.events(event_id,organizer_id,slug,online_enabled) values($1,$2,'synthetic-checkout-edition',true)",
+      [editionRace,editionOrganizer]);
+    const publicEdition = (await db.query("select public.actv_public_race_info('synthetic-checkout-edition',false) as race")).rows[0].race;
+    check(publicEdition?.slug === 'synthetic-checkout-edition','Current edition must be visible to the actual local document route');
+    let checkoutReconnect;
+    try { checkoutReconnect = await verifyCheckoutReconnect({ browser, appOrigin, apiUrl }); }
+    finally { await db.query('update actv_payments.events set online_enabled=false where event_id=$1',[editionRace]); }
     const contexts = [];
     const open = async (user, viewport, expectedName = 'Browser Original Participant') => {
       const isolated = await browser.newContext({ viewport, serviceWorkers: 'block' });
@@ -264,7 +287,7 @@ export async function verifyOperationsBrowser(context) {
       });
       const page = await isolated.newPage();
       page.setDefaultTimeout(20000);
-      await page.goto(appOrigin + '/operaciones', { waitUntil: 'domcontentloaded', timeout: 90000 });
+      await page.goto(appOrigin + '/pdv', { waitUntil: 'domcontentloaded', timeout: 90000 });
       await page.getByLabel('Correo', { exact: true }).fill(user.email);
       await page.getByLabel('Contraseña', { exact: true }).fill(user.password);
       await page.getByRole('button', { name: 'Entrar', exact: true }).click();
@@ -335,6 +358,40 @@ export async function verifyOperationsBrowser(context) {
     equal((await db.query('select count(*)::integer as n from public.inscripciones where evento_id=$1', [race])).rows[0].n, 1);
     mkdirSync(join(root, '.verification'), { recursive: true });
     await managerPage.screenshot({ path: join(root, '.verification/operations-desktop.png'), fullPage: true });
+    mark('cash custody incident review and stale data guard');
+    await managerPage.getByRole('button', { name: 'Caja y recuperación', exact: true }).click();
+    const cashDesk = managerPage.locator('details').filter({ has: managerPage.getByText('Incidencias de efectivo y cierre de emergencia', { exact: true }) });
+    await cashDesk.locator('summary').click();
+    await cashDesk.getByRole('button', { name: 'Consultar incidencias y turnos', exact: true }).click();
+    const shiftRow = cashDesk.getByRole('region', { name: 'Turnos abiertos', exact: true }).getByRole('listitem').filter({ hasText: shift.id });
+    const closeByManager = shiftRow.getByRole('button', { name: 'Cierre por administración', exact: true });
+    await closeByManager.waitFor();
+    await managerPage.setViewportSize({ width: 390, height: 844 });
+    await closeByManager.click();
+    const cashDialog = managerPage.getByRole('dialog', { name: 'Cierre auditado del turno', exact: true });
+    await cashDialog.waitFor();
+    check((await cashDialog.innerText()).includes(shift.id), 'Incident review must show the original shift reference');
+    check(await cashDialog.getByRole('button', { name: 'Registrar resolución', exact: true }).isDisabled(), 'Physical confirmation is required');
+    const cashBounds = await cashDialog.boundingBox();
+    check(cashBounds && cashBounds.x >= 0 && cashBounds.x + cashBounds.width <= 391, 'Cash incident modal fits narrow viewport');
+    await cashDialog.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await cashDialog.waitFor({ state: 'hidden' });
+    const cashDeskRpc = new URL('/rest/v1/rpc/actv_cash_incident_desk', apiUrl).href;
+    const failCashDesk = route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({message: 'Synthetic unavailable'}) });
+    await managerPage.route(cashDeskRpc, failCashDesk);
+    const refreshCashDesk = cashDesk.getByRole('button', { name: 'Actualizar incidencias y turnos', exact: true });
+    try {
+      await refreshCashDesk.click();
+      await cashDesk.getByRole('alert').filter({ hasText: 'Actualiza antes de resolver una incidencia' }).waitFor();
+      check(await closeByManager.isDisabled(), 'Stale cash custody rows cannot be resolved');
+    } finally { await managerPage.unroute(cashDeskRpc, failCashDesk); }
+    await refreshCashDesk.click();
+    await cashDesk.getByRole('alert').waitFor({ state: 'hidden' });
+    await closeByManager.click();
+    await cashDialog.waitFor();
+    await cashDialog.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    check((await db.query('select closed_at from actv_payments.shifts where id=$1', [shift.id])).rows[0].closed_at === null, 'Review and refresh never close the shift');
+    await managerPage.setViewportSize({ width: 1440, height: 1080 });
     mark('community calendar flyer checklist');
     const flyerPrefix = 'Synthetic flyer checklist ' + randomUUID().slice(0, 8);
     const withoutFlyer = flyerPrefix + ' pendiente', withFlyer = flyerPrefix + ' adjunto';
@@ -528,7 +585,7 @@ export async function verifyOperationsBrowser(context) {
     await staffPage.goto(appOrigin + '/operaciones?evento=' + race);
     await staffPage.getByRole('searchbox', { name: 'Folio o participante' }).waitFor();
     mark('manager report export');
-    await managerPage.goto(appOrigin + '/operaciones?evento=' + race + '&vista=reportes');
+    await managerPage.goto(appOrigin + '/pdv/reportes?evento=' + race);
     const managerReport = managerPage.getByRole('region', { name: 'Reporte de inscripciones' });
     await managerReport.getByRole('button', { name: 'Browser Corrected Participant', exact: true }).waitFor();
     const exportDownload = managerPage.waitForEvent('download');
@@ -540,7 +597,7 @@ export async function verifyOperationsBrowser(context) {
       check(csv.includes(registration.folio_asignado) && csv.includes('Browser Corrected') && csv.includes('Participant'), 'Export contains the original folio and corrected snapshot');
     } finally { await downloadedReport.delete(); }
     mark('manager pending kit list');
-    await managerPage.goto(appOrigin + '/operaciones?evento=' + race + '&vista=kits');
+    await managerPage.goto(appOrigin + '/pdv/kits?evento=' + race);
     const pendingKit = managerPage.getByRole('button', { name: 'Lista de kits pendientes', exact: true });
     await pendingKit.waitFor();
     const kitDownload = managerPage.waitForEvent('download');
@@ -553,12 +610,12 @@ export async function verifyOperationsBrowser(context) {
       check(!csv.includes('"Teléfono"') && !csv.includes('"Evidencia privada"'));
     } finally { await downloadedKit.delete(); }
     mark('manager bulk directory permissions');
-    await managerPage.goto(appOrigin + '/operaciones?vista=atletas');
+    await managerPage.goto(appOrigin + '/pdv/atletas');
     await managerPage.getByRole('button', { name: 'Exportar CSV', exact: true }).waitFor();
-    await managerPage.goto(appOrigin + '/operaciones?vista=clubes');
+    await managerPage.goto(appOrigin + '/pdv/clubes');
     await managerPage.locator('summary').filter({ hasText: 'Exportar directorio' }).waitFor();
     mark('manager prior quote-related creation recovery');
-    await managerPage.goto(appOrigin + '/operaciones?vista=cotizaciones');
+    await managerPage.goto(appOrigin + '/pdv/cotizaciones');
     await managerPage.getByRole('heading', { name: 'Cotizaciones', exact: true }).waitFor();
     const savedClientId = randomUUID(), unknownServiceId = randomUUID();
     await db.query('insert into public.clientes(id,nombre_completo) values($1,$2)', [savedClientId,'Synthetic saved quote client']);
@@ -600,6 +657,8 @@ export async function verifyOperationsBrowser(context) {
     check(await organizerPage.getByRole('button', { name: 'Configuración', exact: true }).isVisible());
     mark('organizer workspace navigation');
     await verifyOrganizerWorkspaceBrowser({ page: organizerPage, appOrigin, race, raceName });
+    mark('organizer draft acknowledgment recovery');
+    const organizerDraftRecovery = await verifyOrganizerDraftRecovery({ page: organizerPage, appOrigin, apiUrl, db, userId: organizer.id });
     mark('linking helper start');
     const linking = await verifyLinkingBrowser({ managerPage, browser, appOrigin, apiUrl, manager, recipient, db, rpc });
     mark('cashier access revocation');
@@ -617,7 +676,7 @@ export async function verifyOperationsBrowser(context) {
     restoreNextEnv();
     if (productionBuild !== null) equal(readFileSync(buildFile, 'utf8'), productionBuild);
     equal(readFileSync(join(root, 'tsconfig.json'), 'utf8'), rootTypeScriptConfig);
-    return { assertions, linking, checkoutReconnect, authRecovery, browserVersion, actualBrowserAuthAndPostgrest: true, isolatedTemporaryBrowserContexts: true, publicRoutesWarmedAnonymously: true,
+    return { assertions, linking, checkoutReconnect, authRecovery, organizerDraftRecovery, routeProgress, publicDiscovery, browserVersion, actualBrowserAuthAndPostgrest: true, isolatedTemporaryBrowserContexts: true, publicRoutesWarmedAnonymously: true,
       managerCorrectionAndReceipt: true, staffAndOrganizerBoundaries: true, activeRevocation: true,
       externalRequests: blockedExternal, externalProviderRequests, fontMode: 'synthetic_local_system_fallback',
       screenshots: ['operations-desktop.png', 'operations-tablet.png'].map(path => ({ path,
