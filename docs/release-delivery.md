@@ -188,7 +188,7 @@ main's history. The production environment must hold target-bound records:
 
 Before any production mutation, approval validation checks the exact staging
 release manifest, production bindings, complete applicable W6 scenario coverage,
-closed decisions/evidence, assigned owners, inventory, backup and recovery.
+closed decisions/evidence, assigned owners, inventory, backup and recovery. Applicable W6 scenarios must also be recorded as PASS in the readiness record, and every referenced owner role must be assigned.
 It also requires the retained WordPress HTTPS origin to be distinct from the
 new ACTV public and operations hosts (including the public alias and staging).
 The present production-target WordPress binding remains a cutover blocker until

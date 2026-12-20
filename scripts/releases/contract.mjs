@@ -115,8 +115,14 @@ export function validateW6Coverage(approval, readiness) {
   require(readiness?.capability_inventory_complete === true, 'Readiness capability inventory remains incomplete');
   require(Object.values(readiness.named_owners ?? {}).length > 0 &&
     Object.values(readiness.named_owners).every(name => typeof name === 'string' && name.trim()), 'Readiness owners are unassigned');
+  const owners = readiness.named_owners;
+  const requiredRoles = new Set([
+    ...(readiness.domains ?? []).map(domain => domain.owner_role),
+    ...readiness.items.flatMap(item => [...(item.owner_roles ?? []), item.decision?.owner_role]),
+  ].filter(Boolean));
+  require([...requiredRoles].every(role => typeof owners[role] === 'string' && owners[role].trim()), 'A required readiness owner is missing');
   const expected = readiness.items.flatMap(item => item.acceptance ?? []).filter(row => (row.gate ?? readiness.acceptance_gate_default) !== 'W7');
-  require(expected.length > 0 && expected.every(row => approval.scenarios.some(result => result.id === row.id)), 'W6 scenario coverage is incomplete');
+  require(expected.length > 0 && expected.every(row => row.status === 'PASS' && approval.scenarios.some(result => result.id === row.id)), 'W6 scenario coverage or recorded acceptance is incomplete');
   for (const item of readiness.items) {
     if (item.decision) require(item.decision.status === 'CLOSED' && item.closure_evidence?.length > 0, `Open decision: ${item.id}`);
   }

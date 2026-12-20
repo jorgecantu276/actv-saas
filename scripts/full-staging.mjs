@@ -133,7 +133,7 @@ async function waitForRestSchema(context, identity) {
     '; authenticated ('+authenticated.diagnostic+'): '+authenticated.absent.join(', '));
 }
 
-async function schemaFingerprint(db) {
+async function schemaFingerprint(db, inventoryPath) {
   const { rows } = await db.query(`select jsonb_build_object(
     'tables',(select jsonb_agg(jsonb_build_object('schema',n.nspname,'table',c.relname,'rls',c.relrowsecurity,
       'columns',(select jsonb_agg(jsonb_build_object('name',a.attname,'type',format_type(a.atttypid,a.atttypmod),
@@ -150,7 +150,9 @@ async function schemaFingerprint(db) {
       'roles',roles,'command',cmd,'using',qual,'check',with_check) order by schemaname,tablename,policyname)
       from pg_policies where schemaname in ('public','actv_payments','storage'))
     ) as structure`);
-  return hash(JSON.stringify(canonical(rows[0].structure)));
+  const structure = canonical(rows[0].structure);
+  if (inventoryPath) writeFileSync(inventoryPath, JSON.stringify(structure, null, 2) + '\n');
+  return hash(JSON.stringify(structure));
 }
 
 async function applyLegacyBaseline(db, adminDb, catalog) {
@@ -373,7 +375,10 @@ export async function runFullStaging() {
     // REST has to observe the newly installed RPCs and grants before API tests.
     await db.query("notify pgrst, 'reload schema'");
     await waitForRestSchema(context, retained.manager);
-    const adoptionFingerprint = await schemaFingerprint(db);
+    mkdirSync(join(root, '.verification'), { recursive: true });
+    const effectiveSchemaPath = join(root, '.verification/effective-schema.json');
+    const adoptionFingerprint = await schemaFingerprint(db, effectiveSchemaPath);
+    evidence.effectiveSchemaSha256 = hash(readFileSync(effectiveSchemaPath));
     assert.equal(adoptionFingerprint, cleanFingerprint, 'Clean/adoption schema results must match');
     assert.equal((await db.query('select paused from actv_payments.sales_control')).rows[0].paused, true);
     await db.query('update actv_payments.sales_control set paused=false');

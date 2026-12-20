@@ -359,7 +359,7 @@
         "E26"
       ],
       "source_targets": [
-        "components/TabEntregaKits.tsx",
+        "features/kit-handover/TabEntregaKits.tsx",
         "supabase/migrations/",
         "supabase/operations/"
       ],
@@ -443,11 +443,11 @@
         "E25"
       ],
       "source_targets": [
-        "components/TabCaja.tsx",
-        "components/TabReportes.tsx",
-        "components/TabListaAtletas.tsx",
-        "components/TabEntregaKits.tsx",
-        "components/TabCotizaciones.tsx"
+        "features/point-of-sale/TabCaja.tsx",
+        "features/event-operations/TabReportes.tsx",
+        "features/event-operations/TabListaAtletas.tsx",
+        "features/kit-handover/TabEntregaKits.tsx",
+        "features/quotations/TabCotizaciones.tsx"
       ],
       "decision": {
         "status": "OPEN",
@@ -503,7 +503,7 @@
         "E26"
       ],
       "source_targets": [
-        "supabase/functions/_shared/orders.ts",
+        "supabase/functions/_shared/registration/orders.ts",
         "app/carreras/[slug]/checkout.tsx",
         "components/TabListaAtletas.tsx",
         "supabase/migrations/"
@@ -656,8 +656,8 @@
         "E26"
       ],
       "source_targets": [
-        "components/TabEventos.tsx",
-        "components/TabListaAtletas.tsx",
+        "features/event-operations/EventOperationsSettings.tsx",
+        "features/event-operations/TabListaAtletas.tsx",
         "app/organizadores/",
         "supabase/migrations/",
         "app/mi-actv/"
@@ -730,8 +730,8 @@
         "E24"
       ],
       "source_targets": [
-        "components/TabEntregaKits.tsx",
-        "components/TabListaAtletas.tsx",
+        "features/kit-handover/TabEntregaKits.tsx",
+        "features/event-operations/TabListaAtletas.tsx",
         "public/manifest.json",
         "public/sw.js",
         "app/organizadores/"
@@ -799,8 +799,8 @@
         "E24"
       ],
       "source_targets": [
-        "tests/staging-payments.mjs",
-        "tests/staging-edge.ts",
+        "tests/payments/staging-payments.mjs",
+        "tests/payments/staging-edge.ts",
         "supabase/migrations/",
         "supabase/functions/actv-checkout/",
         "supabase/functions/actv-stripe-reconcile/"
@@ -945,10 +945,10 @@
       ],
       "source_targets": [
         ".github/workflows/actv-pdv.yml",
-        "tests/staging-base.sql",
+        "tests/payments/staging-base.sql",
         "supabase/config.toml",
         "supabase/migrations/",
-        "app/actions/usuarios.ts"
+        "features/staff-access/staff-actions.ts"
       ],
       "acceptance": [
         {
@@ -1003,8 +1003,8 @@
       ],
       "source_targets": [
         "supabase/functions/",
-        "components/CajaCobros.tsx",
-        "components/ConciliacionCobros.tsx",
+        "features/point-of-sale/CajaCobros.tsx",
+        "features/payments/ConciliacionCobros.tsx",
         "app/registro/estado/"
       ],
       "acceptance": [
@@ -1057,10 +1057,10 @@
         "E26"
       ],
       "source_targets": [
-        "components/TabCaja.tsx",
-        "components/TabReportes.tsx",
-        "components/TabListaAtletas.tsx",
-        "components/TabCotizaciones.tsx",
+        "features/point-of-sale/TabCaja.tsx",
+        "features/event-operations/TabReportes.tsx",
+        "features/event-operations/TabListaAtletas.tsx",
+        "features/quotations/TabCotizaciones.tsx",
         "public/manifest.json"
       ],
       "acceptance": [
@@ -1393,7 +1393,7 @@
   ],
   "source_consolidation": {
     "version": "0.2.0-rc.5",
-    "ref": "codex/actv-december-redesign-22",
+    "ref": "codex/actv-maintainability-consolidation",
     "manifest": "ops/source-candidate.json",
     "verification_command": "npm run verify",
     "scope": "Source candidate incorporates pilot improvements through the exact staged observation 7500a74 and subsequent audit corrections in progress. Full provider, device, legal, operator and cutover acceptance remain unqualified."

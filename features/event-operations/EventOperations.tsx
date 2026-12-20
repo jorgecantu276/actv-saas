@@ -1,5 +1,4 @@
 'use client';
-import type { OperationsEvent } from './staff-types';
 import { useCallback, useEffect, useState, useRef, useMemo, type FormEvent, type MouseEvent, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import Link, { announceRouteNavigation } from '../../shared/ui/RouteLink';
@@ -12,7 +11,7 @@ import { ActvMasthead } from '@/shared/ui/actv-masthead';
 import { supabase } from '@/shared/supabase/client';
 import { raceDate } from '@/shared/ui/race-date';
 import { paymentPath, operationsStationPath, operationsViewFromPath, paymentRouteId, type OperationsWorkspaceView } from '@/features/payments/actv-payment-paths';
-import type { Athlete, Club, RaceEvent } from '@/features/event-operations/staff-types';
+import type { Athlete, Club, OperationsEvent } from './staff-types';
 import { athleteDirectorySorts, loadAthleteDirectoryPage, type AthleteDirectoryFilters, type AthleteDirectoryPage } from '@/features/event-operations/athlete-directory';
 import EventOperationsRoster from './EventOperationsRoster';
 import { OperationsConfirm } from '../../shared/ui/OperationsDialog';

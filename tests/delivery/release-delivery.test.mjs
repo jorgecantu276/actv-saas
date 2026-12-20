@@ -330,10 +330,13 @@ test('production requires exact staged manifest, target, W6 evidence, reviewers 
   }
   assert.throws(() => validateProductionAcceptance(approval, prodManifest, { ...stageReceipt, identity: { ...stageReceipt.identity, releaseId: hash } }, staging));
   const readiness = { capability_inventory_complete: true, named_owners: { engineering: 'Engineer', operations: 'Operator' }, acceptance_gate_default: 'W6',
-    items: [{ id: 'G1', decision: { status: 'CLOSED' }, closure_evidence: ['reference'], acceptance: [{ id: 'G1-A' }, { id: 'G1-B', gate: 'W7' }] }] };
+    items: [{ id: 'G1', decision: { status: 'CLOSED' }, closure_evidence: ['reference'], acceptance: [{ id: 'G1-A', status: 'PASS' }, { id: 'G1-B', status: 'NOT_RUN', gate: 'W7' }] }] };
   validateW6Coverage(approval, readiness);
   assert.throws(() => validateW6Coverage(approval, { ...readiness, capability_inventory_complete: false }));
   assert.throws(() => validateW6Coverage({ ...approval, scenarios: [] }, readiness));
+  assert.throws(() => validateW6Coverage(approval, { ...readiness, domains: [{ owner_role: 'finance' }] }), /required readiness owner/);
+  assert.throws(() => validateW6Coverage(approval, { ...readiness, items: [{ ...readiness.items[0],
+    acceptance: [{ id: 'G1-A', status: 'NOT_RUN' }] }] }), /recorded acceptance/);
 });
 
 test('source packaging binds committed bytes and backend jobs; ignores untracked private files by refusing dirty source', () => {
