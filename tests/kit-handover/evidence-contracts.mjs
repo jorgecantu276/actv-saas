@@ -51,6 +51,16 @@ export async function verifyEvidenceContracts(context, retained) {
   check((await unrelated.client.storage.from('evidencias_kits').download(legacy.path)).error);
   const registration = retained.evidenceRegistration;
   check(typeof registration === 'string');
+  // The synthetic historical row is unverified. Its normal handover requires an
+  // independent, audited manager decision; this does not alter payment status.
+  check((await admin.rpc('actv_kit_evidence', { p_operator: staff.id, p_registration: registration,
+    p_request: randomUUID(), p_action: 'reserve' })).error);
+  const legacyRow = (await db.query('select kit_entregado,foto_evidencia from public.inscripciones where id=$1',[registration])).rows[0];
+  const approval = { p_event_id: retained.race, p_registration_id: registration, p_request_id: randomUUID(),
+    p_action: 'approve_legacy_pickup', p_reason: 'Verified synthetic separate receipt and holder',
+    p_expected_delivered: legacyRow.kit_entregado, p_expected_reference: legacyRow.foto_evidencia, p_expected_revision: null };
+  check((await staff.client.rpc('actv_correct_kit_delivery', approval)).error);
+  equal((await rpc(manager.client,'actv_correct_kit_delivery',approval)).recorded,true);
   const request = randomUUID(), competitor = randomUUID();
   const reserved = await op(staff, registration, request, 'reserve');
   const losing = await op(staff, registration, competitor, 'reserve');

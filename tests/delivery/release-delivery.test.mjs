@@ -8,7 +8,7 @@ import { digest, identityFor, validateCi, validateProductionAcceptance, validate
 import { prepareRelease } from '../../scripts/releases/package.mjs';
 import { observeDeployment } from '../../scripts/releases/probe.mjs';
 import { migrationTransaction, enrollSyntheticCapture, verifyMigrationLedger } from '../../scripts/releases/staging-backend.mjs';
-import { deployHostinger, validateAppEnvironment, validateHostingPlan, parseAppEnvironment, stagingTurnstileConfiguration, hostingEnvironmentOnly } from '../../scripts/releases/hostinger.mjs';
+import { deployHostinger, validateAppEnvironment, validateHostingPlan, parseAppEnvironment, stagingTurnstileConfiguration, stagingApplicationOverrides, hostingEnvironmentOnly } from '../../scripts/releases/hostinger.mjs';
 import { checkStagingHostingAccess, preflightHostingPackage, preflightStagingDeployment } from '../../scripts/releases/hostinger-preflight.mjs';
 import { sha256 } from '../../scripts/releases/contract.mjs';
 import { gitObject, sourceTreeHash, verifyPayload } from '../../scripts/releases/payload.mjs';
@@ -403,4 +403,13 @@ test('source packaging binds committed bytes and backend jobs; ignores untracked
     put('private-configuration.json', 'synthetic-private-marker');
     assert.throws(() => prepareRelease({ cwd: repo, sourceSha: sha, target: staging, run: { ...run, head_sha: sha }, evidence: { ...evidence, sourceSha: sha }, output: join(temp, 'refused') }), /clean/);
   } finally { rmSync(temp, { recursive: true, force: true }); }
+});
+
+test('dedicated staging monitor credential is target-bound and stripped from CLI environment', () => {
+  const monitorToken = 'synthetic-token-'.repeat(3);
+  const environment = { ACTV_STAGING_HEALTH_TOKEN: monitorToken };
+  assert.deepEqual(stagingApplicationOverrides(environment, staging), { ACTV_OPS_HEALTH_TOKEN: monitorToken });
+  assert.equal(stagingApplicationOverrides(environment, production), null);
+  assert.deepEqual(hostingEnvironmentOnly(environment), {});
+  assert.throws(() => stagingApplicationOverrides({ ACTV_STAGING_HEALTH_TOKEN: 'short' }, staging), /Invalid staging health token/);
 });

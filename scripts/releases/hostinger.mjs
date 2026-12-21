@@ -22,6 +22,15 @@ export function stagingTurnstileConfiguration(environment) {
   return values;
 }
 
+export function stagingApplicationOverrides(environment, target) {
+  if (target.environment !== 'staging') return null;
+  const turnstile = stagingTurnstileConfiguration(environment);
+  const token = environment.ACTV_STAGING_HEALTH_TOKEN;
+  if (!token) return turnstile;
+  if (token.length < 32 || /\s/.test(token)) throw Error('Invalid staging health token');
+  return { ...turnstile, ACTV_OPS_HEALTH_TOKEN: token };
+}
+
 export function parseAppEnvironment(input, stagingTurnstile = null) {
   let values;
   try { values = JSON.parse(input ?? 'null'); }
@@ -33,7 +42,7 @@ export function parseAppEnvironment(input, stagingTurnstile = null) {
 
 export function hostingEnvironmentOnly(environment) {
   return Object.fromEntries(Object.entries(environment).filter(([key]) =>
-    !['ACTV_APP_ENV_JSON', 'ACTV_STAGING_TURNSTILE_JSON', 'ACTV_STAGING_TURNSTILE_TEST_KEYS'].includes(key)));
+    !['ACTV_APP_ENV_JSON', 'ACTV_STAGING_TURNSTILE_JSON', 'ACTV_STAGING_TURNSTILE_TEST_KEYS', 'ACTV_STAGING_HEALTH_TOKEN'].includes(key)));
 }
 
 export function validateAppEnvironment(values, target) {
@@ -206,8 +215,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const allowed = ['package', 'backend-receipt', 'output', 'approval', 'staging-receipt', 'staging-target', 'readiness'];
     if (Object.keys(args).some(key => !allowed.includes(key)) || !args.package || !args['backend-receipt'] || !args.output) throw Error('Missing deployment inputs');
     const read = name => args[name] ? JSON.parse(readFileSync(args[name], 'utf8')) : undefined;
+    const target = JSON.parse(readFileSync(join(resolve(args.package), 'release-manifest.json'), 'utf8')).target;
     const result = await deployHostinger({ packageDirectory: resolve(args.package), backendReceipt: read('backend-receipt'), output: args.output,
-      appEnvironment: parseAppEnvironment(process.env.ACTV_APP_ENV_JSON, stagingTurnstileConfiguration(process.env)), approval: read('approval'), stagingReceipt: read('staging-receipt'),
+      appEnvironment: parseAppEnvironment(process.env.ACTV_APP_ENV_JSON, stagingApplicationOverrides(process.env, target)), approval: read('approval'), stagingReceipt: read('staging-receipt'),
       stagingTarget: read('staging-target'), readiness: read('readiness'), executable: process.env.HOSTINGER_EXECUTABLE ?? 'hostinger' });
     writeFileSync(args.output + '.observed.json', JSON.stringify(result, null, 2) + '\n', { flag: 'wx' });
     console.log(JSON.stringify({ status: result.status, sourceSha: result.identity.sourceSha, releaseId: result.identity.releaseId, buildId: result.hosting.buildId }));

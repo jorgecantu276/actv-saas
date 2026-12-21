@@ -23,7 +23,7 @@ const copy = {
   },
   organizer: {
     signupTitle: 'Crea tu cuenta de organizador',
-    loginTitle: 'Entra a tu panel',
+    loginTitle: 'Panel de organizadores',
     otherPath: '/mi-actv',
     otherLabel: 'Soy corredor',
   },
@@ -51,10 +51,11 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
   const privacyAllowed=usePrivacyCapture();
   const labels = copy[audience];
   const expiredMessage = 'Este enlace ya no está disponible. Pide uno nuevo.';
+  const [hasClaim] = useState(() => audience === 'runner' && new URLSearchParams(window.location.hash.slice(1)).has('pedido'));
   const [hasInvitation] = useState(() => audience === 'runner' && new URLSearchParams(window.location.hash.slice(1)).has('vincular'));
   const [failedFragment] = useState(() => new URLSearchParams(window.location.hash.slice(1)).has('error_code'));
   const failed = linkFailed || failedFragment;
-  const [mode, setMode] = useState<Mode>('login');
+  const [mode, setMode] = useState<Mode>(() => audience === 'organizer' && new URLSearchParams(window.location.search).get('alta') === '1' ? 'signup' : 'login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [pending, setPending] = useState(false);
@@ -168,7 +169,7 @@ function AccountEntryBody({ audience, returnPath, linkFailed = false }: AccountE
                   : 'Te enviaremos un enlace de acceso al correo de tu cuenta.'}</p>
                 {audience === 'runner' && <p>{hasInvitation
                   ? 'Entra con el correo de la invitación. Encontrarás el folio en Invitaciones.'
-                  : '¿Buscas un folio? Entra para consultar tus pedidos e invitaciones.'}</p>}
+                  : hasClaim ? 'Entra para confirmar la vinculación de este pedido. Conserva el enlace original por si abres el correo en otro navegador.' : returnPath.includes('asistencia=1') ? 'Entra o crea una cuenta confirmada para enviar tu solicitud de revisión.' : '¿Buscas un folio? Entra para consultar tus pedidos e invitaciones.'}</p>}
                 <p><Link href="/privacidad" target="_blank" rel="noopener noreferrer" className="underline">Aviso de privacidad y derechos ARCO</Link></p>
                 {mode==='signup' && privacyAllowed===false && <p className={styles.error} role="status">Por el momento no podemos crear cuentas nuevas. Si ya tienes una cuenta, puedes iniciar sesión.</p>}
                 {mode==='signup' && privacyAllowed===null && <p role="status">Comprobando disponibilidad…</p>}

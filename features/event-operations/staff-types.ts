@@ -74,6 +74,9 @@ export interface Registration {
   evidence_state?: 'confirmed' | 'missing' | 'ambiguous' | 'historical_reference' | 'none';
   kit_revision?: string | null;
   kit_exception?: boolean;
+  kit_pickup_allowed?: boolean;
+  kit_legacy_review_allowed?: boolean;
+  kit_legacy_approved?: boolean;
   asistencia?: boolean | null;
   attended?: boolean;
   atletas: ReceiptAthlete;

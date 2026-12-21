@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { encryptOAuthSecret, oauthKey, oauthRandom } from '../_shared/payments/mercado-pago/mercado-pago-oauth-crypto.ts';
 import { adminPaymentsHandler } from './index.ts';
-import { executeMercadoPagoRefund, type MercadoPagoRefund } from '../_shared/payments/mercado-pago/mercado-pago-refunds.ts';
+import { executeMercadoPagoRefund, inspectMercadoPagoRefund, reconcileMercadoPagoKnownRefund, type MercadoPagoRefund } from '../_shared/payments/mercado-pago/mercado-pago-refunds.ts';
 
 Deno.test('a partial refund uses the sandbox payment history and reads the same refund on replay', async () => {
   const order = crypto.randomUUID(), actor = crypto.randomUUID(), attempt = crypto.randomUUID();
@@ -24,12 +24,20 @@ Deno.test('a partial refund uses the sandbox payment history and reads the same 
   };
   const refund = { id: 99188811, payment_id: 11188811, amount: 100, status: 'approved', date_created: new Date().toISOString() };
   let posts = 0;
+  let dispatchAllowed = true;
   try {
     for (const [name, value] of Object.entries(env)) Deno.env.set(name, value);
     globalThis.fetch = async (input, init) => {
       const request = new Request(input, init);
       const path = new URL(request.url).pathname;
       if (path.endsWith('/actv_mp_oauth_credentials')) return Response.json(credential);
+      if (path.endsWith('/actv_claim_mp_known_refund')) {
+        return Response.json({...row, status:'pending', provider_refund_id:String(refund.id)});
+      }
+      if (path.endsWith('/actv_claim_mp_refund_dispatch')) {
+        assert.deepEqual(await request.json(),{p_request:row.id,p_attempt:row.attempt_id});
+        return Response.json(dispatchAllowed);
+      }
       if (path.endsWith('/actv_record_mp_scoped_refund')) {
         const args = await request.json();
         assert.equal(args.p_refund, String(refund.id));
@@ -48,11 +56,21 @@ Deno.test('a partial refund uses the sandbox payment history and reads the same 
       posts++;
       return Response.json(refund);
     };
+    assert.deepEqual((await inspectMercadoPagoRefund({...row,mp_dispatch_claimed_at:null})).matches,[]);
+    assert.equal((await inspectMercadoPagoRefund({...row,mp_dispatch_claimed_at:null})).definitelyUnsubmitted,true);
+    assert.equal((await inspectMercadoPagoRefund({...row,mp_dispatch_claimed_at:row.requested_at})).definitelyUnsubmitted,false);
+    dispatchAllowed = false;
+    await assert.rejects(executeMercadoPagoRefund(row), /refund_needs_reconciliation/);
+    assert.equal(posts,0);
+    dispatchAllowed = true;
     const first = await executeMercadoPagoRefund(row);
+    assert.equal((await inspectMercadoPagoRefund({...row,mp_dispatch_claimed_at:row.requested_at})).matches[0].id,String(refund.id));
+    assert.equal(posts,1);
     await assert.rejects(executeMercadoPagoRefund(row), /refund_needs_reconciliation/);
     assert.deepEqual(await executeMercadoPagoRefund({ ...row, status: 'succeeded', provider_refund_id: String(refund.id) }), first);
     await assert.rejects(executeMercadoPagoRefund({...row, amount: 1}, String(refund.id)), /provider_refund_mismatch/);
     assert.deepEqual(await executeMercadoPagoRefund(row, String(refund.id)), first);
+    assert.deepEqual(await reconcileMercadoPagoKnownRefund(),{failed:false});
     assert.equal(posts, 1);
   } finally {
     globalThis.fetch = nativeFetch;

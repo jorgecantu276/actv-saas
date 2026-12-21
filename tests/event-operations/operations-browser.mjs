@@ -360,6 +360,14 @@ export async function verifyOperationsBrowser(context) {
     mkdirSync(join(root, '.verification'), { recursive: true });
     await managerPage.screenshot({ path: join(root, '.verification/operations-desktop.png'), fullPage: true });
     mark('cash custody incident review and stale data guard');
+    const retainedAthlete = randomUUID();
+    await db.query(`insert into public.atletas(id,nombre,apellido,telefono,telefono_emergencia,talla_playera)
+      values($1,'Synthetic retained cash','Participant','8685550100','8685550101','M')`, [retainedAthlete]);
+    const retainedOrder = await rpc(cashier.client,'actv_create_staff_order',{p_event_id:race,p_request_id:randomUUID(),
+      p_channel:'cash',p_items:[{athlete_id:retainedAthlete,package:1}],p_relay:false});
+    await rpc(cashier.client,'actv_prepare_cash_tender',{p_order_id:retainedOrder.order_id,p_shift_id:shift.id,p_received:55000});
+    await rpc(manager.client,'actv_resolve_cash_tender',{p_order_id:retainedOrder.order_id,p_resolution:'retained',
+      p_amount:50000,p_reason:'Synthetic physical count after change'});
     await managerPage.getByRole('button', { name: 'Caja y recuperación', exact: true }).click();
     const cashDesk = managerPage.locator('details').filter({ has: managerPage.getByText('Incidencias de efectivo y cierre de emergencia', { exact: true }) });
     await cashDesk.locator('summary').click();
@@ -367,6 +375,18 @@ export async function verifyOperationsBrowser(context) {
     const shiftRow = cashDesk.getByRole('region', { name: 'Turnos abiertos', exact: true }).getByRole('listitem').filter({ hasText: shift.id });
     const closeByManager = shiftRow.getByRole('button', { name: 'Cierre por administración', exact: true });
     await closeByManager.waitFor();
+    const retainedRow = cashDesk.getByRole('region', { name: 'Recepciones pendientes', exact: true }).getByRole('listitem').filter({ hasText: retainedOrder.order_id });
+    await retainedRow.getByRole('button',{name:'Revisar recepción',exact:true}).click();
+    const retainedDialog = managerPage.getByRole('dialog',{name:'Resolver recepción',exact:true});
+    check(await retainedDialog.getByText('Pendiente por devolver',{exact:true}).isVisible(),'Manager sees remaining physical cash');
+    await retainedDialog.getByRole('combobox',{name:'Resultado confirmado físicamente',exact:true}).selectOption('returned');
+    equal(await retainedDialog.getByLabel('Importe físico devuelto o retenido (MXN)').inputValue(),'500.00');
+    await retainedDialog.getByLabel('Motivo y evidencia física').fill('Synthetic physical return');
+    await retainedDialog.getByRole('checkbox',{name:'Confirmo que verifiqué el resultado físico y que no se repetirá una entrega o cobro.',exact:true}).check();
+    await retainedDialog.getByRole('button',{name:'Registrar resolución',exact:true}).click();
+    await retainedDialog.waitFor({state:'hidden'});
+    await retainedRow.waitFor({state:'hidden'});
+    equal((await db.query("select state from actv_payments.cash_tender_intents where order_id=$1",[retainedOrder.order_id])).rows[0].state,'returned');
     await managerPage.setViewportSize({ width: 390, height: 844 });
     await closeByManager.click();
     const cashDialog = managerPage.getByRole('dialog', { name: 'Cierre auditado del turno', exact: true });

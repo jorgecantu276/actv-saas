@@ -571,10 +571,66 @@ try {
   assert.equal((await db.query('select actv_payments.settled_partial_refund($1) as settled',[group.order_id])).rows[0].settled,true);
   assert.equal((await db.query('select count(*)::int n from actv_payments.actionable_payment_reviews(false) where order_id=$1',[group.order_id])).rows[0].n,0);
   assert.deepEqual((await db.query('select amount::int from actv_payments.mercadopago_refund_movements where order_id=$1',[group.order_id])).rows,[{amount:50000}]);
+  // A second refund may be pending after the first succeeded. Include it in
+  // both admin projections and the existing operational refund recovery alert.
+  const nextRequest = randomUUID();
+  await rpc('actv_begin_mp_scoped_refund',[cashier,group.order_id,nextRequest,[selection[1].id],'Segundo parcial de ensayo',true,null]);
+  const match = await rpc('actv_find_admin_payment',[cashier,false,null,group.order_id,null,null,0]);
+  assert.equal(match.rows[0].refund_status,'requested');
+  assert.deepEqual(match.rows[0].participant_refund_summary,{
+    requested:{count:1,amount:50000},succeeded:{count:1,amount:50000}
+  });
+  assert.equal(match.rows[0].mp_observed_fee,3000);
+  for (const observed of [null,3001]) {
+    await db.query('update actv_payments.mercadopago_attempts set fee_observed=$1 where id=$2',[observed,firstAttempt.id]);
+    const fees=(await db.query('select actv_payments.payment_health(false) health')).rows[0].health;
+    assert.ok(fees.mp_fee_attention.some(row=>row.order_id===group.order_id && row.expected===3000 && row.observed===observed));
+    assert.equal((await rpc('actv_find_admin_payment',[cashier,false,null,group.order_id,null,null,0])).rows[0].mp_observed_fee,observed);
+  }
+  await db.query('update actv_payments.mercadopago_attempts set fee_observed=3000 where id=$1',[firstAttempt.id]);
+
+  const day = (await db.query("select (now() at time zone 'America/Matamoros')::date::text today")).rows[0].today;
+  const ledger = await rpc('actv_list_admin_payments',[cashier,false,day,day,null,null,group.order_id,0]);
+  assert.equal(ledger.rows[0].refund_status,'requested');
+  assert.deepEqual(ledger.rows[0].participant_refund_summary,match.rows[0].participant_refund_summary);
+  const health = (await db.query('select actv_payments.payment_health(false) health')).rows[0].health;
+  assert.ok(health.refund_recovery.examples.some(row=>row.id===nextRequest && row.payment_provider==='mercadopago'));
+  assert.equal(await rpc('actv_cancel_unsubmitted_mp_refund',[cashier,group.order_id,nextRequest,'Solicitud sin envio']),true);
+  assert.equal(await rpc('actv_claim_mp_refund_dispatch',[nextRequest,firstAttempt.id]),false);
+  await assert.rejects(rpc('actv_record_mp_scoped_refund',[nextRequest,firstAttempt.id,'73338991','succeeded']));
+  assert.equal((await db.query('select actv_eligible from public.inscripciones where actv_order_item_id=$1',[selection[1].id])).rows[0].actv_eligible,true);
+  const uncertain = randomUUID();
+  await rpc('actv_begin_mp_scoped_refund',[cashier,group.order_id,uncertain,[selection[1].id],'Envio sin respuesta',true,null]);
+  assert.equal(await rpc('actv_claim_mp_refund_dispatch',[uncertain,firstAttempt.id]),true);
+  assert.equal(await rpc('actv_cancel_unsubmitted_mp_refund',[cashier,group.order_id,uncertain,'No autorizado por estado']),false);
+  assert.equal((await db.query('select actv_eligible from public.inscripciones where actv_order_item_id=$1',[selection[1].id])).rows[0].actv_eligible,false);
+  assert.equal(await rpc('actv_claim_mp_known_refund',[]),null);
+  await rpc('actv_record_mp_scoped_refund',[uncertain,firstAttempt.id,'73338993','pending']);
+  const poll = await rpc('actv_claim_mp_known_refund',[]);
+  assert.equal(poll.id,uncertain);
+  assert.equal(poll.provider_refund_id,'73338993');
+  assert.equal(await rpc('actv_claim_mp_known_refund',[]),null);
+  // Preserve uncertain state in this isolated fixture; do not reissue money.
   await rpc('actv_apply_mp_direct',[firstAttempt.id,'53338002','reversed',60000,3000,0]);
   assert.equal((await db.query(`select count(*)::int n from actv_payments.financial_item_state($1) where eligible`,[group.order_id])).rows[0].n,0);
   assert.equal((await db.query('select actv_payments.settled_partial_refund($1) as settled',[group.order_id])).rows[0].settled,false);
   assert.equal((await db.query('select count(*)::int n from actv_payments.actionable_payment_reviews(false) where order_id=$1',[group.order_id])).rows[0].n,1);
+  const rejectedRace = await event(3);
+  await db.query('update actv_payments.events set mercadopago_enabled=true,sandbox_fee_per_folio=1500 where event_id=$1',[rejectedRace]);
+  const rejectedPayer = await rpc('actv_reserve_mp_direct',[rejectedRace,randomUUID(),JSON.stringify([buyer]),'payer@example.invalid',mpCollector,false]);
+  const payerAttempt = await rpc('actv_begin_mp_direct',[rejectedPayer.order_id]);
+  assert.equal(await rpc('actv_read_mp_payer_rejection',[cashier,rejectedPayer.order_id,payerAttempt.id]),null);
+  await rpc('actv_note_mp_submission_outcome',[payerAttempt.id,false,'provider_response_error',400,'bad_request',['4050']]);
+  assert.equal((await rpc('actv_read_mp_payer_rejection',[cashier,rejectedPayer.order_id,payerAttempt.id])).collector,mpCollector);
+  await assert.rejects(rpc('actv_resolve_mp_payer_rejection',[randomUUID(),rejectedPayer.order_id,payerAttempt.id,'Sin cobro']),{code:'42501'});
+  assert.equal(await rpc('actv_resolve_mp_payer_rejection',[cashier,rejectedPayer.order_id,payerAttempt.id,'Rechazo confirmado por proveedor']),true);
+  assert.equal((await rpc('actv_mp_direct_status',[rejectedPayer.order_id,rejectedPayer.status_token])).state,'closed');
+  assert.equal(await rpc('actv_resolve_mp_payer_rejection',[cashier,rejectedPayer.order_id,payerAttempt.id,'Repeticion']),false);
+  const conflicted = await rpc('actv_reserve_mp_direct',[rejectedRace,randomUUID(),JSON.stringify([buyer]),'payer2@example.invalid',mpCollector,false]);
+  const conflictedAttempt = await rpc('actv_begin_mp_direct',[conflicted.order_id]);
+  await rpc('actv_note_mp_submission_outcome',[conflictedAttempt.id,false,'provider_response_error',400,'bad_request',['4050']]);
+  await rpc('actv_record_mp_direct_notice',[conflictedAttempt.id,'53338992',false]);
+  assert.equal(await rpc('actv_resolve_mp_payer_rejection',[cashier,conflicted.order_id,conflictedAttempt.id,'Aviso contradictorio']),false);
   // Stress both integrated payment contracts with overlapping races and staff scans.
   for (const provider of ['stripe_elements', 'mercadopago_direct']) {
     const hotRace = await event(1200);
@@ -613,9 +669,10 @@ try {
           assert.equal(issued.registrations.length,1);
           const registration = issued.registrations[0];
           const lookupStart = performance.now();
-          const roster = await rpc('actv_operations_roster', [stressRace,`ACTV1|${stressRace}|${registration.id}`],cashier);
+          const roster = await rpc('actv_operations_roster_scan', [stressRace,`ACTV1|${stressRace}|${registration.id}`,'all'],cashier);
           lookupTimes[bucket].push(performance.now()-lookupStart);
           assert.equal(Number(roster.total),1);
+          assert.equal(roster.stats,null);
           assert.equal(roster.rows[0].id,registration.id);
           assert.equal(roster.rows[0].folio_asignado,registration.folio_asignado);
         }
@@ -633,7 +690,9 @@ try {
       assert.equal(workflowTimes[bucket].length,buyers);
       assert.ok(lookupTimes[bucket].length>0);
       return { event:bucket,buyers,staffScans:lookupTimes[bucket].length,
-        p95WorkflowMs:percentile(workflowTimes[bucket],0.95),p95StaffScanMs:percentile(lookupTimes[bucket],0.95) };
+        p95WorkflowMs:percentile(workflowTimes[bucket],0.95),
+        p50StaffScanMs:percentile(lookupTimes[bucket],0.50),p95StaffScanMs:percentile(lookupTimes[bucket],0.95),
+        p99StaffScanMs:percentile(lookupTimes[bucket],0.99) };
     });
     console.log(JSON.stringify({ provider, events:eventMetrics, registrations:1500,folios:1500,unfunded:0,
       duplicateConfirmations:300,parallelBuyers:28,seconds:Number(((performance.now()-start)/1000).toFixed(2)) }));

@@ -1,10 +1,14 @@
 type CatalogEnvironment = Record<string, string | undefined>;
 
 /** Distinguish an explicitly absent public race from a failed availability check. */
-export async function publicRaceIsMissing(slug: string, env: CatalogEnvironment = process.env, request: typeof fetch = fetch) {
+export type PublicRaceMetadata = {slug:string;name:string;date?:string;distance?:string;venue?:string;image_url?:string};
+type PublicRaceLookup = {kind:'missing'} | {kind:'unavailable'} | {kind:'found';race:PublicRaceMetadata | null};
+export const publicRaceHeader = 'x-actv-public-race-metadata';
+
+export async function publicRaceLookup(slug: string, env: CatalogEnvironment = process.env, request: typeof fetch = fetch): Promise<PublicRaceLookup> {
   const origin = env.NEXT_PUBLIC_SUPABASE_URL;
   const key = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!origin || !key || !slug || slug.length > 160) return false;
+  if (!origin || !key || !slug || slug.length > 160) return {kind:'unavailable'};
 
   try {
     const response = await request(new URL('/rest/v1/rpc/actv_public_race_info', origin), {
@@ -17,10 +21,38 @@ export async function publicRaceIsMissing(slug: string, env: CatalogEnvironment 
     });
     // Null is the public projection's explicit absence result. A transport error,
     // unexpected response, or outage must leave the existing retry experience available.
-    return response.ok && await response.json() === null;
+    if (!response.ok) return {kind:'unavailable'};
+    const value = await response.json();
+    if (value === null) return {kind:'missing'};
+    if (typeof value !== 'object' || Array.isArray(value)) return {kind:'unavailable'};
+    if (typeof value.name !== 'string' || value.slug !== slug) return {kind:'found',race:null};
+    const race: PublicRaceMetadata = { slug, name:value.name.slice(0,180) };
+    for (const key of ['date','distance','venue','image_url'] as const) {
+      if (typeof value[key] === 'string') race[key] = value[key].slice(0,400);
+    }
+    return {kind:'found',race};
   } catch {
-    return false;
+    return {kind:'unavailable'};
   }
+}
+
+export async function publicRaceIsMissing(slug: string, env?: CatalogEnvironment, request?: typeof fetch) {
+  return (await publicRaceLookup(slug, env, request)).kind === 'missing';
+}
+
+/** Pass only bounded public metadata through the current request. */
+export function encodePublicRaceMetadata(lookup: PublicRaceLookup) {
+  const race = lookup.kind === 'found' ? lookup.race : null;
+  const encoded = encodeURIComponent(JSON.stringify(race));
+  return encoded.length <= 4000 ? encoded : 'null';
+}
+
+export function decodePublicRaceMetadata(value: string | null, slug: string): PublicRaceMetadata | null {
+  if (!value || value.length > 4000) return null;
+  try {
+    const race = JSON.parse(decodeURIComponent(value)) as PublicRaceMetadata | null;
+    return race?.slug === slug && typeof race.name === 'string' ? race : null;
+  } catch { return null; }
 }
 
 export function missingPublicRaceResponse(method = 'GET') {

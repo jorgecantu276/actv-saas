@@ -9,7 +9,8 @@ import { AccountEntry } from '@/shared/auth/account-entry';
 import { supabase } from '@/shared/supabase/client';
 import { operationsStationPath } from '@/features/payments/actv-payment-paths';
 import { raceConfigurationError, raceDateBounds, racePriceLimits, raceSlug, raceSlugPattern } from '@/features/event-operations/race-configuration';
-import { goToStripe, paymentFunction, PaymentsError } from '../payments/payment-api';
+import { goToStripe, paymentFunction, PaymentsError, type Race } from '../payments/payment-api';
+import { registrationFromEvent } from '../registration/public-registration-policy';
 import { ActvMasthead } from '../../shared/ui/actv-masthead';
 import { actvDisplay } from '../../shared/ui/public-type';
 import { PaymentAlert } from '../payments/payment-alert';
@@ -758,21 +759,42 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
   const publicDetails = detail?.public_details;
   const listed = providerVerified && Boolean(usesMercadoPago ? mpStatus.online_enabled : connection?.onlineEnabled);
   const paused = Boolean(publicDetails?.sales_paused);
+  const postponed = publicDetails?.phase === 'postponed';
   const cancelled = publicDetails?.phase === 'cancelled';
   const logisticsReady = Boolean(publicDetails?.venue && publicDetails.start_time && publicDetails.pickup_details);
-  const openingBlocker = cancelled ? 'La carrera está cancelada.' : paused ? 'Las ventas se pausaron en Operaciones.'
+  const [publicCheck, setPublicCheck] = useState<{key:string; open:boolean; blocker:string}>();
+  const checkKey = JSON.stringify([eventId,detail?.slug,detail?.date,detail?.online_relay_size,listed,ready,paused,postponed,cancelled,detailRefresh]);
+  useEffect(() => {
+    if (!listed || !ready || paused || postponed || cancelled || !detail?.slug || !detail.date) return;
+    const controller = new AbortController();
+    const expected = { eventId, slug: detail.slug, date: detail.date };
+    void paymentFunction<{event:Race}>('actv-checkout',{action:'event',slug:detail.slug},controller.signal).then(({event}) => {
+      if (controller.signal.aborted) return;
+      const checked = registrationFromEvent(event, expected);
+      const blocker = checked.verificationUnavailable ? 'Disponibilidad sin verificar'
+        : event.available !== null && event.available < (event.onlineRelaySize ?? 1) ? 'No hay lugares suficientes para la modalidad'
+        : 'Inscripción no disponible';
+      setPublicCheck({key:checkKey,open:Boolean(checked.purchaseUrl),blocker});
+    }).catch(() => {
+      if (!controller.signal.aborted) setPublicCheck({key:checkKey,open:false,blocker:'Disponibilidad sin verificar'});
+    });
+    return () => controller.abort();
+  },[checkKey,eventId,detail?.slug,detail?.date,listed,ready,paused,postponed,cancelled]);
+  const verification = publicCheck?.key === checkKey ? publicCheck : null;
+  const available = Boolean(listed && ready && !paused && !cancelled && !postponed && verification?.open);
+  const openingBlocker = cancelled ? 'La carrera está cancelada.' : postponed ? 'Confirma la nueva fecha desde Operaciones.' : paused ? 'Las ventas se pausaron en Operaciones.'
     : !providerVerified ? 'Consulta el estado del proveedor antes de cambiar las inscripciones.'
     : !ready ? `Completa la conexión con ${providerName} para abrir las inscripciones.` : null;
-  const registrationStatus = cancelled ? 'Carrera cancelada' : paused ? 'Ventas pausadas'
+  const registrationStatus = cancelled ? 'Carrera cancelada' : postponed ? 'Carrera aplazada' : paused ? 'Ventas pausadas'
     : !providerVerified ? 'Estado de inscripción sin verificar'
-    : listed && ready ? (detail?.live_mode ? 'Inscripciones abiertas' : 'Inscripciones de prueba abiertas')
+    : listed && ready ? (available ? (detail?.live_mode ? 'Inscripciones abiertas' : 'Inscripciones de prueba abiertas') : verification?.blocker ?? 'Comprobando disponibilidad…')
     : listed ? `Cobros bloqueados por ${providerName}` : 'Inscripciones cerradas';
   const savedAddress = connection?.slug || eventId;
   const registrationLabel = listed ? 'Cerrar inscripciones' : detail?.live_mode ? 'Abrir inscripciones' : 'Abrir inscripciones de prueba';
   const activePane = publicationPane;
   const panes = [
     { id: 'details', title: 'Datos para participantes', status: logisticsReady ? 'Completo' : 'Datos pendientes', tone: logisticsReady ? 'good' : 'pending', icon: CalendarDays },
-    { id: 'publish', title: 'Inscripción en línea', status: cancelled ? 'Cancelada' : paused ? 'Pausada' : !providerVerified ? 'Sin verificar' : listed && ready ? 'Abierta' : listed ? 'Cobros bloqueados' : 'Cerrada', tone: listed && ready && !cancelled && !paused ? 'good' : 'pending', icon: ClipboardList },
+    { id: 'publish', title: 'Inscripción en línea', status: cancelled ? 'Cancelada' : postponed ? 'Aplazada' : paused ? 'Pausada' : !providerVerified ? 'Sin verificar' : available ? 'Abierta' : listed && ready ? verification?.blocker ?? 'Comprobando' : listed ? 'Cobros bloqueados' : 'Cerrada', tone: available ? 'good' : 'pending', icon: ClipboardList },
     { id: 'stripe', title: 'Cobros', status: !providerVerified ? 'Sin verificar' : ready ? 'Conectado' : 'Sin conectar', tone: ready ? 'good' : 'pending', icon: WalletCards },
   ] as const;
 
@@ -887,7 +909,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                     <span>{detail.capacity == null ? 'Cupo por definir' : detail.capacity.toLocaleString('es-MX') + ' lugares de cupo'}</span>
                   </p>
                   <p className={styles.statusLine}>
-                    <strong data-tone={listed && ready && !cancelled && !paused ? 'good' : 'pending'}>{registrationStatus}</strong>
+                    <strong data-tone={available ? 'good' : 'pending'}>{registrationStatus}</strong>
                     <span className={styles.environment} data-test={!detail.live_mode}>{detail.live_mode ? 'Entorno real' : 'Entorno de pruebas'}</span>
                   </p>
                 </>

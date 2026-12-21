@@ -15,6 +15,7 @@ import { RacePhoto } from '@/features/race-discovery/race-art';
 import { actvPhotography } from '@/features/race-discovery/race-photography';
 import styles from './runner-space.module.css';
 import ParticipantLinkRedeemer, { ParticipantInvitationInbox } from './participant-link';
+import { rememberPendingClaim } from '../registration/pending-order-claim';
 import { PendingOrders } from './pending-orders';
 import { RunnerIdentity } from './runner-identity';
 import { RunnerCommunity, type NetworkCounts, type CommunityView } from './runner-network';
@@ -36,8 +37,8 @@ function achievementPath(slug: string) {
   return /^[a-f0-9]{32}$/.test(slug) ? '/logros/' + encodeURIComponent(slug) : null;
 }
 
-export default function RunnerSpace({ liveMode, recoverOrders }: {
-  liveMode: boolean; recoverOrders: boolean;
+export default function RunnerSpace({ liveMode, recoverOrders, supportRecovery = false }: {
+  liveMode: boolean; recoverOrders: boolean; supportRecovery?: boolean;
 }) {
   const [session, setSession] = useState<Session | null>();
   const [linkFailed, setLinkFailed] = useState(false);
@@ -46,6 +47,7 @@ export default function RunnerSpace({ liveMode, recoverOrders }: {
 
   useEffect(() => {
     const url = new URL(window.location.href);
+    rememberPendingClaim(url.hash);
     const fragment = new URLSearchParams(url.hash.slice(1));
     const failed = url.searchParams.has('error_code') || fragment.has('error_code');
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, current) => {
@@ -70,7 +72,7 @@ export default function RunnerSpace({ liveMode, recoverOrders }: {
     }
   }
 
-  if (session === null) return <AccountEntry audience="runner" returnPath={recoverOrders ? '/mi-actv?pedidos=1' : '/mi-actv'} linkFailed={linkFailed} />;
+  if (session === null) return <AccountEntry audience="runner" returnPath={supportRecovery ? '/mi-actv?pedidos=1&asistencia=1' : recoverOrders ? '/mi-actv?pedidos=1' : '/mi-actv'} linkFailed={linkFailed} />;
 
   return <PublicSite editorial compact runner task active={recoverOrders ? '/mi-actv?pedidos=1' : '/mi-actv'}
     actions={session ? <button data-actv-command="text" type="button" className={styles.signOut} disabled={signingOut} onClick={() => void signOut()}>

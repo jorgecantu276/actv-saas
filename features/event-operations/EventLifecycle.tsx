@@ -29,6 +29,13 @@ const actions = {
     effect: 'Se podrán iniciar ventas donde estén habilitadas y se cumplan los requisitos de cobro.',
     success: 'Ventas reanudadas según la configuración de la carrera.',
   },
+  confirm_date: {
+    label: 'Confirmar nueva fecha',
+    review: 'Revisar confirmación',
+    confirm: 'Confirmar fecha y reanudar ventas',
+    effect: 'La fecha operativa queda confirmada. Se podrán iniciar ventas donde estén habilitadas y el proveedor permita cobrar. Los pedidos anteriores se conservan.',
+    success: 'Nueva fecha confirmada. Ventas según la configuración de la carrera.',
+  },
   postpone: {
     label: 'Aplazar y pausar ventas',
     review: 'Revisar aplazamiento',
@@ -157,7 +164,7 @@ function LifecycleBody({ eventId, onChanged, canOpenPayments }: Props) {
       {state && <div className={styles.rowStates}>
         <span className={affected ? styles.warningBadge : styles.goodBadge}>{phase}</span>
         <span className={state.sales_paused ? styles.warningBadge : styles.neutralBadge}>
-          {state.sales_paused ? 'Ventas pausadas' : 'Ventas según configuración'}
+          {state.sales_paused || state.phase !== 'scheduled' ? 'Ventas pausadas' : 'Ventas según configuración'}
         </span>
         <span className={styles.neutralBadge}>Fecha operativa {state.operational_date}</span>
       </div>}
@@ -172,7 +179,7 @@ function LifecycleBody({ eventId, onChanged, canOpenPayments }: Props) {
         <fieldset ref={actionField}>
           <legend className="mb-2 text-sm font-semibold">Acción para la carrera</legend>
           <div data-console-lifecycle-actions className="grid gap-2 sm:grid-cols-2">
-            {Object.entries(actions).map(([value, copy]) => (
+            {Object.entries(actions).filter(([value]) => value === 'confirm_date' ? state.phase === 'postponed' : value !== 'resume' || state.phase === 'scheduled').map(([value, copy]) => (
               <label className="actv-choice" key={value}>
                 <input type="radio" name="action" value={value} checked={action === value} required onChange={() => setAction(value as Action)}/>
                 <span>{copy.label}</span>
@@ -182,6 +189,7 @@ function LifecycleBody({ eventId, onChanged, canOpenPayments }: Props) {
         </fieldset>
         {action && <>
           <p className={styles.muted}>{actions[action].effect}</p>
+          {action === 'confirm_date' && <p>Fecha operativa a confirmar · {state.operational_date}</p>}
           {action === 'postpone' && <label className={styles.field}>Nueva fecha para aplazamiento<input className="actv-control" type="date" name="date" required/></label>}
           <label className={styles.field}>Motivo interno<textarea className="actv-control" name="reason" rows={2} required minLength={10} maxLength={500}/></label>
           <label className={styles.field}>Aviso para participantes<textarea className="actv-control" name="message" rows={2} maxLength={1000} defaultValue={state.public_message} aria-describedby="actv-public-message-hint"/></label>
@@ -193,6 +201,7 @@ function LifecycleBody({ eventId, onChanged, canOpenPayments }: Props) {
         <h4 ref={confirmation} tabIndex={-1}>{actions[review.p_action].confirm}</h4>
         <p>{actions[review.p_action].effect}</p>
         {review.p_new_date && <p>Nueva fecha · {review.p_new_date}</p>}
+        {review.p_action === 'confirm_date' && <p>Fecha operativa a confirmar · {state?.operational_date}</p>}
         <p>Motivo interno · {review.p_reason}</p>
         {review.p_public_message && <p>Aviso para participantes · {review.p_public_message}</p>}
         <label className={styles.check}><input type="checkbox" required disabled={busy || uncertain}/>

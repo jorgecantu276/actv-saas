@@ -4,6 +4,7 @@ import MercadoPagoRefundRecovery from './MercadoPagoRefundRecovery';
 import { actvDisplay } from '@/shared/ui/public-type';
 import { ActvMasthead } from '@/shared/ui/actv-masthead';
 
+import { GuestRecoveryDesk } from '../registration/guest-recovery-desk';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import Link from '../../shared/ui/RouteLink';
 import {
@@ -30,6 +31,8 @@ type Payment = {
   captured: number | null;
   refunded: number;
   refund_status: string | null;
+  participant_refund_summary?: Record<string, { count: number; amount: number }>;
+  mp_observed_fee?: number | null;
   application_fee_amount: number;
   folios: string[];
 };
@@ -50,7 +53,7 @@ type EventLookup = { eventId: string; state?: string };
 type LookupQuery = { reference: string } | { orderId: string } | EventLookup;
 type Health = {
   observed_at: string;
-  counts: { captured_without_eligible_folios: number; refunded_without_eligible_folios?: number; failed_payouts: number };
+  counts: { captured_without_eligible_folios: number; refunded_without_eligible_folios?: number; failed_payouts: number; mp_fee_attention?: number };
   settled_partial_refunds?: number;
   monitor?: { notifications_enabled: boolean | null; last_delivery_state: string | null };
   backlog?: { provider_orders_overdue: number; orders_require_review: number; mercadopago_lookup_unmatched_overdue: number };
@@ -64,9 +67,10 @@ type Health = {
   };
   refund_recovery: {
     pending: number; failed: number;
-    examples: { id: string; order_id: string; requested_at: string; recovery_attempts: number; recovery_failure: string | null }[];
+    examples: { id: string; order_id: string; requested_at: string; recovery_attempts: number; recovery_failure: string | null; payment_provider?: string }[];
   };
   captured_without_eligible_folios: { order_id: string; captured_at: string; amount: number; currency: string }[];
+  mp_fee_attention?: { order_id: string; captured_at: string; currency: string; expected: number; observed: number | null }[];
   failed_payouts: { payout_id: string; recorded_at: string; amount: number; currency: string }[];
 };
 type Reason = 'requested_by_customer' | 'duplicate' | 'late_payment';
@@ -172,48 +176,76 @@ function paymentError(error: unknown) {
 }
 
 const labelRefund = (status: string) => refundStates[status] ?? status;
+export function refundSummaryText(payment: Payment) {
+  const entries = payment.participant_refund_summary;
+  if (!entries || Object.keys(entries).length === 0) return payment.refund_status ? labelRefund(payment.refund_status) : '';
+  const confirmed = entries.succeeded?.count ?? 0;
+  const pending = (entries.requested?.count ?? 0) + (entries.pending?.count ?? 0) + (entries.requires_action?.count ?? 0);
+  const failed = entries.failed?.count ?? 0;
+  const canceled = entries.canceled?.count ?? 0;
+  return [pending > 0 && `${pending} pendiente(s)`, confirmed > 0 && `${confirmed} confirmado(s)`,
+    failed > 0 && `${failed} fallido(s)`, canceled > 0 && `${canceled} cancelado(s)`].filter(Boolean).join(' · ');
+}
 const money = (value: number | null, currency: string) => value === null ? '—'
   : new Intl.NumberFormat('es-MX', { style: 'currency', currency: currency.toUpperCase() }).format(value / 100);
 
 export default function AdminPayments({ initialQuery, returnToReports = false }: { initialQuery?: LookupQuery; returnToReports?: boolean }) {
   const [access, setAccess] = useState<'loading' | 'signed-out' | 'denied' | 'unavailable' | 'allowed'>('loading');
   const [account, setAccount] = useState('');
+  const retryAccess = useRef<() => void>(() => {});
   useEffect(() => {
     let active = true;
     let userId: string | null = null;
-    let initial = true;
     let inflight: AbortController | undefined;
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!initial && userId === (session?.user.id ?? null)) return;
-      initial = false;
-      userId = session?.user.id ?? null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    function recheck(nextId: string | null) {
+      if (!active) return;
+      const changed = userId !== nextId;
+      userId = nextId;
       inflight?.abort();
-      if (!session) {
+      clearTimeout(timer);
+      if (!nextId) {
         setAccount('');
         setAccess('signed-out');
         return;
       }
-      setAccount('');
-      setAccess('loading');
+      if (changed) setAccount('');
+      setAccess(current => !changed && current === 'allowed' ? current : 'loading');
       const request = new AbortController();
       inflight = request;
-      setTimeout(() => {
+      // Defer Supabase calls until the auth event has released its session lock.
+      timer = setTimeout(() => {
         if (!active || request.signal.aborted) return;
         void (async () => {
           try {
-            const { data, error } = await supabase.rpc('actv_is_payment_manager').abortSignal(request.signal);
+            const signal = AbortSignal.any([request.signal, AbortSignal.timeout(10000)]);
+            const { data, error } = await supabase.rpc('actv_is_payment_manager').abortSignal(signal);
             if (!active || request.signal.aborted) return;
-            if (error) { setAccess('unavailable'); return; }
-            if (!data) { setAccess('denied'); return; }
-            setAccount(session.user.id);
+            if (error || signal.aborted) { setAccount(''); setAccess('unavailable'); return; }
+            if (!data) { setAccount(''); setAccess('denied'); return; }
+            setAccount(nextId);
             setAccess('allowed');
           } catch {
-            if (active && !request.signal.aborted) setAccess('unavailable');
+            if (active && !request.signal.aborted) { setAccount(''); setAccess('unavailable'); }
           }
         })();
       }, 0);
-    });
-    return () => { active = false; inflight?.abort(); subscription.unsubscribe(); };
+    }
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => recheck(session?.user.id ?? null));
+    const retry = () => { if (userId) recheck(userId); };
+    const foreground = () => { if (document.visibilityState === 'visible') retry(); };
+    retryAccess.current = retry;
+    document.addEventListener('visibilitychange', foreground);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      inflight?.abort();
+      subscription.unsubscribe();
+      document.removeEventListener('visibilitychange', foreground);
+      retryAccess.current = () => {};
+    };
   }, []);
 
   if (access === 'allowed') return <PaymentsWorkspace key={account} initialQuery={initialQuery} returnToReports={returnToReports} />;
@@ -229,7 +261,8 @@ export default function AdminPayments({ initialQuery, returnToReports = false }:
         denied: 'Tu cuenta no tiene permisos de gestión de pagos.',
         unavailable: 'No pudimos comprobar tu acceso. Vuelve al punto de venta e inténtalo de nuevo.',
       }[access]}</p>
-      {access !== 'loading' && <Link data-actv-command="primary" className={styles.primary}
+      {(access === 'unavailable' || access === 'denied') && <button data-actv-command="primary" className={styles.primary} type="button" onClick={() => retryAccess.current()}>Volver a verificar acceso</button>}
+      {access !== 'loading' && <Link data-actv-command={access === 'signed-out' ? 'primary' : 'secondary'} className={styles.primary}
         href={access === 'signed-out' ? paymentLoginPath(initialQuery && !('reference' in initialQuery) ? initialQuery : undefined, returnToReports) : '/pdv/carreras'}>
         {access === 'signed-out' ? 'Iniciar sesión en Operaciones' : 'Volver a Operaciones'}<ArrowRight size={16} aria-hidden="true" />
       </Link>}
@@ -488,7 +521,7 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
       {error && <p role="alert" className={styles.error}>{error}</p>}
       {notice && <p role="status" className={styles.notice}>{notice}</p>}
       {isHealth && environment !== undefined && <div className={styles.activity} data-split={Boolean(selection)}>
-        <HealthPanel key={String(environment)} liveMode={environment} disabled={loading} onInspect={inspectLinkedOrder} />
+        <><HealthPanel key={String(environment)} liveMode={environment} disabled={loading} onInspect={inspectLinkedOrder} /><GuestRecoveryDesk /></>
         {detailPanel}
       </div>}
       {isLegacy && <LegacyFinancialHistory initialEventId={scopedEventId} />}
@@ -768,8 +801,16 @@ function HealthPanel({ liveMode, disabled, onInspect }: {
       name: 'Reembolsos en seguimiento', count: health.refund_recovery.pending,
       guidance: 'Consulta el pago original antes de pedir otro reembolso.',
       rows: health.refund_recovery.examples.map((row) => ({
-        id: row.id, orderId: row.order_id, label: 'Pendiente de confirmación', detail: `${row.recovery_attempts} intentos · Orden ${row.order_id}${row.recovery_failure ? ` · ${row.recovery_failure}` : ''}`,
+        id: row.id, orderId: row.order_id, label: row.payment_provider === 'mercadopago' ? 'Reembolso de Mercado Pago pendiente' : 'Pendiente de confirmación', detail: `${row.recovery_attempts} intentos · Orden ${row.order_id}${row.recovery_failure ? ` · ${row.recovery_failure}` : ''}`,
         date: row.requested_at,
+      })),
+    },
+    {
+      name: 'Comisiones de Mercado Pago por conciliar', count: health.counts.mp_fee_attention ?? 0,
+      guidance: 'Compara la comisión observada con la orden y el estado de cuenta del vendedor. Los folios siguen sujetos a las reglas de elegibilidad.',
+      rows: (health.mp_fee_attention ?? []).map(row => ({
+        id: row.order_id, orderId: row.order_id, label: `Esperada ${money(row.expected, row.currency)} · Observada ${money(row.observed, row.currency)}`,
+        date: row.captured_at,
       })),
     },
     {
@@ -892,7 +933,7 @@ function PaymentTable({ rows, selected, disabled, onSelect }: {
           <td role="cell" className={styles.methodColumn}><span data-record-label aria-hidden="true">Método</span><Method channel={payment.channel} provider={payment.provider} /></td>
           <td role="cell"><span data-record-label aria-hidden="true">Estado</span>
             <Status value={payment.state} label={states[payment.state] ?? payment.state} />
-            {payment.refund_status && payment.state !== 'voided' && <span className={styles.reference}>{labelRefund(payment.refund_status)}</span>}
+            {refundSummaryText(payment) && <span className={styles.reference}>{refundSummaryText(payment)}</span>}
           </td>
           <td role="cell" className={styles.number}><span data-record-label aria-hidden="true">Importe</span>
             <strong>{formatMoney(payment.captured ?? payment.amount)}</strong>
@@ -939,6 +980,43 @@ function MovementTable({ rows, disabled, onInspect }: {
       {!rows.length && <p className={styles.empty}>Sin movimientos en el periodo.</p>}
     </div>
   </>;
+}
+
+function PayerRejectionResolution({ orderId, attemptId, disabled, refresh }: {
+  orderId: string; attemptId: string; disabled: boolean; refresh: () => void;
+}) {
+  const [reason, setReason] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const running = useRef(false);
+  async function resolve() {
+    if (disabled || running.current || !confirmed || reason.trim().length < 3) return;
+    running.current = true;
+    setBusy(true);
+    try {
+      await paymentFunction('actv-admin-payments', {
+        action: 'resolve-mp-payer-rejection', orderId, attemptId, reason: reason.trim(), confirmed: true,
+      });
+      setMessage('Pedido cerrado sin cobro. El corredor puede crear una inscripción con el correo correcto.');
+      refresh();
+    } catch {
+      setMessage('El rechazo no se pudo verificar. Conserva el pedido original hasta conciliarlo.');
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  }
+  return <div className={styles.recoveryForm}>
+    <p>Mercado Pago rechazó el correo del comprador. Consulta de nuevo la cuenta del vendedor antes de cerrar este pedido sin cobro.</p>
+    <label>Motivo de la resolución<textarea value={reason} maxLength={500} disabled={disabled || busy}
+      onChange={event => { setReason(event.target.value); setConfirmed(false); }} /></label>
+    <label><input type="checkbox" checked={confirmed} disabled={disabled || busy}
+      onChange={event => setConfirmed(event.target.checked)} /> Confirmo solicitar el cierre sin pago.</label>
+    <button type="button" data-actv-command="confirm-danger" disabled={disabled || busy || !confirmed || reason.trim().length < 3}
+      onClick={() => void resolve()}>{busy ? 'Verificando...' : 'Verificar y cerrar sin pago'}</button>
+    {message && <p role="status">{message}</p>}
+  </div>;
 }
 
 function DuplicateRefund({ orderId, attempt, refresh, disabled }: {
@@ -1022,10 +1100,13 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh, stale 
         {cardDescription && <small>{cardDescription}</small>}</dd></div>
       {payment.folios.length > 0 && <div><dt>Folios</dt><dd>{payment.folios.join(', ')}</dd></div>}
       {payment.channel !== 'cash' && <div><dt>{provider?.commission != null && !mercadoPago ? 'Comisión de ACTV confirmada por Stripe' : 'Comisión de ACTV en la orden'}</dt><dd>{money(!mercadoPago && provider?.commission != null ? provider.commission : payment.application_fee_amount, 'MXN')}</dd></div>}
+      {mercadoPago && payment.captured !== null && <div><dt>Comisión observada en Mercado Pago</dt>
+        <dd>{payment.mp_observed_fee == null ? 'Sin observación registrada' : money(payment.mp_observed_fee, 'MXN')}</dd></div>}
       {provider && !mercadoPago && <div><dt>Comisión de Stripe e impuestos</dt><dd>{money(provider.stripeFees, provider.balanceCurrency ?? 'MXN')}</dd></div>}
       {provider && !mercadoPago && <div><dt>Neto del organizador según Stripe</dt><dd>{money(provider.organizerNet, provider.balanceCurrency ?? 'MXN')}</dd></div>}
     </dl>
     {mercadoPago && payment.captured !== null && !late && <p className={styles.audit}>
+      {payment.mp_observed_fee !== payment.application_fee_amount && <>Comisión pendiente de conciliación. </>}
       El organizador recibe el pago en su cuenta. Consulta las comisiones efectivas y los depósitos en Mercado Pago. Las devoluciones de este pedido se gestionan aquí.
     </p>}
     {(stale || details.providerUnavailable) && <p className={styles.audit} role="status">
@@ -1063,6 +1144,9 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh, stale 
             La consulta posterior presentó un error. Conserva la referencia del intento hasta verificar su resultado.
           </small>}
           {attempt.retry_after && <small>Se vuelve a consultar a partir del {formatDate(attempt.retry_after)}</small>}
+          {payment.state === 'pending' && !attempt.payment_id && attempt.submission_http_status === 400 &&
+            attempt.submission_provider_error === 'bad_request' && attempt.submission_cause_codes?.join(',') === '4050' &&
+            <PayerRejectionResolution orderId={payment.id} attemptId={attempt.id} disabled={readOnly} refresh={refresh} />}
           {attempt.additional_charge && <DuplicateRefund orderId={payment.id} attempt={attempt} refresh={refresh} disabled={readOnly} />}
         </li>)}
       </ul>

@@ -128,9 +128,15 @@ try {
   for (const route of ['/tienda', '/tienda/cuenta', '/tienda/confirmacion', '/carrito', '/producto/synthetic', '/finalizar-compra']) {
     const response = await fetch(origin + route, { redirect: 'manual' });
     const destination = new URL(response.headers.get('location'), origin);
-    assert([307, 308].includes(response.status), route);
+    assert((['/carrito','/finalizar-compra'].includes(route) ? [302] : [307, 308]).includes(response.status), route);
     assert.equal(destination.origin, 'https://example.invalid');
     retainedRedirects.push({ route, status: response.status, destination: destination.pathname });
   }
+  const checkout = await fetch(origin + '/finalizar-compra/order-pay/101?key=synthetic&pay_for_order=true&note=drop', { redirect: 'manual' });
+  assert.equal(checkout.status, 302);
+  const destination = new URL(checkout.headers.get('location'));
+  assert.equal(destination.href, 'https://example.invalid/finalizar-compra/order-pay/101/?key=synthetic&pay_for_order=true');
+  assert.equal(checkout.headers.get('cache-control'), 'private, no-store');
+  assert.equal(checkout.headers.get('referrer-policy'), 'no-referrer');
   console.log(JSON.stringify({ fixtureDelayMs: 350, results, navigations, calendarReadiness, retainedRedirects }, null, 2));
 } finally { await browser.close(); }

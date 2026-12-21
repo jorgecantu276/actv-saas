@@ -14,7 +14,7 @@ export function HomeHero() {
         <p>La emoción de cada salida, la fuerza de tu comunidad y tu próxima meta.</p>
         <div className={styles.campaignActions}>
           <Link href="/carreras" className={styles.campaignPrimary}>Encontrar mi carrera <ArrowRight size={20} aria-hidden="true" /></Link>
-          <Link href="/mi-actv" className={styles.campaignSecondary}>Mi ACTV <ArrowRight size={17} aria-hidden="true" /></Link>
+          <Link href="/registro/estado" className={styles.campaignSecondary}>Buscar mi folio <ArrowRight size={17} aria-hidden="true" /></Link>
         </div>
       </div>
       <figure className={styles.campaignPhoto} data-editorial-exit>

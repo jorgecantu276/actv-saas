@@ -134,7 +134,7 @@ async function syncAttempt(order: DirectOrder, attempt: Attempt) {
     console.warn(JSON.stringify({ component: 'actv-mercadopago-direct', code: 'extra_capture_requires_review',
       orderId: order.order_id, attemptId: attempt.id }));
   }
-  if (state === 'captured' && fee !== order.application_fee_amount && order.application_fee_amount > 0) {
+  if (state === 'captured' && fee !== order.application_fee_amount) {
     console.warn(JSON.stringify({ component: 'actv-mercadopago-direct', code: 'commission_needs_reconciliation',
       orderId: order.order_id }));
   }
@@ -269,7 +269,7 @@ async function lookupAttempt(attempt: Attempt & { order: DirectOrder }) {
 }
 
 export async function reconcileMercadoPagoDirect() {
-  if (!mercadoPagoWebhookConfig()) return null;
+  if (!mercadoPagoWebhookConfig()) throw new HttpError(503, 'mercadopago_webhook_configuration');
   const attempt = await rpc<(Attempt & { order: DirectOrder }) | null>('actv_claim_mp_direct', {
     p_order_id: null, p_live_mode: false,
   });

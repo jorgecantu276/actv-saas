@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { checkoutHandler } from '../../../actv-checkout/index.ts';
-import { getMercadoPagoDirectState, mercadoPagoDirectConfig, mercadoPagoWebhookConfig } from './mercado-pago-direct.ts';
+import { getMercadoPagoDirectState, mercadoPagoDirectConfig, mercadoPagoWebhookConfig, reconcileMercadoPagoDirect } from './mercado-pago-direct.ts';
 
 const orderId = '11111111-1111-4111-8111-111111111111';
 const token = '22222222-2222-4222-8222-222222222222';
@@ -187,5 +187,22 @@ Deno.test('a valid notice for a different attempt cannot bind a payment to this 
     for (const [key, value] of saved) {
       if (value === undefined) Deno.env.delete(key); else Deno.env.set(key, value);
     }
+  }
+});
+
+Deno.test('reconciliation fails closed when the webhook configuration is absent', async () => {
+  const names = ['ACTV_STRIPE_MODE', 'ACTV_MP_TEST_WEBHOOK_SECRET', 'ACTV_MP_TEST_WEBHOOK_URL', 'SUPABASE_URL'];
+  const saved = names.map(name => [name, Deno.env.get(name)] as const);
+  const fetcher = globalThis.fetch;
+  try {
+    Deno.env.set('ACTV_STRIPE_MODE', 'test');
+    Deno.env.set('SUPABASE_URL', 'https://fixture.invalid');
+    Deno.env.delete('ACTV_MP_TEST_WEBHOOK_SECRET');
+    Deno.env.delete('ACTV_MP_TEST_WEBHOOK_URL');
+    globalThis.fetch = () => { throw new Error('Unexpected network request'); };
+    await assert.rejects(reconcileMercadoPagoDirect(), /mercadopago_webhook_configuration/);
+  } finally {
+    globalThis.fetch = fetcher;
+    for (const [name, value] of saved) value === undefined ? Deno.env.delete(name) : Deno.env.set(name, value);
   }
 });

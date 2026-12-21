@@ -98,5 +98,18 @@
   "supabase/migrations/20261218019100_actv_quote_intake_budget.sql": "cb6324d96a7d152c0afc3b0c704b39c9f34d334611d8f0b13716d0e260045534",
   "supabase/migrations/20261218019200_actv_guarded_race_logistics.sql": "b580d41b5ec810cda1ceb8d9ab79a583f0403b8ef347fd922b7d7e8353dbec2a",
   "supabase/migrations/20261218019300_actv_create_race_draft_once.sql": "c313b0c0acbd6f391eb411abea6e425f32883f9081b9977c428140dc51983cde",
-  "tests/staging/legacy-baseline.sql": "8e7aeba5675aff2293fae5d537f33022799b10935f0b97e814769f5e9ce24b0a"
+  "tests/staging/legacy-baseline.sql": "8e7aeba5675aff2293fae5d537f33022799b10935f0b97e814769f5e9ce24b0a",
+  "supabase/migrations/20261220000100_actv_runner_photos.sql": "c5c380db8bebc15f0961063985258ab8da8cbd3204cd6a6c55450784053ee981",
+  "supabase/migrations/20261220000200_actv_runner_social_profiles.sql": "195089451f2873318c2ac00cb374708bf1c8b85e25890a69a17e083b8ab7f3ad",
+  "supabase/migrations/20261220000300_actv_runner_network.sql": "87aebe8c10036cf695a297fdb7b65385a9c8c7a0dc36df5ef98e3604ed92a89d",
+  "supabase/migrations/20261220019200_actv_public_admission.sql": "044643c56020461da642417ae64eacb8dbeae65406521ce1b4463432ccb0565c",
+  "supabase/migrations/20261220019300_actv_runner_personal_bests.sql": "27a634e471fc12ab9d0d63f8994d54c3d3b338593d6227867255f38bbfebe06b",
+  "supabase/migrations/20261220019400_actv_runner_club_feed.sql": "341f03b1c9299e907baf698f8b8ab33bc92b008ca1d102c6d27e18d68b421d88",
+  "supabase/migrations/20261221020000_actv_counter_and_kit_custody.sql": "b9aa8bcfd943d3e0cbfd85cf395f99e25a218bd89694b9f3f7081123eebf3cc0",
+  "supabase/migrations/20261221020100_actv_payment_recovery_and_reporting.sql": "80da2cfcb661811b83484a29c2ed42bd7cd0d4d8f9e08d07fad2666be9759359",
+  "supabase/migrations/20261221020101_actv_mp_payer_rejection.sql": "06536ac4c1ead6d4f7a80681cd9dd6446528450525a84ad612eada067ac8445c",
+  "supabase/migrations/20261221020102_actv_mp_known_refund_poll.sql": "bd90c84171d1a2d0391fa572186cfe4611e3d841e4e2eb2ce7a477de6246ebaa",
+  "supabase/migrations/20261221020200_actv_assigned_races_page.sql": "4dd77aebc2d25ac927d41bb702911d09eac2a9e6da46ac4d23fdbc57dac426fe",
+  "supabase/migrations/20261221020300_actv_confirm_postponed_date.sql": "b6dc9498e8ef363049544ba02ce3e4650e288f69a5dc583b8b56508e7642eed8",
+  "supabase/migrations/20261221020301_actv_guest_recovery_requests.sql": "74fcf0d7d0dec21d04a58b8c8d8545696c43f313df3be438e4642186c3ffe04f"
 }

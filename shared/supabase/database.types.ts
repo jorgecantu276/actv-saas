@@ -292,6 +292,9 @@ isOneToOne: false
 "actv_cancel_cash":
 { Args: { "p_order_id": string }; Returns: Json
                            },
+"actv_cancel_unsubmitted_mp_refund":
+{ Args: { "p_operator": string,"p_order": string,"p_reason": string,"p_request": string }; Returns: boolean
+                           },
 "actv_cash_incident_desk":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
@@ -325,6 +328,12 @@ isOneToOne: false
 "actv_claim_mp_direct":
 { Args: { "p_live_mode": boolean,"p_order_id": string }; Returns: Json
                            },
+"actv_claim_mp_known_refund":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"actv_claim_mp_refund_dispatch":
+{ Args: { "p_attempt": string,"p_request": string }; Returns: boolean
+                           },
 "actv_claim_online_order":
 { Args: { "p_order_id": string,"p_status_token": string }; Returns: boolean
                            },
@@ -354,6 +363,9 @@ isOneToOne: false
                            },
 "actv_close_unbound_terminals":
 { Args: { "p_live_mode": boolean }; Returns: undefined
+                           },
+"actv_complete_guest_recovery":
+{ Args: { "p_reason": string,"p_request": string }; Returns: boolean
                            },
 "actv_configure_event":
 { Args: { "p_event_id": string,"p_online_enabled": boolean,"p_reader_id"?: string,"p_slug"?: string }; Returns: Json
@@ -450,6 +462,9 @@ isOneToOne: false
 "actv_guest_race_info":
 { Args: { "p_event_id": string }; Returns: Json
                            },
+"actv_guest_recovery_inbox":
+{ Args: { "p_offset"?: number }; Returns: Json
+                           },
 "actv_is_payment_manager":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
@@ -525,6 +540,9 @@ isOneToOne: false
 "actv_mp_organizer_status":
 { Args: { "p_event_id": string }; Returns: Json
                            },
+"actv_my_guest_recovery_requests":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "actv_my_online_orders":
 { Args: { "p_live_mode": boolean,"p_offset"?: number }; Returns: Json
                            },
@@ -590,6 +608,9 @@ isOneToOne: false
                            },
 "actv_operations_roster":
 { Args: { "p_event_id": string,"p_filter"?: string,"p_limit"?: number,"p_offset"?: number,"p_query"?: string,"p_sort"?: string }; Returns: Json
+                           },
+"actv_operations_roster_scan":
+{ Args: { "p_event_id": string,"p_filter"?: string,"p_query": string }; Returns: Json
                            },
 "actv_operations_save_event":
 { Args: { "p_event_id": string,"p_values": Json }; Returns: Json
@@ -701,6 +722,9 @@ isOneToOne: false
 "actv_quote_inbox":
 { Args: { "p_archived": boolean,"p_limit": number,"p_offset": number,"p_query": string }; Returns: Json
                            },
+"actv_read_mp_payer_rejection":
+{ Args: { "p_attempt": string,"p_operator": string,"p_order": string }; Returns: Json
+                           },
 "actv_read_mp_refund_recovery":
 { Args: { "p_duplicate": string,"p_operator": string,"p_order": string,"p_request": string }; Returns: Json
                            },
@@ -758,6 +782,9 @@ isOneToOne: false
 "actv_reject_mp_submission":
 { Args: { "p_attempt_id": string,"p_live_mode": boolean }; Returns: boolean
                            },
+"actv_request_guest_recovery":
+{ Args: { "p_amount_minor": number,"p_provider": string,"p_purchase_date": string,"p_race": string }; Returns: Json
+                           },
 "actv_reserve_mp_direct":
 { Args: { "p_buyer_email": string,"p_collector_id": string,"p_event_id": string,"p_items": Json,"p_live_mode": boolean,"p_request_id": string }; Returns: Json
                            },
@@ -766,6 +793,12 @@ isOneToOne: false
                            },
 "actv_resolve_cash_tender":
 { Args: { "p_amount": number,"p_order_id": string,"p_reason": string,"p_resolution": string }; Returns: Json
+                           },
+"actv_resolve_cash_tender_checked":
+{ Args: { "p_amount": number,"p_expected_revision": string,"p_order_id": string,"p_reason": string,"p_resolution": string }; Returns: Json
+                           },
+"actv_resolve_mp_payer_rejection":
+{ Args: { "p_attempt": string,"p_operator": string,"p_order": string,"p_reason": string }; Returns: boolean
                            },
 "actv_resolve_prepared_cash_refund":
 { Args: { "p_disbursed": boolean,"p_reason": string,"p_request": string }; Returns: Json
