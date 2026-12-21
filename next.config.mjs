@@ -29,7 +29,7 @@ const nextConfig = {
         ],
       },
       {
-        source: '/:portal(carreras|registro|recuperar|mi-actv|organizadores|operaciones|pagos|pdv|ajustes)/:path*',
+        source: '/:portal(carreras|registro|recuperar|mi-actv|organizadores|operaciones|pagos|pdv|ajustes|carrito|finalizar-compra)/:path*',
         headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
       },
       {

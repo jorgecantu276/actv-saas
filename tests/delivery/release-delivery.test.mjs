@@ -29,6 +29,7 @@ test('response headers protect ACTV pages without restricting provider-hosted ch
   assert.doesNotMatch(common['Content-Security-Policy'], /default-src|frame-src|child-src|form-action/);
   assert.equal(common['Referrer-Policy'], 'strict-origin-when-cross-origin');
   assert.match(definitions[1].source, /carreras\|registro\|recuperar/);
+  assert.match(definitions[1].source, /carrito\|finalizar-compra/);
   assert.equal(definitions[1].headers[0].value, 'no-referrer');
 });
 
