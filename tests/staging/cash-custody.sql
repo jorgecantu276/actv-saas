@@ -54,7 +54,7 @@ reset role;
 update actv_payments.staff set active=false where user_id='a1840000-0000-4000-8000-000000000002';
 set local role authenticated;
 select set_config('request.jwt.claim.sub','a1840000-0000-4000-8000-000000000001',true);
-do $ declare o uuid; s uuid; revision uuid; begin
+do $$ declare o uuid; s uuid; revision uuid; begin
  select id,shift_id into o,s from cash_fixture;
  assert exists(select 1 from jsonb_array_elements(public.actv_cash_incident_desk()->'orders') r where r->>'order_id'=o::text);
  begin perform public.actv_emergency_close_cash_shift(s,0,'Custody pending'); raise exception 'unexpected shift close'; exception when raise_exception then assert sqlerrm='Resuelve recepciones y devoluciones pendientes antes del corte'; end;

@@ -66,7 +66,7 @@ export async function verifyLinkingBrowser({ managerPage, browser, appOrigin, ap
     // The supported password entry lives on the organizer account screen;
     // signing in there does not confer organizer membership or staff access.
     await page.goto(appOrigin + '/organizadores', { waitUntil: 'domcontentloaded', timeout: 90000 });
-    await page.getByRole('heading', { name: 'Entra a tu panel', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Panel de organizadores', exact: true }).waitFor();
     await page.getByRole('button', { name: 'Entrar con contraseña', exact: true }).click();
     await page.getByLabel('Correo electrónico', { exact: true }).fill(recipient.email);
     await page.getByLabel('Contraseña', { exact: true }).fill(recipient.password);

@@ -630,9 +630,11 @@ export async function verifyOperationsBrowser(context) {
     const downloadedKit = await kitDownload;
     try {
       const csv = readFileSync(await downloadedKit.path(), 'utf8');
-      check(downloadedKit.suggestedFilename().startsWith('Kits_Pendientes_ACTV_'));
-      check(csv.includes('"Acceso"') && csv.includes('"Fecha de consulta UTC"') && csv.includes(registration.folio_asignado) && csv.includes('"Vigente"'));
-      check(!csv.includes('"Teléfono"') && !csv.includes('"Evidencia privada"'));
+      check(downloadedKit.suggestedFilename().startsWith('Kits_Pendientes_ACTV_'), 'Kit download has the pending-list filename');
+      check(csv.includes('"Entrega autorizada"') && csv.includes('"Fecha de consulta UTC"'), 'Kit export declares custody authorization and snapshot time');
+      const paidKitRow = csv.split('\n').find(row => row.startsWith('"' + registration.folio_asignado + '",'));
+      check(paidKitRow?.includes('"Autorizada"'), 'Paid folio remains authorized for pending kit pickup');
+      check(!csv.includes('"Teléfono"') && !csv.includes('"Evidencia privada"'), 'Kit export omits private contact and evidence');
     } finally { await downloadedKit.delete(); }
     mark('manager bulk directory permissions');
     await managerPage.goto(appOrigin + '/pdv/atletas');

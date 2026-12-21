@@ -381,6 +381,7 @@ async function verifyMercadoPagoPayment() {
     // The preceding financial SQL suite leaves unrelated synthetic attempts in
     // this same disposable database. Keep them out of this worker run.
     await db.query('update actv_payments.mercadopago_attempts set checked_at=now() where order_id<>$1', [reserved.orderId]);
+    await db.query("update actv_payments.participant_refund_requests set recovery_after=now()+interval '1 hour' where order_id<>$1 and status in ('requested','pending','requires_action')", [reserved.orderId]);
     const result = await reconcileMercadoPago(post('reconcile', {}, { 'x-actv-mp-reconcile-secret':mpWorkerSecret }));
     const value = await result.json();
     assert(result.ok, JSON.stringify(value));
