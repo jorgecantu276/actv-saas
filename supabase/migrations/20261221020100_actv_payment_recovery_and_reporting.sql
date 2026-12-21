@@ -112,7 +112,7 @@ begin
     or p_offset is null or p_offset<0 or char_length(coalesce(p_search,''))>120
     or p_channel not in ('online','terminal','cash')
     or p_state not in ('pending','issued','closed','review','voided') then
-    raise exception 'Filtro de pagos invÃ¡lido' using errcode='22023';
+    raise exception 'Filtro de pagos inválido' using errcode='22023';
   end if;
 
   return (
@@ -201,7 +201,7 @@ begin
     or (p_event is null and (p_offset<>0 or p_state is not null))
     or p_state not in ('pending','issued','closed','review','voided')
     or (p_reference is not null and (char_length(p_reference) not between 1 and 120 or p_reference <> btrim(p_reference))) then
-    raise exception 'Referencia de pago invÃ¡lida' using errcode='22023';
+    raise exception 'Referencia de pago inválida' using errcode='22023';
   end if;
   if p_reference ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' then
     v_order := p_reference::uuid;

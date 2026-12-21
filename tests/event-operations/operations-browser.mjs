@@ -39,8 +39,8 @@ export async function verifyOperationsBrowser(context) {
   const { db, apiUrl, anonKey, serviceKey } = context;
   assert.equal(new URL(apiUrl).hostname, '127.0.0.1');
   const pinnedBrowserVersion = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).devDependencies.playwright;
-    assert.match(pinnedBrowserVersion, /^\d+\.\d+\.\d+$/, 'Pin the exact Playwright version');
-    assert.equal(JSON.parse(readFileSync(join(root, 'node_modules/playwright/package.json'), 'utf8')).version, pinnedBrowserVersion);
+  assert.match(pinnedBrowserVersion, /^\d+\.\d+\.\d+$/, 'Pin the exact Playwright version');
+  assert.equal(JSON.parse(readFileSync(join(root, 'node_modules/playwright/package.json'), 'utf8')).version, pinnedBrowserVersion);
   assert(!readdirSync(root).some(name => name.startsWith('.env')), 'Browser staging refuses inherited dotenv files');
   const buildFile = join(root, '.next/BUILD_ID');
   const productionBuild = existsSync(buildFile) ? readFileSync(buildFile, 'utf8') : null;
@@ -368,7 +368,9 @@ export async function verifyOperationsBrowser(context) {
     const retainedOrder = await rpc(cashier.client,'actv_create_staff_order',{p_event_id:race,p_request_id:randomUUID(),
       p_channel:'cash',p_items:[{athlete_id:retainedAthlete,package:1}],p_relay:false});
     await rpc(cashier.client,'actv_prepare_cash_tender',{p_order_id:retainedOrder.order_id,p_shift_id:shift.id,p_received:55000});
-    await rpc(manager.client,'actv_resolve_cash_tender',{p_order_id:retainedOrder.order_id,p_resolution:'retained',
+    const preparedIncident = (await rpc(manager.client,'actv_cash_incident_desk',{})).orders.find(row => row.order_id === retainedOrder.order_id);
+    check(Boolean(preparedIncident?.custody_revision),'Prepared cash has a custody revision');
+    await rpc(manager.client,'actv_resolve_cash_tender_checked',{p_order_id:retainedOrder.order_id,p_resolution:'retained',p_expected_revision:preparedIncident.custody_revision,
       p_amount:50000,p_reason:'Synthetic physical count after change'});
     await managerPage.getByRole('button', { name: 'Caja y recuperación', exact: true }).click();
     const cashDesk = managerPage.locator('details').filter({ has: managerPage.getByText('Incidencias de efectivo y cierre de emergencia', { exact: true }) });

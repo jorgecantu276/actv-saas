@@ -48,6 +48,7 @@ const rpcArguments: Record<string, string[]> = {
   actv_queue_bound_mp_direct_notice: ['p_payment_id','p_live_mode'],
   actv_queue_mp_chargeback: ['p_case','p_payment','p_collector'],
   actv_claim_mp_chargeback: [],
+  actv_claim_mp_known_refund: [],
   actv_note_mp_chargeback: ['p_case','p_version','p_lease','p_error'],
   actv_apply_mp_chargeback: ['p_case','p_version','p_lease','p_collector','p_payments','p_coverage'],
   actv_claim_mp_direct: ['p_order_id','p_live_mode'],

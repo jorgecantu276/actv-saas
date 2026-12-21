@@ -49,24 +49,29 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','a1840000-0000-4000-8000-000000000002',true);
 do $$ begin assert (public.actv_staff_order_review((select id from cash_fixture))->'items'->0->>'shirt_size')='L'; begin perform public.actv_confirm_cash((select id from cash_fixture),(select shift_id from cash_fixture),15000); raise exception 'unexpected issuance'; exception when raise_exception then assert sqlerrm='Pedido vencido o cerrado'; end; end $$;
 select set_config('request.jwt.claim.sub','a1840000-0000-4000-8000-000000000003',true);
-do $$ begin begin perform public.actv_staff_order_review((select id from cash_fixture)); raise exception 'unexpected personal details'; exception when insufficient_privilege then null; end; assert public.actv_cash_incident_status((select id from cash_fixture))->>'custody'='prepared'; begin perform public.actv_resolve_cash_tender((select id from cash_fixture),'returned',15000,'Relief attempted resolution'); raise exception 'unexpected relief resolution'; exception when insufficient_privilege then null; end; end $$;
+do $$ begin begin perform public.actv_staff_order_review((select id from cash_fixture)); raise exception 'unexpected personal details'; exception when insufficient_privilege then null; end; assert public.actv_cash_incident_status((select id from cash_fixture))->>'custody'='prepared'; begin perform public.actv_resolve_cash_tender_checked((select id from cash_fixture),'returned',15000,'Relief attempted resolution',null); raise exception 'unexpected relief resolution'; exception when insufficient_privilege then null; end; end $$;
 reset role;
 update actv_payments.staff set active=false where user_id='a1840000-0000-4000-8000-000000000002';
 set local role authenticated;
 select set_config('request.jwt.claim.sub','a1840000-0000-4000-8000-000000000001',true);
-do $$ declare o uuid; s uuid; begin
+do $ declare o uuid; s uuid; revision uuid; begin
  select id,shift_id into o,s from cash_fixture;
  assert exists(select 1 from jsonb_array_elements(public.actv_cash_incident_desk()->'orders') r where r->>'order_id'=o::text);
  begin perform public.actv_emergency_close_cash_shift(s,0,'Custody pending'); raise exception 'unexpected shift close'; exception when raise_exception then assert sqlerrm='Resuelve recepciones y devoluciones pendientes antes del corte'; end;
- assert public.actv_resolve_cash_tender(o,'retained',10000,'Counted net money physically retained')->>'state'='pending';
+ -- Even a manager using the old client may not bypass the revision check.
+ begin perform public.actv_resolve_cash_tender(o,'retained',10000,'Unchecked old client');
+ raise exception 'unexpected unchecked resolution'; exception when insufficient_privilege then null; end;
+ select (r->>'custody_revision')::uuid into revision from jsonb_array_elements(public.actv_cash_incident_desk()->'orders') r where r->>'order_id'=o::text;
+ assert revision is not null;
+ assert public.actv_resolve_cash_tender_checked(o,'retained',10000,'Counted net money physically retained',revision)->>'state'='pending';
  assert exists(select 1 from jsonb_array_elements(public.actv_cash_incident_desk()->'orders') r
    where r->>'order_id'=o::text and r->>'tendered'='15000' and r->>'retained_amount'='10000'
    and r->>'custody_revision' is not null and r->>'custody_recorded_at' is not null);
  begin perform public.actv_resolve_cash_tender_checked(o,'returned',10000,'Stale manager',null);
  raise exception 'unexpected stale resolution'; exception when sqlstate 'PT409' then null; end;
- begin perform public.actv_resolve_cash_tender(o,'returned',9000,'Wrong amount'); raise exception 'unexpected partial return'; exception when raise_exception then assert sqlerrm='Confirma la devolución de todo el efectivo retenido'; end;
- declare revision uuid; begin
-   select (r->>'custody_revision')::uuid into revision from jsonb_array_elements(public.actv_cash_incident_desk()->'orders') r where r->>'order_id'=o::text;
+ select (r->>'custody_revision')::uuid into revision from jsonb_array_elements(public.actv_cash_incident_desk()->'orders') r where r->>'order_id'=o::text;
+ begin perform public.actv_resolve_cash_tender_checked(o,'returned',9000,'Wrong amount',revision); raise exception 'unexpected partial return'; exception when raise_exception then assert sqlerrm='Confirma la devolución de todo el efectivo retenido'; end;
+ begin
    assert public.actv_resolve_cash_tender_checked(o,'returned',10000,'Net money returned to payer',revision)->>'state'='closed';
    assert public.actv_resolve_cash_tender_checked(o,'returned',10000,'Net money returned to payer',revision)->>'state'='closed';
  end;

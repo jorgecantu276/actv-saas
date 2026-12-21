@@ -249,3 +249,9 @@ target=staging and the full observed SHA. A failing run is meaningful even
 when public routes work: inspect only the aggregated signals and reconcile
 the original transactions before marking service healthy. Record delivery and
 acknowledgment by the named primary and backup during the F4 drill.
+
+During the paused staging rollout, refresh any open cash custody manager tabs
+after deployment. The former unchecked cash resolution endpoint rejects direct
+client access. The updated desk requires the current custody revision before
+recording a physical return or retained amount. Resume the controlled staging
+rehearsal after verifying the current application revision.

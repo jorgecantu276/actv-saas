@@ -61,6 +61,8 @@ begin
 end $$;
 revoke all on function public.actv_resolve_cash_tender_checked(uuid,text,bigint,text,uuid) from public,anon,authenticated,service_role;
 grant execute on function public.actv_resolve_cash_tender_checked(uuid,text,bigint,text,uuid) to authenticated;
+-- The old unchecked endpoint is internal to the checked security definer.
+revoke all on function public.actv_resolve_cash_tender(uuid,text,bigint,text) from public,anon,authenticated,service_role;
 
 
 -- A historical entry can still qualify for attendance or linking, but

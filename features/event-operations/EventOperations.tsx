@@ -347,7 +347,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
   }
   const today = new Intl.DateTimeFormat('sv-SE', {timeZone:'America/Matamoros',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   const visibleRaces = events.rows;
-  const raceGroups = [{label:'Hoy y pr�ximas', rows:visibleRaces.filter(item => item.fecha && item.fecha >= today)}, {label:'Carreras anteriores', rows:visibleRaces.filter(item => !item.fecha || item.fecha < today)}];
+  const raceGroups = [{label:'Hoy y próximas', rows:visibleRaces.filter(item => item.fecha && item.fecha >= today)}, {label:'Carreras anteriores', rows:visibleRaces.filter(item => !item.fecha || item.fecha < today)}];
   const capacityIds = useMemo(() => visibleRaces.filter(row => row.can_sell && row.fecha >= today).map(row => row.id),[visibleRaces,today]);
   useEffect(() => {
     if (!session || eventId || creating || requestedTab !== 'roster' || !capacityIds.length) return;
