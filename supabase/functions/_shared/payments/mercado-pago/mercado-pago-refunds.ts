@@ -1,6 +1,6 @@
 import { HttpError, rpc } from '../../http.ts';
 import { connectedMercadoPago } from './mercado-pago-oauth.ts';
-import { getMercadoPagoPayment, listMercadoPagoRefunds, providerId, requestMercadoPago, toMinor } from './mercado-pago.ts';
+import { getMercadoPagoPayment, listMercadoPagoRefunds, providerId, requestMercadoPago, submitMercadoPagoSandboxRefund, toMinor } from './mercado-pago.ts';
 
 export type MercadoPagoRefund = {
   id: string;
@@ -55,7 +55,8 @@ export async function executeMercadoPagoRefund(row: MercadoPagoRefund, recoveryI
     if (!row.duplicate && !await rpc<boolean>('actv_claim_mp_refund_dispatch', {
       p_request: row.id, p_attempt: row.attempt_id,
     })) throw new HttpError(409, 'refund_needs_reconciliation');
-    refund = await requestMercadoPago(seller.accessToken, path, row.duplicate ? {} : { amount: row.amount / 100 }, row.id);
+    refund = await submitMercadoPagoSandboxRefund(seller.accessToken, row.payment_id,
+      row.duplicate ? {} : { amount: row.amount / 100 }, row.id);
   }
   const id = providerId(refund.id);
   if (!id || (expectedRefund && expectedRefund !== id) ||

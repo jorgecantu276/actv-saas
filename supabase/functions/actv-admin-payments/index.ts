@@ -1,7 +1,7 @@
 import { body, field, handler, HttpError, liveMode, operator, rpc, uuid } from '../_shared/http.ts';
 import { verifyAdminRefund } from '../_shared/payments/stripe/refund-recovery.ts';
 import { executeParticipantRefund, type ParticipantRefund } from '../_shared/payments/participant-refunds.ts';
-import { getMercadoPagoPayment, listMercadoPagoRefunds, providerId, requestMercadoPago, toMinor } from '../_shared/payments/mercado-pago/mercado-pago.ts';
+import { getMercadoPagoPayment, listMercadoPagoRefunds, providerId, requestMercadoPago, submitMercadoPagoSandboxRefund, toMinor } from '../_shared/payments/mercado-pago/mercado-pago.ts';
 import { connectedMercadoPago } from '../_shared/payments/mercado-pago/mercado-pago-oauth.ts';
 import { executeMercadoPagoRefund, inspectMercadoPagoRefund, type MercadoPagoRefund } from '../_shared/payments/mercado-pago/mercado-pago-refunds.ts';
 import { objectId, Stripe, stripeClient, stripeOptions } from '../_shared/payments/stripe/stripe.ts';
@@ -208,7 +208,6 @@ async function refundMercadoPago(actor: string, mode: boolean, original: AdminPa
   if (mode || !original.late_capture || reason !== 'late_payment' || commission ||
     (original.state !== 'review' && !original.refund_request)) throw new HttpError(409, 'refund_unavailable');
   const { id, accessToken, payment } = await getCapturedMercadoPago(original);
-  const path = '/v1/payments/' + id + '/refunds';
   const embedded = payment.refunds;
   const existing = Array.isArray(embedded) && embedded.every(item => item && typeof item === 'object' && !Array.isArray(item))
     ? embedded as Record<string, unknown>[]
@@ -231,7 +230,7 @@ async function refundMercadoPago(actor: string, mode: boolean, original: AdminPa
       !Number.isFinite(age) || age < 0 || age >= 15 * 60 * 1000) {
       throw new HttpError(409, 'refund_needs_reconciliation');
     }
-    result = await requestMercadoPago(accessToken, path, {}, request.id);
+    result = await submitMercadoPagoSandboxRefund(accessToken, id, {}, request.id);
   }
   const refundId = providerId(result.id);
   if (!refundId || providerId(result.payment_id) !== id || toMinor(result.amount) !== row.amount ||

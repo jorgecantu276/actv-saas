@@ -2,7 +2,7 @@
 import MercadoPagoRefundRecovery from './MercadoPagoRefundRecovery';
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/shared/supabase/client';
-import { paymentFunction } from '@/features/payments/payment-api';
+import { paymentFunction, mercadoPagoRefundFailureMessage } from '@/features/payments/payment-api';
 import styles from './AdminPayments.module.css';
 
 type Refund = { id: string; item_ids: string[]; amount: number; status: string; reason: string; participant_scoped: boolean; refund_application_fee: boolean };
@@ -94,7 +94,7 @@ function RefundBody({ orderId, registrationId, onChanged, readOnly }: RefundProp
      orderId: prepared.order, requestId: prepared.id, itemIds: prepared.itemIds, reason: prepared.reason,
      participantScoped: prepared.participantScoped, refundCommission: prepared.refundCommission, confirmed: true });
    setMessage(prepared.channel === 'cash' ? 'Salida preparada y reservada. Entrega efectivo únicamente tras verificar esta referencia; después confirma el resultado físico en el historial.' : 'Solicitud consultada. Revisa el estado en el historial.'); clearIntent(); onChanged?.();
-  } catch { setMessage('No se confirmó la solicitud. Consulta la misma referencia antes de entregar efectivo o iniciar otra devolución.'); }
+  } catch (failure) { setMessage(mercadoPagoRefundFailureMessage(failure) ?? 'No se confirmó la solicitud. Consulta la misma referencia antes de entregar efectivo o iniciar otra devolución.'); }
   finally { refreshDetail(); submitting.current = false; setBusy(false); }
  }
  async function resolveCash() {

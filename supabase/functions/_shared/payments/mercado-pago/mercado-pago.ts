@@ -92,15 +92,35 @@ export async function listMercadoPagoRefunds(accessToken: string, paymentId: str
 // Only the sandbox direct-payment adapter uses this entry point. The adapter has resolved
 // a credential from the immutable sandbox order (or an isolated local fixture).
 export async function submitMercadoPagoSandboxPayment(accessToken: string, payload: Data, idempotencyKey: string) {
-  const observation = { status: 0 };
+  const observation = { status: 0, operation: 'payment' as const };
   const value = record(await mercadoPagoResponse(accessToken, '/v1/payments', payload, idempotencyKey, undefined, observation));
   if (!value) throw new HttpError(503, 'mercadopago_provider_unavailable', { providerStatus: observation.status });
   return { payment: value, httpStatus: observation.status };
 }
 
+// The refund adapter has already verified the original seller and sandbox
+// payment. Record only response status and fixed/numeric error categories.
+export async function submitMercadoPagoSandboxRefund(accessToken: string, paymentId: string, payload: Data, requestId: string) {
+  if (!providerId(paymentId)) throw new HttpError(409, 'mercadopago_payment_mismatch');
+  const observation = { status: 0, operation: 'refund' as const };
+  try {
+    const value = record(await mercadoPagoResponse(accessToken, '/v1/payments/' + paymentId + '/refunds',
+      payload, requestId, undefined, observation));
+    if (!value) throw new HttpError(503, 'mercadopago_provider_unavailable', { providerStatus: observation.status });
+    return value;
+  } catch (error) {
+    if (error instanceof HttpError && error.diagnostic) {
+      console.warn(JSON.stringify({ component: 'actv-mercadopago-refund', requestId,
+        providerStatus: error.diagnostic.providerStatus, providerError: error.diagnostic.providerError,
+        providerCauseCodes: error.diagnostic.providerCauseCodes }));
+    }
+    throw error;
+  }
+}
+
 async function mercadoPagoResponse(accessToken: string, path: string, body?: Data, idempotencyKey?: string, caller?: string,
-  submissionObservation?: { status: number }): Promise<unknown> {
-  const diagnoseSandboxPayment = Boolean(submissionObservation);
+  submissionObservation?: { status: number; operation: 'payment' | 'refund' }): Promise<unknown> {
+  const diagnoseSandboxOperation = Boolean(submissionObservation);
   if (!accessToken || !/^[A-Za-z0-9._~+/=-]+$/.test(accessToken)) {
     throw new HttpError(503, 'mercadopago_credentials_required');
   }
@@ -122,12 +142,12 @@ async function mercadoPagoResponse(accessToken: string, path: string, body?: Dat
   } catch (error) {
     const providerError = error instanceof DOMException && error.name === 'TimeoutError' ? 'timeout' : 'transport_error';
     throw new HttpError(503, 'mercadopago_provider_unavailable',
-      diagnoseSandboxPayment ? { providerStatus: 0, providerError } : undefined);
+      diagnoseSandboxOperation ? { providerStatus: 0, providerError } : undefined);
   }
   if (submissionObservation) submissionObservation.status = response.status;
   if (!response.ok) {
     const code = response.status === 404 ? 'mercadopago_resource_pending' : 'mercadopago_provider_unavailable';
-    if (!diagnoseSandboxPayment) {
+    if (!diagnoseSandboxOperation) {
       await response.body?.cancel();
       throw new HttpError(503, code);
     }
@@ -138,10 +158,13 @@ async function mercadoPagoResponse(accessToken: string, path: string, body?: Dat
       ? error : undefined;
     const causes = Array.isArray(problem?.cause) ? problem.cause.slice(0, 5).map(record) : [];
     const providerCauseCodes = causes.map(item => String(item?.code ?? '')).filter(value => /^\d{1,10}$/.test(value));
-    if (response.status === 400 && problem?.id == null && providerError === 'bad_request' &&
+    if (submissionObservation?.operation === 'payment' && response.status === 400 && problem?.id == null && providerError === 'bad_request' &&
       Array.isArray(problem?.cause) && problem.cause.length === 1 && providerCauseCodes.length === 1 &&
       invalidCardInputCauses.has(providerCauseCodes[0])) {
       throw new HttpError(422, 'mercadopago_card_input_rejected', { providerStatus: 400, providerError, providerCauseCodes });
+    }
+    if (submissionObservation?.operation === 'refund') {
+      throw new HttpError(503, code, { providerStatus: response.status, providerError, providerCauseCodes });
     }
     const vocabulary = /\b(?:application_fee|additional_info|binary_mode|card_token|capture|collector|credential|credentials|currency|email|external_reference|identification|installments|issuer|issuer_id|marketplace|notification_url|payer|payment_method|payment_method_id|scope|site_id|sponsor|sponsor_id|test|three_d_secure_mode|token|transaction_amount|webhook|unsupported|required|invalid|enabled|allowed|missing|forbidden|mandatory|not_supported|not_allowed|not_enabled)\b/gi;
     const messageFields = [problem?.message, ...causes.map(item => item?.description)]

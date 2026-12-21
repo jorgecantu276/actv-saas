@@ -11,7 +11,7 @@ import {
   ArrowDownLeft, ArrowLeft, ArrowRight, ArrowUpRight, Banknote, ChevronDown, ChevronLeft,
   ChevronRight, CreditCard, List, Search, ShieldAlert, Wallet, X, Filter, ReceiptText, History,
 } from 'lucide-react';
-import { paymentFunction, PaymentsError } from '@/features/payments/payment-api';
+import { paymentFunction, PaymentsError, mercadoPagoRefundFailureMessage } from '@/features/payments/payment-api';
 import { operationsPath, paymentLoginPath } from '@/features/payments/actv-payment-paths';
 import { supabase } from '@/shared/supabase/client';
 import styles from './AdminPayments.module.css';
@@ -166,6 +166,8 @@ function Method({ channel, provider }: { channel: string; provider?: Payment['pr
 }
 
 function paymentError(error: unknown) {
+  const refundDiagnostic = mercadoPagoRefundFailureMessage(error);
+  if (refundDiagnostic) return refundDiagnostic;
   if (error instanceof PaymentsError) {
     if (error.status === 401 || error.status === 403) return 'Tu sesión no tiene permiso para administrar pagos.';
     if (error.status === 400) return 'Revisa las fechas, los filtros o los datos de la solicitud.';
@@ -1046,8 +1048,8 @@ function DuplicateRefund({ orderId, attempt, refresh, disabled }: {
         });
         setMessage(result.status === 'succeeded' ? 'Devolución confirmada.' : 'Devolución pendiente de confirmación.');
         refresh();
-      } catch {
-        setMessage('La devolución requiere verificación. Consulta este mismo cargo antes de actuar.');
+      } catch (failure) {
+        setMessage(mercadoPagoRefundFailureMessage(failure) ?? 'La devolución requiere verificación. Consulta este mismo cargo antes de actuar.');
       } finally { running.current = false; setBusy(false); }
     }}>{busy ? 'Consultando…' : attempt.duplicate_refund_status ? 'Consultar estado' : 'Confirmar devolución'}</button>
     {message && <p role="status">{message}</p>}

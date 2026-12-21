@@ -1,6 +1,8 @@
 import { strict as assert } from 'node:assert';
 import { encryptOAuthSecret, oauthKey, oauthRandom } from '../_shared/payments/mercado-pago/mercado-pago-oauth-crypto.ts';
 import { adminPaymentsHandler } from './index.ts';
+import { HttpError } from '../_shared/http.ts';
+import { submitMercadoPagoSandboxRefund } from '../_shared/payments/mercado-pago/mercado-pago.ts';
 import { executeMercadoPagoRefund, inspectMercadoPagoRefund, reconcileMercadoPagoKnownRefund, type MercadoPagoRefund } from '../_shared/payments/mercado-pago/mercado-pago-refunds.ts';
 
 Deno.test('a partial refund uses the sandbox payment history and reads the same refund on replay', async () => {
@@ -169,5 +171,36 @@ Deno.test('Mercado Pago recovers a late full refund after losing the response', 
       if (value === undefined) Deno.env.delete(name);
       else Deno.env.set(name, value);
     }
+  }
+});
+
+Deno.test('sandbox refund observations distinguish provider rejection from transport while preserving the request identity', async () => {
+  const saved = globalThis.fetch;
+  const requestId = crypto.randomUUID();
+  try {
+    globalThis.fetch = async (input, init) => {
+      const request = new Request(input, init);
+      assert.equal(request.method, 'POST');
+      assert.equal(request.url, 'https://api.mercadopago.com/v1/payments/123456789/refunds');
+      assert.equal(request.headers.get('X-Idempotency-Key'), requestId);
+      assert.deepEqual(await request.json(), { amount: 100 });
+      return Response.json({ error: 'bad_request', message: 'Private buyer example@example.invalid',
+        cause: [{ code: 3024, description: 'Secret buyer description' }, { code: 'untrusted text' }] }, { status: 400 });
+    };
+    await assert.rejects(submitMercadoPagoSandboxRefund('APP_USR-sandbox', '123456789', { amount: 100 }, requestId), (error: unknown) => {
+      assert(error instanceof HttpError);
+      assert.equal(error.code, 'mercadopago_provider_unavailable');
+      assert.deepEqual(error.diagnostic, { providerStatus: 400, providerError: 'bad_request', providerCauseCodes: ['3024'] });
+      return true;
+    });
+    globalThis.fetch = () => { throw new TypeError('private transport details'); };
+    await assert.rejects(submitMercadoPagoSandboxRefund('APP_USR-sandbox', '123456789', { amount: 100 }, requestId), (error: unknown) => {
+      assert(error instanceof HttpError);
+      assert.equal(error.code, 'mercadopago_provider_unavailable');
+      assert.deepEqual(error.diagnostic, { providerStatus: 0, providerError: 'transport_error' });
+      return true;
+    });
+  } finally {
+    globalThis.fetch = saved;
   }
 });

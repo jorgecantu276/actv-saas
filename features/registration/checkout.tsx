@@ -17,14 +17,13 @@ import { SharePublicRace } from '../../shared/ui/share-public-race';
 import layout from '../../shared/ui/public-site.module.css';
 import styles from '../race-discovery/race-journey.module.css';
 import { consentFor } from './registration-contract';
-import { paymentRouteId } from '@/features/payments/actv-payment-paths';
 import {
   clearCheckoutDraft, createParticipant, initialParticipants, editableFields, emailId, normalizedBirthDate, participantInputId,
   restoreCheckoutDraft, saveCheckoutDraft,
   participantName, validateBuyer, validateParticipant, type FieldIssue, type ParticipantForm,
 } from './checkout-fields';
 import { ParticipantEditor } from './participant-editor';
-import { loadReservation, type RecoveryState, type RequestIdentity } from './checkout-recovery';
+import { clearStripeReturn, loadReservation, prepareStripeReturn, orderReturnCredentials, type RecoveryState, type RequestIdentity } from './checkout-recovery';
 import { pollPendingOrder } from './poll-pending-order';
 import { requestTurnstileToken } from '@/shared/auth/turnstile';
 const paymentFallback = () => <p role="status">Preparando el formulario de pago…</p>;
@@ -85,22 +84,27 @@ export default function Checkout({ slug, initialRecovery = false }: { slug: stri
 
   useEffect(() => {
     const url = new URL(window.location.href);
-    if (url.searchParams.has('payment_intent_client_secret')) {
+    const hasStripeParams = ['payment_intent', 'payment_intent_client_secret', 'redirect_status'].some(key => url.searchParams.has(key));
+    const stripeReturned = hasStripeParams || url.searchParams.get('retorno') === 'stripe';
+    if (hasStripeParams) {
+      url.searchParams.set('retorno', 'stripe');
       for (const key of ['payment_intent', 'payment_intent_client_secret', 'redirect_status']) url.searchParams.delete(key);
       window.history.replaceState(window.history.state, '', url);
     }
     const controller = new AbortController();
     async function recover() {
       try {
-        if (url.searchParams.get('pago') === 'retomar' && url.searchParams.has('orden')) {
-          const requestedOrder = paymentRouteId(url.searchParams.get('orden'));
-          const requestedToken = paymentRouteId(new URLSearchParams(url.hash.slice(1)).get('token'));
-          if (!requestedOrder || !requestedToken) throw new Error('Enlace incompleto');
+        const returning = url.searchParams.get('pago') === 'retomar';
+        if (stripeReturned && !returning) throw new Error('Retorno de pago incompleto');
+        if (returning && url.searchParams.has('orden')) {
+          const credentials = orderReturnCredentials(url, slug, () => window.sessionStorage);
+          if (!credentials) throw new Error('Enlace incompleto');
+          const { orderId: requestedOrder, orderToken: requestedToken, fromStripeReturn } = credentials;
           const current = await paymentFunction<OrderStatus>('actv-checkout', {
             action: 'status', orderId: requestedOrder, orderToken: requestedToken,
           }, controller.signal);
           if (controller.signal.aborted) return;
-          if (current.race?.slug !== slug || (current.status === 'pending' && !current.resumeInApp)) {
+          if (current.race?.slug !== slug || (fromStripeReturn && current.provider !== 'stripe') || (current.status === 'pending' && !current.resumeInApp)) {
             throw new Error('Pedido incompatible');
           }
           setOrder({ ...current, orderId: requestedOrder, orderToken: requestedToken });
@@ -112,7 +116,10 @@ export default function Checkout({ slug, initialRecovery = false }: { slug: stri
         catch { stored = { state: 'storage-unavailable' }; }
         if (stored.state !== 'ready') { setRecovery(stored.state); return; }
         const identity = stored.identity;
-        if (!identity) { setRecovery('ready'); return; }
+        if (!identity) {
+          if (returning || stripeReturned) throw new Error('Pedido original no disponible');
+          setRecovery('ready'); return;
+        }
         requestIdentity.current = identity;
         setRequestEventId(identity.eventId);
         setProvider(identity.provider ?? 'stripe');
@@ -124,7 +131,7 @@ export default function Checkout({ slug, initialRecovery = false }: { slug: stri
           if (!controller.signal.aborted) setOrder(current);
         } catch (error) {
           // Keep the same key even if reservation creation has not reached the DB yet.
-          if (!(error instanceof PaymentsError && error.status === 404)) throw error;
+          if (stripeReturned || !(error instanceof PaymentsError && error.status === 404)) throw error;
         }
         if (!controller.signal.aborted) setRecovery('ready');
       } catch {
@@ -364,6 +371,7 @@ export default function Checkout({ slug, initialRecovery = false }: { slug: stri
     if (!order || (order.status !== 'issued' && order.status !== 'closed')) return;
     if (order.status === 'issued') setPriorReceipt(orderStatusPath(order.orderId, order.orderToken));
     clearCheckoutDraft(storageKey);
+    try { clearStripeReturn(window.sessionStorage, slug); } catch { /* Browser storage is unavailable. */ }
     requestIdentity.current = null;
     setRequestEventId(null);
     submittedPayload.current = null;
@@ -371,6 +379,7 @@ export default function Checkout({ slug, initialRecovery = false }: { slug: stri
     const url = new URL(location.href);
     url.searchParams.delete('pago');
     url.searchParams.delete('orden');
+    url.searchParams.delete('retorno');
     url.hash = '';
     window.history.replaceState(window.history.state, '', url);
     discardDraft();
@@ -623,6 +632,17 @@ export default function Checkout({ slug, initialRecovery = false }: { slug: stri
           <button data-actv-command="secondary" type="button" className={styles.outline} onClick={startAnotherRegistration}>Volver a la inscripción</button>
         </>}
         {order.status === 'pending' && (payment ? <StripePayment payment={payment}
+          prepareReturn={() => {
+            if (!orderId || !orderToken) return null;
+            try {
+              const returnUrl = prepareStripeReturn(window.sessionStorage, location.origin, { slug, orderId, orderToken });
+              if (returnUrl) {
+                // Keep the current page resumable if the bank returns here.
+                window.history.replaceState(window.history.state, '', returnUrl + location.hash);
+              }
+              return returnUrl;
+            } catch { return null; }
+          }}
           amount={formattedPrice(order.amount ?? optionsTotal, order.currency ?? 'mxn')}
           verify={message => { setError(message ?? ''); setPayment(undefined); setChecking(true); }} cancel={cancelOrder} />
           : !order.paymentNeedsReview && mercadoPago?.challenge ? <MercadoPagoChallenge {...mercadoPago.challenge} />
