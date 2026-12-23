@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_on": "2026-12-21",
+  "updated_on": "2026-12-23",
   "purpose": "Single current record for discovery decisions, known defects and required acceptance. Dated research is supporting evidence, not a competing task list.",
   "readiness": "NOT_QUALIFIED",
   "capability_inventory_complete": false,
@@ -345,6 +345,18 @@
       "scope": "2026-12-21_red_team_baseline_and_audit_remediation",
       "reference": "Deployed baseline 8ae9a2ffb664c0263e6aece8e06948a595e55f45; candidate verification 50617515055; staging delivery 50830484284; isolated retained PostgreSQL reproduction and composed source candidate codex/actv-audit-remediation. Verify this branch using npm run verify and record the observed deployment receipt before operational acceptance.",
       "supports": "Baseline audit reproduced cancelled-race cash preparation, incorrect retained cash display and unverified historical kit release; middleware routing and frontend availability inconsistencies were traced independently. The remediation candidate adds forward migrations, regression tests, bounded exact QR lookup, finance exception recovery, race and guest recovery, and dedicated staging monitor binding. Native intermediate rehearsal on the revised scan RPC issued 1,500 folios per provider with zero unfunded records and printed p95 exact lookup of 31.53 ms (Stripe phase) and 8.91 ms (Mercado Pago phase). The rehearsal inputs changed before completion; these are intermediate source measurements only. Production target, hardware, actual seller settlement, live MP lifecycle, owner/backup assignment, alert delivery, and formal W6/W7 acceptance remain open. No production changes."
+    },
+    {
+      "id": "E46",
+      "scope": "2026-12-21_exact_source_and_hosted_sandbox",
+      "reference": "PR #28 head 812ee381aa878e1f023ace85fc61fb5f5d6679ac; https://github.com/jorgecantu276/actv-saas/actions/runs/50862057490 attempt 1; https://github.com/jorgecantu276/actv-saas/actions/runs/50863495332; https://github.com/jorgecantu276/actv-saas/actions/runs/50864696891",
+      "supports": "Exact CI passed 98 Node tests, 60 Edge tests and 40 full-stack phases; 1,500 unique funded folios per provider simulation with zero unfunded registrations. Staging deployment observed 113 migration ledger entries and 11 functions. Actual standard Stripe and MP sandbox captures each issued three folios against MXN300 and recovered original receipts; MP fee MXN45. Stripe 3DS remained action-required and the original intent was closed without capture or folio. MP scoped refund returned HTTP400 cause 2084; original durable refund remained under review. The operational probe was degraded. Physical and production qualification remain open."
+    },
+    {
+      "id": "E47",
+      "scope": "2026-12-23_read_only_staging_rebaseline",
+      "reference": "https://staging.actv.mx/api/version; Hostinger build 01a299c1-3685-7d2b-a6b3-dddbc1c890a9; Supabase ACTV-Staging fwbvbppwixzbearrlsza; https://github.com/jorgecantu276/actv-saas/actions/runs/51422110430; read-only CLI and independent health observations by Codex",
+      "supports": "Observed running SHA 812ee381aa878e1f023ace85fc61fb5f5d6679ac, 113 migration rows, 11 active functions, sales paused, zero live events/orders. Stripe and MP reconciliation workers completed healthy steps at 19:46 UTC; both and the health sampler were scheduled each minute. No approved evidence retention duration and cleanup was disabled. Independent probe still degraded: 11 overdue provider orders and MP attempts, 10 unmatched MP lookups, three review orders, six expired orders without provider reference, captured-without-eligible-folios, fee and refund attention. The probe cannot establish provider settlement or authorize resolution. No staging data mutations."
     }
   ],
   "benchmark_method": {
@@ -1447,17 +1459,17 @@
     "scope": "Audit remediation on protected main 8ae9a2f. Forward cash, kit, finance recovery, event pagination, lifecycle and guest assistance contracts; middleware, UI recovery and dependency maintenance. Exact-source integrated verification and hosted staging observations determine the candidate evidence. Production remains unqualified."
   },
   "latest_hosted_observation": {
-    "source_sha": "f30cf94da5f3e88e8d9387122f61ee568f5fe822",
+    "source_sha": "812ee381aa878e1f023ace85fc61fb5f5d6679ac",
     "environment": "ACTV-Staging sandbox",
-    "observed_at": "2026-12-20T06:42:02Z",
+    "observed_at": "2026-12-23T19:46:01Z",
     "project_ref": "fwbvbppwixzbearrlsza",
     "origin": "https://staging.actv.mx",
-    "ci_run": "https://github.com/jorgecantu276/actv-saas/actions/runs/50589222139",
-    "hosting_build": "01a2921c-2d79-7558-8579-723e764d8da0",
-    "migrations_observed": 100,
+    "ci_run": "https://github.com/jorgecantu276/actv-saas/actions/runs/50862057490",
+    "hosting_build": "01a299c1-3685-7d2b-a6b3-dddbc1c890a9",
+    "migrations_observed": 113,
     "evidence": [
-      "E36",
-      "E37"
+      "E46",
+      "E47"
     ],
     "sales_paused": true,
     "production_qualified": false,
