@@ -1,4 +1,4 @@
-import { normalizeCalendarText, parsePublishedHtml, previousHeading, publishedText } from './editorial-dom';
+import { normalizeCalendarText, parsePublishedHtml, previousHeadingText, publishedText } from './editorial-dom';
 import { connection } from 'next/server';
 import { wordpressPaths, wordpressSite } from './wordpress-content';
 import snapshot from './legacy-calendar-2026.json';
@@ -23,7 +23,7 @@ export async function loadPublishedCalendar() {
     const document = parsePublishedHtml(page.content.rendered);
     normalizeCalendarText(document);
     const accordion = document.querySelector('.elementor-widget-n-accordion');
-    const title = publishedText(previousHeading(accordion)).trim()
+    const title = previousHeadingText(accordion).trim()
       || publishedText(document.querySelectorAll('h2').find(heading => publishedText(heading).includes('Calendario'))).trim();
     const normalize = (text: string) => text.trim().replace(/\s+/g, ' ');
     const months = (accordion?.querySelectorAll('details.e-n-accordion-item') ?? []).map(month => {

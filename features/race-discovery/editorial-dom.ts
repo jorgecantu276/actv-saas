@@ -21,10 +21,10 @@ export function publishedTextIn(container: HTMLElement, selector: string) {
   return container.querySelectorAll(selector).map(publishedText).join('');
 }
 
-export function previousHeading(element: HTMLElement | null) {
+export function previousHeadingText(element: HTMLElement | null) {
   let previous = element?.previousElementSibling;
   while (previous && !previous.matches('.elementor-widget-heading')) previous = previous.previousElementSibling;
-  return previous?.querySelector('h2') ?? null;
+  return previous ? publishedTextIn(previous, 'h2') : '';
 }
 
 /** The legacy calendar represents emojis as images and information as lines. */
