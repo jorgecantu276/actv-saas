@@ -21,10 +21,10 @@
     "@stripe/react-stripe-js": "^7.1.0",
     "@stripe/stripe-js": "^10.5.1",
     "@supabase/supabase-js": "^2.121.0",
-    "cheerio": "^1.2.0",
     "clsx": "^2.1.1",
     "lucide-react": "^1.8.0",
     "next": "16.5.3",
+    "node-html-parser": "9.0.23",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-qr-code": "^2.0.18",
@@ -46,8 +46,5 @@
     "supabase": "3.7.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^5"
-  },
-  "overrides": {
-    "css-what": "8.1.0"
   }
 }
