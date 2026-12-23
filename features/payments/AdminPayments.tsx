@@ -129,6 +129,12 @@ const refundStates: Record<string, string> = {
   needs_response: 'Requiere respuesta', under_review: 'En revisión', won: 'Ganado', lost: 'Perdido',
   paid: 'Pagado', in_transit: 'En tránsito',
 };
+const mercadoPagoLookupMessages: Record<string, string> = {
+  mercadopago_multiple_payments: 'La búsqueda encontró más de un pago para el mismo intento.',
+  mercadopago_search_invalid: 'La búsqueda devolvió información incompleta o contradictoria.',
+  mercadopago_attempt_date_invalid: 'No se pudo establecer la fecha del intento original.',
+  mercadopago_payment_not_found: 'La búsqueda no encontró coincidencias.',
+};
 const funding: Record<string, string> = { credit: 'Crédito', debit: 'Débito', prepaid: 'Prepago' };
 const countries = new Intl.DisplayNames('es-MX', { type: 'region' });
 const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Matamoros', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -1143,7 +1149,7 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh, stale 
             {!!attempt.submission_cause_codes?.length && <> Causas <code>{attempt.submission_cause_codes.join(', ')}</code>.</>}
           </small>}
           {attempt.last_lookup_error && attempt.submission_outcome !== 'card_input_rejected' && <small>
-            La consulta posterior presentó un error. Conserva la referencia del intento hasta verificar su resultado.
+            {mercadoPagoLookupMessages[attempt.last_lookup_error] ?? 'La consulta posterior presentó un error.'} Conserva la referencia del intento hasta verificar su resultado.
           </small>}
           {attempt.retry_after && <small>Se vuelve a consultar a partir del {formatDate(attempt.retry_after)}</small>}
           {payment.state === 'pending' && !attempt.payment_id && attempt.submission_http_status === 400 &&

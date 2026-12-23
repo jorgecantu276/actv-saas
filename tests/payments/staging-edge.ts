@@ -124,7 +124,7 @@ globalThis.fetch = async (input, init) => {
     }
     if (url.pathname === '/v1/payments/search') {
       assert.equal(url.searchParams.get('external_reference'), mpAttempt);
-      return Response.json({ results: [{ id: mpPaymentId }] });
+      return Response.json({ paging: { total: 1, offset: 0, limit: 2 }, results: [{ id: mpPaymentId }] });
     }
     if (url.pathname === '/v1/chargebacks/' + mpCase) {
       assert.equal(request.headers.get('x-caller-id'), String(mpCollector));
@@ -329,7 +329,8 @@ async function verifyMercadoPagoPayment() {
   const diagnostics = (await db.query(`select id,state,submission_outcome,submission_http_status,submission_provider_error,
     submission_cause_codes,submission_observed_at from actv_payments.mercadopago_attempts
     where id=any($1::uuid[])`, [[rejectedAttempt,mpAttempt]])).rows;
-  const definite=diagnostics.find(row=>row.id===rejectedAttempt), uncertain=diagnostics.find(row=>row.id===mpAttempt);
+  const definite=diagnostics.find((row: { id:string })=>row.id===rejectedAttempt);
+  const uncertain=diagnostics.find((row: { id:string })=>row.id===mpAttempt);
   assert(definite?.submission_observed_at && uncertain?.submission_observed_at);
   assert.equal(definite.state,'rejected'); assert.equal(definite.submission_outcome,'card_input_rejected');
   assert.equal(definite.submission_http_status,400); assert.deepEqual(definite.submission_cause_codes,['2062']);

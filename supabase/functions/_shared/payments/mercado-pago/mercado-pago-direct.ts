@@ -6,6 +6,7 @@ import { connectedMercadoPago } from './mercado-pago-oauth.ts';
 type DirectOrder = Order & { mercadopago_direct: true };
 type Attempt = {
   id: string;
+  created_at: string;
   payment_id: string | null;
   notice_payment_id: string | null;
   notice_version: number;
@@ -90,12 +91,26 @@ async function syncAttempt(order: DirectOrder, attempt: Attempt) {
   const config = await settings(undefined, order);
   let paymentId = attempt.payment_id ?? attempt.notice_payment_id ?? undefined;
   if (!paymentId) {
+    const created = Date.parse(attempt.created_at);
+    if (!Number.isFinite(created) || created > Date.now()) {
+      throw new HttpError(409, 'mercadopago_attempt_date_invalid');
+    }
+    // Recover the original attempt even when the incident has been open for
+    // longer than 30 days. Include the preceding day for provider clock skew.
     const query = new URLSearchParams({ external_reference: attempt.id, limit: '2', range: 'date_created',
-      begin_date: 'NOW-30DAYS', end_date: 'NOW' });
+      begin_date: new Date(created - 86_400_000).toISOString(), end_date: 'NOW' });
     const search = await requestMercadoPago(config.accessToken, `/v1/payments/search?${query}`);
-    const results = Array.isArray(search.results) ? search.results : [];
-    if (results.length > 1) throw new HttpError(409, 'mercadopago_multiple_payments');
+    const results = search.results;
+    const paging = search.paging as Record<string, unknown> | undefined;
+    const total = paging?.total;
+    if (!Array.isArray(results) || typeof total !== 'number' || !Number.isSafeInteger(total) || total < 0 || paging?.offset !== 0) {
+      throw new HttpError(503, 'mercadopago_search_invalid');
+    }
+    if (results.length > 1 || total > 1) throw new HttpError(409, 'mercadopago_multiple_payments');
     paymentId = providerId(results[0]?.id) ?? undefined;
+    if (results.length !== total || (total === 1 && !paymentId)) {
+      throw new HttpError(503, 'mercadopago_search_invalid');
+    }
   }
   if (!paymentId) return { order, challenge: undefined, unmatched: true };
   const payment = await getMercadoPagoPayment(config.accessToken, paymentId);

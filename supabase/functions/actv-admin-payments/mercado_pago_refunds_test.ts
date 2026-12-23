@@ -25,8 +25,12 @@ Deno.test('a partial refund uses the sandbox payment history and reads the same 
     requested_at: new Date().toISOString(), status: 'requested', provider_refund_id: null,
   };
   const refund = { id: 99188811, payment_id: 11188811, amount: 100, status: 'approved', date_created: new Date().toISOString() };
+  const next = { ...row, id: crypto.randomUUID(), known_refunds: { [String(refund.id)]: 10000 } };
+  const nextRefund = { ...refund, id: 99188812 };
+  let active = row;
   let posts = 0;
   let dispatchAllowed = true;
+  let refundedOverride: number | undefined;
   try {
     for (const [name, value] of Object.entries(env)) Deno.env.set(name, value);
     globalThis.fetch = async (input, init) => {
@@ -37,26 +41,27 @@ Deno.test('a partial refund uses the sandbox payment history and reads the same 
         return Response.json({...row, status:'pending', provider_refund_id:String(refund.id)});
       }
       if (path.endsWith('/actv_claim_mp_refund_dispatch')) {
-        assert.deepEqual(await request.json(),{p_request:row.id,p_attempt:row.attempt_id});
+        assert.deepEqual(await request.json(),{p_request:active.id,p_attempt:active.attempt_id});
         return Response.json(dispatchAllowed);
       }
       if (path.endsWith('/actv_record_mp_scoped_refund')) {
         const args = await request.json();
-        assert.equal(args.p_refund, String(refund.id));
+        assert.equal(args.p_refund, String(active.id === row.id ? refund.id : nextRefund.id));
         return Response.json({ refund: args.p_refund, status: args.p_status });
       }
       if (path === '/v1/payments/' + row.payment_id) return Response.json({
         id: row.payment_id, collector_id: row.collector, external_reference: attempt, currency_id: 'MXN',
-        transaction_amount: 200, transaction_amount_refunded: posts ? 100 : 0, captured: true,
-        live_mode: false, payment_type_id: 'credit_card', status: 'approved', status_detail: 'accredited',
-        refunds: posts ? [refund] : [],
+        transaction_amount: 200, transaction_amount_refunded: refundedOverride ?? posts * 100, captured: true,
+        live_mode: false, payment_type_id: 'credit_card', status: posts === 2 ? 'refunded' : 'approved',
+        status_detail: posts === 2 ? 'refunded' : posts === 1 ? 'partially_refunded' : 'accredited',
+        refunds: [refund, nextRefund].slice(0, posts),
       });
       assert.equal(path, '/v1/payments/' + row.payment_id + '/refunds');
       assert.equal(request.method, 'POST');
-      assert.equal(request.headers.get('x-idempotency-key'), row.id);
+      assert.equal(request.headers.get('x-idempotency-key'), active.id);
       assert.deepEqual(await request.json(), { amount: 100 });
       posts++;
-      return Response.json(refund);
+      return Response.json(active.id === row.id ? refund : nextRefund);
     };
     assert.deepEqual((await inspectMercadoPagoRefund({...row,mp_dispatch_claimed_at:null})).matches,[]);
     assert.equal((await inspectMercadoPagoRefund({...row,mp_dispatch_claimed_at:null})).definitelyUnsubmitted,true);
@@ -74,6 +79,21 @@ Deno.test('a partial refund uses the sandbox payment history and reads the same 
     assert.deepEqual(await executeMercadoPagoRefund(row, String(refund.id)), first);
     assert.deepEqual(await reconcileMercadoPagoKnownRefund(),{failed:false});
     assert.equal(posts, 1);
+
+    // A further participant refund can only be sent after matching every
+    // prior refund and the cumulative refunded amount to the original payment.
+    active = next;
+    await assert.rejects(executeMercadoPagoRefund({...next, known_refunds: {}}), /refund_needs_reconciliation/);
+    await assert.rejects(executeMercadoPagoRefund({...next, known_refunds: {[String(refund.id)]: 9999}}), /refund_needs_reconciliation/);
+    refundedOverride = 101;
+    await assert.rejects(executeMercadoPagoRefund(next), /refund_needs_reconciliation/);
+    refundedOverride = undefined;
+    await assert.rejects(executeMercadoPagoRefund({...next, amount: 10001}), /refund_needs_reconciliation/);
+    assert.equal(posts, 1);
+    assert.deepEqual(await executeMercadoPagoRefund(next), { refund: String(nextRefund.id), status: 'succeeded' });
+    assert.deepEqual(await executeMercadoPagoRefund({...next, provider_refund_id: String(nextRefund.id)}),
+      { refund: String(nextRefund.id), status: 'succeeded' });
+    assert.equal(posts, 2);
   } finally {
     globalThis.fetch = nativeFetch;
     for (const [name, value] of saved) {
