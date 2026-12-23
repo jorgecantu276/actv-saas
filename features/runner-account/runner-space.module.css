@@ -53,6 +53,10 @@
 .runnerEmail { margin-top: .65rem; color: var(--actv-night-muted); font-size: .9rem; overflow-wrap: anywhere; }
 .runnerRecords { min-width: 0; }
 .runnerRecords section[id] { scroll-margin-block-start: var(--actv-page-inset); }
+.tabPanel { min-width: 0; }
+.tabPanel[hidden] { display: none; }
+.tabPanel > :is(.historyPanel, .passportSection) { margin-block-start: 0; }
+.tabPanel:focus-visible { outline: 2px solid var(--actv-ink); outline-offset: 4px; }
 
 .passportSection { margin-top: var(--actv-section-gap); }
 .passportHeading { padding-bottom: .75rem; border-bottom: 2px solid var(--actv-ink); }
@@ -286,7 +290,7 @@
 .runnerEmail { color: #dfdfdf; }
 .site .runnerBanner .sectionNav { width: min(var(--actv-wide), 100% - 2 * var(--actv-gutter)); margin: 0 auto; border-block-start: 1px solid #ffffff45; border-block-end: 0; padding-block-end: .35rem; --actv-nav-ink: white; --actv-nav-hover: #ffffff18; }
 .runnerBanner .sectionNav a { color: white; padding-inline: .15rem; }
-.runnerBanner .sectionNav a[aria-current] { color: var(--actv-highlight); }
+.runnerBanner .sectionNav a[aria-selected="true"] { color: var(--actv-highlight); }
 .runnerBanner .sectionNav a:focus-visible { outline-color: var(--actv-highlight); }
 .runnerRecords { padding-block: clamp(1.35rem, 3.4vw, 3rem) var(--actv-public-section-space); }
 .runnerRecords section[id] { scroll-margin-block-start: calc(var(--actv-compact-masthead, 0px) + 1rem); }
@@ -325,7 +329,7 @@
 .recoveryHelp p a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; font-weight: 650; }
 .folioActions { display: grid; justify-items: stretch; min-width: 0; gap: .15rem; }
 .folioActions .textButton { align-items: center; justify-content: center; text-align: center; line-height: 1.25; }
-.site .runnerBanner .sectionNav a[aria-current] { color: var(--actv-highlight); }
+.site .runnerBanner .sectionNav a[aria-selected="true"] { color: var(--actv-highlight); }
 
 /* Keep primary folios visible while the history overview follows the same grid. */
 .runnerRecords .help p a { display: inline; min-height: 0; padding: 0; color: var(--ink); }
@@ -499,7 +503,6 @@
 .runnerBanner .identityActions { margin-top: .25rem; }
 .runnerBanner .sectionNav { padding-block: .35rem; }
 .runnerBanner[id="perfil"] { scroll-margin-block-start: var(--actv-compact-masthead,0px); }
-.socialLayout { display: grid; grid-template-columns: minmax(0,1.14fr) minmax(0,.86fr); align-items: start; gap: clamp(1rem,2vw,1.65rem); }
 .socialMain { min-width: 0; display: grid; gap: 1rem; }
 .socialMain .activityOverview { margin: 0; }
 .activityHeader h2 + p { margin-block: .45rem 0; }
@@ -512,11 +515,6 @@
 .nextRaceCard h2 { color: white; font: 800 italic clamp(1.85rem,4vw,3rem)/.92 var(--actv-editorial-display); text-transform: uppercase; overflow-wrap: anywhere; }
 .nextRaceCard span { display: block; margin-top: .6rem; font-size: .85rem; color: #eee; }
 .nextRaceCard a { display: inline-flex; gap: .35rem; align-items: center; padding: .6rem .8rem; border: 1px solid #fff; border-radius: 4px; min-height: 44px; background: white; color: #202022; font-weight: 750; font-size: .85rem; }
-.privateHeading { margin-block: clamp(2rem,5vw,4rem) 1rem; border-bottom: 2px solid #202022; padding-block-end: .8rem; }
-.privateHeading h2 { font: 800 italic clamp(2rem,4vw,3.2rem)/.9 var(--actv-editorial-display); text-transform: uppercase; }
-.privateHeading p { color: #555; margin-top: .5rem; font-size: .87rem; }
-.privateHeading + * { margin-block-start: 0; }
-@media (max-width: 850px) { .socialLayout { grid-template-columns: minmax(0,1fr); } }
 @media (max-width: 560px) {
   .runnerBanner .runnerTitle { font-size: clamp(2.2rem,9vw,3rem); }
   .runnerBanner .profileName { padding-top: 1.8rem; }
@@ -552,13 +550,6 @@
 
 .officialResults { display: inline-flex; gap: .35rem; align-items: center; font-size: .85rem; font-weight: 750; min-height: 44px; margin-top: .6rem; color: #202022; }
 
-@media (max-width: 350px) {
-  .socialLayout { row-gap: 3rem; }
-  .socialLayout [id="comunidad"] { scroll-margin-block-start: calc(var(--actv-compact-masthead, 0px) + .25rem); }
-}
-
-/* Social activity leads the signed-in experience; folios keep their private paths. */
-.socialLayout { grid-template-columns: minmax(0,1.2fr) minmax(0,.8fr); align-items: start; }
 .socialMain .activityOverview { border-radius: 4px; }
 .yearActivity { display: grid; gap: .8rem; padding: 1rem 0; border-block: 1px solid #dedee0; margin-block: 1rem; }
 .yearActivity > div { display: flex; align-items: baseline; gap: .45rem; }
@@ -570,9 +561,6 @@
 .chartTrack i { display: block; width: 100%; background: #28282a; border-radius: 3px; transform-origin: bottom; }
 .yearActivity small { font-size: .7rem; color: #48484a; text-transform: uppercase; }
 .mobileDock { display: none; }
-@media(max-width: 850px) {
-  .socialLayout { grid-template-columns: minmax(0,1fr); }
-}
 @media(max-width: 600px) {
   .mobileDock { position: sticky; bottom: 0; z-index: 20; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); background: #fff; border-block: 1px solid #dedee0; padding: .3rem var(--actv-gutter) calc(.3rem + env(safe-area-inset-bottom)); }
   .mobileDock a { display: grid; place-items: center; align-content: center; gap: .25rem; min-height: 50px; color: #555; font-size: .72rem; font-weight: 650; border-radius: 4px; }

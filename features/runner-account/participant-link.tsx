@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/shared/supabase/client';
 import ParticipantLinking from '@/features/registration/ParticipantLinking';
 import styles from './runner-space.module.css';
+import { runnerNavigationEvent } from './runner-sections';
 
 type Inventory = {
   total: number; incoming_total: number;
@@ -20,11 +21,13 @@ export default function ParticipantLinkRedeemer({ onLinked }: { onLinked?: () =>
   const fragmentToken = useRef<string | null>(null);
   useEffect(() => {
     let active = true;
-    function readInvitation() {
+    function readInvitation(resume = false) {
       const fragment = new URLSearchParams(window.location.hash.slice(1));
-      const value = fragment.get('vincular') ?? fragmentToken.current;
-      if (value && /^[a-f0-9]{64}$/.test(value)) {
-        fragmentToken.current = value;
+      const fromUrl = fragment.has('vincular');
+      const value = fromUrl ? fragment.get('vincular') ?? '' : resume ? fragmentToken.current : null;
+      if (value === null) return;
+      fragmentToken.current = value;
+      if (/^[a-f0-9]{64}$/.test(value)) {
         queueMicrotask(() => {
           if (active && fragmentToken.current === value) {
             setToken(value);
@@ -32,24 +35,29 @@ export default function ParticipantLinkRedeemer({ onLinked }: { onLinked?: () =>
             setMessage('');
           }
         });
-      } else if (fragment.has('vincular')) {
+      } else {
         queueMicrotask(() => {
-          if (active) {
+          if (active && fragmentToken.current === value) {
+            setToken('');
             setAccepted(false);
             setMessage('El enlace de invitación está incompleto. Solicita uno nuevo a quien compró tu folio.');
           }
         });
       }
-      if (fragment.has('vincular')) {
-        fragment.delete('vincular');
-        history.replaceState(history.state, '', window.location.pathname + window.location.search + (fragment.size ? '#' + fragment.toString() : ''));
+      if (fromUrl) {
+        history.replaceState(history.state, '', window.location.pathname + window.location.search + '#invitaciones');
+        window.dispatchEvent(new Event(runnerNavigationEvent));
       }
     }
-    readInvitation();
-    window.addEventListener('hashchange', readInvitation);
+    // React may replay this setup after the private hash has already been
+    // scrubbed. Preserve the invitation in memory, but never reset its form
+    // just because the user navigates to another tab.
+    readInvitation(true);
+    const onHashChange = () => readInvitation();
+    window.addEventListener('hashchange', onHashChange);
     return () => {
       active = false;
-      window.removeEventListener('hashchange', readInvitation);
+      window.removeEventListener('hashchange', onHashChange);
     };
   }, []);
   if (!token) return message ? <p role={accepted ? 'status' : 'alert'} className={accepted ? styles.loading : styles.error}>{message}</p> : null;
