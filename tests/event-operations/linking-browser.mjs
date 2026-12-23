@@ -131,6 +131,13 @@ export async function verifyLinkingBrowser({ managerPage, browser, appOrigin, ap
     await expectPanel(...destinations[6]);
     check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     if (desktopViewport) await page.setViewportSize(desktopViewport);
+    await page.goto(appOrigin + '/mi-actv?pedidos=1#comunidad', { waitUntil: 'domcontentloaded', timeout: 90000 });
+    await page.getByRole('tabpanel', { name: 'Comunidad', exact: true }).waitFor();
+    const footerHeader = await page.locator('#perfil').elementHandle();
+    await page.getByRole('link', { name: 'Mis pedidos y folios', exact: true }).click();
+    await page.getByRole('tabpanel', { name: 'Pedidos en línea', exact: true }).waitFor();
+    check(new URL(page.url()).hash === '#pedidos');
+    check(await footerHeader.evaluate(element => element === document.getElementById('perfil')));
     await page.goto(appOrigin + '/mi-actv?pedidos=1&asistencia=1#recuperar-pedido', { waitUntil: 'domcontentloaded', timeout: 90000 });
     await page.getByRole('tabpanel', { name: 'Pedidos en línea', exact: true }).getByRole('heading', { name: 'Mis pedidos en línea', exact: true }).waitFor();
     check(await page.locator('#recuperar-pedido').getAttribute('open') !== null);

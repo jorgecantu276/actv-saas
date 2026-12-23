@@ -101,6 +101,13 @@ function subscribeToSection(update: () => void) {
   };
 }
 
+function navigateRunnerHash(hash: string) {
+  if (window.location.hash !== hash) {
+    window.history.pushState(window.history.state, '', hash);
+    window.dispatchEvent(new Event(runnerNavigationEvent));
+  }
+}
+
 function RunnerTabPanel({ section, current, children }: { section: RunnerSection; current: RunnerSection; children: ReactNode }) {
   return <div role="tabpanel" id={'runner-panel-' + section} aria-labelledby={'runner-tab-' + section}
     hidden={current !== section} tabIndex={0} className={styles.tabPanel}>{children}</div>;
@@ -189,12 +196,27 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
     if (tab.right > viewport.right) nav.scrollLeft += tab.right - viewport.right;
   }, [currentSection]);
 
-  function navigate(hash: string) {
-    if (window.location.hash !== hash) {
-      window.history.pushState(window.history.state, '', hash);
-      window.dispatchEvent(new Event(runnerNavigationEvent));
-    }
-  }
+  useEffect(() => {
+    // The persistent public footer can link to a section on this same route.
+    // Handle only that exact hash transition; other links use Next normally.
+    const followSamePageTab = (event: globalThis.MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (!(event.target instanceof Element)) return;
+      const anchor = event.target.closest<HTMLAnchorElement>('a[href]');
+      if (!anchor || anchor.closest('[data-runner-history]') || anchor.hasAttribute('download') ||
+        (anchor.target && anchor.target !== '_self')) return;
+      const url = new URL(anchor.href);
+      if (url.origin !== window.location.origin || url.pathname !== window.location.pathname || url.search !== window.location.search) return;
+      const destination = runnerSections.find(item => '#' + item.id === url.hash);
+      if (!destination) return;
+      event.preventDefault();
+      navigateRunnerHash(url.hash);
+      document.getElementById('runner-tab-' + destination.id)?.focus({ preventScroll: true });
+      tabList.current?.scrollIntoView({ block: 'nearest' });
+    };
+    document.addEventListener('click', followSamePageTab, true);
+    return () => document.removeEventListener('click', followSamePageTab, true);
+  }, []);
 
   function followSection(event: MouseEvent<HTMLDivElement>) {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -204,7 +226,7 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
     const isTab = runnerSections.some(item => '#' + item.id === hash);
     if (!isTab && !hash.startsWith('#logro-') && hash !== '#recuperar-pedido') return;
     event.preventDefault();
-    navigate(hash);
+    navigateRunnerHash(hash);
     if (isTab && !tabList.current?.contains(anchor)) {
       const nextTab = document.getElementById('runner-tab-' + runnerSectionFromHash(hash, recoverOrders));
       nextTab?.focus({ preventScroll: true });
@@ -220,7 +242,7 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
     if (next === null) return;
     event.preventDefault();
     const id = runnerSections[next].id;
-    navigate('#' + id);
+    navigateRunnerHash('#' + id);
     document.getElementById('runner-tab-' + id)?.focus({ preventScroll: true });
   }
   const registrations = dashboard?.registrations ?? [];
@@ -249,7 +271,7 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
     </ul>;
   }
 
-  return <div className={styles.history} onClick={followSection}>
+  return <div className={styles.history} data-runner-history onClick={followSection}>
     <header className={styles.runnerBanner} id="perfil">
       <div className={styles.runnerCover} aria-hidden="true"><Image src={runnerCovers[coverTheme].photo.src} alt="" fill sizes="100vw" priority /></div>
       <div className={styles.runnerBannerCopy}>
