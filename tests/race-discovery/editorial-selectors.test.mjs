@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { HTMLElement } from 'node-html-parser';
 import sanitizeHtml from 'sanitize-html';
-import { normalizeCalendarText, parsePublishedHtml, previousHeading, publishedText } from '../../features/race-discovery/editorial-dom.ts';
+import { normalizeCalendarText, parsePublishedHtml, previousHeadingText, publishedText } from '../../features/race-discovery/editorial-dom.ts';
 
 const { entries } = JSON.parse(readFileSync(new URL('../../features/race-discovery/legacy-editorial-snapshot.json', import.meta.url), 'utf8'));
 
@@ -26,7 +26,7 @@ test('existing ACTV archive and About selectors retain galleries, photos, and qu
 });
 
 test('fixed Elementor calendar selectors traverse month, race, poster and text', () => {
-  const document = parsePublishedHtml('<div class="elementor-widget-heading"><h2>Calendario</h2></div>'
+  const document = parsePublishedHtml('<div class="elementor-widget-heading"><h2>Calendario </h2><h2>ACTV</h2></div>'
     + '<div>Interleaved content</div>'
     + '<div class="elementor-widget-n-accordion"><details class="e-n-accordion-item"><summary>Enero</summary>'
     + '<section><div class="elementor-widget-heading"><h2>Primer Reto</h2></div>'
@@ -35,7 +35,7 @@ test('fixed Elementor calendar selectors traverse month, race, poster and text',
     + '</details></div>');
   normalizeCalendarText(document);
   const accordion = document.querySelector('.elementor-widget-n-accordion');
-  assert.equal(publishedText(previousHeading(accordion)), 'Calendario');
+  assert.equal(previousHeadingText(accordion), 'Calendario ACTV');
   const month = accordion.querySelector('details.e-n-accordion-item');
   assert.equal(publishedText(month.querySelector('summary')), 'Enero');
   const race = month.querySelector('.elementor-widget-heading h2');
