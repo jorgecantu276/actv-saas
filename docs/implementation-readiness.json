@@ -357,6 +357,12 @@
       "scope": "2026-12-23_read_only_staging_rebaseline",
       "reference": "https://staging.actv.mx/api/version; Hostinger build 01a299c1-3685-7d2b-a6b3-dddbc1c890a9; Supabase ACTV-Staging fwbvbppwixzbearrlsza; https://github.com/jorgecantu276/actv-saas/actions/runs/51422110430; read-only CLI and independent health observations by Codex",
       "supports": "Observed running SHA 812ee381aa878e1f023ace85fc61fb5f5d6679ac, 113 migration rows, 11 active functions, sales paused, zero live events/orders. Stripe and MP reconciliation workers completed healthy steps at 19:46 UTC; both and the health sampler were scheduled each minute. No approved evidence retention duration and cleanup was disabled. Independent probe still degraded: 11 overdue provider orders and MP attempts, 10 unmatched MP lookups, three review orders, six expired orders without provider reference, captured-without-eligible-folios, fee and refund attention. The probe cannot establish provider settlement or authorize resolution. No staging data mutations."
+    },
+    {
+      "id": "E48",
+      "scope": "2026-12-23_local_recovery_and_independent_source_review",
+      "reference": "Recovered composed candidate 7a2da5743dde35ffd55a4bfcbe25123648cf82d4; intermediate local verification of 635c7cd with recovered mobile patch before final reviewed image sizes and browser assertions; PR #28 for exact-source CI and hosted receipts.",
+      "supports": "Local npm check and build passed (100 Node unit tests; 60 Edge tests; zero npm audit vulnerabilities). Loopback public, runner and staff route checks at 320, 390, 768 and 1440 pixels found no horizontal overflow; landing race/folio actions and product and subscription disclosures worked at those widths. Replacement CTS 5K Norteño Run archive photo decoded successfully. Independent source review found no release-blocking regression, confirmed current legacy calendar/406-photo gallery parser parity, identified oversized mobile thumbnail requests (corrected), and noted Mercado Pago payment-search history is provider-limited to 12 months. Older unmatched attempts require manual reconciliation. This is intermediate local evidence; exact committed CI, hosted provider behavior and operational acceptance remain to be observed."
     }
   ],
   "benchmark_method": {
@@ -667,7 +673,8 @@
             "E25",
             "E27",
             "E28",
-            "E30"
+            "E30",
+            "E48"
           ],
           "remaining_validation": "Local SQL actual three-person Stripe-style synthetic contract now verifies partial refund/dispute replay, attendance, capacity, amounts and requested fee behavior. Hosted provider and actual fee reconciliation remain."
         },
@@ -682,9 +689,10 @@
             "E25",
             "E26",
             "E27",
-            "E28"
+            "E28",
+            "E48"
           ],
-          "remaining_validation": "Three historical review orders have fully mapped settled partial refunds; three have unresolved dispute or unmatched reversal facts. Verify provider evidence and owner-approved remedy for these and aged MP lookup obligations. Preserve original ledger and attendance; new synthetic MP full refund and cash close passed."
+          "remaining_validation": "Three historical review orders have fully mapped settled partial refunds; three have unresolved dispute or unmatched reversal facts. Verify provider evidence and owner-approved remedy for these and aged MP lookup obligations, including manual reconciliation outside the provider search-history window. Preserve original ledger and attendance; new synthetic MP full refund and cash close passed."
         }
       ],
       "closure_evidence": []
@@ -967,7 +975,8 @@
             "E26",
             "E27",
             "E28",
-            "E29"
+            "E29",
+            "E48"
           ],
           "remaining_validation": "Local release probe now covers 12 core routes. Confirm actual distinct retained WordPress origin, DNS/proxy, final destinations and outages."
         }
@@ -1025,7 +1034,8 @@
             "E28",
             "E29",
             "E30",
-            "E31"
+            "E31",
+            "E48"
           ],
           "remaining_validation": "Full local Supabase clean/adoption, RLS/role and 99-assertion browser suite plus navigation passed. Exact committed/hosted candidate acceptance and representative retained-data migration remain."
         }
@@ -1082,7 +1092,8 @@
             "E28",
             "E29",
             "E30",
-            "E31"
+            "E31",
+            "E48"
           ],
           "remaining_validation": "Actual local browser both provider reconnect/edition isolation, original order recovery, organizer draft and runner invitation passed; hosted Stripe capture, provider reconciliation, partial hosted refunds, physical terminal and hosted SMTP remain."
         }
