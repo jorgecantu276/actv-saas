@@ -64,6 +64,9 @@ export default function PublicHome() {
   const featuredPaths = new Set(featuredStories.map(story => story.path));
   const moreStories = [...otherRaceStories.filter(story => !featuredPaths.has(story.path)), ...additionalRaceArticles]
     .sort((first, second) => second.date.localeCompare(first.date));
+  const products = <ul aria-label="Productos y servicios de ACTV">
+    {eventProducts.map(product => <li key={product.file}>{product.title}</li>)}
+  </ul>;
   return (
     <PublicSite editorial compact active="/inicio">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({
@@ -77,7 +80,7 @@ export default function PublicHome() {
         <div className={layout.wrap + ' ' + styles.scheduleLayout}>
           <div className={styles.scheduleIntro} data-editorial-enter>
             <h2 id="home-schedule" tabIndex={-1}>Tu próxima carrera</h2>
-            <p>Las carreras de la comunidad en Matamoros y sus alrededores.</p>
+            <p>Próximas fechas en Matamoros y sus alrededores.</p>
             <Link href="/carreras#calendario-comunitario" className={styles.inlineAction}>
               Calendario completo <ArrowRight size={17} aria-hidden="true" />
             </Link>
@@ -90,8 +93,8 @@ export default function PublicHome() {
 
       <section className={styles.passportPromo} aria-labelledby="passport-promo-title" data-editorial-reveal>
         <div className={layout.wrap + ' ' + styles.passportPromoInner} data-editorial-enter-children>
-          <div><p className={styles.campaignLocation}>Mi ACTV · Comunidad de corredores</p><h2 id="passport-promo-title">Tus metas.<br />Tu historia.</h2>
-            <p>Reúne tus asistencias confirmadas, sigue a otros corredores y celebra cada logro con tu comunidad.</p>
+          <div><h2 id="passport-promo-title">Tu historia en Mi ACTV</h2>
+            <p>Guarda tus asistencias confirmadas y conecta con tu comunidad corredora.</p>
             <Link data-actv-command="secondary" href="/mi-actv">Entrar a Mi ACTV <ArrowRight size={18} aria-hidden="true" /></Link>
           </div>
           <div className={styles.passportVisual}>
@@ -124,7 +127,7 @@ export default function PublicHome() {
           <div className={styles.storyColumn} data-editorial-enter-children>
             {featuredStories.map(race => <article key={race.path}>
               <Link href={storyHref(race.path)} className={styles.storyTile}>
-                <figure><Image src={race.image} alt={race.alt} fill sizes="(max-width: 760px) 92vw, 30vw" /></figure>
+                <figure><Image src={race.image} alt={race.alt} fill sizes="(max-width: 360px) 4.75rem, (max-width: 760px) 5.5rem, 30vw" /></figure>
                 <div><time dateTime={race.date}>{raceDate(race.date)}</time><h3>{race.title}</h3></div>
                 <ArrowUpRight size={20} aria-hidden="true" />
               </Link>
@@ -153,17 +156,18 @@ export default function PublicHome() {
           </header>
           <figure className={styles.servicesFigure}>
             <div className={styles.servicesPhoto}>
-              <Image src={actvPhotography.expo.src} alt={actvPhotography.expo.alt} fill
-                sizes="(max-width: 700px) 92vw, (max-width: 1450px) 48vw, 680px" />
+              <Image src={actvPhotography.norteno.src} alt={actvPhotography.norteno.alt} fill
+                sizes="(max-width: 760px) 92vw, (max-width: 1450px) 48vw, 680px" />
             </div>
-            <figcaption>{actvPhotography.expo.caption}</figcaption>
+            <figcaption>{actvPhotography.norteno.caption}</figcaption>
           </figure>
           <div className={styles.servicesCopy} data-editorial-reveal>
             <div data-editorial-enter>
-              <h3>Nuestros productos</h3>
-              <ul aria-label="Productos y servicios de ACTV">
-                {eventProducts.map(product => <li key={product.file}>{product.title}</li>)}
-              </ul>
+              <div className={styles.servicesCatalog}><h3>Nuestros productos</h3>{products}</div>
+              <details className={styles.servicesProducts}>
+                <summary data-actv-disclosure>Productos y servicios <ArrowDown size={18} data-actv-chevron aria-hidden="true" /></summary>
+                {products}
+              </details>
               <div className={styles.servicesActions}>
                 <Link data-actv-command="secondary" href="/nosotros">Servicios para eventos <ArrowRight size={16} aria-hidden="true" /></Link>
                 <Link className={layout.textLink} href="/organizadores">Organizadores <ArrowUpRight size={16} aria-hidden="true" /></Link>

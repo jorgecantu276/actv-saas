@@ -4,7 +4,7 @@ import { useClientReady } from '@/shared/ui/use-client-ready';
 import { usePrivacyCapture } from '@/shared/auth/use-privacy-capture';
 import { requestTurnstileToken } from '@/shared/auth/turnstile';
 import { useRef, useState, type FormEvent } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowDown, ArrowRight } from 'lucide-react';
 import styles from './whatsapp-signup.module.css';
 
 type SignupResponse = {
@@ -64,6 +64,8 @@ export function WhatsAppSignup() {
   return (
     <section id="novedades-whatsapp" className={styles.signup} aria-labelledby="whatsapp-signup-title">
       <h2 id="whatsapp-signup-title">Recibe novedades de ACTV por WhatsApp</h2>
+      <details className={styles.signupDetails}>
+        <summary data-actv-disclosure>Suscribirme <ArrowDown size={17} data-actv-chevron aria-hidden="true" /></summary>
       <form className={styles.form} onSubmit={submit} method="post" action="/api/whatsapp-signup" aria-busy={pending}>
         <p>Registra tus datos para solicitar la suscripción y continuar al canal.</p>
         <p><a href="/privacidad" target="_blank" rel="noopener noreferrer" className="underline">Aviso de privacidad y derechos ARCO</a></p>
@@ -101,6 +103,7 @@ export function WhatsAppSignup() {
         </div>}
         <noscript><p>Habilita JavaScript para comprobar si la suscripción está disponible.</p></noscript>
       </form>
+      </details>
     </section>
   );
 }

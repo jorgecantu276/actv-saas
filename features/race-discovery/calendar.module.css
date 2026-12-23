@@ -333,3 +333,12 @@
  .month ul > .race:only-child .raceAction { grid-column: 3; grid-row: 1; justify-self: end; }
  .month ul > .race:only-child .raceAction a { min-width: 10rem; }
 }
+
+@media (max-width: 760px) {
+ .calendarHeading h1 { font-size: var(--actv-reading-heading); line-height: 1; }
+ .calendarHeading div > div, .registrationIntro p { font-size: .95rem; line-height: var(--actv-reading-line); }
+ .registrationIntro h2 { font-size: var(--actv-reading-heading); line-height: 1; }
+ .calendarNav a { min-height: 44px; }
+ .raceDetails h4 { font-size: 1.13rem; line-height: 1.3; overflow-wrap: anywhere; }
+ .raceDetails p { line-height: 1.5; }
+}

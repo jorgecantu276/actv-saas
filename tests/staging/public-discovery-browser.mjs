@@ -47,7 +47,8 @@ export async function verifyDiscoveryBrowser({ page, appOrigin }) {
   }
   const orderRecovery = await fetch(appOrigin + '/carreras/synthetic-unknown?pago=retomar');
   assert.match(orderRecovery.headers.get('x-robots-tag') ?? '', /noindex/);
-  for (const width of [1440, 390]) {
+  const widths = [1440, 768, 390, 320];
+  for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
     for (const path of ['/inicio', '/carreras', '/pdv']) {
       const response = await page.goto(appOrigin + path, { waitUntil: 'networkidle' });
@@ -55,7 +56,41 @@ export async function verifyDiscoveryBrowser({ page, appOrigin }) {
       await page.getByRole('heading', { level: 1 }).first().waitFor();
       assert.equal(await page.locator('h1').count(), 1, path);
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), path);
+      if (path === '/inicio') {
+        const runnerAction = page.getByRole('link', { name: 'Encontrar mi carrera' });
+        const recoveryAction = page.getByRole('link', { name: 'Buscar mi folio' });
+        for (const action of [runnerAction, recoveryAction]) {
+          assert(await action.isVisible());
+          assert((await action.boundingBox()).height >= 44, 'Landing actions must be easy to tap');
+        }
+        assert.equal(await runnerAction.getAttribute('href'), '/carreras');
+        assert.equal(await recoveryAction.getAttribute('href'), '/registro/estado');
+        const services = page.getByRole('region', { name: '¿Estás organizando una carrera?' });
+        await services.scrollIntoViewIfNeeded();
+        assert.match(await services.locator('figcaption').innerText(), /CTS 5K Norteño Run/);
+        const servicesPhoto = services.getByRole('img', { name: 'Participantes calentando juntos antes del CTS 5K Norteño Run' });
+        await servicesPhoto.scrollIntoViewIfNeeded();
+        await servicesPhoto.evaluate(image => image.decode());
+        assert(await services.getByRole('link', { name: 'Servicios para eventos' }).isVisible());
+        const products = services.locator('summary', { hasText: 'Productos y servicios' });
+        if (width <= 760) {
+          assert(await products.isVisible());
+          assert.equal(await products.evaluate(el => el.parentElement.open), false);
+          await products.click();
+          assert.equal(await products.evaluate(el => el.parentElement.open), true);
+          assert(await services.getByText('Arco Inflable Meta', { exact: true }).filter({ visible: true }).isVisible());
+        } else {
+          assert.equal(await products.isVisible(), false);
+          assert(await services.getByRole('list', { name: 'Productos y servicios de ACTV' }).isVisible());
+        }
+        const signup = page.getByRole('region', { name: 'Recibe novedades de ACTV por WhatsApp' });
+        const signupDisclosure = signup.locator('summary');
+        assert.equal(await signupDisclosure.evaluate(el => el.parentElement.open), false);
+        await signupDisclosure.click();
+        assert(await signup.getByLabel('Correo electrónico').isVisible());
+        assert(await signup.getByRole('link', { name: 'Aviso de privacidad y derechos ARCO' }).isVisible());
+      }
     }
   }
-  return { publicServerHtml: paths.length, nonIndexablePrivateRoutes: 6, staffStationRoutes: stations.length, widths: [1440, 390], robots: true, emptySitemap: true };
+  return { publicServerHtml: paths.length, nonIndexablePrivateRoutes: 6, staffStationRoutes: stations.length, widths, robots: true, emptySitemap: true };
 }

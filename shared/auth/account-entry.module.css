@@ -150,6 +150,12 @@
 .runnerBenefits { background: #202022; border-radius: 4px 22px 4px 4px; }
 .runnerBenefits h2 { font: 800 italic clamp(2.4rem,4.6vw,3.8rem)/.9 var(--actv-editorial-display); letter-spacing: -.01em; text-transform: uppercase; }
 .runnerBenefits li::before { color: #d6d6d8; }
-@media (max-width: 760px) { .accountEntryHeading h1 { font-size: 3rem; } }
+@media (max-width: 760px) {
+  .accountEntryHeading h1 { font-size: var(--actv-reading-heading); line-height: 1; }
+  .accountEntryHeading > p { line-height: var(--actv-reading-line); }
+  .accountEntry .runnerBenefits .imagePanel { display: none; }
+  .runnerBenefits h2 { font-size: var(--actv-reading-heading); line-height: 1; }
+  .formInner form { gap: .8rem; }
+}
 .accountEntry .switcher button[aria-pressed="true"] { color: #19191a; border-bottom-color: #19191a; }
 .runnerBenefits li::before { color: #d6d6d8; }

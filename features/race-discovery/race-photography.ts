@@ -67,7 +67,7 @@ export const clubPhotos = [
 ] as const;
 
 export const aboutPhotos = [
-  { ...actvPhotography.expo, position: '67% 48%' },
+  { ...actvPhotography.norteno, position: '54% 54%' },
   { ...actvPhotography.startingLine, position: '53% 56%' },
   eventPhotos[0],
 ] as const;

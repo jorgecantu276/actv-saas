@@ -11,7 +11,7 @@ export function HomeHero() {
       <div className={styles.campaignCopy}>
         <p className={styles.campaignLocation}>Carreras · Matamoros, Tamaulipas</p>
         <h1 id="home-title"><span>Tu carrera</span><span>comienza <em>aquí.</em></span></h1>
-        <p>La emoción de cada salida, la fuerza de tu comunidad y tu próxima meta.</p>
+        <p>Encuentra carreras y vive tu próxima meta en comunidad.</p>
         <div className={styles.campaignActions}>
           <Link href="/carreras" className={styles.campaignPrimary}>Encontrar mi carrera <ArrowRight size={20} aria-hidden="true" /></Link>
           <Link href="/registro/estado" className={styles.campaignSecondary}>Buscar mi folio <ArrowRight size={17} aria-hidden="true" /></Link>

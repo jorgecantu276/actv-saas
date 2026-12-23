@@ -9,7 +9,9 @@ export function EditorialScroll() {
     const parent = marker.current?.closest('[data-actv-page-shell]');
     if (!parent) return;
     const shell = parent;
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    // Narrow reading surfaces remain stable while users scroll between tasks.
+    // Ordinary button and navigation feedback still uses the shared CSS.
+    const reduced = matchMedia('(prefers-reduced-motion: reduce), (max-width: 760px)');
     const sections = new Map<HTMLElement, { reveal: boolean; exit: boolean }>();
     const nearby = new Set<HTMLElement>();
     const pending = new Set<HTMLElement>();
