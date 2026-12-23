@@ -1,4 +1,4 @@
-import { load } from 'cheerio/slim';
+import { normalizeCalendarText, parsePublishedHtml, previousHeading, publishedText } from './editorial-dom';
 import { connection } from 'next/server';
 import { wordpressPaths, wordpressSite } from './wordpress-content';
 import snapshot from './legacy-calendar-2026.json';
@@ -20,37 +20,31 @@ export async function loadPublishedCalendar() {
     const page = pages.find(item => item.slug === 'calendario');
     if (!page?.content?.rendered || page.content.protected) return archived;
 
-    const $ = load(page.content.rendered, {}, false);
-    $('img[alt]').each((_, element) => {
-      const image = $(element);
-      const alt = image.attr('alt');
-      if (image.attr('src')?.includes('/emoji/') && alt) image.replaceWith($('<span/>').text(alt));
-    });
-    $('br').replaceWith('\n');
-    const accordion = $('.elementor-widget-n-accordion').first();
-    const title = accordion.prevAll('.elementor-widget-heading').first().find('h2').text().trim()
-      || $('h2').filter((_, heading) => $(heading).text().includes('Calendario')).first().text().trim();
+    const document = parsePublishedHtml(page.content.rendered);
+    normalizeCalendarText(document);
+    const accordion = document.querySelector('.elementor-widget-n-accordion');
+    const title = publishedText(previousHeading(accordion)).trim()
+      || publishedText(document.querySelectorAll('h2').find(heading => publishedText(heading).includes('Calendario'))).trim();
     const normalize = (text: string) => text.trim().replace(/\s+/g, ' ');
-    const months = accordion.find('details.e-n-accordion-item').map((_, element) => {
-      const month = $(element);
-      const races = month.find('.elementor-widget-heading h2').map((_, heading) => {
-        const row = $(heading).closest('.elementor-widget-heading').parent();
-        const poster = URL.parse(row.find('.elementor-widget-image a').attr('href') ?? '', source);
-        const lines = row.find('.elementor-widget-text-editor').text().split('\n').map(normalize).filter(Boolean);
+    const months = (accordion?.querySelectorAll('details.e-n-accordion-item') ?? []).map(month => {
+      const races = month.querySelectorAll('.elementor-widget-heading h2').map(heading => {
+        const row = heading.closest('.elementor-widget-heading')?.parentNode;
+        const poster = URL.parse(row?.querySelector('.elementor-widget-image a')?.getAttribute('href') ?? '', source);
+        const lines = (row?.querySelectorAll('.elementor-widget-text-editor') ?? []).map(publishedText).join('').split('\n').map(normalize).filter(Boolean);
         return {
-          name: normalize($(heading).text()),
+          name: normalize(publishedText(heading)),
           lines,
           poster: poster?.origin === source.origin && poster.pathname.startsWith('/wp-content/uploads/')
             ? localPosters.get(poster.pathname) ?? poster.href : null,
         };
-      }).get();
+      });
 
       return {
-        name: normalize(month.find('summary').first().text()),
-        placeholder: normalize(month.find('h3').first().text()),
+        name: normalize(publishedText(month.querySelector('summary'))),
+        placeholder: normalize(publishedText(month.querySelector('h3'))),
         races,
       };
-    }).get();
+    });
     return title && months.length ? { title, months, archived: false } : archived;
   } catch {
     return archived;

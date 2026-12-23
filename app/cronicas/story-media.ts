@@ -1,4 +1,5 @@
-import { load } from 'cheerio/slim';
+import { NodeType } from 'node-html-parser';
+import { parsePublishedHtml } from '../../features/race-discovery/editorial-dom';
 import { legacyStoryPaths } from '@/features/race-discovery/legacy-story-paths.mjs';
 import { actvPhotography, type EditorialPhoto } from '../../features/race-discovery/race-photography';
 import { raceArchive, wordpressSite } from '../../features/race-discovery/wordpress-content';
@@ -13,19 +14,18 @@ export function storyPhoto(path: string): EditorialPhoto {
 }
 
 export function publishedStoryMedia(body: string, caption: string) {
-  const $ = load(body, {}, false);
-  const galleryLinks = $('.wp-gallery-link').map((_, link) => $(link).attr('href') || '').get().filter(href => href.startsWith('/cronicas/'));
-  const photos = $('img').map((_, image) => {
-    const element = $(image);
-    const url = URL.parse(element.closest('a').attr('href') || element.attr('src') || '', wordpressSite);
-    if (!url || url.origin !== new URL(wordpressSite).origin || !url.pathname.startsWith('/wp-content/uploads/')) return null;
-    return { src: url.href, alt: element.attr('alt') || 'Fotografía de ' + caption, caption: caption + ' · Archivo ACTV' };
-  }).get().filter((photo): photo is EditorialPhoto => photo !== null);
+  const document = parsePublishedHtml(body);
+  const galleryLinks = document.querySelectorAll('.wp-gallery-link').map(link => link.getAttribute('href') || '').filter(href => href.startsWith('/cronicas/'));
+  const photos = document.querySelectorAll('img').flatMap(image => {
+    const url = URL.parse(image.closest('a')?.getAttribute('href') || image.getAttribute('src') || '', wordpressSite);
+    if (!url || url.origin !== new URL(wordpressSite).origin || !url.pathname.startsWith('/wp-content/uploads/')) return [];
+    return [{ src: url.href, alt: image.getAttribute('alt') || 'Fotografía de ' + caption, caption: caption + ' · Archivo ACTV' }];
+  });
   const chapters: string[] = [];
   let current = '';
-  for (const node of $.root().contents().toArray()) {
-    if (node.type === 'tag' && node.name === 'h2' && current.trim()) { chapters.push(current); current = ''; }
-    current += $.html(node);
+  for (const node of document.childNodes) {
+    if (node.nodeType === NodeType.ELEMENT_NODE && node.rawTagName === 'h2' && current.trim()) { chapters.push(current); current = ''; }
+    current += node.toString();
   }
   if (current.trim()) chapters.push(current);
   return { galleryLinks, photos, chapters };

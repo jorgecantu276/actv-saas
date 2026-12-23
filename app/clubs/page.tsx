@@ -4,7 +4,7 @@ import Link from '@/shared/ui/RouteLink';
 import type { Metadata } from 'next';
 import { editorialMetadata } from '@/features/race-discovery/public-discovery';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
-import { load } from 'cheerio/slim';
+import { parsePublishedHtml, publishedText } from '../../features/race-discovery/editorial-dom';
 import { PublicSite } from '../../shared/ui/public-site';
 import { PublishedCopy } from '../../shared/ui/published-copy';
 import { PublishedPhoto } from '../../shared/ui/published-photo';
@@ -57,8 +57,8 @@ async function ClubsCoverEyebrow({ article }: { article: ClubsArticle }) {
 async function ClubsContent({ article: articlePromise }: { article: ClubsArticle }) {
   const [article, events] = await Promise.all([articlePromise, loadPublishedEvents()]);
   const [featuredRace, ...moreRaces] = events.slice(0, 3);
-  const published = article?.body ? load(article.body, {}, false) : null;
-  const hasPublishedCopy = Boolean(published?.root().text().trim() || published?.('img, a[href]').length);
+  const published = article?.body ? parsePublishedHtml(article.body) : null;
+  const hasPublishedCopy = Boolean(publishedText(published).trim() || published?.querySelector('img, a[href]'));
 
   return (
     <>

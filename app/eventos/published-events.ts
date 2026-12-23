@@ -1,4 +1,5 @@
-import { load } from 'cheerio/slim';
+import { HTMLElement } from 'node-html-parser';
+import { parsePublishedHtml, publishedText, publishedTextIn } from '../../features/race-discovery/editorial-dom';
 import { connection } from 'next/server';
 import { legacyStoryPaths } from '@/features/race-discovery/legacy-story-paths.mjs';
 import { actvPhotography } from '../../features/race-discovery/race-photography';
@@ -64,30 +65,32 @@ export async function loadPublishedEvents() {
   try {
     const response = await fetch(source, { next: { revalidate: 900 }, signal: AbortSignal.timeout(3000) });
     if (!response.ok) return archivedEvents();
-    const $ = load(await response.text());
-    const events = $('article.elementor-post').toArray().flatMap(element => {
-      const article = $(element);
-      const title = article.find('.elementor-post__title a').first();
-      const destination = URL.parse(title.attr('href') ?? '', source);
-      if (!destination || destination.origin !== source.origin || destination.pathname === source.pathname || !title.text().trim()) return [];
+    const document = parsePublishedHtml(await response.text());
+    const events = document.querySelectorAll('article.elementor-post').flatMap(article => {
+      const title = article.querySelector('.elementor-post__title a');
+      const titleText = publishedText(title).trim();
+      const destination = URL.parse(title?.getAttribute('href') ?? '', source);
+      if (!destination || destination.origin !== source.origin || destination.pathname === source.pathname || !titleText) return [];
       const slug = storySlug(destination.pathname);
       const known = [...raceArchive, ...additionalRaceArticles].some(story => storySlug(story.path) === slug);
       const href = known ? storyHref(destination.pathname) : destination.href;
       const archivedPhoto = archivePhotos.find(story => storySlug(story.path) === slug);
-      const image = article.find('.elementor-post__thumbnail img').first();
-      const sources = publishedSources(image.attr('srcset') || image.attr('data-srcset'), source);
-      const photo = sources.at(-1)?.url ?? publishedImage(image.attr('src') || image.attr('data-src'), source);
+      const image = article.querySelector('.elementor-post__thumbnail img');
+      const sources = publishedSources(image?.getAttribute('srcset') || image?.getAttribute('data-srcset'), source);
+      const photo = sources.at(-1)?.url ?? publishedImage(image?.getAttribute('src') || image?.getAttribute('data-src'), source);
+      const comments = article.querySelectorAll('.elementor-post__meta-data').map(metadata =>
+        metadata.childNodes.filter(node => !(node instanceof HTMLElement && node.matches('.elementor-post-date'))).map(publishedText).join('')).join('');
       return [{
-        title: title.text().trim(),
+        title: titleText,
         href,
-        excerpt: article.find('.elementor-post__excerpt').text().trim(),
-        category: article.find('.elementor-post__badge').text().trim(),
-        date: article.find('.elementor-post-date').text().trim(),
-        comments: article.find('.elementor-post__meta-data').clone().children('.elementor-post-date').remove().end().text().trim(),
-        readMore: article.find('.elementor-post__read-more').text().trim(),
+        excerpt: publishedTextIn(article, '.elementor-post__excerpt').trim(),
+        category: publishedTextIn(article, '.elementor-post__badge').trim(),
+        date: publishedTextIn(article, '.elementor-post-date').trim(),
+        comments: comments.trim(),
+        readMore: publishedTextIn(article, '.elementor-post__read-more').trim(),
         image: archivedPhoto?.image ?? photo,
         imageSet: !archivedPhoto && sources.length ? sources.map(candidate => candidate.url + ' ' + candidate.width + 'w').join(', ') : undefined,
-        alt: archivedPhoto?.alt ?? image.attr('alt') ?? '',
+        alt: archivedPhoto?.alt ?? image?.getAttribute('alt') ?? '',
         galleryHref: galleryPaths.has(slug) && known ? href + '/fotos' : null,
         resultsHref: known ? href + '#resultados' : null,
       }];

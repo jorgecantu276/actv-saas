@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { load } from 'cheerio';
+import { parse } from 'node-html-parser';
 
 export async function verifyDiscoveryBrowser({ page, appOrigin }) {
   const paths = ['/inicio', '/carreras', '/eventos', '/clubs', '/nosotros', '/cronicas/5k-10a-contas'];
@@ -7,14 +7,14 @@ export async function verifyDiscoveryBrowser({ page, appOrigin }) {
     const response = await fetch(appOrigin + path, { headers: { 'User-Agent': 'Googlebot' } });
     assert.equal(response.status, 200, path);
     assert.match(response.headers.get('x-robots-tag') ?? '', /noindex/, path);
-    const html = load(await response.text());
-    assert.equal(html('h1').length, 1, path);
-    assert.equal(html('link[rel=canonical]').attr('href'), 'https://actv.mx' + path);
-    assert(html('meta[name=description]').attr('content'), path);
+    const html = parse(await response.text());
+    assert.equal(html.querySelectorAll('h1').length, 1, path);
+    assert.equal(html.querySelector('link[rel=canonical]')?.getAttribute('href'), 'https://actv.mx' + path);
+    assert(html.querySelector('meta[name=description]')?.getAttribute('content'), path);
     if (path === '/inicio') {
-      assert.equal(JSON.parse(html('script[type="application/ld+json"]').first().text())['@type'], 'Organization');
-      assert(html('a[href="/nosotros#cotizar"]').length);
-      assert(html('a[href="/privacidad"]').length);
+      assert.equal(JSON.parse(html.querySelector('script[type="application/ld+json"]').rawText)['@type'], 'Organization');
+      assert(html.querySelector('a[href="/nosotros#cotizar"]'));
+      assert(html.querySelector('a[href="/privacidad"]'));
     }
   }
 
@@ -32,7 +32,7 @@ export async function verifyDiscoveryBrowser({ page, appOrigin }) {
   for (const path of ['/pdv', '/organizadores', '/mi-actv', '/recuperar', '/registro/estado', '/privacidad']) {
     const response = await fetch(appOrigin + path);
     assert.match(response.headers.get('x-robots-tag') ?? '', /noindex/, path);
-    if (path === '/pdv') assert.equal(load(await response.text())('h1').length, 1, path);
+    if (path === '/pdv') assert.equal(parse(await response.text()).querySelectorAll('h1').length, 1, path);
   }
   const stations = ['/pdv/carreras', '/pdv/folios', '/pdv/caja', '/pdv/kits', '/pdv/finanzas',
     '/pdv/reportes', '/pdv/atletas', '/pdv/calendario', '/pdv/cotizaciones', '/pdv/ajustes',
