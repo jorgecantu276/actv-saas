@@ -363,6 +363,12 @@
       "scope": "2026-12-23_local_recovery_and_independent_source_review",
       "reference": "Recovered composed candidate 7a2da5743dde35ffd55a4bfcbe25123648cf82d4; intermediate local verification of 635c7cd with recovered mobile patch before final reviewed image sizes and browser assertions; PR #28 for exact-source CI and hosted receipts.",
       "supports": "Local npm check and build passed (100 Node unit tests; 60 Edge tests; zero npm audit vulnerabilities). Loopback public, runner and staff route checks at 320, 390, 768 and 1440 pixels found no horizontal overflow; landing race/folio actions and product and subscription disclosures worked at those widths. Replacement CTS 5K Norteño Run archive photo decoded successfully. Independent source review found no release-blocking regression, confirmed current legacy calendar/406-photo gallery parser parity, identified oversized mobile thumbnail requests (corrected), and noted Mercado Pago payment-search history is provider-limited to 12 months. Older unmatched attempts require manual reconciliation. This is intermediate local evidence. CI run 51439893478 then exposed an existing 320px Mi ACTV photograph requirement; the responsive runner photo was restored below the form while keeping typography and content-density improvements. Repeat exact-source CI, hosted provider behavior and operational acceptance remain to be observed."
+    },
+    {
+      "id": "E49",
+      "scope": "2026-12-23_exact_source_and_staging_payment_operations",
+      "reference": "PR #28; 9befe6620dfbf978d0c48e85d270e51c996e6851; https://github.com/jorgecantu276/actv-saas/actions/runs/51460291241; https://github.com/jorgecantu276/actv-saas/actions/runs/51461772281; https://github.com/jorgecantu276/actv-saas/actions/runs/51463224783; staging aggregate and original-order recovery evidence 23:29–23:43 UTC.",
+      "supports": "Exact CI passed 100 Node tests, 60 Edge tests and 40 full-stack phases; hosted SHA and 113 migration entries/11 functions verified, sales paused, zero live orders/events. Five expired Mercado Pago reservations with no attempt, capture, registration or provider reference were closed through the existing guest cancel path. Repeated status returned the original closed orders with zero captures, zero folios and no new attempts. Independent review confirmed closure evidence. Expired orders without provider reference fell from six to one; 11 overdue provider orders including 10 unmatched attempts remain. Authenticated seller-side refund inspection found no matching movements for two old scoped refund requests, both with durable dispatch claims; retain them for provider/remedy review. Seven historical review-order details were inspected, including provider-confirmed Stripe charge/adjustment details. Three review orders remain actionable. The synthetic QA manager was revoked. No live or production mutations, no new charges or refunds. Actual alert delivery, cleanup approval, provider settlement and remaining acceptance remain open."
     }
   ],
   "benchmark_method": {
@@ -690,7 +696,8 @@
             "E26",
             "E27",
             "E28",
-            "E48"
+            "E48",
+            "E49"
           ],
           "remaining_validation": "Three historical review orders have fully mapped settled partial refunds; three have unresolved dispute or unmatched reversal facts. Verify provider evidence and owner-approved remedy for these and aged MP lookup obligations, including manual reconciliation outside the provider search-history window. Preserve original ledger and attendance; new synthetic MP full refund and cash close passed."
         }
@@ -1035,7 +1042,8 @@
             "E29",
             "E30",
             "E31",
-            "E48"
+            "E48",
+            "E49"
           ],
           "remaining_validation": "Full local Supabase clean/adoption, RLS/role and 99-assertion browser suite plus navigation passed. Exact committed/hosted candidate acceptance and representative retained-data migration remain."
         }
@@ -1093,7 +1101,8 @@
             "E29",
             "E30",
             "E31",
-            "E48"
+            "E48",
+            "E49"
           ],
           "remaining_validation": "Actual local browser both provider reconnect/edition isolation, original order recovery, organizer draft and runner invitation passed; hosted Stripe capture, provider reconciliation, partial hosted refunds, physical terminal and hosted SMTP remain."
         }
@@ -1201,7 +1210,8 @@
             "E27",
             "E29",
             "E30",
-            "E31"
+            "E31",
+            "E49"
           ],
           "remaining_validation": "Full local Storage/Auth and database recovery contracts passed. Assign responders, verify actual alert delivery, hosted restore/evidence and numeric recovery goals."
         },
@@ -1470,17 +1480,16 @@
     "scope": "Audit remediation on protected main 8ae9a2f. Forward cash, kit, finance recovery, event pagination, lifecycle and guest assistance contracts; middleware, UI recovery and dependency maintenance. Exact-source integrated verification and hosted staging observations determine the candidate evidence. Production remains unqualified."
   },
   "latest_hosted_observation": {
-    "source_sha": "812ee381aa878e1f023ace85fc61fb5f5d6679ac",
+    "source_sha": "9befe6620dfbf978d0c48e85d270e51c996e6851",
     "environment": "ACTV-Staging sandbox",
-    "observed_at": "2026-12-23T19:46:01Z",
+    "observed_at": "2026-12-23T23:43:00Z",
     "project_ref": "fwbvbppwixzbearrlsza",
     "origin": "https://staging.actv.mx",
-    "ci_run": "https://github.com/jorgecantu276/actv-saas/actions/runs/50862057490",
-    "hosting_build": "01a299c1-3685-7d2b-a6b3-dddbc1c890a9",
+    "ci_run": "https://github.com/jorgecantu276/actv-saas/actions/runs/51460291241",
+    "hosting_build": "01a2a533-a0e2-7591-8f55-10e5a856c5f8",
     "migrations_observed": 113,
     "evidence": [
-      "E46",
-      "E47"
+      "E49"
     ],
     "sales_paused": true,
     "production_qualified": false,

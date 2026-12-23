@@ -87,31 +87,52 @@ export function closeMercadoPagoDirect(order: DirectOrder) {
 
 export type MercadoPagoChallenge = { url: string; creq: string };
 
+export async function searchMercadoPagoAttempt(accessToken: string, attempt: { id: string; created_at: string }) {
+  const created = Date.parse(attempt.created_at);
+  if (!Number.isFinite(created) || created > Date.now()) {
+    throw new HttpError(409, 'mercadopago_attempt_date_invalid');
+  }
+  const earliest = new Date();
+  earliest.setUTCFullYear(earliest.getUTCFullYear() - 1);
+  if (created < earliest.getTime()) throw new HttpError(409, 'mercadopago_search_history_expired');
+  // Include the original attempt even when the default 30-day history has
+  // elapsed. The preceding day accommodates provider clock skew.
+  const query = new URLSearchParams({ external_reference: attempt.id, limit: '2', range: 'date_created',
+    begin_date: new Date(Math.max(created - 86_400_000, earliest.getTime())).toISOString(), end_date: 'NOW' });
+  const search = await requestMercadoPago(accessToken, `/v1/payments/search?${query}`);
+  const results = search.results;
+  const paging = search.paging as Record<string, unknown> | undefined;
+  const total = paging?.total;
+  if (!Array.isArray(results) || typeof total !== 'number' || !Number.isSafeInteger(total) || total < 0 || paging?.offset !== 0) {
+    throw new HttpError(503, 'mercadopago_search_invalid');
+  }
+  if (results.length > 1 || total > 1) throw new HttpError(409, 'mercadopago_multiple_payments');
+  const paymentId = providerId(results[0]?.id);
+  if (results.length !== total || (total === 1 && !paymentId)) {
+    throw new HttpError(503, 'mercadopago_search_invalid');
+  }
+  return paymentId;
+}
+
+export function verifyDirectPaymentBinding(payment: Awaited<ReturnType<typeof getMercadoPagoPayment>>, binding: {
+  id: string; collector: string; attemptId: string; amount: number; liveMode: boolean;
+}) {
+  if (providerId(payment.id) !== binding.id || providerId(payment.collector_id) !== binding.collector ||
+    payment.live_mode !== binding.liveMode || payment.external_reference !== binding.attemptId ||
+    payment.currency_id !== 'MXN' || toMinor(payment.transaction_amount) !== binding.amount || payment.installments !== 1 ||
+    !['credit_card', 'debit_card', 'prepaid_card'].includes(String(payment.payment_type_id))) {
+    throw new HttpError(409, 'mercadopago_payment_mismatch');
+  }
+  const refunded = toMinor(payment.transaction_amount_refunded ?? 0);
+  if (refunded === null || refunded > binding.amount || (payment.status === 'refunded' && refunded !== binding.amount)) {
+    throw new HttpError(409, 'mercadopago_refund_mismatch');
+  }
+  return refunded;
+}
+
 async function syncAttempt(order: DirectOrder, attempt: Attempt) {
   const config = await settings(undefined, order);
-  let paymentId = attempt.payment_id ?? attempt.notice_payment_id ?? undefined;
-  if (!paymentId) {
-    const created = Date.parse(attempt.created_at);
-    if (!Number.isFinite(created) || created > Date.now()) {
-      throw new HttpError(409, 'mercadopago_attempt_date_invalid');
-    }
-    // Recover the original attempt even when the incident has been open for
-    // longer than 30 days. Include the preceding day for provider clock skew.
-    const query = new URLSearchParams({ external_reference: attempt.id, limit: '2', range: 'date_created',
-      begin_date: new Date(created - 86_400_000).toISOString(), end_date: 'NOW' });
-    const search = await requestMercadoPago(config.accessToken, `/v1/payments/search?${query}`);
-    const results = search.results;
-    const paging = search.paging as Record<string, unknown> | undefined;
-    const total = paging?.total;
-    if (!Array.isArray(results) || typeof total !== 'number' || !Number.isSafeInteger(total) || total < 0 || paging?.offset !== 0) {
-      throw new HttpError(503, 'mercadopago_search_invalid');
-    }
-    if (results.length > 1 || total > 1) throw new HttpError(409, 'mercadopago_multiple_payments');
-    paymentId = providerId(results[0]?.id) ?? undefined;
-    if (results.length !== total || (total === 1 && !paymentId)) {
-      throw new HttpError(503, 'mercadopago_search_invalid');
-    }
-  }
+  const paymentId = attempt.payment_id ?? attempt.notice_payment_id ?? await searchMercadoPagoAttempt(config.accessToken, attempt);
   if (!paymentId) return { order, challenge: undefined, unmatched: true };
   const payment = await getMercadoPagoPayment(config.accessToken, paymentId);
   if (!attempt.payment_id && attempt.notice_payment_id === paymentId &&
@@ -120,16 +141,8 @@ async function syncAttempt(order: DirectOrder, attempt: Attempt) {
       p_notice_version: attempt.notice_version });
     return { order, challenge: undefined };
   }
-  if (providerId(payment.collector_id) !== config.collectorId || payment.live_mode !== order.live_mode ||
-    payment.external_reference !== attempt.id || payment.currency_id !== 'MXN' ||
-    toMinor(payment.transaction_amount) !== order.amount || payment.installments !== 1 ||
-    !['credit_card', 'debit_card', 'prepaid_card'].includes(String(payment.payment_type_id))) {
-    throw new HttpError(409, 'mercadopago_payment_mismatch');
-  }
-  const refunded = toMinor(payment.transaction_amount_refunded ?? 0);
-  if (refunded === null || refunded > order.amount || (payment.status === 'refunded' && refunded !== order.amount)) {
-    throw new HttpError(409, 'mercadopago_refund_mismatch');
-  }
+  const refunded = verifyDirectPaymentBinding(payment, { id: paymentId, collector: config.collectorId,
+    attemptId: attempt.id, amount: order.amount, liveMode: order.live_mode });
   const state = payment.status === 'charged_back' ? 'disputed'
     : payment.status === 'refunded' || (payment.status === 'approved' && refunded > 0) ? 'reversed'
     : payment.status === 'approved' && payment.status_detail === 'accredited' ? 'captured'

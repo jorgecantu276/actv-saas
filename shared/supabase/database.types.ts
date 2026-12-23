@@ -277,6 +277,9 @@ isOneToOne: false
 "actv_begin_mp_direct":
 { Args: { "p_order_id": string }; Returns: Json
                            },
+"actv_begin_mp_expired_attempt_resolution":
+{ Args: { "p_attempt": string,"p_operator": string,"p_order": string,"p_reason": string }; Returns: boolean
+                           },
 "actv_begin_mp_scoped_refund":
 { Args: { "p_duplicate": string,"p_items": (string)[],"p_operator": string,"p_order": string,"p_reason": string,"p_request": string,"p_scoped": boolean }; Returns: Json
                            },
@@ -351,6 +354,9 @@ isOneToOne: false
                            },
 "actv_claim_stripe_event_retry":
 { Args: { "p_live_mode": boolean }; Returns: Json
+                           },
+"actv_close_expired_mp_orders":
+{ Args: { "p_limit": number }; Returns: number
                            },
 "actv_close_mp_direct":
 { Args: { "p_order_id": string }; Returns: Json
@@ -446,6 +452,9 @@ isOneToOne: false
                            },
 "actv_find_staff_identity":
 { Args: { "p_email": string }; Returns: string
+                           },
+"actv_finish_mp_expired_attempt_resolution":
+{ Args: { "p_attempt": string,"p_operator": string,"p_order": string,"p_payment": string,"p_status": string }; Returns: boolean
                            },
 "actv_finish_stripe_event":
 { Args: { "p_account_id": string,"p_event_id": string,"p_live_mode": boolean }; Returns: undefined
@@ -721,6 +730,9 @@ isOneToOne: false
                            },
 "actv_quote_inbox":
 { Args: { "p_archived": boolean,"p_limit": number,"p_offset": number,"p_query": string }; Returns: Json
+                           },
+"actv_read_mp_attempt_for_review":
+{ Args: { "p_attempt": string,"p_operator": string,"p_order": string }; Returns: Json
                            },
 "actv_read_mp_payer_rejection":
 { Args: { "p_attempt": string,"p_operator": string,"p_order": string }; Returns: Json

@@ -111,5 +111,6 @@
   "supabase/migrations/20261221020102_actv_mp_known_refund_poll.sql": "bd90c84171d1a2d0391fa572186cfe4611e3d841e4e2eb2ce7a477de6246ebaa",
   "supabase/migrations/20261221020200_actv_assigned_races_page.sql": "4dd77aebc2d25ac927d41bb702911d09eac2a9e6da46ac4d23fdbc57dac426fe",
   "supabase/migrations/20261221020300_actv_confirm_postponed_date.sql": "b6dc9498e8ef363049544ba02ce3e4650e288f69a5dc583b8b56508e7642eed8",
-  "supabase/migrations/20261221020301_actv_guest_recovery_requests.sql": "74fcf0d7d0dec21d04a58b8c8d8545696c43f313df3be438e4642186c3ffe04f"
+  "supabase/migrations/20261221020301_actv_guest_recovery_requests.sql": "74fcf0d7d0dec21d04a58b8c8d8545696c43f313df3be438e4642186c3ffe04f",
+  "supabase/migrations/20261223020400_actv_mp_expired_attempt_recovery.sql": "598ac8160d330ffdbac9dc3c8e5c04a3e69499f1852c7b221adee7854fc106a0"
 }

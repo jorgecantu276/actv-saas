@@ -118,8 +118,13 @@ export async function submitMercadoPagoSandboxRefund(accessToken: string, paymen
   }
 }
 
+export async function cancelMercadoPagoSandboxPayment(accessToken: string, paymentId: string) {
+  if (!providerId(paymentId)) throw new HttpError(409, 'mercadopago_payment_mismatch');
+  await mercadoPagoResponse(accessToken, '/v1/payments/' + paymentId, { status: 'cancelled' }, undefined, undefined, undefined, 'PUT');
+}
+
 async function mercadoPagoResponse(accessToken: string, path: string, body?: Data, idempotencyKey?: string, caller?: string,
-  submissionObservation?: { status: number; operation: 'payment' | 'refund' }): Promise<unknown> {
+  submissionObservation?: { status: number; operation: 'payment' | 'refund' }, method?: 'PUT'): Promise<unknown> {
   const diagnoseSandboxOperation = Boolean(submissionObservation);
   if (!accessToken || !/^[A-Za-z0-9._~+/=-]+$/.test(accessToken)) {
     throw new HttpError(503, 'mercadopago_credentials_required');
@@ -127,7 +132,7 @@ async function mercadoPagoResponse(accessToken: string, path: string, body?: Dat
   let response: Response;
   try {
     response = await fetch(api + path, {
-      method: body ? 'POST' : 'GET',
+      method: method ?? (body ? 'POST' : 'GET'),
       headers: {
         authorization: 'Bearer ' + accessToken,
         ...(caller ? { 'x-caller-id': caller } : {}),

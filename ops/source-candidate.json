@@ -167,7 +167,8 @@
     "20261221020102_actv_mp_known_refund_poll.sql",
     "20261221020200_actv_assigned_races_page.sql",
     "20261221020300_actv_confirm_postponed_date.sql",
-    "20261221020301_actv_guest_recovery_requests.sql"
+    "20261221020301_actv_guest_recovery_requests.sql",
+    "20261223020400_actv_mp_expired_attempt_recovery.sql"
   ],
   "functions": [
     "actv-checkout",

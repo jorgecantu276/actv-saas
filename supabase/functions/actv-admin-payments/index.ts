@@ -1,9 +1,11 @@
 import { body, field, handler, HttpError, liveMode, operator, rpc, uuid } from '../_shared/http.ts';
 import { verifyAdminRefund } from '../_shared/payments/stripe/refund-recovery.ts';
 import { executeParticipantRefund, type ParticipantRefund } from '../_shared/payments/participant-refunds.ts';
-import { getMercadoPagoPayment, listMercadoPagoRefunds, providerId, requestMercadoPago, submitMercadoPagoSandboxRefund, toMinor } from '../_shared/payments/mercado-pago/mercado-pago.ts';
+import { getMercadoPagoPayment, listMercadoPagoRefunds, providerId, submitMercadoPagoSandboxRefund, toMinor } from '../_shared/payments/mercado-pago/mercado-pago.ts';
 import { connectedMercadoPago } from '../_shared/payments/mercado-pago/mercado-pago-oauth.ts';
 import { executeMercadoPagoRefund, inspectMercadoPagoRefund, type MercadoPagoRefund } from '../_shared/payments/mercado-pago/mercado-pago-refunds.ts';
+import { searchMercadoPagoAttempt } from '../_shared/payments/mercado-pago/mercado-pago-direct.ts';
+import { inspectMercadoPagoAttempt, resolveExpiredMercadoPagoAttempt } from '../_shared/payments/mercado-pago/mercado-pago-recovery.ts';
 import { objectId, Stripe, stripeClient, stripeOptions } from '../_shared/payments/stripe/stripe.ts';
 
 type RefundReason = 'requested_by_customer' | 'duplicate' | 'late_payment';
@@ -270,16 +272,13 @@ export const adminPaymentsHandler = handler('actv-admin-payments', async (reques
     const orderId = uuid(input.orderId);
     const attemptId = uuid(input.attemptId);
     const reason = field(input.reason, 500);
-    const row = await rpc<{ collector: string } | null>('actv_read_mp_payer_rejection', {
+    const row = await rpc<{ collector: string; created_at: string } | null>('actv_read_mp_payer_rejection', {
       p_operator: actor, p_order: orderId, p_attempt: attemptId,
     });
     if (!row) throw new HttpError(409, 'payment_needs_reconciliation');
     const seller = await connectedMercadoPago(null, orderId);
     if (!seller || seller.collectorId !== row.collector) throw new HttpError(409, 'mercadopago_seller_mismatch');
-    const query = new URLSearchParams({ external_reference: attemptId, limit: '2' });
-    const observation = await requestMercadoPago(seller.accessToken, `/v1/payments/search?${query}`);
-    const paging = observation.paging as Record<string, unknown> | undefined;
-    if (!Array.isArray(observation.results) || observation.results.length !== 0 || paging?.total !== 0) {
+    if (await searchMercadoPagoAttempt(seller.accessToken, { id: attemptId, created_at: row.created_at })) {
       throw new HttpError(409, 'payment_needs_reconciliation');
     }
     const resolved = await rpc<boolean>('actv_resolve_mp_payer_rejection', {
@@ -287,6 +286,14 @@ export const adminPaymentsHandler = handler('actv-admin-payments', async (reques
     });
     if (!resolved) throw new HttpError(409, 'payment_needs_reconciliation');
     return { status: 'closed' };
+  }
+  if (input.action === 'inspect-mp-attempt') {
+    if (mode) throw new HttpError(400, 'invalid_request');
+    return inspectMercadoPagoAttempt(actor, uuid(input.orderId), uuid(input.attemptId));
+  }
+  if (input.action === 'resolve-expired-mp-attempt') {
+    if (mode || input.confirmed !== true) throw new HttpError(400, 'invalid_request');
+    return resolveExpiredMercadoPagoAttempt(actor, uuid(input.orderId), uuid(input.attemptId), field(input.reason, 500));
   }
   if (input.action === 'inspect-mp-refund') {
     if (mode || (input.requestId == null) === (input.attemptId == null)) throw new HttpError(400, 'invalid_request');

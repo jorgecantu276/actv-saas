@@ -12,6 +12,18 @@ La prueba con un contracargo emitido por Mercado Pago sigue abierta.
 Ante un pago sin confirmar, **Pagos → Detalle del pago → Conciliación de
 Mercado Pago** muestra la referencia del intento y la próxima hora de consulta.
 Buscar el intento original en el proveedor antes de considerar otro cobro.
+La acción **Consultar intento con el proveedor** verifica la cuenta original,
+moneda, importe, referencia y estado. Una búsqueda sin coincidencias conserva
+el intento; fuera de la ventana de búsqueda del proveedor requiere conciliación
+manual. Para un intento vencido vinculado a un pago rechazado o cancelado, o
+pendiente exclusivamente de autenticación sin captura, un administrador de
+staging puede registrar el motivo y resolverlo. ACTV vuelve a consultar el
+proveedor, solicita cancelación solo para el mismo pago pendiente de
+autenticación y confirma el resultado terminal antes de cerrar el pedido.
+La solicitud duradera queda disponible si se pierde la respuesta o llega un
+aviso simultáneo. El conciliador también cierra en lotes las reservas vencidas
+sin intento activo, captura, folio ni aviso pendiente. Una captura posterior
+verificada sigue el proceso de recuperación del pedido original.
 Si el detalle muestra un movimiento adicional, cotejar sus referencias en el
 panel de Mercado Pago y conservar el cargo que financia los folios. Una
 devolución externa solo cuenta tras verificarla en el proveedor.

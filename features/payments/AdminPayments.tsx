@@ -80,6 +80,10 @@ type Details = {
   mercadoPagoReconciliation?: {
     id: string;
     payment_id: string | null;
+    state?: string;
+    expired?: boolean;
+    fee_attention?: boolean;
+    resolution_pending?: boolean;
     last_lookup_error: string | null;
     retry_after: string | null;
     submission_observed_at?: string | null;
@@ -133,6 +137,7 @@ const mercadoPagoLookupMessages: Record<string, string> = {
   mercadopago_multiple_payments: 'La búsqueda encontró más de un pago para el mismo intento.',
   mercadopago_search_invalid: 'La búsqueda devolvió información incompleta o contradictoria.',
   mercadopago_attempt_date_invalid: 'No se pudo establecer la fecha del intento original.',
+  mercadopago_search_history_expired: 'El intento excede el periodo de búsqueda del proveedor. Requiere conciliación manual.',
   mercadopago_payment_not_found: 'La búsqueda no encontró coincidencias.',
 };
 const funding: Record<string, string> = { credit: 'Crédito', debit: 'Débito', prepaid: 'Prepago' };
@@ -1027,6 +1032,80 @@ function PayerRejectionResolution({ orderId, attemptId, disabled, refresh }: {
   </div>;
 }
 
+type AttemptObservation = {
+  matched: boolean;
+  observation: { paymentId: string; status: string | null; statusDetail: string | null;
+    captured: boolean | null; refunded: number; fee: number | null } | null;
+  expectedFee: number;
+  canResolve: boolean;
+  resolutionStatus: string | null;
+  checkedAt: string;
+};
+
+function MercadoPagoAttemptReview({ orderId, attemptId, disabled, refresh }: {
+  orderId: string; attemptId: string; disabled: boolean; refresh: () => void;
+}) {
+  const [observation, setObservation] = useState<AttemptObservation | null>(null);
+  const [reason, setReason] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const running = useRef(false);
+  async function inspect() {
+    if (disabled || running.current) return;
+    running.current = true;
+    setBusy(true); setMessage(''); setObservation(null); setConfirmed(false);
+    try {
+      setObservation(await paymentFunction<AttemptObservation>('actv-admin-payments', {
+        action: 'inspect-mp-attempt', orderId, attemptId,
+      }));
+    } catch (error) { setMessage(paymentError(error)); }
+    finally { running.current = false; setBusy(false); }
+  }
+  async function resolve() {
+    if (disabled || running.current || !observation?.canResolve || !confirmed || reason.trim().length < 3) return;
+    running.current = true;
+    setBusy(true); setMessage('');
+    try {
+      await paymentFunction('actv-admin-payments', {
+        action: 'resolve-expired-mp-attempt', orderId, attemptId, reason: reason.trim(), confirmed: true,
+      });
+      setObservation(null); setConfirmed(false);
+      setMessage('El proveedor confirmó el cierre sin cobro.');
+      refresh();
+    } catch (error) {
+      setObservation(null); setConfirmed(false);
+      setMessage(paymentError(error));
+    } finally { running.current = false; setBusy(false); }
+  }
+  return <div className={styles.recoveryForm}>
+    <button type="button" data-actv-command="secondary" disabled={disabled || busy} onClick={() => void inspect()}>
+      {busy ? 'Consultando…' : 'Consultar intento con el proveedor'}
+    </button>
+    {observation && <div role="status">
+      <small>Consulta del {formatDate(observation.checkedAt)}</small>
+      {!observation.matched ? <p>No se encontró un pago. Conserva el intento original hasta verificar su resultado.</p>
+        : observation.observation && <>
+          <p>Pago <code>{observation.observation.paymentId}</code> · <code>{observation.observation.status ?? 'Sin estado'}</code>
+            {observation.observation.statusDetail && <> · <code>{observation.observation.statusDetail}</code></>}</p>
+          <p>{observation.observation.captured === true ? 'Cobro confirmado' : observation.observation.captured === false ? 'Sin cobro capturado' : 'Captura por verificar'}.
+            {' '}Devuelto {money(observation.observation.refunded, 'MXN')}.</p>
+          <p>Comisión esperada {money(observation.expectedFee, 'MXN')} · observada {observation.observation.fee === null ? 'Sin dato' : money(observation.observation.fee, 'MXN')}.</p>
+        </>}
+    </div>}
+    {observation?.canResolve && !observation.resolutionStatus && <>
+      <p>El pedido venció. Se volverá a verificar el mismo pago y, si sigue pendiente de autenticación, se solicitará su cancelación.</p>
+      <label>Motivo de la resolución<textarea value={reason} maxLength={500} disabled={disabled || busy}
+        onChange={event => { setReason(event.target.value); setConfirmed(false); }} /></label>
+      <label><input type="checkbox" checked={confirmed} disabled={disabled || busy}
+        onChange={event => setConfirmed(event.target.checked)} /> Confirmo resolver este intento vencido.</label>
+      <button type="button" data-actv-command="confirm-danger" disabled={disabled || busy || !confirmed || reason.trim().length < 3}
+        onClick={() => void resolve()}>Verificar y cerrar sin cobro</button>
+    </>}
+    {message && <p role="status">{message}</p>}
+  </div>;
+}
+
 function DuplicateRefund({ orderId, attempt, refresh, disabled }: {
   orderId: string;
   attempt: NonNullable<Details['mercadoPagoReconciliation']>[number];
@@ -1132,6 +1211,9 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh, stale 
       <ul className={styles.adjustments}>
         {details.mercadoPagoReconciliation.map((attempt) => <li key={attempt.id}>
           <strong>{attempt.additional_charge ? 'Movimiento adicional en el pedido'
+            : attempt.resolution_pending ? 'Resolución pendiente de confirmar'
+            : attempt.fee_attention ? 'Comisión pendiente de verificación'
+            : attempt.state === 'action_required' && attempt.expired ? 'Autenticación pendiente de un pedido vencido'
             : attempt.submission_outcome === 'card_input_rejected' && !attempt.last_lookup_error ? 'Datos de tarjeta rechazados'
             : attempt.last_lookup_error === 'mercadopago_payment_not_found' ? 'Pago pendiente de localizar'
             : 'Pago pendiente de verificación'}</strong>
@@ -1152,6 +1234,7 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh, stale 
             {mercadoPagoLookupMessages[attempt.last_lookup_error] ?? 'La consulta posterior presentó un error.'} Conserva la referencia del intento hasta verificar su resultado.
           </small>}
           {attempt.retry_after && <small>Se vuelve a consultar a partir del {formatDate(attempt.retry_after)}</small>}
+          {mercadoPago && <MercadoPagoAttemptReview orderId={payment.id} attemptId={attempt.id} disabled={readOnly} refresh={refresh} />}
           {payment.state === 'pending' && !attempt.payment_id && attempt.submission_http_status === 400 &&
             attempt.submission_provider_error === 'bad_request' && attempt.submission_cause_codes?.join(',') === '4050' &&
             <PayerRejectionResolution orderId={payment.id} attemptId={attempt.id} disabled={readOnly} refresh={refresh} />}
