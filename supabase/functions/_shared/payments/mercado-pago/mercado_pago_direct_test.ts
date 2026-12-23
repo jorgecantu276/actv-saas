@@ -27,11 +27,13 @@ for (const fee of [0, 1500]) Deno.test(`integrated Mercado Pago reconciles a los
   let posts = 0;
   let notices = 0;
   let throttleLookup = false;
+  let searchBody: unknown = { paging: { total: 1, offset: 0, limit: 2 }, results: [{ id: 52222222 }] };
   const lookupFailures: Array<string | null> = [];
   const submissions: unknown[] = [];
   let attemptState = 'processing';
   let challenge = true;
   const attempt = { id: attemptId, payment_id: null, notice_payment_id: null, notice_version: 0,
+    created_at: new Date(Date.now() - (fee === 0 ? 0 : 60 * 86_400_000)).toISOString(),
     checked_at: new Date().toISOString(), order: paymentOrder };
   const bank = { external_resource_url: 'https://bank.example.invalid/3ds', creq: 'Y2hhbGxlbmdl' };
   try {
@@ -57,8 +59,9 @@ for (const fee of [0, 1500]) Deno.test(`integrated Mercado Pago reconciles a los
         }
         if (url.pathname === '/v1/payments/search') {
           assert.equal(url.searchParams.get('external_reference'), attemptId);
+          assert.equal(url.searchParams.get('begin_date'), new Date(Date.parse(attempt.created_at) - 86_400_000).toISOString());
           if (throttleLookup) return new Response(null, { status: 429 });
-          return Response.json({ results: [{ id: 52222222 }] });
+          return Response.json(searchBody);
         }
         assert.equal(url.pathname, '/v1/payments/52222222');
         return Response.json({ id: 52222222, currency_id: 'MXN', collector_id: 42222222, live_mode: false,
@@ -113,6 +116,26 @@ for (const fee of [0, 1500]) Deno.test(`integrated Mercado Pago reconciles a los
     assert.equal(throttled.mercadoPago.challenge, undefined);
     assert.equal(lookupFailures.at(-1), 'mercadopago_provider_unavailable');
     throttleLookup = false;
+    if (fee === 0) {
+      for (const [payload, error] of [
+        [{ results: [] }, 'mercadopago_search_invalid'],
+        [{ paging: { total: 1, offset: 0 }, results: [{ id: null }] }, 'mercadopago_search_invalid'],
+        [{ paging: { total: 1, offset: 0 }, results: [] }, 'mercadopago_search_invalid'],
+        [{ paging: { total: 2, offset: 0 }, results: [{ id: 52222222 }] }, 'mercadopago_multiple_payments'],
+        [{ paging: { total: 0, offset: 0 }, results: [] }, 'mercadopago_payment_not_found'],
+      ] as const) {
+        searchBody = payload;
+        const uncertain = await (await call('open_mp')).json();
+        assert.equal(uncertain.status, 'pending');
+        assert.deepEqual(uncertain.folios, []);
+        assert.equal(uncertain.mercadoPago.retryAllowed, false);
+        assert.equal(uncertain.mercadoPago.challenge, undefined);
+        assert.equal(lookupFailures.at(-1), error);
+        assert.equal(posts, 1);
+        assert.equal(notices, 0);
+      }
+      searchBody = { paging: { total: 1, offset: 0, limit: 2 }, results: [{ id: 52222222 }] };
+    }
     const pending = await (await call('submit_mp')).json();
     assert.deepEqual(pending.folios, []);
     assert.deepEqual(pending.mercadoPago.challenge, { url: bank.external_resource_url, creq: bank.creq });

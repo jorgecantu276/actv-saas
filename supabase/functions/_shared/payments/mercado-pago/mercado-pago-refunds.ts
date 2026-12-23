@@ -32,8 +32,10 @@ export async function executeMercadoPagoRefund(row: MercadoPagoRefund, recoveryI
     refund = known[0] ?? await requestMercadoPago(seller.accessToken, path + '/' + expectedRefund);
   } else {
     const age = Date.now() - Date.parse(row.requested_at);
+    // An approved payment may have earlier participant refunds. Dispatch only
+    // after matching that provider history against the persisted requests.
     if (row.status !== 'requested' || !Number.isFinite(age) || age < 0 || age >= 15 * 60_000 ||
-      payment.status !== 'approved' || payment.status_detail !== 'accredited') {
+      payment.status !== 'approved' || !['accredited', 'partially_refunded'].includes(String(payment.status_detail))) {
       throw new HttpError(409, 'refund_needs_reconciliation');
     }
     const known = row.known_refunds ?? {};
@@ -51,6 +53,7 @@ export async function executeMercadoPagoRefund(row: MercadoPagoRefund, recoveryI
       total += amount;
     }
     if (ids.size !== Object.keys(known).length || total !== toMinor(payment.transaction_amount_refunded ?? 0) ||
+      (payment.status_detail === 'partially_refunded' && total === 0) ||
       total + row.amount > row.captured) throw new HttpError(409, 'refund_needs_reconciliation');
     if (!row.duplicate && !await rpc<boolean>('actv_claim_mp_refund_dispatch', {
       p_request: row.id, p_attempt: row.attempt_id,
