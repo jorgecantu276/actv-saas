@@ -12,9 +12,18 @@ export function parsePublishedHtml(html: string) {
 /** Read authored text without adding implied line breaks or HTML comments. */
 export function publishedText(node: Node | null | undefined): string {
   if (!node) return '';
-  if (node.nodeType === NodeType.TEXT_NODE) return node.text;
-  if (node.nodeType !== NodeType.ELEMENT_NODE) return '';
-  return node.childNodes.map(publishedText).join('');
+  const pending = [node];
+  const text: string[] = [];
+  while (pending.length) {
+    const current = pending.pop()!;
+    if (current.nodeType === NodeType.TEXT_NODE) text.push(current.text);
+    if (current.nodeType === NodeType.ELEMENT_NODE) {
+      for (let index = current.childNodes.length - 1; index >= 0; index--) {
+        pending.push(current.childNodes[index]);
+      }
+    }
+  }
+  return text.join('');
 }
 
 export function publishedTextIn(container: HTMLElement, selector: string) {

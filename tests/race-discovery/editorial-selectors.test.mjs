@@ -72,3 +72,10 @@ test('editorial serialization preserves entities and unsafe attributes remain su
   assert.doesNotMatch(safe, /<img|javascript:|onclick|<script|alert\(3\)/i);
   assert.match(safe, /A &amp; B/);
 });
+
+test('editorial text traversal preserves order and handles deeply nested markup', () => {
+  const depth = 12000;
+  const document = parsePublishedHtml('Antes ' + '<div>'.repeat(depth) + 'A &amp; B'
+    + '</div>'.repeat(depth) + '<!-- comentario --> Después');
+  assert.equal(publishedText(document), 'Antes A & B Después');
+});
