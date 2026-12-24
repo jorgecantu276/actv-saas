@@ -12,7 +12,7 @@ import {
   ChevronRight, CreditCard, List, Search, ShieldAlert, Wallet, X, Filter, ReceiptText, History,
 } from 'lucide-react';
 import { paymentFunction, PaymentsError, mercadoPagoRefundFailureMessage } from '@/features/payments/payment-api';
-import { operationsPath, paymentLoginPath } from '@/features/payments/actv-payment-paths';
+import { operationsPath, paymentLoginPath, paymentWorkspaceHash, paymentWorkspaceView, type PaymentWorkspaceView } from '@/features/payments/actv-payment-paths';
 import { supabase } from '@/shared/supabase/client';
 import styles from './AdminPayments.module.css';
 import ParticipantRefunds from './ParticipantRefunds';
@@ -202,6 +202,10 @@ export function refundSummaryText(payment: Payment) {
 const money = (value: number | null, currency: string) => value === null ? '—'
   : new Intl.NumberFormat('es-MX', { style: 'currency', currency: currency.toUpperCase() }).format(value / 100);
 
+function currentPaymentView() {
+  return typeof window === 'undefined' ? 'list' : paymentWorkspaceView(window.location.hash);
+}
+
 export default function AdminPayments({ initialQuery, returnToReports = false }: { initialQuery?: LookupQuery; returnToReports?: boolean }) {
   const [access, setAccess] = useState<'loading' | 'signed-out' | 'denied' | 'unavailable' | 'allowed'>('loading');
   const [account, setAccount] = useState('');
@@ -276,7 +280,7 @@ export default function AdminPayments({ initialQuery, returnToReports = false }:
       }[access]}</p>
       {(access === 'unavailable' || access === 'denied') && <button data-actv-command="primary" className={styles.primary} type="button" onClick={() => retryAccess.current()}>Volver a verificar acceso</button>}
       {access !== 'loading' && <Link data-actv-command={access === 'signed-out' ? 'primary' : 'secondary'} className={styles.primary}
-        href={access === 'signed-out' ? paymentLoginPath(initialQuery && !('reference' in initialQuery) ? initialQuery : undefined, returnToReports) : '/pdv/carreras'}>
+        href={access === 'signed-out' ? paymentLoginPath(initialQuery && !('reference' in initialQuery) ? initialQuery : undefined, returnToReports, currentPaymentView()) : '/pdv/carreras'}>
         {access === 'signed-out' ? 'Iniciar sesión en Operaciones' : 'Volver a Operaciones'}<ArrowRight size={16} aria-hidden="true" />
       </Link>}
     </section></main>
@@ -294,7 +298,8 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
   const [appliedEventState, setAppliedEventState] = useState(eventState);
   const [lookup, setLookup] = useState<{ query: LookupQuery; result: Lookup } | null>(null);
   const [outflows, setOutflows] = useState<Outflows | null>(null);
-  const [view, setView] = useState<'list' | 'outflows' | 'health' | 'legacy'>('list');
+  const [view, setView] = useState<PaymentWorkspaceView>(currentPaymentView);
+  const [requestedView, setRequestedView] = useState(view);
   const [offset, setOffset] = useState(0);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [detailStale, setDetailStale] = useState(false);
@@ -316,7 +321,7 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
           const match = await paymentFunction<Lookup>('actv-admin-payments', { action: 'find', ...initialQuery }, signal.signal);
           if (!active) return;
           setLookup({ query: initialQuery, result: match });
-          const payment = 'orderId' in initialQuery ? match.rows[0] : null;
+          const payment = view === 'list' && 'orderId' in initialQuery ? match.rows[0] : null;
           if (payment) {
             const details = await paymentFunction<Details>('actv-admin-payments', { action: 'detail', orderId: payment.id }, signal.signal);
             if (active) setSelection({ payment, details });
@@ -324,6 +329,10 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
         } else {
           const first = await paymentFunction<Result>('actv-admin-payments', { action: 'list', ...applied, offset: 0 }, signal.signal);
           if (active) setResult(first);
+        }
+        if (view === 'outflows' && active) {
+          const first = await paymentFunction<Outflows>('actv-admin-payments', { action: 'outflows', ...applied, offset: 0 }, signal.signal);
+          if (active) setOutflows(first);
         }
       } catch (failure) {
         if (active) setError(paymentError(failure));
@@ -334,6 +343,16 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
     return () => { active = false; signal.abort(); };
     // Only the initial request uses this effect. Form submissions load their explicit filters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const readView = () => setRequestedView(currentPaymentView());
+    window.addEventListener('hashchange', readView);
+    window.addEventListener('popstate', readView);
+    return () => {
+      window.removeEventListener('hashchange', readView);
+      window.removeEventListener('popstate', readView);
+    };
   }, []);
 
   const run = async (work: () => Promise<void>) => {
@@ -361,16 +380,31 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
     setOffset(nextOffset);
   };
 
-  const changeView = (nextView: typeof view) => run(async () => {
-    setSelection(null);
-    if (nextView === 'list' && lookup) {
-      const first = await paymentFunction<Lookup>('actv-admin-payments', { action: 'find', ...lookup.query });
-      setLookup({ query: lookup.query, result: first });
-    } else if (nextView !== 'list' || !lookup) await load(applied, 0, nextView);
-    setOffset(0);
-    setSelection(null);
-    setView(nextView);
-  });
+  const changeView = (nextView: PaymentWorkspaceView) => {
+    if (nextView === requestedView || busy.current || loading) return;
+    window.history.pushState(window.history.state, '', paymentWorkspaceHash(nextView));
+    setRequestedView(nextView);
+  };
+
+  useEffect(() => {
+    if (view === requestedView || loading || busy.current) return;
+    void run(async () => {
+      const nextView = requestedView;
+      setSelection(null);
+      setOffset(0);
+      setView(nextView);
+      if (nextView === 'list' && lookup) {
+        const first = await paymentFunction<Lookup>('actv-admin-payments', { action: 'find', ...lookup.query });
+        setLookup({ query: lookup.query, result: first });
+      } else if (nextView === 'outflows') {
+        setOutflows(null);
+        await load(applied, 0, nextView);
+      } else if (nextView === 'list') await load(applied, 0, nextView);
+    });
+    // View changes from browser history wait for any ongoing transaction;
+    // current filters and lookup are read when the transition actually runs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestedView, view, loading]);
 
   const showDetails = async (payment: Payment) => {
     setSelection(null);
@@ -525,6 +559,7 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
       <header className={styles.header} data-window-heading data-console-heading>
         <div>
           <h1 id="admin-payment-title" tabIndex={-1} ref={mainHeading}>{isLegacy ? <History data-console-section-icon size={25} aria-hidden="true" /> : isHealth ? <ShieldAlert data-console-section-icon size={25} aria-hidden="true" /> : isList ? <Wallet data-console-section-icon size={25} aria-hidden="true" /> : <List data-console-section-icon size={25} aria-hidden="true" />}<span>{isLegacy ? 'Registro histórico' : isHealth ? 'Incidencias' : isList ? 'Revisar cobros' : 'Movimientos'}</span></h1>
+          {(isHealth || view === 'outflows') && <p className={styles.guidance}>Todas las carreras del entorno</p>}
         </div>
         {!isLegacy && environment !== undefined && <span className={styles.environment} data-test={!environment}>
           <span />{environment ? 'Producción' : 'Modo de prueba'}

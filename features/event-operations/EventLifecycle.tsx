@@ -63,13 +63,13 @@ type Transition = {
   p_new_date: string | null;
 };
 
-type Props = { eventId: string; onChanged: () => void; canOpenPayments: boolean };
+type Props = { eventId: string; onChanged: () => void; canOpenPayments: boolean; onDraftPending?: (pending: boolean) => void };
 
 export default function EventLifecycle(props: Props) {
   return <LifecycleBody key={props.eventId} {...props}/>;
 }
 
-function LifecycleBody({ eventId, onChanged, canOpenPayments }: Props) {
+function LifecycleBody({ eventId, onChanged, canOpenPayments, onDraftPending }: Props) {
   const [state, setState] = useState<State>();
   const [action, setAction] = useState<Action | ''>('');
   const [error, setError] = useState('');
@@ -80,6 +80,11 @@ function LifecycleBody({ eventId, onChanged, canOpenPayments }: Props) {
   const confirmation = useRef<HTMLHeadingElement>(null);
   const actionField = useRef<HTMLFieldSetElement>(null);
   const inFlight = useRef(false);
+
+  useEffect(() => {
+    onDraftPending?.(Boolean(action || review || busy));
+    return () => onDraftPending?.(false);
+  }, [action, review, busy, onDraftPending]);
 
   async function reload() {
     const { data, error } = await supabase.rpc('actv_event_lifecycle', { p_event_id: eventId });

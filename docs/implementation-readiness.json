@@ -369,6 +369,12 @@
       "scope": "2026-12-23_exact_source_and_staging_payment_operations",
       "reference": "PR #28; 9befe6620dfbf978d0c48e85d270e51c996e6851; https://github.com/jorgecantu276/actv-saas/actions/runs/51460291241; https://github.com/jorgecantu276/actv-saas/actions/runs/51461772281; https://github.com/jorgecantu276/actv-saas/actions/runs/51463224783; staging aggregate and original-order recovery evidence 23:29–23:43 UTC.",
       "supports": "Exact CI passed 100 Node tests, 60 Edge tests and 40 full-stack phases; hosted SHA and 113 migration entries/11 functions verified, sales paused, zero live orders/events. Five expired Mercado Pago reservations with no attempt, capture, registration or provider reference were closed through the existing guest cancel path. Repeated status returned the original closed orders with zero captures, zero folios and no new attempts. Independent review confirmed closure evidence. Expired orders without provider reference fell from six to one; 11 overdue provider orders including 10 unmatched attempts remain. Authenticated seller-side refund inspection found no matching movements for two old scoped refund requests, both with durable dispatch claims; retain them for provider/remedy review. Seven historical review-order details were inspected, including provider-confirmed Stripe charge/adjustment details. Three review orders remain actionable. The synthetic QA manager was revoked. No live or production mutations, no new charges or refunds. Actual alert delivery, cleanup approval, provider settlement and remaining acceptance remain open."
+    },
+    {
+      "id": "E50",
+      "scope": "2026-12-24_expired_reservation_and_runner_workspace_staging",
+      "reference": "PR #28; 772eb9ef5ed893e5804c4caed7ee51ea1a285700; https://github.com/jorgecantu276/actv-saas/actions/runs/51467094015; https://github.com/jorgecantu276/actv-saas/actions/runs/51468332014; native rehearsal 90ded91f-cf3d-4b0f-839a-b2cd2c871b43; authenticated hosted checks 00:00–00:06 UTC.",
+      "supports": "Exact CI passed 100 Node tests, 61 Edge tests and 40 full-stack phases. Native clean and retained PostgreSQL workflows, Edge contracts and backup/restore matched 6,013 preserved receipt fingerprints. Hosted source 772eb9e and all 114 migration hashes confirmed; sales paused. Authenticated runner desktop and 320px browser checks confirmed eight isolated panels and persistent header, reload, browser history, keyboard and footer navigation. A bounded recovery sweep closed the sixth expired reservation with provider rejection evidence; expired reservations without a reference fell to zero. 24 seller-authenticated provider inspections returned successfully, 14 matched and 10 remained unmatched. One pending challenge reported captured=true despite no confirmed local capture or folio; recovery correctly refused resolution. Three review orders, two historical refund obligations and missing provider fee evidence remain open. Two temporary QA accounts were revoked or removed; runner deletion required clearing its own empty legacy profile first. Independent health workflow 51469233006 reported application_unreachable; direct staging observations confirmed successful workers and degraded financial backlog. No live sales, charges, refunds or production changes."
     }
   ],
   "benchmark_method": {
@@ -1480,16 +1486,16 @@
     "scope": "Audit remediation on protected main 8ae9a2f. Forward cash, kit, finance recovery, event pagination, lifecycle and guest assistance contracts; middleware, UI recovery and dependency maintenance. Exact-source integrated verification and hosted staging observations determine the candidate evidence. Production remains unqualified."
   },
   "latest_hosted_observation": {
-    "source_sha": "9befe6620dfbf978d0c48e85d270e51c996e6851",
+    "source_sha": "772eb9ef5ed893e5804c4caed7ee51ea1a285700",
     "environment": "ACTV-Staging sandbox",
-    "observed_at": "2026-12-23T23:43:00Z",
+    "observed_at": "2026-12-24T00:03:00Z",
     "project_ref": "fwbvbppwixzbearrlsza",
     "origin": "https://staging.actv.mx",
-    "ci_run": "https://github.com/jorgecantu276/actv-saas/actions/runs/51460291241",
-    "hosting_build": "01a2a533-a0e2-7591-8f55-10e5a856c5f8",
-    "migrations_observed": 113,
+    "ci_run": "https://github.com/jorgecantu276/actv-saas/actions/runs/51467094015",
+    "hosting_build": "01a2a558-470c-7608-bfa4-1c12f621bc80",
+    "migrations_observed": 114,
     "evidence": [
-      "E49"
+      "E50"
     ],
     "sales_paused": true,
     "production_qualified": false,

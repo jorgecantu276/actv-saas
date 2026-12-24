@@ -200,6 +200,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
   const [kitTarget, setKitTarget] = useState<{ folio: string; delivered: boolean }>();
   const [cashStationOpened, setCashStationOpened] = useState(false);
   const [pendingSelection, setPendingSelection] = useState(false);
+  const [settingsPending, setSettingsPending] = useState(false);
   const [raceSwitch, setRaceSwitch] = useState<{ id:string; view:OperationsWorkspaceView; create:boolean }>();
   const [exitRequest, setExitRequest] = useState<{ href: string } | { signOut: true }>();
   const [athleteIntakeOpened, setAthleteIntakeOpened] = useState(false);
@@ -214,7 +215,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
       const nextIdentity=current?current.user.id+':'+(current.user.email??''):null;
       // Refreshing the same account must preserve an operator's open detail,
       // draft and recovery request. Every session update still reloads authority.
-      if(identity!==nextIdentity){setContext(null);setEvent(null);setCapacitySnapshot(null);setEvents({rows:[],total:0});setQuery('');setRosterTarget(undefined);setKitTarget(undefined);setMobileMenu(false);setOffset(0);setLoading(true);setCashStationOpened(false);setPendingSelection(false);setRaceSwitch(undefined);setExitRequest(undefined);setAthleteIntakeOpened(false);setDirectoryQuery('');setQuotesOpened(false);setContextError('');setEventError('');setListError('');setActionError('');}
+      if(identity!==nextIdentity){setContext(null);setEvent(null);setCapacitySnapshot(null);setEvents({rows:[],total:0});setQuery('');setRosterTarget(undefined);setKitTarget(undefined);setMobileMenu(false);setOffset(0);setLoading(true);setCashStationOpened(false);setPendingSelection(false);setSettingsPending(false);setRaceSwitch(undefined);setExitRequest(undefined);setAthleteIntakeOpened(false);setDirectoryQuery('');setQuotesOpened(false);setContextError('');setEventError('');setListError('');setActionError('');}
       identity=nextIdentity;setSession(current?{...current}:null);
     }
     const {data}=supabase.auth.onAuthStateChange((_event,current)=>{authEvents++;publish(current);});
@@ -253,7 +254,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
   },[session,query,offset,revision,eventId,creating,tab,deniedWorkspace]);
   useEffect(()=>{if(!session||!eventId){return;}const controller=new AbortController();void supabase.rpc('actv_operations_event',{p_event_id:eventId}).abortSignal(controller.signal).then(({data,error})=>{if(controller.signal.aborted)return;setEvent(error?null:data as OperationsEvent);setEventError(error?(error.code==='42501'?'Tu cuenta no tiene acceso a esta carrera.':'No fue posible consultar esta carrera.') : data?'':'No se encontró esta carrera.');});return()=>controller.abort();},[session,eventId,revision]);
   function selectEvent(id: string, view: OperationsWorkspaceView = 'roster', create = false) {
-    if (pendingSelection && id !== eventId) {
+    if ((pendingSelection && id !== eventId) || (settingsPending && (id !== eventId || create !== creating))) {
       setRaceSwitch({id,view,create});
       return;
     }
@@ -269,6 +270,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
       setEventError('');
       setCashStationOpened(view === 'sales');
     } else if (view === 'sales') setCashStationOpened(true);
+    if (id !== eventId || create !== creating) setSettingsPending(false);
     setEventId(id);
     setTab(view);
     if (!id && (id !== eventId || view !== requestedTab || create !== creating)) setLoading(true);
@@ -286,7 +288,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
       const view = operationsViewFromPath(window.location.pathname, params.get('vista'));
       if (!view) return;
       const id = view==='create' ? '' : paymentRouteId(params.get('evento')) ?? '';
-      if (pendingSelection && id !== eventId) {
+      if ((pendingSelection && id !== eventId) || (settingsPending && (id !== eventId || (view === 'create') !== creating))) {
         window.history.pushState(null,'',operationsStationPath(eventId || undefined, creating ? 'create' : requestedTab));
         setRaceSwitch({id,view:view==='create'?'roster':view,create:view==='create'});
         return;
@@ -295,19 +297,19 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
     }
     window.addEventListener('popstate', restoreStation);
     return () => window.removeEventListener('popstate', restoreStation);
-  }, [changeEvent, creating, eventId, pendingSelection, requestedTab]);
+  }, [changeEvent, creating, eventId, pendingSelection, requestedTab, settingsPending]);
   useEffect(() => {
-    if (!pendingSelection) return;
+    if (!pendingSelection && !settingsPending) return;
     const confirmExit = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
     window.addEventListener('beforeunload', confirmExit);
     return () => window.removeEventListener('beforeunload', confirmExit);
-  }, [pendingSelection]);
+  }, [pendingSelection, settingsPending]);
   function requestExit(href: string) {
-    if (pendingSelection) setExitRequest({ href });
+    if (pendingSelection || settingsPending) setExitRequest({ href });
     else { announceRouteNavigation(href); router.push(href); }
   }
   function guardPortalLink(click: MouseEvent) {
-    if (!pendingSelection || click.button !== 0 || click.metaKey || click.ctrlKey || click.shiftKey || click.altKey) return;
+    if ((!pendingSelection && !settingsPending) || click.button !== 0 || click.metaKey || click.ctrlKey || click.shiftKey || click.altKey) return;
     const anchor = (click.target as Element).closest('a[href]') as HTMLAnchorElement | null;
     if (!anchor || anchor.target === '_blank' || anchor.origin !== window.location.origin || anchor.hash && anchor.pathname===window.location.pathname && anchor.search===window.location.search) return;
     if (anchor.pathname === window.location.pathname && anchor.search === window.location.search) return;
@@ -324,13 +326,19 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
   const eventTabs=[...coreTabs,...settingsTabs];
   const managementTabs=[...settingsTabs,...globalTabs];
   const eventWorkspace = Boolean(event && eventTabs.some(([key]) => key === tab));
-  const title = creating && !deniedWorkspace ? 'Nueva carrera' : tab === 'sales' ? 'Caja' : tab === 'athletes' ? 'Atletas' : eventId && tab === 'roster' ? 'Folios y asistencia' : [...eventTabs, ...managementTabs].find(([key])=>key===tab)?.[1] ?? 'Carreras asignadas';
+  const eventStations = { sales: 'Caja', kits: 'Entrega de kits', reports: 'Reportes', settings: 'Configuración' };
+  const destination = !eventId && !creating && requestedTab in eventStations ? requestedTab as keyof typeof eventStations : null;
+  const title = destination ? `Selecciona una carrera para ${eventStations[destination]}` : creating && !deniedWorkspace ? 'Nueva carrera' : tab === 'sales' ? 'Caja' : tab === 'athletes' ? 'Atletas' : eventId && tab === 'roster' ? 'Folios y asistencia' : [...eventTabs, ...managementTabs].find(([key])=>key===tab)?.[1] ?? 'Carreras asignadas';
   function chooseTab(key:string, athleteQuery = ''){
     setMobileMenu(false);
     setActionError('');
     setDirectoryQuery(key === 'athletes' ? athleteQuery : '');
     if (key === 'finance') {
       requestExit(paymentPath(event ? { eventId: event.id } : undefined));
+      return;
+    }
+    if (creating && settingsPending) {
+      setRaceSwitch({ id: eventId, view: key as OperationsWorkspaceView, create: false });
       return;
     }
     if (key === 'sales' || tab === 'sales') setCashStationOpened(true);
@@ -395,13 +403,14 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
         <summary data-actv-nav-item="tabs">Portales <ChevronDown size={14} aria-hidden="true" data-actv-chevron /></summary>
         <div><Link data-actv-nav-item="rail" href="/inicio"><Globe size={18} aria-hidden="true" /> Inicio</Link><Link data-actv-nav-item="rail" href="/mi-actv"><UserRound size={18} aria-hidden="true" /> Mi ACTV</Link><Link data-actv-nav-item="rail" href="/organizadores"><LayoutDashboard size={18} aria-hidden="true" /> Organizadores</Link></div>
       </details>
-      {session&&<button data-actv-command="text" className={styles.rosterAction} title="Cerrar sesión para cambiar de operador" onClick={()=>pendingSelection ? setExitRequest({signOut:true}) : void signOut()}><LogOut size={16} aria-hidden="true"/> Cerrar sesión</button>}
+      {session&&<button data-actv-command="text" className={styles.rosterAction} title="Cerrar sesión para cambiar de operador" onClick={()=>pendingSelection || settingsPending ? setExitRequest({signOut:true}) : void signOut()}><LogOut size={16} aria-hidden="true"/> Cerrar sesión</button>}
     </nav>} /><main id="contenido-operaciones" tabIndex={-1} className={styles.body} data-actv-entry data-assigned-race={Boolean(event)}>
     {session===undefined&&<section className={styles.eventHeader} aria-busy="true"><h1>Operaciones</h1><p role="status">Cargando sesión…</p></section>}{session===null&&<Login loginPath={loginPath}/>}
     {session && paymentReturn && <p role="status">Abriendo Pagos…</p>}
-    {session && context && raceSwitch && <OperationsConfirm label="Cambiar carrera" description="Hay participantes seleccionados en Caja. Si cambias de carrera, se perderá esa selección sin cobrar." action="Descartar selección y cambiar" onDismiss={() => setRaceSwitch(undefined)} onConfirm={async () => changeEvent(raceSwitch.id,raceSwitch.view,raceSwitch.create)} />}
-    {session && context && exitRequest && <OperationsConfirm label="Salir de Caja" description="Hay participantes seleccionados en una orden que todavía no has preparado. Si sales, tendrás que volver a seleccionarlos." action="Descartar selección y salir" onDismiss={() => setExitRequest(undefined)} onConfirm={async () => {
+    {session && context && raceSwitch && <OperationsConfirm label={creating ? 'Salir de nueva carrera' : 'Cambiar carrera'} description={[pendingSelection && 'Hay participantes seleccionados en Caja. Se perderá esa selección sin cobrar.', settingsPending && 'Hay cambios o una revisión pendiente en la configuración de la carrera. Se perderán los datos sin guardar.'].filter(Boolean).join(' ')} action={settingsPending ? 'Descartar cambios y continuar' : 'Descartar selección y cambiar'} onDismiss={() => setRaceSwitch(undefined)} onConfirm={async () => changeEvent(raceSwitch.id,raceSwitch.view,raceSwitch.create)} />}
+    {session && context && exitRequest && <OperationsConfirm label={settingsPending ? 'Salir de Operaciones' : 'Salir de Caja'} description={[pendingSelection && 'Hay participantes seleccionados en una orden que todavía no has preparado. Si sales, tendrás que volver a seleccionarlos.', settingsPending && 'Hay cambios o una revisión pendiente en la configuración de la carrera. Se perderán los datos sin guardar.'].filter(Boolean).join(' ')} action={settingsPending ? 'Descartar cambios y salir' : 'Descartar selección y salir'} onDismiss={() => setExitRequest(undefined)} onConfirm={async () => {
       setPendingSelection(false);
+      setSettingsPending(false);
       if ('href' in exitRequest) { announceRouteNavigation(exitRequest.href); router.push(exitRequest.href); }
       else await signOut();
     }} />}
@@ -414,7 +423,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
           {context.can_create_event && <button type="button" data-actv-nav-item="rail" aria-current={creating ? 'page' : undefined} onClick={()=>selectEvent('','roster',true)}><CalendarPlus size={20} aria-hidden="true" />Nueva carrera</button>}
         </nav>
         {event && <nav aria-label="Secciones de esta carrera" data-console-nav data-console-stations>
-          <h2><button type="button" data-console-race-switch aria-label="Cambiar carrera" onClick={() => selectEvent('')}><RaceThumbnail source={event.imagen_evento || event.imagen_url}/><span data-console-race-switch-name><small>Carrera seleccionada</small><strong>{event.nombre_carrera}</strong></span><Repeat2 size={18} aria-hidden="true" /></button></h2>
+          <h2><button type="button" data-console-race-switch aria-label={'Cambiar carrera · ' + event.nombre_carrera} title={event.nombre_carrera} onClick={() => selectEvent('')}><RaceThumbnail source={event.imagen_evento || event.imagen_url}/><span data-console-race-switch-name><small>Carrera seleccionada</small><strong>{event.nombre_carrera}</strong></span><Repeat2 size={18} aria-hidden="true" /></button></h2>
           {coreTabs.map(item => renderNavigationItem(item, true))}
         </nav>}
         {settingsTabs.length > 0 && <details data-console-secondary open={settingsTabs.some(([key])=>key===tab)}>
@@ -457,6 +466,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
       <div key={tab} className="actv-reveal">
       {(deniedWorkspace || deniedEventStation) && <p className={styles.notice} role="status">Tu cuenta no tiene acceso a esa sección.</p>}
       {tab==='roster' && !eventId && (!creating || deniedWorkspace) && <section className={styles.roster} aria-label="Carreras asignadas">
+        {destination && <p className={styles.notice}>Abre {eventStations[destination]} desde una carrera asignada que permita esta operación.</p>}
         <div className={styles.recordEditor}>
           <label>Buscar carrera<span data-console-race-search><Search size={19} aria-hidden="true" /><input className="actv-control" type="search" maxLength={120} placeholder="Nombre de la carrera" value={query} onChange={e=>{setLoading(true);setQuery(e.target.value);setOffset(0);}}/></span></label>
         </div>
@@ -471,10 +481,11 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
               <span className={styles.eventBadge} data-test={!item.live_mode}>{item.live_mode ? 'Real' : 'Pruebas'}</span>
             </p>{capacity && <div data-console-race-capacity data-sold-out={capacity.remaining===0}><progress value={capacity.usage} max={100} aria-label="Cupo utilizado, incluidas reservas" /><span>{capacity.remaining===0 ? 'Cupo agotado' : capacity.remaining===1 ? '1 lugar disponible' : capacity.remaining+' lugares disponibles'}</span></div>}{!capacity && capacityIds.includes(item.id) && <div data-console-race-capacity><span>Cupo sin confirmar</span><button data-actv-command="text" type="button" onClick={reload}>Consultar cupo</button></div>}</div>
             <div data-console-race-actions>
-              {item.can_sell && <button data-actv-command={item.fecha >= today && capacity && capacity.remaining>0 ? "primary" : "secondary"} type="button" disabled={loading} onClick={() => selectEvent(item.id,'sales')}><WalletCards size={18} aria-hidden="true" /> Caja</button>}
-              <button data-actv-command={item.can_sell && item.fecha >= today && capacity && capacity.remaining>0 ? "secondary" : "primary"} type="button" disabled={loading} onClick={() => selectEvent(item.id,'roster')}><ClipboardCheck size={18} aria-hidden="true" /> Folios</button>
-              {item.can_sell && <button data-actv-command="secondary" type="button" disabled={loading} onClick={() => selectEvent(item.id,'kits')}><PackageCheck size={18} aria-hidden="true" /> Kits</button>}
-              {(item.can_manage || item.can_edit_logistics) && <button data-actv-command="text" type="button" disabled={loading} onClick={() => selectEvent(item.id,'settings')}><Settings size={18} aria-hidden="true" /> {item.can_manage?'Configurar':'Editar datos'} </button>}
+              {item.can_sell && <button data-actv-command={destination === 'sales' || (!destination && item.fecha >= today && capacity && capacity.remaining>0) ? "primary" : "secondary"} type="button" disabled={loading} onClick={() => selectEvent(item.id,'sales')}><WalletCards size={18} aria-hidden="true" /> Caja</button>}
+              <button data-actv-command={destination || (item.can_sell && item.fecha >= today && capacity && capacity.remaining>0) ? "secondary" : "primary"} type="button" disabled={loading} onClick={() => selectEvent(item.id,'roster')}><ClipboardCheck size={18} aria-hidden="true" /> Folios</button>
+              {item.can_sell && <button data-actv-command={destination === 'kits' ? 'primary' : 'secondary'} type="button" disabled={loading} onClick={() => selectEvent(item.id,'kits')}><PackageCheck size={18} aria-hidden="true" /> Kits</button>}
+              {destination === 'reports' && item.can_sell && <button data-actv-command="primary" type="button" disabled={loading} onClick={() => selectEvent(item.id,'reports')}><BarChart3 size={18} aria-hidden="true" /> Reportes</button>}
+              {(item.can_manage || item.can_edit_logistics) && <button data-actv-command={destination === 'settings' ? 'primary' : 'text'} type="button" disabled={loading} onClick={() => selectEvent(item.id,'settings')}><Settings size={18} aria-hidden="true" /> {item.can_manage?'Configurar':'Editar datos'} </button>}
             </div>
           </li>;})}</ul>
         </section>)}
@@ -486,7 +497,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
           <button data-actv-command="text" className={styles.rosterAction} disabled={loading || offset+20 >= events.total} onClick={()=>{setLoading(true);setOffset(offset+20);}}>Siguiente</button>
         </div>}
       </section>}
-      {creating&&context.can_create_event&&<EventOperationsSettings event={null} manager={context.manager} onSaved={id=>{selectEvent(id);reload();}}/>}
+      {creating&&context.can_create_event&&<EventOperationsSettings event={null} manager={context.manager} onDraftPending={setSettingsPending} onSaved={id=>{changeEvent(id,'roster',false);reload();}}/>}
       {!!eventId&&!event&&tab==='roster'&&(eventError ? <p className={styles.notice} role="alert">{eventError} <button data-actv-command="secondary" className={styles.button} onClick={reload}>Volver a consultar</button></p> : <p className={styles.notice} role="status">Consultando carrera…</p>)}
       {event&&eventTabs.some(([key])=>key===tab)&&<>
         {tab==='roster'&&<EventOperationsRoster key={event.id} eventId={event.id} eventDate={event.fecha ?? undefined} initialFolio={rosterTarget} manager={context.manager}
@@ -498,8 +509,6 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
           } : undefined}/>}
         {tab==='kits'&&event.can_sell&&<TabEntregaKits key={event.id} eventos={[event]} eventId={event.id} userRole={role} userId={context.user_id} initialSelection={kitTarget} onOpenMaintenance={context.manager ? ()=>chooseTab('evidence') : undefined} onReviewFolio={folio => {setRosterTarget(folio);setKitTarget(undefined);setTab('roster');window.history.pushState(null,'',operationsStationPath(event.id));}}/>}
         {tab==='reports'&&event.can_sell&&<TabReportes key={event.id} eventos={[event]} userRole={role} userId={context.user_id}/>}
-        {tab==='settings'&&event.can_manage&&<EventOperationsSettings key={event.id} event={event} manager={context.manager} onSaved={()=>reload()}/>}
-        {tab==='settings'&&!event.can_manage&&event.can_edit_logistics&&<EventRaceLogistics key={event.id} event={event} onSaved={reload}/>}
       </>}
       {tab==='athletes'&&context.staff&&<AthleteData initialQuery={directoryQuery}>{(athletes,clubs,refresh,filters)=><TabListaAtletas atletas={athletes} clubes={clubs} recargarDatos={refresh} filters={filters} manager={context.manager} onAddAthlete={() => chooseTab('intake')}/>}</AthleteData>}
       {tab==='clubs'&&context.staff&&<EventOperationsClubs manager={context.manager}/>}
@@ -508,6 +517,10 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
       {tab==='evidence'&&context.manager&&<KitEvidenceMaintenance/>}
       {tab==='privacy'&&context.manager&&<PrivacyPolicyAdmin key={context.user_id}/>}
       </div>
+      {event && (event.can_manage || event.can_edit_logistics) && (settingsPending || tab === 'settings') && <div key="settings-station" className="actv-reveal" hidden={tab !== 'settings'}>
+        {event.can_manage ? <EventOperationsSettings key={context.user_id + ':' + event.id} event={event} manager={context.manager} onSaved={reload} onDraftPending={setSettingsPending}/>
+          : <EventRaceLogistics key={context.user_id + ':' + event.id} event={event} onSaved={reload} onDraftPending={setSettingsPending}/>}
+      </div>}
       {event?.can_sell && (cashStationOpened || tab === 'sales') && <div key="cash-station" className="actv-reveal" hidden={tab !== 'sales'}>
         <TabCaja key={context.user_id + ':' + event.id} event={event} recargarDatos={reload} userRole={role} userId={context.user_id} onSelectionPending={setPendingSelection}/>
       </div>}

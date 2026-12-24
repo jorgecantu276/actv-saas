@@ -326,6 +326,23 @@
   overflow-wrap: anywhere;
 }
 
+.paneTabs { display: grid; grid-template-columns: minmax(0,1fr); gap: 2px; min-width: 0; }
+:global([data-actv-console="organizer"]) .publicationRail .paneTabs button[aria-selected="true"] {
+  background: linear-gradient(#d6d6d8,#d6d6d8) left center / 3px 100% no-repeat #353535;
+  color: #fff;
+  font-weight: 700;
+}
+
+@media (max-width: 800px) {
+  :global([data-actv-console="organizer"]) :global([data-console-sidebar][data-mobile-open="false"]) .publicationRail .paneTabs {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(4,minmax(0,1fr));
+  }
+  :global([data-actv-console="organizer"]) :global([data-console-sidebar][data-mobile-open="false"]) .publicationRail .paneTabs button[aria-selected="true"] {
+    background: linear-gradient(#d6d6d8,#d6d6d8) center bottom / 100% 3px no-repeat #353535;
+  }
+}
+
 .paneLabel strong {
   font-size: .88rem;
 }
@@ -377,6 +394,8 @@
   gap: 18px;
   width: min(100%, 48rem);
 }
+
+:is(.overview, .paneSlot):focus-visible { outline: 2px solid var(--actv-focus); outline-offset: 4px; }
 
 .paneSlot > .fields + .fields {
   padding-top: 18px;

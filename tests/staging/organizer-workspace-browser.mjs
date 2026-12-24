@@ -15,6 +15,55 @@ export async function verifyOrganizerWorkspaceBrowser({ page, appOrigin, race, r
   await page.waitForURL(appOrigin + eventPath);
   await page.getByRole('heading', { name: 'Resumen de la carrera', exact: true }).waitFor();
 
+  const tabs = page.getByRole('tablist', { name: 'Secciones de la carrera', exact: true });
+  const views = [
+    { title: 'Resumen', hash: '#resumen', heading: 'Resumen de la carrera', id: 'summary' },
+    { title: /^Datos para participantes/, hash: '#datos', heading: 'Datos para participantes', id: 'details' },
+    { title: /^Inscripción en línea/, hash: '#inscripcion', heading: 'Página de inscripción', id: 'publish' },
+    { title: /^Cobros/, hash: '#cobros', heading: 'Proveedor de pago del organizador', id: 'stripe' },
+  ];
+  function tabFor(view) {
+    return tabs.getByRole('tab', { name: view.title });
+  }
+  async function inspect(view, path = eventPath + view.hash) {
+    await page.waitForURL(appOrigin + path);
+    const tab = tabFor(view);
+    const panel = page.getByRole('tabpanel');
+    await panel.getByRole('heading', { name: view.heading, exact: true }).waitFor();
+    assert.equal(await panel.count(), 1);
+    assert.equal(await tab.getAttribute('aria-selected'), 'true');
+    assert.equal(await tab.getAttribute('aria-controls'), await panel.getAttribute('id'));
+    assert.equal(await panel.getAttribute('aria-labelledby'), 'organizer-tab-' + view.id);
+    assert.equal(await tabs.getByRole('tab', { selected: true }).count(), 1);
+    assert.equal(await page.locator('[data-console-heading] h1').innerText(), raceName);
+  }
+
+  const sharedHeader = await page.locator('[data-console-heading]').elementHandle();
+  await inspect(views[0], eventPath);
+  for (const view of views.slice(1)) {
+    await tabFor(view).click();
+    await inspect(view);
+    assert(await sharedHeader.evaluate(header => header === document.querySelector('[data-console-heading]')));
+  }
+  await page.goBack();
+  await inspect(views[2]);
+  await page.goForward();
+  await inspect(views[3]);
+  await tabFor(views[3]).press('Home');
+  await inspect(views[0]);
+  await tabFor(views[0]).press('ArrowDown');
+  await inspect(views[1]);
+  await sharedHeader.dispose();
+  await page.reload();
+  await inspect(views[1]);
+  await tabFor(views[0]).click();
+  await inspect(views[0]);
+
+  await page.goto(appOrigin + eventPath + '&seccion=datos');
+  await inspect(views[1], eventPath + '&seccion=datos');
+  await tabFor(views[0]).click();
+  await inspect(views[0], eventPath + '&seccion=datos#resumen');
+
   const folios = page.getByRole('link', { name: 'Consultar folios', exact: true });
   const settings = page.getByRole('link', { name: 'Configurar carrera', exact: true });
   assert.equal(await folios.getAttribute('href'), '/pdv/folios?evento=' + encodeURIComponent(race));
@@ -28,11 +77,16 @@ export async function verifyOrganizerWorkspaceBrowser({ page, appOrigin, race, r
   if (!(await billing.isVisible())) await billingSettings.click();
   await billing.click();
   await page.waitForURL(appOrigin + eventPath + '&reanudar=1');
+  await inspect(views[3], eventPath + '&reanudar=1');
   await page.getByRole('heading', { name: 'Proveedor de pago del organizador', exact: true }).waitFor();
   await page.getByRole('heading', { name: /^Cobros con (Stripe|Mercado Pago de prueba)$/ }).waitFor();
   assert.equal(await page.getByRole('radio', { name: 'Stripe', exact: true }).count(), 1);
   assert.equal(await page.getByRole('radio', { name: 'Mercado Pago de prueba', exact: true }).count(), 1);
   assert.equal(await page.getByRole('button', { name: 'Guardar proveedor', exact: true }).count(), 0);
+  await tabFor(views[0]).click();
+  await inspect(views[0], eventPath + '&reanudar=1#resumen');
+  await page.reload();
+  await inspect(views[0], eventPath + '&reanudar=1#resumen');
 
   await page.goto(appOrigin + settingsPath);
   await page.getByRole('heading', { name: 'Configuración de la carrera', exact: true }).waitFor();
@@ -40,15 +94,23 @@ export async function verifyOrganizerWorkspaceBrowser({ page, appOrigin, race, r
   if (!(await registration.isVisible())) await billingSettings.click();
   await registration.click();
   await page.waitForURL(appOrigin + eventPath + '&inscripcion=1');
+  await inspect(views[2], eventPath + '&inscripcion=1');
   await page.getByRole('heading', { name: 'Página de inscripción', exact: true }).waitFor();
   await page.getByRole('heading', { name: 'Modalidad de inscripción en línea', exact: true }).waitFor();
 
   const originalViewport = page.viewportSize();
   try {
+    await page.setViewportSize({ width: 320, height: 900 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+    assert.equal(await tabs.getByRole('tab').count(), 4);
+    await tabFor(views[2]).press('ArrowRight');
+    await inspect(views[3], eventPath + '&inscripcion=1#cobros');
+    await tabFor(views[3]).press('ArrowLeft');
+    await inspect(views[2], eventPath + '&inscripcion=1#inscripcion');
     await page.setViewportSize({ width: 375, height: 900 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
     await page.getByRole('button', { name: 'Volver a la carrera', exact: true }).click();
-    await page.getByRole('heading', { name: 'Resumen de la carrera', exact: true }).waitFor();
+    await inspect(views[0], eventPath + '&inscripcion=1#resumen');
     await page.getByRole('link', { name: 'Consultar folios', exact: true }).click();
     await page.getByRole('searchbox', { name: 'Folio o participante', exact: true }).waitFor();
   } finally {

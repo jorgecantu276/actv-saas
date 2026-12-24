@@ -17,6 +17,7 @@ import { verifyOrganizerWorkspaceBrowser, verifyOrganizerDraftRecovery } from '.
 import { verifyRouteProgress } from '../staging/navigation-browser.mjs';
 import { verifyBrowserAccessibility } from '../staging/browser-accessibility.mjs';
 import { verifyDiscoveryBrowser } from '../staging/public-discovery-browser.mjs';
+import { verifyFinanceWorkspaceBrowser } from '../staging/finance-workspace-browser.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const delay = milliseconds => new Promise(done => setTimeout(done, milliseconds));
@@ -330,8 +331,53 @@ export async function verifyOperationsBrowser(context) {
         check(await trigger.evaluate(element => element === document.activeElement), `Escape must return focus to menu trigger at ${width}px`);
       }
     }
-    mark('manager registration correction');
     await managerPage.setViewportSize({ width: 1440, height: 1080 });
+    mark('staff station deep link requires a race and retains the requested station');
+    await managerPage.goto(appOrigin + '/pdv/reportes', { waitUntil: 'domcontentloaded', timeout: 90000 });
+    await managerPage.getByRole('heading', { name: 'Selecciona una carrera para Reportes', exact: true }).waitFor();
+    await managerPage.getByLabel('Buscar carrera', { exact: true }).fill(raceName);
+    const requestedRace = managerPage.locator('[data-console-race-list] > li').filter({ hasText: raceName });
+    await requestedRace.getByRole('button', { name: 'Reportes', exact: true }).click();
+    await managerPage.getByRole('region', { name: 'Reporte de inscripciones' }).waitFor();
+    equal(new URL(managerPage.url()).pathname, '/pdv/reportes');
+    equal(new URL(managerPage.url()).searchParams.get('evento'), race);
+    mark('same race settings and logistics retain unsaved fields across stations');
+    const openSettings = async () => {
+      const settings = managerPage.getByRole('button', { name: 'Configuración', exact: true });
+      if (!await settings.isVisible()) await managerPage.locator('summary').filter({ hasText: 'Administrar carrera' }).click();
+      await settings.click();
+      await managerPage.getByRole('form', { name: 'Datos y ajustes de la carrera' }).waitFor();
+    };
+    await openSettings();
+    const settingsForm = managerPage.getByRole('form', { name: 'Datos y ajustes de la carrera' });
+    const nameField = settingsForm.getByLabel('Nombre', { exact: true });
+    const venueField = managerPage.getByRole('region', { name: 'Datos de salida y entrega de kits', exact: true }).getByLabel('Lugar de salida', { exact: true });
+    const originalName = await nameField.inputValue(), originalVenue = await venueField.inputValue();
+    await nameField.fill('Synthetic unsaved race configuration');
+    await venueField.fill('Synthetic unsaved logistics');
+    const masthead = await managerPage.locator('[data-actv-masthead]').elementHandle();
+    await managerPage.getByRole('button', { name: 'Inscripciones y asistencia', exact: true }).click();
+    await managerPage.getByRole('searchbox', { name: 'Folio o participante' }).waitFor();
+    await settingsForm.waitFor({ state: 'hidden' });
+    await openSettings();
+    equal(await nameField.inputValue(), 'Synthetic unsaved race configuration');
+    equal(await venueField.inputValue(), 'Synthetic unsaved logistics');
+    check(await masthead.evaluate(element => element === document.querySelector('[data-actv-masthead]')), 'Staff masthead remains in the same document across stations');
+    await managerPage.getByRole('button', { name: 'Cambiar carrera · ' + raceName, exact: true }).click();
+    const draftSwitch = managerPage.getByRole('dialog', { name: 'Cambiar carrera', exact: true });
+    await draftSwitch.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    equal(await nameField.inputValue(), 'Synthetic unsaved race configuration');
+    await managerPage.locator('summary').filter({ hasText: 'Portales' }).click();
+    await managerPage.getByRole('link', { name: 'Inicio', exact: true }).click();
+    await managerPage.getByRole('dialog', { name: 'Salir de Operaciones', exact: true }).getByRole('button', { name: 'Cancelar', exact: true }).click();
+    equal(new URL(managerPage.url()).pathname, '/pdv/ajustes');
+    await nameField.fill(originalName);
+    await venueField.fill(originalVenue);
+    await managerPage.getByRole('button', { name: 'Inscripciones y asistencia', exact: true }).click();
+    await managerPage.getByRole('searchbox', { name: 'Folio o participante' }).fill(registration.folio_asignado);
+    await managerPage.getByRole('list', { name: 'Inscripciones encontradas' }).getByRole('listitem').filter({ hasText: 'Browser Original Participant' }).waitFor();
+    equal((await db.query('select nombre_carrera from public.eventos where id=$1',[race])).rows[0].nombre_carrera, originalName);
+    mark('manager registration correction');
     await managerPage.getByRole('list', { name: 'Inscripciones encontradas' }).getByRole('listitem').filter({ hasText: 'Browser Original Participant' }).getByRole('button').click();
     await managerPage.getByRole('region', { name: 'Inscripción seleccionada', exact: true }).getByRole('button', { name: 'Detalle', exact: true }).click();
     const detail = managerPage.getByRole('region', { name: 'Datos e historial de inscripción', exact: true });
@@ -665,6 +711,13 @@ export async function verifyOperationsBrowser(context) {
     await queryPrior.waitFor();
     check((await managerPage.evaluate(key=>sessionStorage.getItem(key),serviceAttemptKey))?.includes(unknownServiceId), 'Unknown creation keeps its original retry identity');
     await managerPage.evaluate(key=>sessionStorage.removeItem(key), serviceAttemptKey);
+    mark('manager financial workspace navigation');
+    const financePage = await managerPage.context().newPage();
+    let financeWorkspace;
+    try {
+      financePage.setDefaultTimeout(20000);
+      financeWorkspace = await verifyFinanceWorkspaceBrowser({ page: financePage, appOrigin, race });
+    } finally { await financePage.close(); }
     mark('organizer participant-data access boundaries');
     const organizerPage = await open(organizer, { width: 1280, height: 900 }, 'Browser Corrected Participant');
     equal(await organizerPage.locator('[data-console-identity] strong').textContent(), 'Organizador');
@@ -705,7 +758,7 @@ export async function verifyOperationsBrowser(context) {
     restoreNextEnv();
     if (productionBuild !== null) equal(readFileSync(buildFile, 'utf8'), productionBuild);
     equal(readFileSync(join(root, 'tsconfig.json'), 'utf8'), rootTypeScriptConfig);
-    return { assertions, linking, checkoutReconnect, authRecovery, organizerDraftRecovery, routeProgress, publicDiscovery, browserVersion, browserAccessibility, actualBrowserAuthAndPostgrest: true, isolatedTemporaryBrowserContexts: true, publicRoutesWarmedAnonymously: true,
+    return { assertions, linking, checkoutReconnect, authRecovery, organizerDraftRecovery, financeWorkspace, routeProgress, publicDiscovery, browserVersion, browserAccessibility, actualBrowserAuthAndPostgrest: true, isolatedTemporaryBrowserContexts: true, publicRoutesWarmedAnonymously: true,
       managerCorrectionAndReceipt: true, staffAndOrganizerBoundaries: true, activeRevocation: true,
       externalRequests: blockedExternal, externalProviderRequests, fontMode: 'synthetic_local_system_fallback',
       screenshots: ['operations-desktop.png', 'operations-tablet.png'].map(path => ({ path,

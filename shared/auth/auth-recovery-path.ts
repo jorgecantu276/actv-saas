@@ -16,6 +16,8 @@ export function accountReturnPath(value: string | undefined): string {
     if (url.searchParams.get('inscripcion') === '1') allowed.set('inscripcion', '1');
     const payment = url.searchParams.get('mercadopago');
     if (payment === 'conectado' || payment === 'error') allowed.set('mercadopago', payment);
+    const section = url.searchParams.get('seccion');
+    if (allowed.has('evento') && section && ['resumen', 'datos', 'inscripcion', 'cobros'].includes(section)) allowed.set('seccion', section);
   }
   return url.pathname + (allowed.size ? '?' + allowed.toString() : '');
 }

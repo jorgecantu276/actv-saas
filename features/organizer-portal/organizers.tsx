@@ -4,7 +4,7 @@ import type { Session } from '@supabase/supabase-js';
 import { ArrowLeft, ArrowRight, ArrowUpRight, CalendarDays, ChevronDown, ClipboardList, Globe, LayoutDashboard, LogOut, Menu, Plus, RefreshCw, Search, Settings, UserRound, WalletCards } from 'lucide-react';
 import Link, { announceRouteNavigation } from '@/shared/ui/RouteLink';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent } from 'react';
 import { AccountEntry } from '@/shared/auth/account-entry';
 import { supabase } from '@/shared/supabase/client';
 import { operationsStationPath } from '@/features/payments/actv-payment-paths';
@@ -15,6 +15,7 @@ import { ActvMasthead } from '../../shared/ui/actv-masthead';
 import { actvDisplay } from '../../shared/ui/public-type';
 import { PaymentAlert } from '../payments/payment-alert';
 import styles from './organizers.module.css';
+import { organizerNavigationEvent, organizerPaneFromHash, organizerPaneHashes, type OrganizerPane, type PublicationPane } from './organizer-panes';
 
 const paymentInput = `actv-control ${styles.paymentInput}`;
 
@@ -38,7 +39,22 @@ type ProviderChange = {
 };
 type MercadoPagoStatus = { provider: PaymentProvider | null; ready: boolean;
   online_enabled: boolean; collector_id: string | null; live_mode: boolean };
-type PublicationPane = 'stripe' | 'publish' | 'details';
+function subscribeOrganizerPane(update: () => void) {
+  window.addEventListener('hashchange', update);
+  window.addEventListener('popstate', update);
+  window.addEventListener(organizerNavigationEvent, update);
+  return () => {
+    window.removeEventListener('hashchange', update);
+    window.removeEventListener('popstate', update);
+    window.removeEventListener(organizerNavigationEvent, update);
+  };
+}
+
+function subscribeMobilePaneLayout(update: () => void) {
+  const mobile = window.matchMedia('(max-width: 800px)');
+  mobile.addEventListener('change', update);
+  return () => mobile.removeEventListener('change', update);
+}
 
 const isEventUuid = (value: string) => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
 const raceDateFormat = new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium', timeZone: 'UTC' });
@@ -396,10 +412,11 @@ function OrganizerHome({ userId }: { userId: string }) {
   );
 }
 
-export default function Organizers({ initialEventId, shouldResume, mercadoPagoReturn, linkFailed, initialPublication }: {
+export default function Organizers({ initialEventId, shouldResume, mercadoPagoReturn, linkFailed, initialPublication, initialSection }: {
   initialEventId: string;
   shouldResume: boolean;
   initialPublication?: boolean;
+  initialSection?: string;
   mercadoPagoReturn?: 'conectado' | 'error';
   linkFailed?: boolean;
 }) {
@@ -427,8 +444,14 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
   const [editingAddress, setEditingAddress] = useState(false);
   const [registrationChange, setRegistrationChange] = useState<'open' | 'close' | null>(null);
   const [mobileMenu, setMobileMenu] = useState(false);
-  const [publicationPane, setPublicationPane] = useState<PublicationPane | null>(mercadoPagoReturn === 'conectado' || shouldResume ? 'stripe' : initialPublication ? 'publish' : null);
-  const paneButtons = useRef<Partial<Record<PublicationPane, HTMLButtonElement | null>>>({});
+  const paneHash = useSyncExternalStore(subscribeOrganizerPane, () => window.location.hash, () => '');
+  const legacyPane = mercadoPagoReturn || shouldResume ? 'stripe' : initialPublication ? 'publish' : 'summary';
+  const fallbackPane = organizerPaneFromHash(initialSection ? '#' + initialSection : '', legacyPane);
+  const selectedPane = organizerPaneFromHash(paneHash, fallbackPane);
+  const publicationPane = selectedPane === 'summary' ? null : selectedPane;
+  const mobilePaneLayout = useSyncExternalStore(subscribeMobilePaneLayout, () => window.matchMedia('(max-width: 800px)').matches, () => false);
+  const horizontalPaneLayout = mobilePaneLayout && !mobileMenu;
+  const paneButtons = useRef<Partial<Record<OrganizerPane, HTMLButtonElement | null>>>({});
   const paneBack = useRef<HTMLButtonElement>(null);
   const overviewHeading = useRef<HTMLHeadingElement>(null);
   const logisticsButton = useRef<HTMLButtonElement>(null);
@@ -443,6 +466,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
   if (shouldResume) returnParams.set('reanudar', '1');
   if (initialPublication) returnParams.set('inscripcion', '1');
   if (mercadoPagoReturn) returnParams.set('mercadopago', mercadoPagoReturn);
+  if (viewingEvent && (paneHash === organizerPaneHashes[selectedPane] || initialSection)) returnParams.set('seccion', organizerPaneHashes[selectedPane].slice(1));
   const returnPath = returnParams.size ? '/organizadores?' + returnParams : '/organizadores';
 
   useEffect(() => {
@@ -556,7 +580,6 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
       setEditingLogistics(false);
       setEditingAddress(false);
       setRegistrationChange(null);
-      setPublicationPane(null);
     } catch {
       setError('No se pudo cerrar la sesión. Intenta de nuevo.');
     } finally {
@@ -793,6 +816,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
   const registrationLabel = listed ? 'Cerrar inscripciones' : detail?.live_mode ? 'Abrir inscripciones' : 'Abrir inscripciones de prueba';
   const activePane = publicationPane;
   const panes = [
+    { id: 'summary', title: 'Resumen', status: null, tone: null, icon: LayoutDashboard },
     { id: 'details', title: 'Datos para participantes', status: logisticsReady ? 'Completo' : 'Datos pendientes', tone: logisticsReady ? 'good' : 'pending', icon: CalendarDays },
     { id: 'publish', title: 'Inscripción en línea', status: cancelled ? 'Cancelada' : postponed ? 'Aplazada' : paused ? 'Pausada' : !providerVerified ? 'Sin verificar' : available ? 'Abierta' : listed && ready ? verification?.blocker ?? 'Comprobando' : listed ? 'Cobros bloqueados' : 'Cerrada', tone: available ? 'good' : 'pending', icon: ClipboardList },
     { id: 'stripe', title: 'Cobros', status: !providerVerified ? 'Sin verificar' : ready ? 'Conectado' : 'Sin conectar', tone: ready ? 'good' : 'pending', icon: WalletCards },
@@ -814,23 +838,39 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
     </div>;
   }
 
-  function openPane(pane: PublicationPane) {
-    setPublicationPane(pane);
-    setMobileMenu(false);
+  function selectPane(pane: OrganizerPane, focus: 'tab' | 'panel', collapseMenu = true) {
+    if (busy || signingOut) return;
+    const hash = organizerPaneHashes[pane];
+    if (window.location.hash !== hash) {
+      window.history.pushState(window.history.state, '', hash);
+      window.dispatchEvent(new Event(organizerNavigationEvent));
+    }
+    if (collapseMenu) setMobileMenu(false);
     requestAnimationFrame(() => {
-      if (window.matchMedia('(max-width: 800px)').matches) window.scrollTo({ top: 0 });
-      paneBack.current?.focus({ preventScroll: true });
+      window.scrollTo({ top: 0 });
+      if (focus === 'tab') paneButtons.current[pane]?.focus({ preventScroll: true });
+      else if (pane === 'summary') overviewHeading.current?.focus({ preventScroll: true });
+      else paneBack.current?.focus({ preventScroll: true });
     });
+  }
+
+  function openPane(pane: PublicationPane) {
+    selectPane(pane, 'panel');
   }
 
   function closePane() {
     if (!publicationPane) return;
-    setPublicationPane(null);
-    setMobileMenu(false);
-    requestAnimationFrame(() => {
-      if (window.matchMedia('(max-width: 800px)').matches) window.scrollTo({ top: 0 });
-      overviewHeading.current?.focus({ preventScroll: true });
-    });
+    selectPane('summary', 'panel');
+  }
+
+  function paneKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const count = panes.length;
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? count - 1
+      : event.key === (horizontalPaneLayout ? 'ArrowRight' : 'ArrowDown') ? (index + 1) % count
+        : event.key === (horizontalPaneLayout ? 'ArrowLeft' : 'ArrowUp') ? (index + count - 1) % count : null;
+    if (next === null) return;
+    event.preventDefault();
+    selectPane(panes[next].id, 'tab', false);
   }
 
   function showFeedback(target: NonNullable<typeof feedback>['target']) {
@@ -864,27 +904,19 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                 <Link href="/organizadores" data-actv-nav-item="rail" aria-current={!viewingEvent ? 'page' : undefined}><CalendarDays size={20} aria-hidden="true" />Mis carreras</Link>
                 {!viewingEvent && <Link href="/pdv" data-actv-nav-item="rail"><LayoutDashboard size={20} aria-hidden="true" />Operaciones</Link>}
               </nav>
-              {viewingEvent && detail && <nav className={styles.publicationRail} data-console-nav data-console-stations aria-label="Configuración de la inscripción" onKeyDown={event => {
-                  const current = panes.findIndex(({ id }) => paneButtons.current[id] === event.target);
-                  if (current < 0) return;
-                  const positions: Record<string, number> = {
-                    ArrowDown: (current + 1) % panes.length, ArrowUp: (current + panes.length - 1) % panes.length,
-                    Home: 0, End: panes.length - 1,
-                  };
-                  const index = positions[event.key];
-                  if (index === undefined) return;
-                  event.preventDefault();
-                  paneButtons.current[panes[index].id]?.focus();
-                }}>
-                  <h2>{detail.event_name}</h2>
-                  <button type="button" data-actv-nav-item="rail" data-console-mobile-extra aria-current={!activePane ? 'page' : undefined} onClick={closePane}><LayoutDashboard size={20} aria-hidden="true" /> Resumen</button>
-                  {panes.map(({ id, title, status, tone, icon: Icon }) => (
-                    <button key={id} ref={node => { paneButtons.current[id] = node; }} type="button" data-actv-nav-item="rail"
-                      aria-label={title + ' · ' + status} aria-current={activePane === id ? 'true' : undefined} aria-controls="publication-panel" onClick={() => openPane(id)}>
+              {viewingEvent && detail && <nav className={styles.publicationRail} data-console-nav data-console-stations aria-label="Configuración de la inscripción">
+                  <h2 title={detail.event_name}>{detail.event_name}</h2>
+                  <div className={styles.paneTabs} role="tablist" aria-label="Secciones de la carrera" aria-orientation={horizontalPaneLayout ? 'horizontal' : 'vertical'}>
+                  {panes.map(({ id, title, status, tone, icon: Icon }, index) => (
+                    <button key={id} id={'organizer-tab-' + id} ref={node => { paneButtons.current[id] = node; }} type="button" data-actv-nav-item="rail" role="tab"
+                      aria-label={status ? title + ' · ' + status : title} aria-selected={selectedPane === id} data-active={selectedPane === id}
+                      aria-controls={'organizer-pane-' + id} tabIndex={selectedPane === id ? 0 : -1}
+                      aria-disabled={busy || signingOut} onClick={() => selectPane(id, 'tab')} onKeyDown={event => paneKey(event, index)}>
                       <Icon size={20} aria-hidden="true" />
-                      <span className={styles.paneLabel} data-console-desktop-label><strong>{id === 'details' ? 'Salida y kits' : title}</strong><small data-tone={tone}>{status}</small></span><span data-console-mobile-label aria-hidden="true">{id === 'stripe' ? 'Cobros' : id === 'publish' ? 'Inscripción' : 'Datos'}</span>
+                      <span className={styles.paneLabel} data-console-desktop-label><strong>{title}</strong>{status && <small data-tone={tone}>{status}</small>}</span><span data-console-mobile-label aria-hidden="true">{id === 'stripe' ? 'Cobros' : id === 'publish' ? 'Inscripción' : id === 'details' ? 'Datos' : 'Resumen'}</span>
                     </button>
                   ))}
+                  </div>
                   <Link data-actv-nav-item="rail" data-console-mobile-extra href={operationsStationPath(eventId)}><ClipboardList size={20} aria-hidden="true" /> Folios y asistencia</Link>
                   <Link data-actv-nav-item="rail" data-console-mobile-extra href={operationsStationPath(eventId, 'settings')}><Settings size={20} aria-hidden="true" /> Configuración</Link>
                 </nav>}
@@ -932,10 +964,10 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
             {viewingEvent && detail && (
               <div className={styles.publicationDesk} data-pane-open={Boolean(publicationPane)}>
                 <div id="publication-panel" className={styles.publicationPanel}>
-                  <button data-actv-nav-item="back" type="button" ref={paneBack} onClick={closePane} className={styles.paneBack} data-organizer-overview-back hidden={!publicationPane}>
+                  <button data-actv-nav-item="back" type="button" ref={paneBack} onClick={closePane} className={styles.paneBack} data-organizer-overview-back hidden={!publicationPane} disabled={busy || signingOut}>
                     <ArrowLeft size={17} aria-hidden="true" /> Volver a la carrera
                   </button>
-                  <section className={styles.overview} data-organizer-overview hidden={Boolean(activePane)} aria-label="Trabajo de la carrera">
+                  <section id="organizer-pane-summary" role="tabpanel" aria-labelledby="organizer-tab-summary" tabIndex={0} className={styles.overview} data-organizer-overview hidden={Boolean(activePane)}>
                     <h2 ref={overviewHeading} tabIndex={-1} className={styles.heading}>Resumen de la carrera</h2>
                     <div data-organizer-operation>
                       <div>
@@ -972,7 +1004,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                       </div>
                     </div>
                   </section>
-                  <div className={styles.paneSlot} data-actv-pane hidden={activePane !== 'stripe'}>
+                  <div id="organizer-pane-stripe" role="tabpanel" aria-labelledby="organizer-tab-stripe" tabIndex={0} className={styles.paneSlot} data-actv-pane hidden={activePane !== 'stripe'}>
                   {providerReadNotice()}
                   {providerVerified && <>
                   {mercadoPagoReturn === 'conectado' && mpStatus && <p className={styles.savedFeedback} role="status">
@@ -1034,7 +1066,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                   </section>)}
                   </>}
                   </div>
-                  <div className={styles.paneSlot} data-actv-pane hidden={activePane !== 'details'}>
+                  <div id="organizer-pane-details" role="tabpanel" aria-labelledby="organizer-tab-details" tabIndex={0} className={styles.paneSlot} data-actv-pane hidden={activePane !== 'details'}>
                   <section className={styles.fields} aria-labelledby="public-race-data">
                     <h2 id="public-race-data">Datos para participantes</h2>
                     {editingLogistics ? <form onSubmit={saveLogistics} className={`${styles.fields} actv-reveal`}>
@@ -1064,7 +1096,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                     {showFeedback('logistics')}
                   </section>
                   </div>
-                  <div className={styles.paneSlot} data-actv-pane hidden={activePane !== 'publish'}>
+                  <div id="organizer-pane-publish" role="tabpanel" aria-labelledby="organizer-tab-publish" tabIndex={0} className={styles.paneSlot} data-actv-pane hidden={activePane !== 'publish'}>
                   <section className={styles.fields} aria-labelledby="registration-page-title">
                     <h2 id="registration-page-title">Página de inscripción</h2>
                     {providerReadNotice()}
