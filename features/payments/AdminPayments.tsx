@@ -12,6 +12,7 @@ import {
   ChevronRight, CreditCard, List, Search, ShieldAlert, Wallet, X, Filter, ReceiptText, History,
 } from 'lucide-react';
 import { paymentFunction, PaymentsError, mercadoPagoRefundFailureMessage } from '@/features/payments/payment-api';
+import { mercadoPagoCaptureDescription } from './mercado-pago-observation';
 import { operationsPath, paymentLoginPath, paymentWorkspaceHash, paymentWorkspaceView, type PaymentWorkspaceView } from '@/features/payments/actv-payment-paths';
 import { supabase } from '@/shared/supabase/client';
 import styles from './AdminPayments.module.css';
@@ -1123,7 +1124,7 @@ function MercadoPagoAttemptReview({ orderId, attemptId, disabled, refresh }: {
         : observation.observation && <>
           <p>Pago <code>{observation.observation.paymentId}</code> · <code>{observation.observation.status ?? 'Sin estado'}</code>
             {observation.observation.statusDetail && <> · <code>{observation.observation.statusDetail}</code></>}</p>
-          <p>{observation.observation.captured === true ? 'Cobro confirmado' : observation.observation.captured === false ? 'Sin cobro capturado' : 'Captura por verificar'}.
+          <p>{mercadoPagoCaptureDescription(observation.observation)}.
             {' '}Devuelto {money(observation.observation.refunded, 'MXN')}.</p>
           <p>Comisión esperada {money(observation.expectedFee, 'MXN')} · observada {observation.observation.fee === null ? 'Sin dato' : money(observation.observation.fee, 'MXN')}.</p>
         </>}

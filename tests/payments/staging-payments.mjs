@@ -688,6 +688,86 @@ try {
   assert.equal(lateRecovered.registrations.length,1);
   assert.deepEqual((await rpc('actv_apply_mp_direct',[terminalAttempt.id,'53338993','captured',0,0,0])).registrations,lateRecovered.registrations);
   console.log('[payment-recovery] Expired reservations close safely; ambiguous, notified, captured and fresh orders remain protected');
+  const dispatchRace=await event(8);
+  await db.query('update actv_payments.events set mercadopago_enabled=true where event_id=$1',[dispatchRace]);
+  const reserveDispatch=suffix=>rpc('actv_reserve_mp_direct',[dispatchRace,randomUUID(),JSON.stringify([buyer]),`${suffix}@example.invalid`,mpCollector,false]);
+  const neverSent=await reserveDispatch('never-sent');
+  const prepared=await rpc('actv_prepare_mp_direct',[neverSent.order_id]);
+  const retryPrepared=await rpc('actv_prepare_mp_direct',[neverSent.order_id]);
+  assert.equal(prepared.send,true);assert.equal(retryPrepared.send,true);assert.equal(retryPrepared.id,prepared.id);
+  assert.equal((await rpc('actv_begin_mp_direct',[neverSent.order_id])).send,false,'Old writer cannot dispatch a prepared attempt');
+  assert.equal((await rpc('actv_mp_attempt_state',[neverSent.order_id])).dispatch_available,true);
+  await db.query("update actv_payments.mercadopago_attempts set checked_at=now()-interval '20 minutes' where id=$1",[prepared.id]);
+  assert.equal(await rpc('actv_claim_mp_direct',[neverSent.order_id,false]),null,'Never-dispatched attempts are not provider lookups');
+  const sent=await reserveDispatch('dispatch-claimed');
+  const sendAttempt=await rpc('actv_prepare_mp_direct',[sent.order_id]);
+  assert.equal(await rpc('actv_claim_mp_dispatch',[sent.order_id,prepared.id,false]),false);
+  await assert.rejects(rpc('actv_claim_mp_dispatch',[sent.order_id,sendAttempt.id,false],cashier),{code:'42501'});
+  assert.equal(await rpc('actv_claim_mp_dispatch',[sent.order_id,sendAttempt.id,true]),false);
+  const dispatchClaims=await Promise.all(Array.from({length:6},()=>rpc('actv_claim_mp_dispatch',[sent.order_id,sendAttempt.id,false])));
+  assert.equal(dispatchClaims.filter(Boolean).length,1);
+  assert.equal((await rpc('actv_prepare_mp_direct',[sent.order_id])).send,false);
+  assert.equal((await rpc('actv_mp_attempt_state',[sent.order_id])).dispatch_available,false);
+  const legacyDispatch=await reserveDispatch('legacy-dispatch');
+  const legacyAttempt=await rpc('actv_begin_mp_direct',[legacyDispatch.order_id]);
+  assert.equal(legacyAttempt.send,true);
+  const recoveredLegacy=await rpc('actv_prepare_mp_direct',[legacyDispatch.order_id]);
+  assert.equal(recoveredLegacy.id,legacyAttempt.id);assert.equal(recoveredLegacy.send,false);
+  assert.equal(await rpc('actv_claim_mp_dispatch',[legacyDispatch.order_id,legacyAttempt.id,false]),false);
+  const olderNoticeOrder=await reserveDispatch('older-notice');
+  const olderAttempt=await rpc('actv_begin_mp_direct',[olderNoticeOrder.order_id]);
+  await rpc('actv_apply_mp_direct',[olderAttempt.id,'53338991','rejected',0,null,0]);
+  const newerAttempt=await rpc('actv_prepare_mp_direct',[olderNoticeOrder.order_id]);
+  await rpc('actv_record_mp_direct_notice',[olderAttempt.id,'53338991',false]);
+  assert.equal((await rpc('actv_prepare_mp_direct',[olderNoticeOrder.order_id])).send,false);
+  assert.equal(await rpc('actv_claim_mp_dispatch',[olderNoticeOrder.order_id,newerAttempt.id,false]),false);
+  assert.equal((await rpc('actv_mp_attempt_state',[olderNoticeOrder.order_id])).notice_pending,true);
+  assert.equal((await rpc('actv_close_mp_direct',[olderNoticeOrder.order_id])).state,'pending');
+  const noticed=await reserveDispatch('dispatch-noticed');
+  const notified=await rpc('actv_prepare_mp_direct',[noticed.order_id]);
+  await rpc('actv_record_mp_direct_notice',[notified.id,'53338997',false]);
+  assert.equal(await rpc('actv_claim_mp_dispatch',[noticed.order_id,notified.id,false]),false);
+  assert.equal((await rpc('actv_claim_mp_direct',[noticed.order_id,false])).id,notified.id);
+  const pausedDraft=await reserveDispatch('dispatch-paused');
+  const pausedAttempt=await rpc('actv_prepare_mp_direct',[pausedDraft.order_id]);
+  await db.query('update actv_payments.sales_control set paused=true where singleton');
+  try { assert.equal(await rpc('actv_claim_mp_dispatch',[pausedDraft.order_id,pausedAttempt.id,false]),false); }
+  finally { await db.query('update actv_payments.sales_control set paused=false where singleton'); }
+  const waitingDraft=await reserveDispatch('dispatch-waiting');
+  const waitingAttempt=await rpc('actv_prepare_mp_direct',[waitingDraft.order_id]);
+  const eventLock=await db.connect();
+  let waitingDispatch;
+  try {
+    await db.query("update actv_payments.orders set expires_at=clock_timestamp()+interval '1 second' where id=$1",[waitingDraft.order_id]);
+    await eventLock.query('begin');
+    await eventLock.query('select id from public.eventos where id=$1 for update',[dispatchRace]);
+    waitingDispatch=rpc('actv_claim_mp_dispatch',[waitingDraft.order_id,waitingAttempt.id,false]);
+    await new Promise(resolve=>setTimeout(resolve,1300));
+    await eventLock.query('commit');
+  } finally { await eventLock.query('rollback');eventLock.release(); }
+  assert.equal(await waitingDispatch,false,'Dispatch must recheck expiry after waiting for the event lock');
+  await db.query("update actv_payments.orders set expires_at=now()-interval '10 minutes' where id=any($1::uuid[])",
+    [[neverSent,sent,noticed,pausedDraft,legacyDispatch,olderNoticeOrder,waitingDraft].map(order=>order.order_id)]);
+  assert.equal(await rpc('actv_close_expired_mp_orders',[100]),3);
+  assert.equal(await orderState(neverSent),'closed');assert.equal(await orderState(pausedDraft),'closed');
+  assert.equal(await orderState(sent),'pending');assert.equal(await orderState(noticed),'pending');
+  assert.equal(await orderState(legacyDispatch),'pending');assert.equal(await orderState(olderNoticeOrder),'pending');
+  assert.equal(await orderState(waitingDraft),'closed');
+  assert.equal(await rpc('actv_claim_mp_dispatch',[neverSent.order_id,prepared.id,false]),false);
+  const retained=await db.query('select state,dispatch_prepared,dispatch_claimed_at,payment_id from actv_payments.mercadopago_attempts where id=$1',[prepared.id]);
+  assert.deepEqual(retained.rows[0],{state:'rejected',dispatch_prepared:true,dispatch_claimed_at:null,payment_id:null});
+  assert.equal((await db.query('select count(*)::int n from actv_payments.captures where order_id=any($1::uuid[])',[[neverSent.order_id,pausedDraft.order_id]])).rows[0].n,0);
+  // Even after a proved-unsubmitted closure, an authenticated late notice
+  // must still be eligible for authoritative recovery of the original order.
+  await rpc('actv_record_mp_direct_notice',[prepared.id,'53338998',false]);
+  const lateDispatchNotice=await rpc('actv_claim_mp_direct',[neverSent.order_id,false]);
+  assert.equal(lateDispatchNotice.id,prepared.id);
+  assert.equal(lateDispatchNotice.notice_payment_id,'53338998');
+  const lateDispatchCapture=await rpc('actv_apply_mp_direct',[prepared.id,'53338998','captured',0,0,lateDispatchNotice.notice_version]);
+  assert.equal(lateDispatchCapture.order_id,neverSent.order_id);
+  assert.equal(lateDispatchCapture.registrations.length,1);
+  assert.deepEqual((await rpc('actv_apply_mp_direct',[prepared.id,'53338998','captured',0,0,lateDispatchNotice.notice_version])).registrations,lateDispatchCapture.registrations);
+  console.log('[payment-recovery] Prepared dispatch can safely expire; claimed, notified and legacy attempts retain their original obligations');
   // Stress both integrated payment contracts with overlapping races and staff scans.
   for (const provider of ['stripe_elements', 'mercadopago_direct']) {
     const hotRace = await event(1200);

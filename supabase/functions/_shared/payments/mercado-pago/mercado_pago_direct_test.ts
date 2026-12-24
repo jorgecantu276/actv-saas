@@ -31,6 +31,7 @@ for (const fee of [0, 1500]) Deno.test(`integrated Mercado Pago reconciles a los
   const lookupFailures: Array<string | null> = [];
   const submissions: unknown[] = [];
   let attemptState = 'processing';
+  let dispatchUnavailable = fee === 0;
   let challenge = true;
   const attempt = { id: attemptId, payment_id: null, notice_payment_id: null, notice_version: 0,
     created_at: new Date(Date.now() - (fee === 0 ? 0 : 60 * 86_400_000)).toISOString(),
@@ -74,9 +75,13 @@ for (const fee of [0, 1500]) Deno.test(`integrated Mercado Pago reconciles a los
         case 'actv_mp_direct_status':
           assert.equal((await request.json()).p_status_token, token);
           return Response.json(paymentOrder);
-        case 'actv_begin_mp_direct': return Response.json({ ...attempt, send: posts === 0 });
-        case 'actv_claim_mp_direct': return Response.json(attempt);
-        case 'actv_mp_attempt_state': return Response.json({ state: attemptState });
+        case 'actv_prepare_mp_direct': return Response.json({ ...attempt, send: posts === 0 });
+        case 'actv_claim_mp_dispatch': {
+          assert.deepEqual(await request.json(), { p_order_id: orderId, p_attempt_id: attemptId, p_live_mode: false });
+          return Response.json(!dispatchUnavailable && posts === 0);
+        }
+        case 'actv_claim_mp_direct': return Response.json(dispatchUnavailable ? null : attempt);
+        case 'actv_mp_attempt_state': return Response.json({ state: attemptState, dispatch_available: dispatchUnavailable });
         case 'actv_note_mp_submission_outcome': {
           submissions.push(await request.json());
           return Response.json(true);
@@ -105,6 +110,13 @@ for (const fee of [0, 1500]) Deno.test(`integrated Mercado Pago reconciles a los
       method: 'POST', body: JSON.stringify({ action, orderId, orderToken: token,
         cardToken: 'fake-token', method: 'visa', amount: 1 }),
     }));
+    if (dispatchUnavailable) {
+      const unsubmitted = await (await call('submit_mp')).json();
+      assert.equal(unsubmitted.mercadoPago.retryAllowed, true);
+      assert.equal(posts, 0);
+      assert.deepEqual(submissions, []);
+      dispatchUnavailable = false;
+    }
     assert.equal((await call('submit_mp')).status, 503);
     assert.deepEqual(submissions,[{ p_attempt_id:attemptId,p_live_mode:false,p_outcome:'transport_error',
       p_http_status:null,p_provider_error:'transport_error',p_cause_codes:[] }]);

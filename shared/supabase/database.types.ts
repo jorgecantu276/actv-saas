@@ -331,6 +331,9 @@ isOneToOne: false
 "actv_claim_mp_direct":
 { Args: { "p_live_mode": boolean,"p_order_id": string }; Returns: Json
                            },
+"actv_claim_mp_dispatch":
+{ Args: { "p_attempt_id": string,"p_live_mode": boolean,"p_order_id": string }; Returns: boolean
+                           },
 "actv_claim_mp_known_refund":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
@@ -680,6 +683,9 @@ isOneToOne: false
                            },
 "actv_prepare_cash_tender":
 { Args: { "p_order_id": string,"p_received": number,"p_shift_id": string }; Returns: Json
+                           },
+"actv_prepare_mp_direct":
+{ Args: { "p_order_id": string }; Returns: Json
                            },
 "actv_prepared_cash_refunds":
 { Args: { "p_order"?: string }; Returns: Json

@@ -103,6 +103,21 @@ el rechazo original comprobado. Un aviso posterior impide ese cierre. El
 corredor puede volver a inscribirse con el correo correcto tras cerrar el
 pedido anterior.
 
+El siguiente candidato distingue la preparación del intento de la autorización
+durable del envío al proveedor. Si la preparación quedó sin autorización y no
+ha recibido un aviso ni identificado un pago, se puede usar su misma referencia
+para continuar o cerrar la reserva vencida. Una autorización ya registrada o un
+intento antiguo sin esa evidencia exige conciliar el pago original. El cierre
+preserva el intento y permite procesar un aviso auténtico posterior. Si un intento
+anterior del mismo pedido tiene un aviso pendiente, se verifica antes de autorizar
+otro envío. Una consulta con `pending_challenge` y un indicador `captured=true`
+requiere conciliación; la interfaz presenta ambos datos del proveedor.
+
+Esta mejora forma parte del lote de trabajo en revisión. Los pedidos antiguos
+sin resultado de envío permanecen bajo conciliación hasta obtener evidencia de
+su cuenta vendedora. Los recuentos, responsables y siguientes pruebas se mantienen
+en `docs/implementation-readiness.json`.
+
 ## Investigación histórica de Checkout Pro
 
 ## Qué se habilita

@@ -187,7 +187,7 @@ export async function submitMercadoPagoDirect(order: DirectOrder, input: Record<
   if (!/^[a-z0-9_]+$/i.test(method) || issuer === null || !order.buyer_email) {
     throw new HttpError(400, 'mercadopago_invalid_card');
   }
-  const attempt = await rpc<Attempt>('actv_begin_mp_direct', { p_order_id: order.order_id });
+  const attempt = await rpc<Attempt>('actv_prepare_mp_direct', { p_order_id: order.order_id });
   if (!attempt.send) return await getMercadoPagoDirectState(order);
   const url = new URL(config.webhookUrl);
   url.searchParams.set('attempt_id', attempt.id);
@@ -206,6 +206,9 @@ export async function submitMercadoPagoDirect(order: DirectOrder, input: Record<
     capture: true,
     binary_mode: false,
   };
+  if (!await rpc<boolean>('actv_claim_mp_dispatch', {
+    p_order_id: order.order_id, p_attempt_id: attempt.id, p_live_mode: order.live_mode,
+  })) return await getMercadoPagoDirectState(order);
   let submitted;
   try {
     submitted = await submitMercadoPagoSandboxPayment(config.accessToken, payload, attempt.id);
@@ -262,10 +265,10 @@ export async function getMercadoPagoDirectState(order: DirectOrder) {
     p_order_id: order.order_id, p_live_mode: order.live_mode,
   });
   const current = attempt ? await lookupAttempt(attempt) : { order, challenge: undefined, failure: null };
-  const status = await rpc<Pick<Attempt, 'challenge_url' | 'challenge_request'> & { state: string } | null>(
+  const status = await rpc<Pick<Attempt, 'challenge_url' | 'challenge_request'> & { state: string; dispatch_available?: boolean; notice_pending?: boolean } | null>(
     'actv_mp_attempt_state', { p_order_id: order.order_id },
   );
-  const safeWithoutCharge = !status || status.state === 'rejected';
+  const safeWithoutCharge = !status || (!status.notice_pending && (status.state === 'rejected' || status.dispatch_available === true));
   const expired = Date.parse(current.order.expires_at) <= Date.now();
   if (expired && current.order.state === 'pending' && safeWithoutCharge) {
     current.order = await closeMercadoPagoDirect(current.order);

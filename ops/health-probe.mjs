@@ -44,9 +44,19 @@ export async function probeHealth(config, fetcher = fetch, now = () => Date.now(
   return result(true, [], backlog);
 }
 
+export async function probeHealthWithTransportRetry(config, fetcher = fetch, now = () => Date.now(), wait = ms => new Promise(resolve => setTimeout(resolve, ms))) {
+  let result = await probeHealth(config, fetcher, now);
+  for (const delay of [2000, 4000]) {
+    if (result.signals.length !== 1 || result.signals[0] !== 'application_unreachable') break;
+    await wait(delay);
+    result = await probeHealth(config, fetcher, now);
+  }
+  return result;
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const result = await probeHealth(probeConfiguration(process.env));
+    const result = await probeHealthWithTransportRetry(probeConfiguration(process.env));
     console.log(JSON.stringify(result));
     if (!result.ok) process.exitCode = 2;
   } catch {
