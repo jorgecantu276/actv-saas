@@ -28,7 +28,7 @@ export function readinessMetrics(record) {
   const backlogIds = backlog.map(row => row.id);
   if (backlogIds.some(id => !id || ids.includes(id)) || new Set(backlogIds).size !== backlogIds.length) throw Error('Missing or duplicate backlog ID');
   for (const row of backlog) {
-    if (!['P0','P1','P2'].includes(row.priority) || !['OPEN','IN_CANDIDATE','BLOCKED_PROVIDER_EVIDENCE','AWAITING_OWNER','VERIFIED','CLOSED'].includes(row.status) ||
+    if (!['P0','P1','P2'].includes(row.priority) || !['OPEN','IN_CANDIDATE','BLOCKED_PROVIDER_EVIDENCE','BLOCKED_SCOPE','AWAITING_OWNER','VERIFIED','CLOSED'].includes(row.status) ||
         !Array.isArray(row.readiness) || !row.readiness.length || !row.readiness.every(id => record.items.some(item => item.id === id)) ||
         !Array.isArray(row.owner_roles) || !row.owner_roles.length || !row.owner_roles.every(role => Object.hasOwn(record.named_owners, role)) ||
         ![row.scope,row.observed,row.next].every(value => typeof value === 'string' && value.trim())) throw Error(`Invalid backlog item: ${row.id}`);
