@@ -715,8 +715,41 @@ export async function verifyOperationsBrowser(context) {
     const financePage = await managerPage.context().newPage();
     let financeWorkspace;
     try {
+      // The owned integration stack intentionally excludes Edge Runtime. Bridge
+      // the three read-only finance calls to their real local database RPCs,
+      // verifying the browser's actual Auth identity before each call.
+      const financeRequests = new Set();
+      await financePage.route(apiUrl + '/functions/v1/actv-admin-payments', async route => {
+        const request = route.request();
+        const headers = { 'access-control-allow-origin': appOrigin, 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, OPTIONS' };
+        if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+        try {
+          assert.equal(request.method(), 'POST');
+          const authorization = request.headers().authorization;
+          assert(authorization?.startsWith('Bearer '));
+          const identity = await admin.auth.getUser(authorization.slice(7));
+          assert.equal(identity.data.user?.id, manager.id);
+          const input = request.postDataJSON();
+          const base = { p_operator: manager.id, p_live_mode: false, p_offset: input.offset ?? 0 };
+          let result;
+          if (input.action === 'find') {
+            assert.equal(input.eventId, race);
+            result = await rpc(admin, 'actv_find_admin_payment', { ...base, p_reference: null, p_order: null, p_event: race, p_state: input.state || null });
+          } else if (input.action === 'outflows') {
+            result = await rpc(admin, 'actv_list_admin_outflows', { ...base, p_from: input.from, p_to: input.to });
+          } else if (input.action === 'list') {
+            result = await rpc(admin, 'actv_list_admin_payments', { ...base, p_from: input.from, p_to: input.to, p_channel: input.channel || null, p_state: input.state || null, p_search: input.search || '' });
+          } else throw new Error('Unexpected finance browser action');
+          financeRequests.add(input.action);
+          return route.fulfill({ status: 200, headers, json: { ...result, liveMode: false } });
+        } catch {
+          return route.fulfill({ status: 400, headers, json: { code: 'synthetic_finance_contract' } });
+        }
+      });
       financePage.setDefaultTimeout(20000);
       financeWorkspace = await verifyFinanceWorkspaceBrowser({ page: financePage, appOrigin, race });
+      check(financeRequests.has('find') && financeRequests.has('outflows'), 'Finance workspace used the authorized local database contracts');
+      financeWorkspace.readOnlyEdgeBridge = true;
     } finally { await financePage.close(); }
     mark('organizer participant-data access boundaries');
     const organizerPage = await open(organizer, { width: 1280, height: 900 }, 'Browser Corrected Participant');
