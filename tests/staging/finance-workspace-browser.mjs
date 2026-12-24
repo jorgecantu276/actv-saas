@@ -37,6 +37,8 @@ export async function verifyFinanceWorkspaceBrowser({ page, appOrigin, race }) {
     await page.setViewportSize({ width: 320, height: 680 });
     await nav.getByRole('button', { name: 'Incidencias', exact: true }).click();
     await verify(views[1]);
+    const refresh = page.getByRole('button', { name: 'Actualizar', exact: true });
+    assert.equal(await refresh.evaluate(node => getComputedStyle(node).whiteSpace), 'nowrap');
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await page.reload({ waitUntil: 'domcontentloaded' });
     await verify(views[1], false);
