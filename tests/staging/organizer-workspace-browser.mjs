@@ -101,6 +101,7 @@ export async function verifyOrganizerWorkspaceBrowser({ page, appOrigin, race, r
   const originalViewport = page.viewportSize();
   try {
     await page.setViewportSize({ width: 320, height: 900 });
+    await page.locator('[role="tablist"][aria-label="Secciones de la carrera"][aria-orientation="horizontal"]').waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
     assert.equal(await tabs.getByRole('tab').count(), 4);
     await tabFor(views[2]).press('ArrowRight');

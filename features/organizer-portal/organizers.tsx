@@ -865,9 +865,10 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
 
   function paneKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const count = panes.length;
+    const horizontal = window.matchMedia('(max-width: 800px)').matches && !mobileMenu;
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? count - 1
-      : event.key === (horizontalPaneLayout ? 'ArrowRight' : 'ArrowDown') ? (index + 1) % count
-        : event.key === (horizontalPaneLayout ? 'ArrowLeft' : 'ArrowUp') ? (index + count - 1) % count : null;
+      : event.key === (horizontal ? 'ArrowRight' : 'ArrowDown') ? (index + 1) % count
+        : event.key === (horizontal ? 'ArrowLeft' : 'ArrowUp') ? (index + count - 1) % count : null;
     if (next === null) return;
     event.preventDefault();
     selectPane(panes[next].id, 'tab', false);
