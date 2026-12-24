@@ -6,6 +6,7 @@ export async function verifyFinanceWorkspaceBrowser({ page, appOrigin, race }) {
   await page.goto(appOrigin + scoped, { waitUntil: 'domcontentloaded', timeout: 90000 });
   const nav = page.getByRole('navigation', { name: 'Operaciones de pagos' });
   const heading = page.getByRole('heading', { level: 1 });
+  await nav.waitFor();
   await heading.filter({ hasText: 'Revisar cobros' }).waitFor();
   const header = await page.locator('[data-actv-masthead]').elementHandle();
   assert(header);
@@ -20,7 +21,7 @@ export async function verifyFinanceWorkspaceBrowser({ page, appOrigin, race }) {
     await page.waitForURL(appOrigin + scoped + '#' + hash);
     assert.equal(await nav.getByRole('button', { name: label, exact: true }).getAttribute('aria-pressed'), 'true');
     assert.equal(await nav.locator('[aria-pressed="true"]').count(), 1);
-    if (sameHeader) assert(await header.evaluate(node => node === document.querySelector('[data-actv-masthead]')));
+    if (sameHeader) assert(await header.evaluate(node => node === document.querySelector('[data-actv-masthead]')), `Finance header persisted in ${label}`);
     if (hash === 'movimientos' || hash === 'incidencias') assert(await page.getByText('Todas las carreras del entorno', { exact: true }).isVisible());
     assert.equal(await page.getByRole('link', { name: 'Volver a Reportes', exact: true }).getAttribute('href'), '/pdv/reportes?evento=' + encodeURIComponent(race));
   }
