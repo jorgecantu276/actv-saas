@@ -7,6 +7,7 @@ type ReviewAttempt = {
   order_id: string; id: string; collector: string; amount: number; expected_fee: number;
   created_at: string; expires_at: string; order_state: string; state: string;
   payment_id: string | null; notice_payment_id: string | null; has_capture: boolean;
+  notice_version: number; reference_recovery_payment_id: string | null;
   resolution_requested: boolean; resolution_status: string | null;
 };
 
@@ -14,7 +15,7 @@ function safeCode(value: unknown) {
   return typeof value === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(value) ? value : null;
 }
 
-async function readAttempt(actor: string, orderId: string, attemptId: string) {
+async function readAttempt(actor: string, orderId: string, attemptId: string, originalPaymentId?: string) {
   const row = await rpc<ReviewAttempt | null>('actv_read_mp_attempt_for_review', {
     p_operator: actor, p_order: orderId, p_attempt: attemptId,
   });
@@ -22,7 +23,12 @@ async function readAttempt(actor: string, orderId: string, attemptId: string) {
     !Number.isSafeInteger(row.amount) || row.amount < 1) throw new HttpError(409, 'payment_needs_reconciliation');
   const seller = await connectedMercadoPago(null, orderId);
   if (!seller || seller.collectorId !== row.collector) throw new HttpError(409, 'mercadopago_seller_mismatch');
-  const paymentId = row.payment_id ?? row.notice_payment_id ?? await searchMercadoPagoAttempt(seller.accessToken, row);
+  if (originalPaymentId && ((row.payment_id && row.payment_id !== originalPaymentId) ||
+    (row.notice_payment_id && row.notice_payment_id !== originalPaymentId) ||
+    (row.reference_recovery_payment_id && row.reference_recovery_payment_id !== originalPaymentId))) {
+    throw new HttpError(409, 'payment_needs_reconciliation');
+  }
+  const paymentId = originalPaymentId ?? row.payment_id ?? row.notice_payment_id ?? await searchMercadoPagoAttempt(seller.accessToken, row);
   return { row, seller, paymentId };
 }
 
@@ -59,12 +65,24 @@ function canResolve(row: ReviewAttempt, observation: Observation) {
       (observation.status === 'pending' && observation.statusDetail === 'pending_challenge'));
 }
 
-export async function inspectMercadoPagoAttempt(actor: string, orderId: string, attemptId: string) {
-  const { row, seller, paymentId } = await readAttempt(actor, orderId, attemptId);
+export async function inspectMercadoPagoAttempt(actor: string, orderId: string, attemptId: string, originalPaymentId?: string) {
+  const { row, seller, paymentId } = await readAttempt(actor, orderId, attemptId, originalPaymentId);
   const observation = paymentId ? await observedPayment(row, seller.accessToken, paymentId) : null;
   return { matched: Boolean(observation), attemptState: row.state, orderState: row.order_state,
     expectedFee: row.expected_fee, observation, canResolve: observation ? canResolve(row, observation) : false,
+    canQueueReference: Boolean(originalPaymentId && observation && !row.payment_id && !row.notice_payment_id &&
+      (!row.reference_recovery_payment_id || row.reference_recovery_payment_id === originalPaymentId) && ['processing','action_required'].includes(row.state)),
     resolutionStatus: row.resolution_status, checkedAt: new Date().toISOString() };
+}
+
+export async function queueVerifiedMercadoPagoReference(actor: string, orderId: string, attemptId: string, paymentId: string, reason: string) {
+  const { row, seller } = await readAttempt(actor, orderId, attemptId, paymentId);
+  await observedPayment(row, seller.accessToken, paymentId);
+  if (!Number.isSafeInteger(row.notice_version) || row.notice_version < 0 || !await rpc<boolean>('actv_queue_mp_verified_reference', {
+    p_operator: actor, p_order: orderId, p_attempt: attemptId, p_payment: paymentId,
+    p_notice_version: row.notice_version, p_reason: reason,
+  })) throw new HttpError(409, 'payment_needs_reconciliation');
+  return { status: 'queued', paymentId };
 }
 
 export async function resolveExpiredMercadoPagoAttempt(actor: string, orderId: string, attemptId: string, reason: string) {

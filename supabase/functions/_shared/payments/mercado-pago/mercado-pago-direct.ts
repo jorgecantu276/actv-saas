@@ -135,9 +135,11 @@ async function syncAttempt(order: DirectOrder, attempt: Attempt) {
   const paymentId = attempt.payment_id ?? attempt.notice_payment_id ?? await searchMercadoPagoAttempt(config.accessToken, attempt);
   if (!paymentId) return { order, challenge: undefined, unmatched: true };
   const payment = await getMercadoPagoPayment(config.accessToken, paymentId);
-  if (!attempt.payment_id && attempt.notice_payment_id === paymentId &&
-    (providerId(payment.collector_id) !== config.collectorId || payment.external_reference !== attempt.id)) {
-    await rpc('actv_mp_discard_foreign_notice', { p_attempt_id: attempt.id, p_payment_id: paymentId,
+  const reference = payment.external_reference;
+  if (!attempt.payment_id && attempt.notice_payment_id === paymentId && providerId(payment.collector_id) !== null &&
+    payment.live_mode === order.live_mode && typeof reference === 'string' && reference.trim().length > 0 &&
+    reference === reference.trim() && reference !== attempt.id) {
+    await rpc('actv_mp_confirm_foreign_notice', { p_attempt_id: attempt.id, p_payment_id: paymentId,
       p_notice_version: attempt.notice_version });
     return { order, challenge: undefined };
   }

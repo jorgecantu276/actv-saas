@@ -18,9 +18,9 @@ Deno.test('expired sandbox payment is inspected, canceled once and recovered aft
   const row = { order_id: orderId, id: attemptId, collector, amount: 10000, expected_fee: 0,
     created_at: new Date(Date.now() - 60 * 86_400_000).toISOString(), expires_at: new Date(Date.now() - 600_000).toISOString(),
     order_state: 'pending', state: 'action_required', payment_id: paymentId as string | null,
-    notice_payment_id: null, has_capture: false, resolution_requested: false, resolution_status: null as string | null };
+    notice_payment_id: null, notice_version: 0, reference_recovery_payment_id: null, has_capture: false, resolution_requested: false, resolution_status: null as string | null };
   let captured = false, status = 'pending', mismatched = false, puts = 0, begins = 0, finishes = 0;
-  let invalidPaging = false, malformedRefund = false;
+  let invalidPaging = false, malformedRefund = false, queues = 0, queueAllowed = true;
   try {
     for (const [name, value] of Object.entries(env)) Deno.env.set(name, value);
     globalThis.fetch = async (input, init) => {
@@ -31,6 +31,11 @@ Deno.test('expired sandbox payment is inspected, canceled once and recovered aft
           assert.deepEqual(await request.json(), { p_operator: actor, p_order: orderId, p_attempt: attemptId });
           return Response.json(row);
         case 'actv_mp_oauth_credentials': return Response.json(credential);
+        case 'actv_queue_mp_verified_reference':
+          queues++;
+          assert.deepEqual(await request.json(), { p_operator: actor, p_order: orderId, p_attempt: attemptId,
+            p_payment: paymentId, p_notice_version: 0, p_reason: 'Referencia del vendedor' });
+          return Response.json(queueAllowed);
         case 'actv_begin_mp_expired_attempt_resolution':
           begins++;
           assert.equal((await request.json()).p_reason, 'Prueba de cancelación');
@@ -72,6 +77,18 @@ Deno.test('expired sandbox payment is inspected, canceled once and recovered aft
     const unmatched = await (await run('inspect-mp-attempt')).json();
     assert.equal(unmatched.matched, false);
     assert.equal(unmatched.canResolve, false);
+    const manuallyInspected = await (await run('inspect-mp-attempt',{paymentId})).json();
+    assert.equal(manuallyInspected.matched,true);assert.equal(manuallyInspected.canQueueReference,true);
+    const originalReference = { paymentId, reason: 'Referencia del vendedor', confirmed: true };
+    mismatched = true;
+    assert.equal((await run('queue-mp-original-reference',originalReference)).status,409);
+    assert.equal(queues,0);
+    mismatched = false;
+    queueAllowed = false;
+    assert.equal((await run('queue-mp-original-reference',originalReference)).status,409);
+    queueAllowed = true;
+    assert.deepEqual(await (await run('queue-mp-original-reference',originalReference)).json(),{status:'queued',paymentId});
+    assert.equal(queues,2);assert.equal(puts,0);
     assert.equal((await run('resolve-expired-mp-attempt', resolution)).status, 409);
     invalidPaging = true;
     assert.equal((await run('inspect-mp-attempt')).status, 503);

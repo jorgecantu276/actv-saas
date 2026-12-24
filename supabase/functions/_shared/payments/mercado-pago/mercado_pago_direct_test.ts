@@ -193,19 +193,21 @@ Deno.test('a valid notice for a different attempt cannot bind a payment to this 
   const saved = new Map(Object.keys(env).map(name => [name, Deno.env.get(name)]));
   const oldFetch = globalThis.fetch;
   let discarded = 0;
+  const foreignReference = crypto.randomUUID();
+  let providerEvidence: Record<string, unknown> = { id: 52222222, collector_id: Number(order.mercadopago_collector_id),
+    external_reference: foreignReference, live_mode: false };
   try {
     for (const [key, value] of Object.entries(env)) Deno.env.set(key, value);
     globalThis.fetch = async (input, init) => {
       const request = new Request(input, init), url = new URL(request.url);
-      if (url.hostname === 'api.mercadopago.com') return Response.json({ id: 52222222,
-        collector_id: Number(order.mercadopago_collector_id), external_reference: crypto.randomUUID() });
+      if (url.hostname === 'api.mercadopago.com') return Response.json(providerEvidence);
       switch (url.pathname.split('/').at(-1)) {
         case 'actv_claim_mp_direct': return Response.json({ id: attemptId, payment_id: null,
           notice_payment_id: '52222222', notice_version: 7, order });
-        case 'actv_mp_discard_foreign_notice': {
+        case 'actv_mp_confirm_foreign_notice': {
           const args = await request.json();
           assert.equal(args.p_notice_version, 7); assert.equal(args.p_attempt_id, attemptId); discarded++;
-          return Response.json(null);
+          return Response.json(true);
         }
         case 'actv_mp_attempt_state': return Response.json({ state: 'processing' });
         default: throw new Error(`Unexpected fixture ${url.pathname}`);
@@ -217,6 +219,17 @@ Deno.test('a valid notice for a different attempt cannot bind a payment to this 
     assert.equal(discarded, 1);
     assert.equal(result.order.state, 'pending');
     assert.equal(result.retryAllowed, false);
+    for (const incorrect of [
+      { id: 52222223 }, { live_mode: true }, { live_mode: undefined }, { collector_id: null },
+      { external_reference: null }, { external_reference: '' },
+      { external_reference: attemptId, collector_id: 99999999 },
+    ]) {
+      providerEvidence = { id: 52222222,collector_id: Number(order.mercadopago_collector_id),external_reference: foreignReference,live_mode: false,...incorrect };
+      const held = await getMercadoPagoDirectState({ ...order, provider: 'mercadopago', channel: 'online', state: 'pending',
+        mercadopago_direct: true, account_id: null, reader_id: null, provider_session_id: null, provider_payment_id: null });
+      assert.equal(held.retryAllowed, false);
+      assert.equal(discarded, 1, 'Missing or conflicting binding evidence must never be discarded as proven foreign');
+    }
   } finally {
     globalThis.fetch = oldFetch;
     for (const [key, value] of saved) {

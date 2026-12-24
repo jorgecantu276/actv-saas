@@ -307,6 +307,7 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [initialReadRevision, setInitialReadRevision] = useState(0);
   const busy = useRef(false);
   const referenceField = useRef<HTMLInputElement>(null);
   const detailTrigger = useRef<HTMLElement | null>(null);
@@ -317,6 +318,7 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
     const signal = new AbortController();
     void (async () => {
       setLoading(true);
+      setError('');
       try {
         if (initialQuery) {
           const match = await paymentFunction<Lookup>('actv-admin-payments', { action: 'find', ...initialQuery }, signal.signal);
@@ -342,9 +344,9 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
       }
     })();
     return () => { active = false; signal.abort(); };
-    // Only the initial request uses this effect. Form submissions load their explicit filters.
+    // Form submissions load their explicit filters. A failed first read can be retried.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [initialReadRevision]);
 
   useEffect(() => {
     const readView = () => setRequestedView(currentPaymentView());
@@ -394,9 +396,10 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
       setSelection(null);
       setOffset(0);
       setView(nextView);
-      if (nextView === 'list' && lookup) {
-        const first = await paymentFunction<Lookup>('actv-admin-payments', { action: 'find', ...lookup.query });
-        setLookup({ query: lookup.query, result: first });
+      const scopedLookup = lookup?.query ?? (initialQuery && 'eventId' in initialQuery ? initialQuery : undefined);
+      if (nextView === 'list' && scopedLookup) {
+        const first = await paymentFunction<Lookup>('actv-admin-payments', { action: 'find', ...scopedLookup });
+        setLookup({ query: scopedLookup, result: first });
       } else if (nextView === 'outflows') {
         setOutflows(null);
         await load(applied, 0, nextView);
@@ -568,6 +571,10 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
       </header>
 
       {error && <p role="alert" className={styles.error}>{error}</p>}
+      {environment === undefined && !isLegacy && (isHealth || error) && <div className={styles.guidance}>
+        {loading ? <p role="status">Consultando el entorno de pagos…</p>
+          : <button data-actv-command="secondary" type="button" onClick={() => setInitialReadRevision(value => value + 1)}>{isHealth ? 'Volver a consultar incidencias' : 'Volver a consultar pagos'}</button>}
+      </div>}
       {notice && <p role="status" className={styles.notice}>{notice}</p>}
       {isHealth && environment !== undefined && <div className={styles.activity} data-split={Boolean(selection)}>
         <><HealthPanel key={String(environment)} liveMode={environment} disabled={loading} onInspect={inspectLinkedOrder} /><GuestRecoveryDesk /></>
@@ -1074,6 +1081,7 @@ type AttemptObservation = {
     captured: boolean | null; refunded: number; fee: number | null } | null;
   expectedFee: number;
   canResolve: boolean;
+  canQueueReference?: boolean;
   resolutionStatus: string | null;
   checkedAt: string;
 };
@@ -1082,20 +1090,36 @@ function MercadoPagoAttemptReview({ orderId, attemptId, disabled, refresh }: {
   orderId: string; attemptId: string; disabled: boolean; refresh: () => void;
 }) {
   const [observation, setObservation] = useState<AttemptObservation | null>(null);
+  const [originalReference, setOriginalReference] = useState('');
   const [reason, setReason] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const running = useRef(false);
-  async function inspect() {
+  async function inspect(paymentId?: string) {
     if (disabled || running.current) return;
     running.current = true;
     setBusy(true); setMessage(''); setObservation(null); setConfirmed(false);
     try {
       setObservation(await paymentFunction<AttemptObservation>('actv-admin-payments', {
-        action: 'inspect-mp-attempt', orderId, attemptId,
+        action: 'inspect-mp-attempt', orderId, attemptId, ...(paymentId ? { paymentId } : {}),
       }));
     } catch (error) { setMessage(paymentError(error)); }
+    finally { running.current = false; setBusy(false); }
+  }
+  async function queueReference() {
+    const paymentId = observation?.observation?.paymentId;
+    if (disabled || running.current || !observation?.canQueueReference || !paymentId || !confirmed || reason.trim().length < 3) return;
+    running.current = true;
+    setBusy(true); setMessage('');
+    try {
+      await paymentFunction('actv-admin-payments', {
+        action: 'queue-mp-original-reference', orderId, attemptId, paymentId, reason: reason.trim(), confirmed: true,
+      });
+      setObservation(null); setConfirmed(false); setOriginalReference('');
+      setMessage('Referencia original verificada y enviada a conciliación. Consulta el mismo pedido después de que el conciliador confirme el resultado.');
+      refresh();
+    } catch (error) { setMessage(paymentError(error)); setObservation(null); setConfirmed(false); }
     finally { running.current = false; setBusy(false); }
   }
   async function resolve() {
@@ -1118,6 +1142,14 @@ function MercadoPagoAttemptReview({ orderId, attemptId, disabled, refresh }: {
     <button type="button" data-actv-command="secondary" disabled={disabled || busy} onClick={() => void inspect()}>
       {busy ? 'Consultando…' : 'Consultar intento con el proveedor'}
     </button>
+    <details>
+      <summary data-actv-disclosure>Consultar una referencia original del vendedor</summary>
+      <p>Usa el identificador del pago original que confirme el vendedor o soporte de Mercado Pago.</p>
+      <label>Identificador del pago<input className="actv-control" inputMode="numeric" pattern="[1-9][0-9]{0,18}" maxLength={19}
+        value={originalReference} disabled={disabled || busy} onChange={event => { setOriginalReference(event.target.value); setObservation(null); setConfirmed(false); }} /></label>
+      <button type="button" data-actv-command="secondary" disabled={disabled || busy || !/^[1-9][0-9]{0,18}$/.test(originalReference.trim())}
+        onClick={() => void inspect(originalReference.trim())}>Verificar referencia original</button>
+    </details>
     {observation && <div role="status">
       <small>Consulta del {formatDate(observation.checkedAt)}</small>
       {!observation.matched ? <p>No se encontró un pago. Conserva el intento original hasta verificar su resultado.</p>
@@ -1137,6 +1169,14 @@ function MercadoPagoAttemptReview({ orderId, attemptId, disabled, refresh }: {
         onChange={event => setConfirmed(event.target.checked)} /> Confirmo resolver este intento vencido.</label>
       <button type="button" data-actv-command="confirm-danger" disabled={disabled || busy || !confirmed || reason.trim().length < 3}
         onClick={() => void resolve()}>Verificar y cerrar sin cobro</button>
+    </>}
+    {observation?.canQueueReference && <>
+      <p>La referencia corresponde al intento y vendedor originales. Se verificará de nuevo antes de enviarla al conciliador.</p>
+      <label>Motivo de la vinculación<textarea value={reason} maxLength={500} disabled={disabled || busy}
+        onChange={event => { setReason(event.target.value); setConfirmed(false); }} /></label>
+      <label><input type="checkbox" checked={confirmed} disabled={disabled || busy} onChange={event => setConfirmed(event.target.checked)} /> Confirmo conciliar el pago original.</label>
+      <button type="button" data-actv-command="primary" disabled={disabled || busy || !confirmed || reason.trim().length < 3}
+        onClick={() => void queueReference()}>Vincular referencia y conciliar</button>
     </>}
     {message && <p role="status">{message}</p>}
   </div>;

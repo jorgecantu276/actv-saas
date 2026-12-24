@@ -432,6 +432,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
   const [providerError, setProviderError] = useState(false);
   const [detail, setDetail] = useState<EventDetail | null>(null);
   const [relayDraft, setRelayDraft] = useState('');
+  const relayBaseline = useRef<{ size: string; locked: EventDetail['relay_configuration_locked'] } | null>(null);
   const [detailError, setDetailError] = useState('');
   const [detailRefresh, setDetailRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -441,6 +442,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
   const viewingEvent = isEventUuid(initialEventId);
   const [editingLogistics, setEditingLogistics] = useState(false);
   const [logisticsBaseline, setLogisticsBaseline] = useState<RaceDetails>();
+  const [logisticsDraft, setLogisticsDraft] = useState({ venue: '', start_time: '', pickup_details: '' });
   const [editingAddress, setEditingAddress] = useState(false);
   const [registrationChange, setRegistrationChange] = useState<'open' | 'close' | null>(null);
   const [mobileMenu, setMobileMenu] = useState(false);
@@ -485,6 +487,10 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
         setFeedback(null);
         setError('');
         setEditingLogistics(false);
+        setLogisticsDraft({ venue: '', start_time: '', pickup_details: '' });
+        setLogisticsBaseline(undefined);
+        relayBaseline.current = null;
+        setRelayDraft('');
         setEditingAddress(false);
         setRegistrationChange(null);
       }
@@ -510,11 +516,30 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
           setMpStatus(null);
           setProviderLoading(false);
           setDetailError(error?.code === '42501' ? 'Tu cuenta no tiene acceso a esta carrera.' : 'No se pudo cargar esta carrera.');
+          if (error?.code === '42501' || (!data && !error)) {
+            setEditingLogistics(false);
+            setLogisticsDraft({ venue: '', start_time: '', pickup_details: '' });
+            setLogisticsBaseline(undefined);
+            setEditingAddress(false);
+            setSlug('');
+            setRegistrationChange(null);
+            setProviderChange(null);
+            setProviderDraft(null);
+            setFeedback(null);
+            relayBaseline.current = null;
+            setRelayDraft('');
+          }
           return;
         }
         const result = data as EventDetail;
         setDetail(result);
-        setRelayDraft(result.online_relay_size?.toString() ?? '');
+        const nextRelay = { size: result.online_relay_size?.toString() ?? '', locked: result.relay_configuration_locked };
+        if (!relayBaseline.current || relayBaseline.current.size !== nextRelay.size || relayBaseline.current.locked !== nextRelay.locked) {
+          setRelayDraft(nextRelay.size);
+          relayBaseline.current = nextRelay;
+        } else {
+          setRelayDraft(current => current && Number(current) > Math.min(20, result.capacity ?? 20) ? nextRelay.size : current);
+        }
         setConnection({
           accountId: result.account_id, ready: result.ready,
           onlineEnabled: result.online_enabled, slug: result.slug, eventName: result.event_name,
@@ -578,6 +603,10 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
       setDetailError('');
       setSlug('');
       setEditingLogistics(false);
+      setLogisticsDraft({ venue: '', start_time: '', pickup_details: '' });
+      setLogisticsBaseline(undefined);
+      relayBaseline.current = null;
+      setRelayDraft('');
       setEditingAddress(false);
       setRegistrationChange(null);
     } catch {
@@ -766,6 +795,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
       const result = data as EventDetail;
       setDetail(result);
       setRelayDraft(result.online_relay_size?.toString() ?? '');
+      relayBaseline.current = { size: result.online_relay_size?.toString() ?? '', locked: result.relay_configuration_locked };
       setFeedback({target: 'registration', text: 'Modalidad de inscripción guardada.'});
     } catch {
       setFeedback({target: 'registration', text: 'No se pudo confirmar la modalidad. Consulta el estado actualizado de la carrera.', error: true});
@@ -1072,13 +1102,13 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                     <h2 id="public-race-data">Datos para participantes</h2>
                     {editingLogistics ? <form onSubmit={saveLogistics} className={`${styles.fields} actv-reveal`}>
                     <label>Lugar de salida
-                      <input ref={venueField} className={paymentInput} name="venue" maxLength={180} defaultValue={logisticsBaseline?.venue ?? ''} disabled={busy || signingOut} />
+                      <input ref={venueField} className={paymentInput} name="venue" maxLength={180} value={logisticsDraft.venue} onChange={event => setLogisticsDraft(current => ({ ...current, venue: event.target.value }))} disabled={busy || signingOut} />
                     </label>
                     <label>Hora de salida en Matamoros
-                      <input className={paymentInput} name="start_time" type="time" defaultValue={logisticsBaseline?.start_time ?? ''} disabled={busy || signingOut} />
+                      <input className={paymentInput} name="start_time" type="time" value={logisticsDraft.start_time} onChange={event => setLogisticsDraft(current => ({ ...current, start_time: event.target.value }))} disabled={busy || signingOut} />
                     </label>
                     <label>Dónde y cuándo recoger el kit
-                      <textarea className={paymentInput} name="pickup_details" rows={3} maxLength={500} defaultValue={logisticsBaseline?.pickup_details ?? ''} disabled={busy || signingOut} />
+                      <textarea className={paymentInput} name="pickup_details" rows={3} maxLength={500} value={logisticsDraft.pickup_details} onChange={event => setLogisticsDraft(current => ({ ...current, pickup_details: event.target.value }))} disabled={busy || signingOut} />
                     </label>
                     <div className={styles.actions}>
                       <button data-actv-command="primary" type="submit" disabled={busy || signingOut}>{busy ? 'Guardando…' : 'Guardar datos de la carrera'}</button>
@@ -1090,7 +1120,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                         <div><dt>Hora de salida en Matamoros</dt><dd>{publicDetails?.start_time?.slice(0, 5) || 'Pendiente'}</dd></div>
                         <div><dt>Entrega de kits</dt><dd>{publicDetails?.pickup_details || 'Pendiente'}</dd></div>
                       </dl>
-                      <button data-actv-command="secondary" ref={logisticsButton} type="button" disabled={busy || signingOut || providerLoading || !publicDetails} onClick={() => { setFeedback(null); setLogisticsBaseline(publicDetails); setEditingLogistics(true); }}>
+                      <button data-actv-command="secondary" ref={logisticsButton} type="button" disabled={busy || signingOut || providerLoading || !publicDetails} onClick={() => { setFeedback(null); setLogisticsBaseline(publicDetails); setLogisticsDraft({ venue: publicDetails?.venue ?? '', start_time: publicDetails?.start_time ?? '', pickup_details: publicDetails?.pickup_details ?? '' }); setEditingLogistics(true); }}>
                         {publicDetails?.venue || publicDetails?.start_time || publicDetails?.pickup_details ? 'Editar datos' : 'Agregar datos'} <ArrowRight size={16} aria-hidden="true" />
                       </button>
                     </>}

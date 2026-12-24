@@ -217,6 +217,7 @@ FUNCTION public.actv_match_bank(p_account_id text, p_live_mode boolean, p_payout
 FUNCTION public.actv_match_cash_deposit(p_shift_id uuid, p_reference text, p_amount bigint) RETURNS jsonb
 FUNCTION public.actv_mp_attempt_state(p_order_id uuid) RETURNS jsonb
 FUNCTION public.actv_mp_configure_event(p_event_id uuid, p_enabled boolean) RETURNS jsonb
+FUNCTION public.actv_mp_confirm_foreign_notice(p_attempt_id uuid, p_payment_id text, p_notice_version bigint) RETURNS boolean
 FUNCTION public.actv_mp_direct_available(p_event_id uuid, p_collector_id text, p_live_mode boolean) RETURNS boolean
 FUNCTION public.actv_mp_direct_status(p_order_id uuid, p_status_token uuid) RETURNS jsonb
 FUNCTION public.actv_mp_discard_foreign_notice(p_attempt_id uuid, p_payment_id text, p_notice_version bigint) RETURNS void
@@ -285,6 +286,7 @@ FUNCTION public.actv_public_runner_profile(p_slug text) RETURNS jsonb
 FUNCTION public.actv_publish_achievement(p_event_id uuid, p_folio text) RETURNS text
 FUNCTION public.actv_queue_bound_mp_direct_notice(p_payment_id text, p_live_mode boolean) RETURNS boolean
 FUNCTION public.actv_queue_mp_chargeback(p_case text, p_payment text, p_collector text) RETURNS void
+FUNCTION public.actv_queue_mp_verified_reference(p_operator uuid, p_order uuid, p_attempt uuid, p_payment text, p_notice_version bigint, p_reason text) RETURNS boolean
 FUNCTION public.actv_quote_followup(p_quote_id uuid, p_offset integer DEFAULT 0, p_limit integer DEFAULT 20) RETURNS jsonb
 FUNCTION public.actv_quote_history(p_offset integer, p_limit integer, p_query text, p_sort text) RETURNS jsonb
 FUNCTION public.actv_quote_history(p_offset integer, p_limit integer, p_query text, p_sort text, p_state text) RETURNS jsonb
@@ -381,7 +383,7 @@ TABLE actv_payments.kit_delivery_audit (request_id uuid, registration_id uuid, e
 TABLE actv_payments.kit_evidence (id uuid, registration_id uuid, event_id uuid, object_path text, actor_id uuid, requested_at timestamp with time zone, committed_at timestamp with time zone, state text, legacy boolean, legacy_reference text, legal_hold boolean, deleted_at timestamp with time zone, superseded_at timestamp with time zone)
 TABLE actv_payments.members (organizer_id uuid, user_id uuid)
 TABLE actv_payments.mercadopago_accounts (organizer_id uuid, live_mode boolean, collector_id text, ready boolean)
-TABLE actv_payments.mercadopago_attempts (id uuid, order_id uuid, payment_id text, state text, created_at timestamp with time zone, checked_at timestamp with time zone, notice_payment_id text, notice_version bigint, challenge_url text, challenge_request text, fee_observed bigint, retry_after timestamp with time zone, lookup_failures integer, last_lookup_error text, capture_recorded_at timestamp with time zone, submission_observed_at timestamp with time zone, submission_outcome text, submission_http_status integer, submission_provider_error text, submission_cause_codes text[], dispatch_prepared boolean, dispatch_claimed_at timestamp with time zone)
+TABLE actv_payments.mercadopago_attempts (id uuid, order_id uuid, payment_id text, state text, created_at timestamp with time zone, checked_at timestamp with time zone, notice_payment_id text, notice_version bigint, challenge_url text, challenge_request text, fee_observed bigint, retry_after timestamp with time zone, lookup_failures integer, last_lookup_error text, capture_recorded_at timestamp with time zone, submission_observed_at timestamp with time zone, submission_outcome text, submission_http_status integer, submission_provider_error text, submission_cause_codes text[], dispatch_prepared boolean, dispatch_claimed_at timestamp with time zone, foreign_notice_verified_through bigint)
 TABLE actv_payments.mercadopago_chargebacks (case_id text, payment_hint text, collector_hint text, version bigint, check_after timestamp with time zone, attempts integer, last_error text, verified_collector text, verified_payments text[], coverage_applied boolean, verified_at timestamp with time zone)
 TABLE actv_payments.mercadopago_credentials (organizer_id uuid, live_mode boolean, collector_id text, public_key text, access_ciphertext text, refresh_ciphertext text, expires_at timestamp with time zone, refresh_claim uuid, refresh_started timestamp with time zone, needs_reauthorization boolean)
 TABLE actv_payments.mercadopago_oauth_states (state_hash text, browser_hash text, organizer_id uuid, event_id uuid, operator_id uuid, generation uuid, live_mode boolean, verifier_ciphertext text, expires_at timestamp with time zone)
@@ -389,6 +391,7 @@ TABLE actv_payments.mercadopago_refund_movements (id uuid, order_id uuid, amount
 TABLE actv_payments.mp_duplicate_refunds (attempt_id uuid, id uuid, requested_by uuid, requested_at timestamp with time zone, provider_refund_id text, status text, refund_recorded_at timestamp with time zone)
 TABLE actv_payments.mp_expired_attempt_resolution (attempt_id uuid, order_id uuid, payment_id text, operator_id uuid, reason text, requested_at timestamp with time zone, resolved_at timestamp with time zone, resolved_by uuid, provider_status text)
 TABLE actv_payments.mp_payer_rejection_resolution (attempt_id uuid, operator_id uuid, reason text, resolved_at timestamp with time zone)
+TABLE actv_payments.mp_reference_recovery (attempt_id uuid, order_id uuid, payment_id text, operator_id uuid, reason text, queued_at timestamp with time zone, notice_version bigint)
 TABLE actv_payments.online_order_owners (order_id uuid, user_id uuid, linked_at timestamp with time zone)
 TABLE actv_payments.operational_export_audit (id bigint, actor_id uuid, kind text, event_id uuid, row_count integer, exported_at timestamp with time zone)
 TABLE actv_payments.orders (id uuid, status_token uuid, event_id uuid, organizer_id uuid, request_id uuid, channel text, state text, operator uuid, buyer_email text, relay boolean, item_count integer, original_items jsonb, amount bigint, currency text, account_id text, live_mode boolean, reader_id text, provider_session_id text, provider_payment_id text, created_at timestamp with time zone, checked_at timestamp with time zone, expires_at timestamp with time zone, application_fee_amount bigint, payment_provider text, mercadopago_collector_id text, mercadopago_preference_id text, mercadopago_claim_id uuid, mercadopago_payment_id text, mercadopago_refunded bigint, mercadopago_disputed boolean, acceptance_context jsonb, stripe_elements boolean, mercadopago_direct boolean)

@@ -119,6 +119,7 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
   const [dashboard, setDashboard] = useState<RunnerDashboard>();
   const [publishedRaces, setPublishedRaces] = useState<PublishedRace[]>([]);
   const [error, setError] = useState(false);
+  const [dashboardRefreshing, setDashboardRefreshing] = useState(true);
   const [refresh, setRefresh] = useState(0);
   const [coverTheme, setCoverTheme] = useState<CoverTheme>('salida');
   const [networkRefresh, setNetworkRefresh] = useState(0);
@@ -140,6 +141,8 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
         setError(false);
       } catch {
         if (!request.signal.aborted) setError(true);
+      } finally {
+        if (!request.signal.aborted) setDashboardRefreshing(false);
       }
     })();
     return () => request.abort();
@@ -166,6 +169,7 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
   }, [liveMode, refresh]);
 
   const retry = () => {
+    setDashboardRefreshing(true);
     setError(false);
     setRefresh((value) => value + 1);
   };
@@ -291,6 +295,11 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
       <a href="#perfil" aria-current={section === '#perfil' ? 'location' : undefined}><UserRound size={21} aria-hidden="true"/>Perfil</a>
     </nav>
     <div className={styles.runnerRecords}>
+    {dashboard && ['actividad','inscripciones','pasaporte','folios-anteriores'].includes(currentSection) && (error || dashboardRefreshing) && <div className={styles.stale}>
+      {dashboardRefreshing ? <p role="status">Actualizando tus inscripciones y asistencias…</p>
+        : <><p role="alert">Mostramos tus datos de la última consulta. No se pudieron actualizar.</p>
+          <button data-actv-command="text" type="button" className={styles.textButton} onClick={retry}>Volver a intentar <RefreshCw size={16} aria-hidden="true" /></button></>}
+    </div>}
     <RunnerTabPanel section="comunidad" current={currentSection}>
       <RunnerCommunity refresh={networkRefresh} onCounts={setNetworkCounts} view={communityView} setView={setCommunityView} />
     </RunnerTabPanel>
@@ -361,10 +370,6 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
           <button data-actv-command="text" type="button" className={styles.textButton} onClick={retry}>Volver a intentar <RefreshCw size={16} aria-hidden="true" /></button>
         </div>
         : <p role="status" className={styles.loading}>Cargando tus folios…</p>)}
-      {dashboard && error && <div className={styles.stale}>
-        <p role="alert">No pudimos actualizar tus folios.</p>
-        <button data-actv-command="text" type="button" className={styles.textButton} onClick={retry}>Volver a intentar <RefreshCw size={16} aria-hidden="true" /></button>
-      </div>}
       {dashboard && (upcoming.length > 0
         ? rows(upcoming)
         : <div className={styles.empty}>
@@ -373,7 +378,7 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
         </div>)}
       {dashboard && <div className={styles.recoveryHelp}>
         <p><strong>¿Falta un folio?</strong> Consulta tus <a href="#pedidos">pedidos en línea</a> vinculados o revisa tus <a href="#invitaciones">invitaciones</a> si alguien se inscribió por ti.</p>
-        <button data-actv-command="text" type="button" className={styles.textButton} onClick={retry}>Actualizar mis folios <RefreshCw size={16} aria-hidden="true" /></button>
+        <button data-actv-command="text" type="button" className={styles.textButton} disabled={dashboardRefreshing} onClick={retry}>Actualizar mis folios <RefreshCw size={16} aria-hidden="true" /></button>
       </div>}
     </section>
     </RunnerTabPanel>

@@ -522,6 +522,9 @@ isOneToOne: false
 "actv_mp_configure_event":
 { Args: { "p_enabled": boolean,"p_event_id": string }; Returns: Json
                            },
+"actv_mp_confirm_foreign_notice":
+{ Args: { "p_attempt_id": string,"p_notice_version": number,"p_payment_id": string }; Returns: boolean
+                           },
 "actv_mp_direct_available":
 { Args: { "p_collector_id": string,"p_event_id": string,"p_live_mode": boolean }; Returns: boolean
                            },
@@ -725,6 +728,9 @@ isOneToOne: false
                            },
 "actv_queue_mp_chargeback":
 { Args: { "p_case": string,"p_collector": string,"p_payment": string }; Returns: undefined
+                           },
+"actv_queue_mp_verified_reference":
+{ Args: { "p_attempt": string,"p_notice_version": number,"p_operator": string,"p_order": string,"p_payment": string,"p_reason": string }; Returns: boolean
                            },
 "actv_quote_followup":
 { Args: { "p_limit"?: number,"p_offset"?: number,"p_quote_id": string }; Returns: Json

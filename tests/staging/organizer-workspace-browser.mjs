@@ -11,6 +11,10 @@ export async function verifyOrganizerWorkspaceBrowser({ page, appOrigin, race, r
   const raceLink = page.getByRole('link', { name: raceName, exact: true });
   await raceLink.waitFor();
   assert.equal(await raceLink.getAttribute('href'), eventPath);
+  const providerEndpoint = '**/rest/v1/rpc/actv_mp_organizer_status';
+  const detailEndpoint = '**/rest/v1/rpc/actv_organizer_event_detail';
+  const rpcFailure = (status,code) => route => route.fulfill({status,contentType:'application/json',headers:{'access-control-allow-origin':appOrigin},json:{code,message:'Synthetic organizer read failure'}});
+  await page.route(providerEndpoint, rpcFailure(503,'XX000'), {times:1});
   await raceLink.click();
   await page.waitForURL(appOrigin + eventPath);
   await page.getByRole('heading', { name: 'Resumen de la carrera', exact: true }).waitFor();
@@ -38,8 +42,28 @@ export async function verifyOrganizerWorkspaceBrowser({ page, appOrigin, race, r
     assert.equal(await page.locator('[data-console-heading] h1').innerText(), raceName);
   }
 
-  const sharedHeader = await page.locator('[data-console-heading]').elementHandle();
   await inspect(views[0], eventPath);
+  await tabFor(views[1]).click();
+  await inspect(views[1]);
+  await page.getByRole('button', {name:/^(Editar|Agregar) datos$/}).click();
+  const venue = page.getByLabel('Lugar de salida', {exact:true});
+  const draftVenue = 'Synthetic retained organizer venue';
+  await venue.fill(draftVenue);
+  await tabFor(views[3]).click();
+  const retryProvider = page.getByRole('button',{name:'Reintentar consulta',exact:true});
+  await retryProvider.waitFor();
+  await page.route(detailEndpoint,rpcFailure(503,'XX000'),{times:1});
+  await retryProvider.click();
+  await page.getByText('No se pudo cargar esta carrera.',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Reintentar',exact:true}).click();
+  await page.getByRole('heading',{name:'Proveedor de pago del organizador',exact:true}).waitFor();
+  await tabFor(views[1]).click();
+  await venue.waitFor();
+  assert.equal(await venue.inputValue(),draftVenue);
+  await page.getByRole('button',{name:'Cancelar',exact:true}).click();
+  await tabFor(views[0]).click();
+  await inspect(views[0]);
+  const sharedHeader = await page.locator('[data-console-heading]').elementHandle();
   for (const view of views.slice(1)) {
     await tabFor(view).click();
     await inspect(view);

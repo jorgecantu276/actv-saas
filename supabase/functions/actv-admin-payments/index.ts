@@ -5,7 +5,7 @@ import { getMercadoPagoPayment, listMercadoPagoRefunds, providerId, submitMercad
 import { connectedMercadoPago } from '../_shared/payments/mercado-pago/mercado-pago-oauth.ts';
 import { executeMercadoPagoRefund, inspectMercadoPagoRefund, type MercadoPagoRefund } from '../_shared/payments/mercado-pago/mercado-pago-refunds.ts';
 import { searchMercadoPagoAttempt } from '../_shared/payments/mercado-pago/mercado-pago-direct.ts';
-import { inspectMercadoPagoAttempt, resolveExpiredMercadoPagoAttempt } from '../_shared/payments/mercado-pago/mercado-pago-recovery.ts';
+import { inspectMercadoPagoAttempt, queueVerifiedMercadoPagoReference, resolveExpiredMercadoPagoAttempt } from '../_shared/payments/mercado-pago/mercado-pago-recovery.ts';
 import { objectId, Stripe, stripeClient, stripeOptions } from '../_shared/payments/stripe/stripe.ts';
 
 type RefundReason = 'requested_by_customer' | 'duplicate' | 'late_payment';
@@ -289,7 +289,14 @@ export const adminPaymentsHandler = handler('actv-admin-payments', async (reques
   }
   if (input.action === 'inspect-mp-attempt') {
     if (mode) throw new HttpError(400, 'invalid_request');
-    return inspectMercadoPagoAttempt(actor, uuid(input.orderId), uuid(input.attemptId));
+    const reference = input.paymentId == null ? undefined : providerId(field(input.paymentId, 19));
+    if (reference === null) throw new HttpError(400, 'invalid_request');
+    return inspectMercadoPagoAttempt(actor, uuid(input.orderId), uuid(input.attemptId), reference);
+  }
+  if (input.action === 'queue-mp-original-reference') {
+    const reference = providerId(field(input.paymentId, 19));
+    if (mode || input.confirmed !== true || !reference) throw new HttpError(400, 'invalid_request');
+    return queueVerifiedMercadoPagoReference(actor, uuid(input.orderId), uuid(input.attemptId), reference, field(input.reason, 500));
   }
   if (input.action === 'resolve-expired-mp-attempt') {
     if (mode || input.confirmed !== true) throw new HttpError(400, 'invalid_request');

@@ -719,6 +719,7 @@ export async function verifyOperationsBrowser(context) {
       // the three read-only finance calls to their real local database RPCs,
       // verifying the browser's actual Auth identity before each call.
       const financeRequests = new Set();
+      let failInitialFinanceRead = true;
       await financePage.route(apiUrl + '/functions/v1/actv-admin-payments', async route => {
         const request = route.request();
         const headers = { 'access-control-allow-origin': appOrigin, 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, OPTIONS' };
@@ -734,6 +735,10 @@ export async function verifyOperationsBrowser(context) {
           let result;
           if (input.action === 'find') {
             assert.equal(input.eventId, race);
+            if (failInitialFinanceRead) {
+              failInitialFinanceRead = false;
+              return route.fulfill({ status: 503, headers, json: {code: 'synthetic_initial_unavailable'} });
+            }
             result = await rpc(admin, 'actv_find_admin_payment', { ...base, p_reference: null, p_order: null, p_event: race, p_state: input.state || null });
           } else if (input.action === 'outflows') {
             result = await rpc(admin, 'actv_list_admin_outflows', { ...base, p_from: input.from, p_to: input.to });
@@ -747,7 +752,12 @@ export async function verifyOperationsBrowser(context) {
         }
       });
       financePage.setDefaultTimeout(20000);
+      await financePage.goto(appOrigin + '/pdv/finanzas?evento=' + encodeURIComponent(race) + '&volver=reportes#incidencias', { waitUntil: 'domcontentloaded' });
+      await financePage.getByRole('alert').first().waitFor();
+      await financePage.getByRole('button', { name: 'Volver a consultar incidencias', exact: true }).click();
+      await financePage.getByRole('button', { name: 'Actualizar', exact: true }).waitFor();
       financeWorkspace = await verifyFinanceWorkspaceBrowser({ page: financePage, appOrigin, race });
+      financeWorkspace.initialFailureRecovery = true;
       check(financeRequests.has('find') && financeRequests.has('outflows'), 'Finance workspace used the authorized local database contracts');
       financeWorkspace.readOnlyEdgeBridge = true;
     } finally { await financePage.close(); }

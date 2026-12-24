@@ -48,6 +48,8 @@ const rpcArguments: Record<string, string[]> = {
   actv_record_mp_direct_notice: ['p_attempt_id','p_payment_id','p_live_mode','p_challenge_url','p_challenge_request'],
   actv_queue_bound_mp_direct_notice: ['p_payment_id','p_live_mode'],
   actv_queue_mp_chargeback: ['p_case','p_payment','p_collector'],
+  actv_mp_confirm_foreign_notice: ['p_attempt_id','p_payment_id','p_notice_version'],
+  actv_queue_mp_verified_reference: ['p_operator','p_order','p_attempt','p_payment','p_notice_version','p_reason'],
   actv_claim_mp_chargeback: [],
   actv_claim_mp_known_refund: [],
   actv_note_mp_chargeback: ['p_case','p_version','p_lease','p_error'],
