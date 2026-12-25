@@ -330,7 +330,11 @@ export const adminPaymentsHandler = handler('actv-admin-payments', async (reques
       p_request: input.requestId == null ? null : uuid(input.requestId),
       p_duplicate: input.attemptId == null ? null : uuid(input.attemptId),
     });
-    return executeMercadoPagoRefund(row, refundId);
+    if (row.provider_refund_id) return executeMercadoPagoRefund(row, refundId);
+    if (input.confirmed !== true) throw new HttpError(400, 'invalid_request');
+    return executeMercadoPagoRefund(row, refundId, {
+      operator: actor, originalRequest: uuid(input.originalRequest), supportCase: field(input.supportCase, 80),
+    });
   }
   if (input.action === 'refund-mp-duplicate') {
     if (mode || input.confirmed !== true) throw new HttpError(400, 'invalid_request');

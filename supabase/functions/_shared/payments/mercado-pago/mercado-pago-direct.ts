@@ -1,5 +1,5 @@
 import { field, HttpError, liveMode, rpc } from '../../http.ts';
-import { getMercadoPagoPayment, providerId, requestMercadoPago, submitMercadoPagoSandboxPayment, toMinor, verifyMercadoPagoTestSeller } from './mercado-pago.ts';
+import { getMercadoPagoPayment, marketplaceFeeEvidence, providerId, requestMercadoPago, submitMercadoPagoSandboxPayment, toMinor, verifyMercadoPagoTestSeller } from './mercado-pago.ts';
 import { checkoutReservationFailure, type Order } from '../../registration/orders.ts';
 import { connectedMercadoPago } from './mercado-pago-oauth.ts';
 
@@ -145,6 +145,11 @@ async function syncAttempt(order: DirectOrder, attempt: Attempt) {
   }
   const refunded = verifyDirectPaymentBinding(payment, { id: paymentId, collector: config.collectorId,
     attemptId: attempt.id, amount: order.amount, liveMode: order.live_mode });
+  // Only an explicit no-capture observation may release a rejected attempt
+  // or invite the buyer to perform another authentication step.
+  if ((['rejected', 'cancelled'].includes(String(payment.status)) ||
+    (payment.status === 'pending' && payment.status_detail === 'pending_challenge')) &&
+    (payment.captured !== false || refunded !== 0)) throw new HttpError(409, 'mercadopago_capture_mismatch');
   const state = payment.status === 'charged_back' ? 'disputed'
     : payment.status === 'refunded' || (payment.status === 'approved' && refunded > 0) ? 'reversed'
     : payment.status === 'approved' && payment.status_detail === 'accredited' ? 'captured'
@@ -153,9 +158,11 @@ async function syncAttempt(order: DirectOrder, attempt: Attempt) {
   if (['disputed', 'reversed', 'captured'].includes(state) && payment.captured !== true) {
     throw new HttpError(409, 'mercadopago_capture_mismatch');
   }
-  const fees = Array.isArray(payment.fee_details) ? payment.fee_details : [];
-  const fee = toMinor(payment.application_fee ?? fees.find(entry => entry?.type === 'application_fee' ||
-    entry?.type === 'marketplace_fee')?.amount);
+  const { fee, evidence } = marketplaceFeeEvidence(payment);
+  // Fee evidence must never suppress a verified reversal or dispute hold.
+  if (evidence === 'conflict' && !['reversed','disputed'].includes(state)) {
+    throw new HttpError(409, 'mercadopago_fee_mismatch');
+  }
   const current = await rpc<DirectOrder>('actv_apply_mp_direct', {
     p_attempt_id: attempt.id, p_payment_id: paymentId, p_state: state,
     p_refunded: refunded, p_fee: fee, p_notice_version: attempt.notice_version,
@@ -270,7 +277,7 @@ export async function getMercadoPagoDirectState(order: DirectOrder) {
   const status = await rpc<Pick<Attempt, 'challenge_url' | 'challenge_request'> & { state: string; dispatch_available?: boolean; notice_pending?: boolean } | null>(
     'actv_mp_attempt_state', { p_order_id: order.order_id },
   );
-  const safeWithoutCharge = !status || (!status.notice_pending && (status.state === 'rejected' || status.dispatch_available === true));
+  const safeWithoutCharge = !current.failure && (!status || (!status.notice_pending && (status.state === 'rejected' || status.dispatch_available === true)));
   const expired = Date.parse(current.order.expires_at) <= Date.now();
   if (expired && current.order.state === 'pending' && safeWithoutCharge) {
     current.order = await closeMercadoPagoDirect(current.order);

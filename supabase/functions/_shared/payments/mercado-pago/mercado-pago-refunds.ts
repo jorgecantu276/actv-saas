@@ -14,11 +14,47 @@ export type MercadoPagoRefund = {
   requested_at: string;
   status: string;
   provider_refund_id: string | null;
+  item_ids?: string[];
   known_refunds?: Record<string, number>;
   mp_dispatch_claimed_at?: string | null;
 };
 
-export async function executeMercadoPagoRefund(row: MercadoPagoRefund, recoveryId?: string) {
+type RefundReview = { operator: string; originalRequest: string; supportCase: string };
+
+function inDispatchWindow(row: MercadoPagoRefund, createdAt: unknown) {
+  const requested = Date.parse(row.requested_at);
+  const claimed = row.duplicate ? requested : Date.parse(row.mp_dispatch_claimed_at ?? row.requested_at);
+  const created = Date.parse(String(createdAt ?? ''));
+  return Number.isFinite(requested) && Number.isFinite(created) && created >= Math.max(requested, claimed) - 60_000 &&
+    created <= requested + 16 * 60_000 && created <= Date.now() + 60_000;
+}
+
+// Require the complete seller ledger before manually attributing a movement.
+// A pending refund may be visible before it contributes to the approved total.
+function consistentHistory(row: MercadoPagoRefund, payment: Record<string, unknown>, history: Record<string, unknown>[], candidate: string) {
+  const prior = row.known_refunds ?? {};
+  const seen = new Set<string>();
+  let approved = 0;
+  for (const entry of history) {
+    const id = providerId(entry.id);
+    const amount = toMinor(entry.amount);
+    if (!id || seen.has(id) || amount === null || amount < 1 || providerId(entry.payment_id) !== row.payment_id ||
+      (id === candidate ? !eligibleMovement(row, entry) : prior[id] !== amount || entry.status !== 'approved')) return false;
+    seen.add(id);
+    if (entry.status === 'approved') approved += amount;
+  }
+  if (!seen.has(candidate) || seen.size !== Object.keys(prior).length + 1 ||
+    approved > row.captured || approved !== toMinor(payment.transaction_amount_refunded)) return false;
+  if (approved === row.captured) return payment.status === 'refunded' && payment.status_detail === 'refunded';
+  return payment.status === 'approved' && payment.status_detail === (approved ? 'partially_refunded' : 'accredited');
+}
+
+export async function executeMercadoPagoRefund(row: MercadoPagoRefund, recoveryId?: string, review?: RefundReview) {
+  const unbound = Boolean(recoveryId && !row.provider_refund_id);
+  if (unbound && (!review || review.originalRequest !== row.id || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{5,79}$/.test(review.supportCase) ||
+    (!row.duplicate && (!row.mp_dispatch_claimed_at || !row.item_ids?.length)))) {
+    throw new HttpError(409, 'refund_needs_reconciliation');
+  }
   const { seller, payment, path, embedded } = await verifiedRefundPayment(row);
   const expectedRefund = row.provider_refund_id ?? recoveryId;
   if (row.provider_refund_id && recoveryId && row.provider_refund_id !== recoveryId) {
@@ -27,9 +63,32 @@ export async function executeMercadoPagoRefund(row: MercadoPagoRefund, recoveryI
   let refund;
   if (expectedRefund) {
     if (!providerId(expectedRefund)) throw new HttpError(409, 'provider_refund_mismatch');
-    const known = embedded?.filter((entry) => providerId(entry.id) === expectedRefund) ?? [];
-    if (known.length > 1) throw new HttpError(409, 'refund_needs_reconciliation');
-    refund = known[0] ?? await requestMercadoPago(seller.accessToken, path + '/' + expectedRefund);
+    if (unbound) {
+      // Amount and date only narrow the review. A second equally plausible
+      // movement needs provider adjudication before item eligibility can change.
+      const history = embedded ?? await listMercadoPagoRefunds(seller.accessToken, row.payment_id);
+      const candidates = history.filter(entry => eligibleMovement(row, entry));
+      if (candidates.length !== 1 || providerId(candidates[0].id) !== expectedRefund ||
+        !consistentHistory(row, payment, history, expectedRefund)) {
+        throw new HttpError(409, 'refund_needs_reconciliation');
+      }
+      refund = await requestMercadoPago(seller.accessToken, path + '/' + expectedRefund);
+      if (refund.status !== candidates[0].status ||
+        Date.parse(String(refund.date_created)) !== Date.parse(String(candidates[0].date_created)) ||
+        (refund.external_reference != null && refund.external_reference !== row.id) ||
+        (refund.live_mode != null && refund.live_mode !== false) ||
+        (refund.currency_id != null && refund.currency_id !== 'MXN') ||
+        (refund.collector_id != null && providerId(refund.collector_id) !== row.collector)) {
+        throw new HttpError(409, 'provider_refund_mismatch');
+      }
+    } else {
+      const history = embedded ?? await listMercadoPagoRefunds(seller.accessToken, row.payment_id);
+      const movements = history.filter(entry => providerId(entry.id) === expectedRefund);
+      if (movements.length !== 1 || !consistentHistory(row, payment, history, expectedRefund)) {
+        throw new HttpError(409, 'refund_needs_reconciliation');
+      }
+      refund = movements[0];
+    }
   } else {
     const age = Date.now() - Date.parse(row.requested_at);
     // An approved payment may have earlier participant refunds. Dispatch only
@@ -65,13 +124,16 @@ export async function executeMercadoPagoRefund(row: MercadoPagoRefund, recoveryI
   if (!id || (expectedRefund && expectedRefund !== id) ||
     providerId(refund.payment_id) !== row.payment_id || toMinor(refund.amount) !== row.amount ||
     (refund.status !== 'approved' && refund.status !== 'pending' && refund.status !== 'in_process')) throw new HttpError(409, 'provider_refund_mismatch');
-  if (recoveryId && !row.provider_refund_id) {
-    const created = Date.parse(String(refund.date_created ?? ''));
-    const requested = Date.parse(row.requested_at);
-    if (!Number.isFinite(created) || !Number.isFinite(requested) || created < requested - 60_000 ||
-      Boolean(row.known_refunds?.[id])) throw new HttpError(409, 'provider_refund_mismatch');
+  if (unbound && review) {
+    if (!eligibleMovement(row, refund)) throw new HttpError(409, 'provider_refund_mismatch');
+    return rpc('actv_bind_mp_reviewed_refund', {
+      p_operator: review.operator, p_order: row.order_id, p_request: row.id, p_attempt: row.attempt_id,
+      p_payment: row.payment_id, p_refund: id, p_amount: row.amount, p_items: row.duplicate ? [] : row.item_ids,
+      p_created: refund.date_created, p_case: review.supportCase,
+      p_status: refund.status === 'approved' ? 'succeeded' : 'pending',
+    });
   }
-  return rpc('actv_record_mp_scoped_refund', {
+  return rpc(expectedRefund ? 'actv_record_mp_scoped_refund' : 'actv_record_mp_dispatch_result', {
     p_request: row.id, p_attempt: row.attempt_id, p_refund: id,
     p_status: refund.status === 'approved' ? 'succeeded' : 'pending',
   });
@@ -103,23 +165,28 @@ async function verifiedRefundPayment(row: MercadoPagoRefund) {
   return {seller, payment, path, embedded};
 }
 
+function eligibleMovement(row: MercadoPagoRefund, entry: Record<string, unknown>) {
+  const id = providerId(entry.id);
+  return id !== null && providerId(entry.payment_id) === row.payment_id && toMinor(entry.amount) === row.amount &&
+    ['approved','pending','in_process'].includes(String(entry.status)) &&
+    (row.provider_refund_id ? id === row.provider_refund_id :
+      !Object.hasOwn(row.known_refunds ?? {}, id) && inDispatchWindow(row, entry.date_created));
+}
+
 // This action never submits a new refund. Matching amount and time is evidence
 // for operator review, not enough to bind an unmatched provider movement.
 export async function inspectMercadoPagoRefund(row: MercadoPagoRefund) {
-  const { seller, embedded } = await verifiedRefundPayment(row);
+  const { seller, payment, embedded } = await verifiedRefundPayment(row);
   const refunds = embedded ?? await listMercadoPagoRefunds(seller.accessToken, row.payment_id);
-  const requested = Date.parse(row.requested_at);
-  const matches = refunds.flatMap(entry => {
-    const id = providerId(entry.id);
-    const amount = toMinor(entry.amount);
+  const matches = refunds.filter(entry => eligibleMovement(row, entry)).map(entry => {
     const created = Date.parse(String(entry.date_created ?? ''));
-    if (!id || providerId(entry.payment_id) !== row.payment_id || amount !== row.amount ||
-      !['approved', 'pending', 'in_process'].includes(String(entry.status)) ||
-      (row.provider_refund_id ? id !== row.provider_refund_id :
-        Boolean(row.known_refunds?.[id]) || !Number.isFinite(requested) || !Number.isFinite(created) || created < requested - 60_000)) return [];
-    return [{id, amount, status: entry.status, createdAt: Number.isFinite(created) ? new Date(created).toISOString() : null}];
+    return {id: providerId(entry.id), amount: row.amount, status: entry.status,
+      createdAt: Number.isFinite(created) ? new Date(created).toISOString() : null};
   });
-  return { matches, definitelyUnsubmitted: !row.duplicate && row.status === 'requested' &&
+  return { matches, requestKey: row.id, boundReference: row.provider_refund_id,
+    canReview: !row.provider_refund_id && matches.length === 1 && (row.duplicate || Boolean(row.mp_dispatch_claimed_at)) &&
+      consistentHistory(row, payment, refunds, matches[0].id!),
+    definitelyUnsubmitted: !row.duplicate && row.status === 'requested' &&
     row.mp_dispatch_claimed_at === null && !row.provider_refund_id,
     checkedAt: new Date().toISOString() };
 }

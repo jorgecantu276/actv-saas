@@ -13,9 +13,11 @@ type Props = {
 
 export default function MercadoPagoRefundRecovery({ orderId, request, disabled, onRecovered }: Props) {
   const [refundId, setRefundId] = useState('');
+  const [supportCase, setSupportCase] = useState('');
+  const [originalRequest, setOriginalRequest] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [checked, setChecked] = useState<{ matches: { id: string; amount: number; status: string; createdAt: string | null }[]; definitelyUnsubmitted: boolean; checkedAt: string } | null>(null);
+  const [checked, setChecked] = useState<{ matches: { id: string; amount: number; status: string; createdAt: string | null }[]; definitelyUnsubmitted: boolean; checkedAt: string; requestKey: string; boundReference: string | null; canReview: boolean } | null>(null);
   const [reason, setReason] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const running = useRef(false);
@@ -30,6 +32,9 @@ export default function MercadoPagoRefundRecovery({ orderId, request, disabled, 
       const result = await paymentFunction<NonNullable<typeof checked>>('actv-admin-payments', {
         action: 'inspect-mp-refund', orderId, ...request,
       });
+      setRefundId(result.boundReference ?? '');
+      setSupportCase('');
+      setOriginalRequest('');
       setChecked(result);
     } catch {
       setMessage('No se pudo consultar el historial del proveedor. Conserva la solicitud hasta verificarla.');
@@ -64,7 +69,7 @@ export default function MercadoPagoRefundRecovery({ orderId, request, disabled, 
     {checked && <div className={styles.recoveryForm}>
       <p>Consulta del proveedor: {new Date(checked.checkedAt).toLocaleString('es-MX')}.</p>
       {checked.matches.length > 0 ? <ul>{checked.matches.map((match) => <li key={match.id}>
-        <button type="button" data-actv-command="secondary" disabled={busy || disabled} onClick={() => setRefundId(match.id)}>Usar referencia {match.id}</button>
+        <code>{match.id}</code>
         {' · '}{new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(match.amount / 100)} · {match.status === 'approved' ? 'Confirmado' : 'Pendiente'}
       </li>)}</ul> : <p>No se encontró una devolución compatible. La ausencia de un movimiento no demuestra que no se haya enviado.</p>}
       {'requestId' in request && checked.definitelyUnsubmitted && checked.matches.length === 0 && <div className={styles.recoveryForm}>
@@ -74,15 +79,18 @@ export default function MercadoPagoRefundRecovery({ orderId, request, disabled, 
         <button type="button" data-actv-command="confirm-danger" disabled={disabled || busy || !confirmed || reason.trim().length < 3} onClick={() => void cancelUnsubmitted()}>Cancelar solicitud sin enviar</button>
       </div>}
     </div>}
-    <form className={styles.recoveryForm} onSubmit={async (event) => {
+    {checked && !checked.boundReference && checked.matches.length > 1 && <p role="alert">Hay varios movimientos compatibles. Conserva la solicitud en revisión y solicita el desglose al vendedor.</p>}
+    {checked && (checked.boundReference || checked.canReview) && <form className={styles.recoveryForm} onSubmit={async (event) => {
       event.preventDefault();
-      if (running.current || disabled) return;
+      if (running.current || disabled || (!checked.boundReference &&
+        (!confirmed || originalRequest.trim() !== checked.requestKey || refundId.trim() !== checked.matches[0]?.id))) return;
       running.current = true;
       setBusy(true);
       setMessage('');
       try {
         const result = await paymentFunction<{ status: string }>('actv-admin-payments', {
           action: 'reconcile-mp-refund', orderId, ...request, providerRefundId: refundId.trim(),
+          ...(checked.boundReference ? {} : { originalRequest: originalRequest.trim(), supportCase: supportCase.trim(), confirmed }),
         });
         setMessage(result.status === 'succeeded' ? 'Devolución vinculada y confirmada.' : 'Devolución vinculada. Pendiente de confirmación.');
         onRecovered();
@@ -93,10 +101,19 @@ export default function MercadoPagoRefundRecovery({ orderId, request, disabled, 
         setBusy(false);
       }
     }}>
+      {!checked.boundReference && <>
+        <p>Solicitud ACTV <code>{checked.requestKey}</code>. Pide al vendedor el caso de soporte que vincula esta solicitud y sus participantes con la devolución original.</p>
+        <label>Folio del caso de soporte<input required className="actv-control" pattern="[A-Za-z0-9][A-Za-z0-9._\-]{5,79}" maxLength={80} value={supportCase}
+          disabled={disabled || busy} onChange={event => {setSupportCase(event.target.value);setConfirmed(false);}} /></label>
+        <label>Clave original confirmada por soporte<input required className="actv-control" maxLength={36} value={originalRequest}
+          disabled={disabled || busy} onChange={event => {setOriginalRequest(event.target.value);setConfirmed(false);}} /></label>
+      </>}
       <label>Referencia de la devolución<input className="actv-control" inputMode="numeric" pattern="[1-9][0-9]{0,18}" maxLength={19}
-        required value={refundId} disabled={disabled || busy} onChange={event => setRefundId(event.target.value)} /></label>
-      <button type="submit" data-actv-command="secondary" disabled={disabled || busy}>{busy ? 'Verificando…' : 'Verificar y vincular'}</button>
-    </form>
+        required value={refundId} readOnly={Boolean(checked.boundReference)} disabled={disabled || busy} onChange={event => {setRefundId(event.target.value); setConfirmed(false);}} /></label>
+      {!checked.boundReference && <label><input type="checkbox" required checked={confirmed} disabled={disabled || busy} onChange={event => setConfirmed(event.target.checked)} />
+        Verifiqué con soporte la solicitud, el pago, la devolución y el alcance original. Esta vinculación quedará registrada.</label>}
+      <button type="submit" data-actv-command="secondary" disabled={disabled || busy || (!checked.boundReference && (!confirmed || originalRequest.trim() !== checked.requestKey || refundId.trim() !== checked.matches[0]?.id || supportCase.trim().length < 6))}>{busy ? 'Verificando…' : 'Verificar y vincular'}</button>
+    </form>}
     {message && <p role="status">{message}</p>}
   </details>;
 }

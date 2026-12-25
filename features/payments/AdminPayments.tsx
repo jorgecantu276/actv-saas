@@ -1078,10 +1078,11 @@ function PayerRejectionResolution({ orderId, attemptId, disabled, refresh }: {
 type AttemptObservation = {
   matched: boolean;
   observation: { paymentId: string; status: string | null; statusDetail: string | null;
-    captured: boolean | null; refunded: number; fee: number | null } | null;
+    captured: boolean | null; refunded: number; fee: number | null; feeEvidence?: 'missing' | 'conflict' | 'explicit' } | null;
   expectedFee: number;
   canResolve: boolean;
   canQueueReference?: boolean;
+  captureConflict?: boolean;
   resolutionStatus: string | null;
   checkedAt: string;
 };
@@ -1144,7 +1145,7 @@ function MercadoPagoAttemptReview({ orderId, attemptId, disabled, refresh }: {
     </button>
     <details>
       <summary data-actv-disclosure>Consultar una referencia original del vendedor</summary>
-      <p>Usa el identificador del pago original que confirme el vendedor o soporte de Mercado Pago.</p>
+      <p>Busca en la cuenta de prueba del vendedor la referencia externa <code>{attemptId}</code>. Solicita el identificador del pago original a Mercado Pago si no aparece. Una búsqueda vacía deja el intento en revisión.</p>
       <label>Identificador del pago<input className="actv-control" inputMode="numeric" pattern="[1-9][0-9]{0,18}" maxLength={19}
         value={originalReference} disabled={disabled || busy} onChange={event => { setOriginalReference(event.target.value); setObservation(null); setConfirmed(false); }} /></label>
       <button type="button" data-actv-command="secondary" disabled={disabled || busy || !/^[1-9][0-9]{0,18}$/.test(originalReference.trim())}
@@ -1158,7 +1159,10 @@ function MercadoPagoAttemptReview({ orderId, attemptId, disabled, refresh }: {
             {observation.observation.statusDetail && <> · <code>{observation.observation.statusDetail}</code></>}</p>
           <p>{mercadoPagoCaptureDescription(observation.observation)}.
             {' '}Devuelto {money(observation.observation.refunded, 'MXN')}.</p>
-          <p>Comisión esperada {money(observation.expectedFee, 'MXN')} · observada {observation.observation.fee === null ? 'Sin dato' : money(observation.observation.fee, 'MXN')}.</p>
+          {observation.captureConflict && <p role="alert">Los datos de captura y estado se contradicen. Pide al vendedor la confirmación del cargo antes de reintentar o cerrar el pedido.</p>}
+          <p>Comisión ACTV esperada {money(observation.expectedFee, 'MXN')} · observada {observation.observation.fee === null ? 'Sin dato' : money(observation.observation.fee, 'MXN')}.</p>
+          {observation.observation.feeEvidence === 'conflict' && <p role="alert">Hay datos de comisión incompatibles. Verifica el desglose del vendedor antes de conciliar.</p>}
+          {observation.observation.feeEvidence === 'missing' && <p>Falta el desglose de la comisión ACTV. Consulta la liquidación del vendedor incluso cuando el importe esperado sea cero.</p>}
         </>}
     </div>}
     {observation?.canResolve && !observation.resolutionStatus && <>

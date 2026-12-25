@@ -28,6 +28,9 @@ Deno.test('a partial refund uses the sandbox payment history and reads the same 
   const next = { ...row, id: crypto.randomUUID(), known_refunds: { [String(refund.id)]: 10000 } };
   const nextRefund = { ...refund, id: 99188812 };
   let active = row;
+  let historyOverride: unknown[] | undefined;
+  let detailOverride = {};
+  let reviewed = 0;
   let posts = 0;
   let dispatchAllowed = true;
   let refundedOverride: number | undefined;
@@ -44,7 +47,20 @@ Deno.test('a partial refund uses the sandbox payment history and reads the same 
         assert.deepEqual(await request.json(),{p_request:active.id,p_attempt:active.attempt_id});
         return Response.json(dispatchAllowed);
       }
-      if (path.endsWith('/actv_record_mp_scoped_refund')) {
+      if (path.endsWith('/actv_bind_mp_reviewed_refund')) {
+        const args = await request.json();
+        assert.equal(args.p_operator, actor);
+        assert.equal(args.p_case,'CASE-2001');
+        assert.deepEqual(args.p_items,[order]);
+        assert.equal(args.p_request,row.id);
+        reviewed++;
+        return Response.json({ refund:args.p_refund, status:args.p_status });
+      }
+      if (path === '/v1/payments/' + row.payment_id + '/refunds/' + refund.id) {
+        assert.equal(request.method,'GET');
+        return Response.json({...refund,...detailOverride});
+      }
+      if (path.endsWith('/actv_record_mp_scoped_refund') || path.endsWith('/actv_record_mp_dispatch_result')) {
         const args = await request.json();
         assert.equal(args.p_refund, String(active.id === row.id ? refund.id : nextRefund.id));
         return Response.json({ refund: args.p_refund, status: args.p_status });
@@ -54,7 +70,7 @@ Deno.test('a partial refund uses the sandbox payment history and reads the same 
         transaction_amount: 200, transaction_amount_refunded: refundedOverride ?? posts * 100, captured: true,
         live_mode: false, payment_type_id: 'credit_card', status: posts === 2 ? 'refunded' : 'approved',
         status_detail: posts === 2 ? 'refunded' : posts === 1 ? 'partially_refunded' : 'accredited',
-        refunds: [refund, nextRefund].slice(0, posts),
+        refunds: historyOverride ?? [refund, nextRefund].slice(0, posts),
       });
       assert.equal(path, '/v1/payments/' + row.payment_id + '/refunds');
       assert.equal(request.method, 'POST');
@@ -75,8 +91,39 @@ Deno.test('a partial refund uses the sandbox payment history and reads the same 
     assert.equal(posts,1);
     await assert.rejects(executeMercadoPagoRefund(row), /refund_needs_reconciliation/);
     assert.deepEqual(await executeMercadoPagoRefund({ ...row, status: 'succeeded', provider_refund_id: String(refund.id) }), first);
-    await assert.rejects(executeMercadoPagoRefund({...row, amount: 1}, String(refund.id)), /provider_refund_mismatch/);
-    assert.deepEqual(await executeMercadoPagoRefund(row, String(refund.id)), first);
+    const lost = {...row,mp_dispatch_claimed_at:row.requested_at,item_ids:[order]};
+    const review = {operator:actor,originalRequest:row.id,supportCase:'CASE-2001'};
+    const bind = () => executeMercadoPagoRefund(lost,String(refund.id),review);
+    await assert.rejects(executeMercadoPagoRefund(row,String(refund.id)), /refund_needs_reconciliation/);
+    await assert.rejects(executeMercadoPagoRefund(lost,String(refund.id),{...review,originalRequest:next.id}), /refund_needs_reconciliation/);
+    await assert.rejects(executeMercadoPagoRefund(lost,String(refund.id),{...review,supportCase:''}), /refund_needs_reconciliation/);
+    assert.equal((await inspectMercadoPagoRefund(lost)).canReview,true);
+    const delayed = {...lost,requested_at:new Date(Date.now()-12*60000).toISOString(),mp_dispatch_claimed_at:new Date().toISOString()};
+    historyOverride = [{...refund,date_created:new Date(Date.now()-10*60000).toISOString()}];
+    assert.equal((await inspectMercadoPagoRefund(delayed)).matches.length,0);
+    historyOverride = undefined;
+    refundedOverride = 0;
+    await assert.rejects(bind(),/refund_needs_reconciliation/);
+    refundedOverride = undefined;
+    historyOverride = [refund,nextRefund];
+    assert.equal((await inspectMercadoPagoRefund(lost)).canReview,false);
+    await assert.rejects(bind(),/refund_needs_reconciliation/);
+    historyOverride = [{...refund,date_created:new Date(Date.now()-3600000).toISOString()}];
+    await assert.rejects(bind(),/refund_needs_reconciliation/);
+    historyOverride = undefined;
+    for (const wrong of [{amount:1},{live_mode:true},{collector_id:7777},{currency_id:'USD'},
+      {payment_id:'45678'},{external_reference:next.id},{status:'pending'},{date_created:'invalid'}]) {
+      detailOverride = wrong;
+      await assert.rejects(bind(), /provider_refund_mismatch/);
+    }
+    detailOverride = {};
+    assert.equal(reviewed,0);
+    assert.deepEqual(await bind(),first);
+    assert.equal(reviewed,1);
+    assert.equal(posts,1);
+    refundedOverride=0;
+    assert.deepEqual(await reconcileMercadoPagoKnownRefund(),{failed:true});
+    refundedOverride=undefined;
     assert.deepEqual(await reconcileMercadoPagoKnownRefund(),{failed:false});
     assert.equal(posts, 1);
 

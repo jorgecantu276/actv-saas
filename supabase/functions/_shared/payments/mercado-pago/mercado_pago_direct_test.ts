@@ -1,4 +1,18 @@
 import assert from 'node:assert/strict';
+import { marketplaceFeeEvidence } from './mercado-pago.ts';
+
+Deno.test('seller fee evidence distinguishes absent, zero, original amounts and competing observations', () => {
+  assert.deepEqual(marketplaceFeeEvidence({fee_details:[{type:'mercadopago_fee',amount:1}]}),{fee:null,evidence:'missing'});
+  assert.deepEqual(marketplaceFeeEvidence({marketplace_fee:0}),{fee:0,evidence:'explicit'});
+  const detail = {type:'application_fee',amount:15};
+  const charge = {type:'fee',name:'marketplace_fee',amounts:{original:'15.00',refunded:'5.00'}};
+  assert.deepEqual(marketplaceFeeEvidence({charges_details:[charge]}),{fee:1500,evidence:'explicit'});
+  assert.deepEqual(marketplaceFeeEvidence({application_fee:15,fee_details:[detail],charges_details:[charge]}),{fee:1500,evidence:'explicit'});
+  for (const data of [{application_fee:0,fee_details:[detail]},{fee_details:[detail,detail]},
+    {application_fee:'bad'}, {charges_details:[charge,charge]}, {marketplace_fee:0,charges_details:[charge]}]) {
+    assert.deepEqual(marketplaceFeeEvidence(data),{fee:null,evidence:'conflict'});
+  }
+});
 import { checkoutHandler } from '../../../actv-checkout/index.ts';
 import { getMercadoPagoDirectState, mercadoPagoDirectConfig, mercadoPagoWebhookConfig, reconcileMercadoPagoDirect } from './mercado-pago-direct.ts';
 
@@ -33,6 +47,7 @@ for (const fee of [0, 1500]) Deno.test(`integrated Mercado Pago reconciles a los
   let attemptState = 'processing';
   let dispatchUnavailable = fee === 0;
   let challenge = true;
+  let override: Record<string, unknown> = {};
   const attempt = { id: attemptId, payment_id: null, notice_payment_id: null, notice_version: 0,
     created_at: new Date(Date.now() - (fee === 0 ? 0 : 60 * 86_400_000)).toISOString(),
     checked_at: new Date().toISOString(), order: paymentOrder };
@@ -69,7 +84,7 @@ for (const fee of [0, 1500]) Deno.test(`integrated Mercado Pago reconciles a los
           external_reference: attemptId, payment_type_id: 'credit_card', transaction_amount: 350,
           installments: 1, captured: !challenge, fee_details: fee > 0 ? [{ type: 'application_fee', amount: fee / 100 }] : [],
           status: challenge ? 'pending' : 'approved', status_detail: challenge ? 'pending_challenge' : 'accredited',
-          three_ds_info: challenge ? bank : undefined });
+          three_ds_info: challenge ? bank : undefined, ...override });
       }
       switch (url.pathname.split('/').at(-1)) {
         case 'actv_mp_direct_status':
@@ -148,6 +163,22 @@ for (const fee of [0, 1500]) Deno.test(`integrated Mercado Pago reconciles a los
       }
       searchBody = { paging: { total: 1, offset: 0, limit: 2 }, results: [{ id: 52222222 }] };
     }
+    for (const status of ['rejected','cancelled','pending']) {
+      for (const fixture of [{captured:true}, {captured:null}, {captured:false, transaction_amount_refunded:1}]) {
+        override = {status,...fixture};
+        const held = await (await call('open_mp')).json();
+        assert.equal(held.mercadoPago.retryAllowed,false);
+        assert.equal(held.mercadoPago.challenge,undefined);
+        assert.deepEqual(held.folios,[]);
+        assert.equal(notices,0);
+        assert.equal(lookupFailures.at(-1),'mercadopago_capture_mismatch');
+      }
+    }
+    override = { status:'approved', captured:true, application_fee:1, marketplace_fee:2 };
+    await call('open_mp');
+    assert.equal(notices,0);
+    assert.equal(lookupFailures.at(-1),'mercadopago_fee_mismatch');
+    override = {};
     const pending = await (await call('submit_mp')).json();
     assert.deepEqual(pending.folios, []);
     assert.deepEqual(pending.mercadoPago.challenge, { url: bank.external_resource_url, creq: bank.creq });

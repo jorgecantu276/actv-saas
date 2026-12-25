@@ -1,5 +1,6 @@
 FUNCTION actv_payments.accept_participant_invitation(p_id uuid) RETURNS jsonb
 FUNCTION actv_payments.actionable_payment_reviews(p_live_mode boolean) RETURNS TABLE(order_id uuid, created_at timestamp with time zone)
+FUNCTION actv_payments.actv_record_mp_scoped_refund(p_request uuid, p_attempt uuid, p_refund text, p_status text) RETURNS jsonb
 FUNCTION actv_payments.assert_pilot_online(p_event_id uuid, p_live_mode boolean) RETURNS void
 FUNCTION actv_payments.athlete_phone(p_value text) RETURNS text
 FUNCTION actv_payments.attach_registration_snapshot() RETURNS trigger
@@ -137,6 +138,7 @@ FUNCTION public.actv_begin_mp_direct(p_order_id uuid) RETURNS jsonb
 FUNCTION public.actv_begin_mp_expired_attempt_resolution(p_operator uuid, p_order uuid, p_attempt uuid, p_reason text) RETURNS boolean
 FUNCTION public.actv_begin_mp_scoped_refund(p_operator uuid, p_order uuid, p_request uuid, p_items uuid[], p_reason text, p_scoped boolean, p_duplicate uuid) RETURNS jsonb
 FUNCTION public.actv_begin_participant_refund(p_operator uuid, p_live_mode boolean, p_order uuid, p_request uuid, p_items uuid[], p_reason text, p_refund_application_fee boolean, p_participant_scoped boolean) RETURNS jsonb
+FUNCTION public.actv_bind_mp_reviewed_refund(p_operator uuid, p_order uuid, p_request uuid, p_attempt uuid, p_payment text, p_refund text, p_amount bigint, p_items uuid[], p_created timestamp with time zone, p_case text, p_status text) RETURNS jsonb
 FUNCTION public.actv_calendar_flyer_access(p_name text, p_action text) RETURNS boolean
 FUNCTION public.actv_can_work_event(p_event_id uuid) RETURNS boolean
 FUNCTION public.actv_cancel_cash(p_order_id uuid) RETURNS jsonb
@@ -301,6 +303,7 @@ FUNCTION public.actv_record_admin_refund(p_live_mode boolean, p_order uuid, p_re
 FUNCTION public.actv_record_attendance(p_event_id uuid, p_registration_id uuid) RETURNS boolean
 FUNCTION public.actv_record_mercadopago_reversal(p_order_id uuid, p_live_mode boolean, p_collector_id text, p_preference_id text, p_payment_id text, p_state text, p_refunded_amount bigint) RETURNS jsonb
 FUNCTION public.actv_record_mp_direct_notice(p_attempt_id uuid, p_payment_id text, p_live_mode boolean, p_challenge_url text DEFAULT NULL::text, p_challenge_request text DEFAULT NULL::text) RETURNS boolean
+FUNCTION public.actv_record_mp_dispatch_result(p_request uuid, p_attempt uuid, p_refund text, p_status text) RETURNS jsonb
 FUNCTION public.actv_record_mp_scoped_refund(p_request uuid, p_attempt uuid, p_refund text, p_status text) RETURNS jsonb
 FUNCTION public.actv_record_participant_refund(p_live_mode boolean, p_request uuid, p_refund text, p_status text) RETURNS jsonb
 FUNCTION public.actv_record_settlement(p_account_id text, p_live_mode boolean, p_payout_id text, p_amount bigint, p_currency text, p_state text, p_lines jsonb DEFAULT '[]'::jsonb) RETURNS void
@@ -392,6 +395,7 @@ TABLE actv_payments.mp_duplicate_refunds (attempt_id uuid, id uuid, requested_by
 TABLE actv_payments.mp_expired_attempt_resolution (attempt_id uuid, order_id uuid, payment_id text, operator_id uuid, reason text, requested_at timestamp with time zone, resolved_at timestamp with time zone, resolved_by uuid, provider_status text)
 TABLE actv_payments.mp_payer_rejection_resolution (attempt_id uuid, operator_id uuid, reason text, resolved_at timestamp with time zone)
 TABLE actv_payments.mp_reference_recovery (attempt_id uuid, order_id uuid, payment_id text, operator_id uuid, reason text, queued_at timestamp with time zone, notice_version bigint)
+TABLE actv_payments.mp_refund_review (request_id uuid, order_id uuid, attempt_id uuid, payment_id text, provider_refund_id text, amount bigint, item_ids uuid[], operator_id uuid, support_case text, provider_created_at timestamp with time zone, reviewed_at timestamp with time zone)
 TABLE actv_payments.online_order_owners (order_id uuid, user_id uuid, linked_at timestamp with time zone)
 TABLE actv_payments.operational_export_audit (id bigint, actor_id uuid, kind text, event_id uuid, row_count integer, exported_at timestamp with time zone)
 TABLE actv_payments.orders (id uuid, status_token uuid, event_id uuid, organizer_id uuid, request_id uuid, channel text, state text, operator uuid, buyer_email text, relay boolean, item_count integer, original_items jsonb, amount bigint, currency text, account_id text, live_mode boolean, reader_id text, provider_session_id text, provider_payment_id text, created_at timestamp with time zone, checked_at timestamp with time zone, expires_at timestamp with time zone, application_fee_amount bigint, payment_provider text, mercadopago_collector_id text, mercadopago_preference_id text, mercadopago_claim_id uuid, mercadopago_payment_id text, mercadopago_refunded bigint, mercadopago_disputed boolean, acceptance_context jsonb, stripe_elements boolean, mercadopago_direct boolean)

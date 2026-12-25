@@ -286,6 +286,9 @@ isOneToOne: false
 "actv_begin_participant_refund":
 { Args: { "p_items": (string)[],"p_live_mode": boolean,"p_operator": string,"p_order": string,"p_participant_scoped": boolean,"p_reason": string,"p_refund_application_fee": boolean,"p_request": string }; Returns: Json
                            },
+"actv_bind_mp_reviewed_refund":
+{ Args: { "p_amount": number,"p_attempt": string,"p_case": string,"p_created": string,"p_items": (string)[],"p_operator": string,"p_order": string,"p_payment": string,"p_refund": string,"p_request": string,"p_status": string }; Returns: Json
+                           },
 "actv_calendar_flyer_access":
 { Args: { "p_action": string,"p_name": string }; Returns: boolean
                            },
@@ -772,6 +775,9 @@ isOneToOne: false
                            },
 "actv_record_mp_direct_notice":
 { Args: { "p_attempt_id": string,"p_challenge_request"?: string,"p_challenge_url"?: string,"p_live_mode": boolean,"p_payment_id": string }; Returns: boolean
+                           },
+"actv_record_mp_dispatch_result":
+{ Args: { "p_attempt": string,"p_refund": string,"p_request": string,"p_status": string }; Returns: Json
                            },
 "actv_record_mp_scoped_refund":
 { Args: { "p_attempt": string,"p_refund": string,"p_request": string,"p_status": string }; Returns: Json

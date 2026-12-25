@@ -344,23 +344,42 @@ async function authoritativePayment(
   return evidence.payment;
 }
 
+// A processor fee is separate from ACTV's commission. Absence of an explicit
+// seller observation is distinct from a confirmed zero.
+export function marketplaceFeeEvidence(payment: Readonly<Data>) {
+  const observations: number[] = [];
+  const sources: string[] = [];
+  let invalid = false;
+  function observe(source: string, value: unknown) {
+    const amount = toMinor(value);
+    if (amount === null || sources.includes(source)) invalid = true;
+    else { sources.push(source); observations.push(amount); }
+  }
+  for (const field of marketplaceFeeNames) {
+    if (payment[field] != null) observe(field, payment[field]);
+  }
+  for (const field of ['fee_details', 'charges_details']) {
+    const rows = payment[field];
+    if (rows == null) continue;
+    if (!Array.isArray(rows)) { invalid = true; continue; }
+    for (const entry of rows) {
+      const row = record(entry);
+      if (!row) { invalid = true; continue; }
+      if (field === 'charges_details' && row.type !== 'fee') continue;
+      const name = field === 'fee_details' ? row.type : row.name;
+      if (typeof name !== 'string' || !marketplaceFeeNames.has(name)) continue;
+      observe(field, field === 'fee_details' ? row.amount : record(row.amounts)?.original);
+    }
+  }
+  if (invalid || new Set(observations).size > 1) return { fee: null, evidence: 'conflict' as const };
+  if (!observations.length) return { fee: null, evidence: 'missing' as const };
+  return { fee: observations[0], evidence: 'explicit' as const };
+}
+
 function observedMarketplaceFee(payment: Data, expected: number): number | null {
-  const explicit = [payment.marketplace_fee, payment.application_fee].filter((value) => value != null);
-  const fees = Array.isArray(payment.fee_details) ? payment.fee_details.map(record) : [];
-  const chargeFees = Array.isArray(payment.charges_details) ? payment.charges_details.map(record) : [];
-  const marketplaceFees = fees.filter((fee) =>
-    fee && typeof fee.type === 'string' && marketplaceFeeNames.has(fee.type)
-  );
-  const marketplaceCharges = chargeFees.filter((fee) =>
-    fee && fee.type === 'fee' && typeof fee.name === 'string' && marketplaceFeeNames.has(fee.name)
-  );
-  const observations = [
-    ...explicit.map(toMinor),
-    ...marketplaceFees.map((fee) => toMinor(fee?.amount)),
-    ...marketplaceCharges.map((fee) => toMinor(record(fee?.amounts)?.original)),
-  ];
-  if (observations.some((value) => value !== expected)) throw new HttpError(409, 'mercadopago_fee_mismatch');
-  return observations.length ? expected : null;
+  const { fee, evidence } = marketplaceFeeEvidence(payment);
+  if (evidence === 'conflict' || (fee !== null && fee !== expected)) throw new HttpError(409, 'mercadopago_fee_mismatch');
+  return fee;
 }
 
 async function matchingPayment(

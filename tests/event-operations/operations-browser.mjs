@@ -355,6 +355,49 @@ export async function verifyOperationsBrowser(context) {
     const originalName = await nameField.inputValue(), originalVenue = await venueField.inputValue();
     await nameField.fill('Synthetic unsaved race configuration');
     await venueField.fill('Synthetic unsaved logistics');
+    // Fail only the owned authority read. Retrying must use the real signed-in
+    // operator and assignment, without saving or restoring from browser storage.
+    async function interruptAccess(page, rpcName, navigate, denied = false, keyboardRetry = false) {
+      const endpoint = new URL('/rest/v1/rpc/' + rpcName, apiUrl).href;
+      const fail = route => route.request().method() === 'OPTIONS' ? route.continue() : route.fulfill({
+        status: denied ? 403 : 503,
+        headers: { 'access-control-allow-origin': appOrigin },
+        json: { code: denied ? '42501' : 'synthetic_unavailable', message: 'Synthetic authority check' },
+      });
+      await page.route(endpoint, fail);
+      try {
+        await navigate();
+        const alert = page.getByRole('alert').filter({ hasText: denied ? 'Tu cuenta no tiene acceso a esta carrera' :
+          rpcName === 'actv_operations_context' ? 'No fue posible verificar tu acceso' : 'No fue posible consultar esta carrera' });
+        await alert.waitFor();
+        equal(await page.getByRole('form', { name: 'Datos y ajustes de la carrera' }).count(), 0);
+        equal(await page.getByRole('region', { name: 'Punto de venta' }).count(), 0);
+        equal(await page.getByLabel(/Nombre\(s\)/).filter({ visible: true }).count(), 0);
+        if (!denied) {
+          equal(await page.getByRole('navigation', { name: 'Secciones de esta carrera' }).count(), 0);
+          equal(await page.locator('dialog[open]').count(), 0, 'No protected native modal may retain top-layer access');
+          const retry = alert.getByRole('button', { name: 'Volver a consultar' });
+          await retry.click({ trial: true });
+          check(await retry.evaluate(node => node === document.activeElement && node === document.elementFromPoint(
+            node.getBoundingClientRect().x + node.offsetWidth / 2, node.getBoundingClientRect().y + node.offsetHeight / 2
+          )), 'Authority retry must receive keyboard focus and pointer hits');
+        }
+      } finally {
+        await page.unroute(endpoint, fail);
+      }
+      if (keyboardRetry) await page.keyboard.press('Enter');
+      else await page.getByRole('alert').getByRole('button', { name: 'Volver a consultar', exact: true }).click();
+      await page.getByRole('navigation', { name: 'Secciones de esta carrera' }).waitFor();
+    }
+    mark('staff transient context and race verification retain guarded settings');
+    const goToRoster = () => managerPage.getByRole('button', { name: 'Inscripciones y asistencia', exact: true }).click();
+    for (const rpcName of ['actv_operations_context', 'actv_operations_event']) {
+      await interruptAccess(managerPage, rpcName, goToRoster);
+      await managerPage.getByRole('searchbox', { name: 'Folio o participante' }).waitFor();
+      await openSettings();
+      equal(await nameField.inputValue(), 'Synthetic unsaved race configuration');
+      equal(await venueField.inputValue(), 'Synthetic unsaved logistics');
+    }
     const masthead = await managerPage.locator('[data-actv-masthead]').elementHandle();
     await managerPage.getByRole('button', { name: 'Inscripciones y asistencia', exact: true }).click();
     await managerPage.getByRole('searchbox', { name: 'Folio o participante' }).waitFor();
@@ -371,6 +414,11 @@ export async function verifyOperationsBrowser(context) {
     await managerPage.getByRole('link', { name: 'Inicio', exact: true }).click();
     await managerPage.getByRole('dialog', { name: 'Salir de Operaciones', exact: true }).getByRole('button', { name: 'Cancelar', exact: true }).click();
     equal(new URL(managerPage.url()).pathname, '/pdv/ajustes');
+    mark('explicit race denial discards unsaved settings before reauthorization');
+    await interruptAccess(managerPage, 'actv_operations_event', goToRoster, true);
+    await openSettings();
+    equal(await nameField.inputValue(), originalName);
+    equal(await venueField.inputValue(), originalVenue);
     await nameField.fill(originalName);
     await venueField.fill(originalVenue);
     await managerPage.getByRole('button', { name: 'Inscripciones y asistencia', exact: true }).click();
@@ -588,12 +636,26 @@ export async function verifyOperationsBrowser(context) {
     await cashierStation.getByRole('list', { name: 'Resultados de participantes' }).waitFor();
     await chooseStaffStation('Alta de atleta');
     await intake.fill('Synthetic draft');
-    await chooseStaffStation('Caja y recuperación');
+    mark('cashier and intake drafts survive a transient authority failure');
+    await interruptAccess(staffPage, 'actv_operations_context', () => chooseStaffStation('Caja y recuperación'));
     equal(await cashierSearch.inputValue(), 'Browser later profile');
     await chooseStaffStation('Alta de atleta');
     equal(await intake.inputValue(), 'Synthetic draft');
     await chooseStaffStation('Caja y recuperación');
     await cashierSearch.fill('');
+    mark('native quick-entry dialog releases the retry surface during same-race session revalidation');
+    const recheckSession = () => staffPage.evaluate(() => { window.dispatchEvent(new Event('visibilitychange')); });
+    await staffPage.bringToFront();
+    const quickEntry = cashierStation.getByRole('button', { name: 'Nuevo atleta', exact: true });
+    const quickDialog = staffPage.getByRole('dialog', { name: 'Registro rápido de atleta', exact: true });
+    const quickName = quickDialog.getByLabel('Nombre', { exact: true });
+    await quickEntry.click();
+    await quickName.fill('Synthetic retained entry');
+    await interruptAccess(staffPage, 'actv_operations_context', recheckSession, false, true);
+    await quickDialog.waitFor({ state: 'hidden' });
+    await quickEntry.click();
+    equal(await quickName.inputValue(), 'Synthetic retained entry');
+    await quickDialog.getByRole('button', { name: 'Cerrar registro rápido' }).click();
     const terminal = cashierStation.getByRole('radio', { name: 'Tarjeta · terminal', exact: true });
     await terminal.press('Space');
     check(await terminal.isChecked(), 'Keyboard selection must enable terminal payment method');
@@ -605,7 +667,9 @@ export async function verifyOperationsBrowser(context) {
     await activeCheckout.getByRole('button', { name: 'Ver recibo', exact: true }).click();
     const recoveredReceipt = staffPage.getByRole('dialog', { name: 'Recibo de inscripción', exact: true });
     check((await recoveredReceipt.innerText()).includes(registration.folio_asignado));
-    await recoveredReceipt.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    mark('receipt portal releases the pointer and hides protected receipt data on failed race refresh');
+    await interruptAccess(staffPage, 'actv_operations_event', recheckSession);
+    await recoveredReceipt.waitFor({ state: 'hidden' });
     equal((await db.query('select count(*)::integer as n from actv_payments.captures where order_id=$1', [order.order_id])).rows[0].n, 1);
     await chooseStaffStation('Entrega de kits');
     await staffPage.getByRole('searchbox', { name: 'Folio, nombre o teléfono para entrega de kit' }).fill(registration.folio_asignado);

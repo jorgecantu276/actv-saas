@@ -511,6 +511,7 @@ try {
   assert.equal(claimedDirect.notice_payment_id,'53338001');
   assert.equal(claimedDirect.challenge_request,'Y2hhbGxlbmdl');
   await rpc('actv_note_mp_direct_lookup',[directAttempt,claimedDirect.checked_at,1,'mercadopago_provider_unavailable']);
+  assert.equal((await rpc('actv_mp_attempt_state',[direct.order_id])).challenge_url,null,'A held lookup cannot revive an earlier challenge during backoff');
   const [openLookup] = await rpc('actv_admin_mp_reconciliation',[cashier,false,direct.order_id]);
   assert.equal(openLookup.id,directAttempt);
   assert.equal(openLookup.last_lookup_error,'mercadopago_provider_unavailable');
@@ -552,7 +553,10 @@ try {
   assert.equal(duplicateRequests[0].id,duplicateRequests[1].id);
   assert.equal(duplicateRequests[0].payment_id,'53338003');
   assert.equal((await rpc('actv_read_mp_refund_recovery',[cashier,group.order_id,null,secondAttempt.id])).id,duplicateRequests[0].id);
-  for(let i=0;i<2;i++) await rpc('actv_record_mp_scoped_refund',[duplicateRequests[0].id,secondAttempt.id,'73338003','succeeded']);
+  const duplicateMovement=[duplicateRequests[0].id,secondAttempt.id,'73338003','succeeded'];
+  await assert.rejects(rpc('actv_record_mp_scoped_refund',duplicateMovement),{code:'23514'});
+  await rpc('actv_record_mp_dispatch_result',duplicateMovement);
+  await rpc('actv_record_mp_scoped_refund',duplicateMovement);
   assert.deepEqual(await rpc('actv_mp_direct_status',[group.order_id,group.status_token]),groupPaid);
   const request = randomUUID();
   const partial = id=>rpc('actv_begin_mp_scoped_refund',[cashier,group.order_id,id,[selection[0].id],'Parcial de ensayo',true,null]);
@@ -563,7 +567,11 @@ try {
   await assert.rejects(rpc('actv_read_mp_refund_recovery',[randomUUID(),group.order_id,request,null]),{code:'42501'});
   assert.equal((await partial(request)).id,request);
   await assert.rejects(partial(randomUUID()),{code:'23514'});
-  for(let i=0;i<2;i++) await rpc('actv_record_mp_scoped_refund',[request,firstAttempt.id,'73338002','succeeded']);
+  const firstMovement=[request,firstAttempt.id,'73338002','succeeded'];
+  await assert.rejects(rpc('actv_record_mp_dispatch_result',firstMovement),{code:'23514'});
+  assert.equal(await rpc('actv_claim_mp_refund_dispatch',[request,firstAttempt.id]),true);
+  await rpc('actv_record_mp_dispatch_result',firstMovement);
+  await rpc('actv_record_mp_scoped_refund',firstMovement);
   await rpc('actv_apply_mp_direct',[firstAttempt.id,'53338002','captured',0,3000,0]);
   const after = (await db.query(`select i.id,r.folio_asignado,r.actv_eligible from actv_payments.items i
     join public.inscripciones r on r.actv_order_item_id=i.id where i.order_id=$1 order by i.number`,[group.order_id])).rows;
@@ -605,9 +613,21 @@ try {
   assert.equal(await rpc('actv_cancel_unsubmitted_mp_refund',[cashier,group.order_id,uncertain,'No autorizado por estado']),false);
   assert.equal((await db.query('select actv_eligible from public.inscripciones where actv_order_item_id=$1',[selection[1].id])).rows[0].actv_eligible,false);
   assert.equal(await rpc('actv_claim_mp_known_refund',[]),null);
-  await rpc('actv_record_mp_scoped_refund',[uncertain,firstAttempt.id,'73338993','pending']);
+  const reviewed = [cashier,group.order_id,uncertain,firstAttempt.id,'53338002','73338993',50000,[selection[1].id],new Date().toISOString(),'CASE-1337','pending'];
+  const bind = (changes={})=>rpc('actv_bind_mp_reviewed_refund',Object.assign([...reviewed],changes));
+  await assert.rejects(bind({0:randomUUID()}),{code:'42501'});
+  for (const change of [{7:[selection[0].id]}, {5:'73338002'}, {9:''}, {6:1}, {8:new Date(Date.now()+3600000).toISOString()}]) {
+    await assert.rejects(bind(change),{code:'23514'});
+  }
+  assert.equal((await db.query('select count(*)::int n from actv_payments.mp_refund_review where request_id=$1',[uncertain])).rows[0].n,0);
+  await assert.rejects(rpc('actv_record_mp_scoped_refund',[uncertain,firstAttempt.id,'73338993','pending']),{code:'23514'});
+  const verifiedBindings=await Promise.all([bind(),bind()]);
+  assert.deepEqual(verifiedBindings.map(v=>v.status),['pending','pending']);
+  await assert.rejects(bind({5:'73338994'}),{code:'23514'});
+  assert.equal((await db.query('select count(*)::int n from actv_payments.mp_refund_review where request_id=$1 and operator_id=$2 and support_case=$3',[uncertain,cashier,'CASE-1337'])).rows[0].n,1);
   const poll = await rpc('actv_claim_mp_known_refund',[]);
   assert.equal(poll.id,uncertain);
+  assert.deepEqual(poll.known_refunds,{'73338002':50000});
   assert.equal(poll.provider_refund_id,'73338993');
   assert.equal(await rpc('actv_claim_mp_known_refund',[]),null);
   // Preserve uncertain state in this isolated fixture; do not reissue money.

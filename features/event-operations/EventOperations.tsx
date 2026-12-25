@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useState, useRef, useMemo, type FormEvent, type MouseEvent, type ReactNode } from 'react';
+import { Activity, useCallback, useEffect, useLayoutEffect, useState, useRef, useMemo, type FormEvent, type MouseEvent, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import Link, { announceRouteNavigation } from '../../shared/ui/RouteLink';
 import Image from 'next/image';
@@ -45,6 +45,20 @@ function RaceThumbnail({source}: {source?: string | null}) {
 type Context={user_id:string;staff:boolean;manager:boolean;organizer:boolean;can_create_event:boolean;staff_label:string|null;assignment_required?:boolean};
 type Page<T>={rows:T[];total:number;upcoming?:number};
 type AssignedRace = OperationsEvent & {same_date_count?:number};
+
+function temporaryReadFailure(response: { status: number; error: { code: string } | null }) {
+  return Boolean(response.error && response.error.code !== '42501' &&
+    (response.status === 0 || response.status === 408 || response.status === 429 || response.status >= 500));
+}
+
+function accountScope(account: Context) {
+  return JSON.stringify([account.user_id, account.staff, account.manager, account.organizer, account.can_create_event,
+    account.assignment_required, account.staff_label]);
+}
+
+function raceScope(race: OperationsEvent | null) {
+  return JSON.stringify([race?.id, race?.can_sell, race?.can_manage, race?.can_edit_logistics]);
+}
 
 function Login({ loginPath }: { loginPath: string }){const [emailLink,setEmailLink]=useState(false);const emailField=useRef<HTMLInputElement>(null);const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
   async function login(e:FormEvent){e.preventDefault();setBusy(true);setError('');setNotice('');const result=await supabase.auth.signInWithPassword({email:email.trim(),password});if(result.error)setError('Revisa tu correo y contraseña o pide un enlace de acceso.');setBusy(false);}
@@ -177,16 +191,10 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
   const needsManagerAccess = ['quotes','calendar','users','evidence','privacy'].includes(requestedTab);
   const deniedWorkspace = Boolean(context && (needsStaffAccess && !context.staff || needsManagerAccess && !context.manager || creating && !context.can_create_event));
   const deniedEventStation = Boolean(event && (needsSalesAccess && !event.can_sell || requestedTab === 'settings' && !event.can_manage && !event.can_edit_logistics));
-  const tab = deniedWorkspace || (needsSalesAccess && !event?.can_sell) || (requestedTab === 'settings' && !event?.can_manage && !event?.can_edit_logistics) ? 'roster' : requestedTab;
+  const tab = deniedWorkspace || eventError || (needsSalesAccess && !event?.can_sell) || (requestedTab === 'settings' && !event?.can_manage && !event?.can_edit_logistics) ? 'roster' : requestedTab;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const stationLocation = `${eventId}:${requestedTab}:${creating}`;
   const previousLocation = useRef(stationLocation);
-  useEffect(() => {
-    if (previousLocation.current === stationLocation) return;
-    previousLocation.current = stationLocation;
-    window.scrollTo({ top: 0, behavior: 'instant' });
-    headingRef.current?.focus({ preventScroll: true });
-  }, [stationLocation]);
   const [mobileMenu,setMobileMenu]=useState(false);
   const portalMenu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -207,6 +215,30 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
   const [directoryQuery, setDirectoryQuery] = useState('');
   const [quotesOpened, setQuotesOpened] = useState(false);
   const reload=useCallback(()=>setRevision(v=>v+1),[]);
+  const authority = useRef<{ account: string; race: string } | null>(null);
+  const paused = useRef(false);
+  const [verified, setVerified] = useState<{ session: Session; location: string; revision: number } | null>(null);
+  const accessPaused = Boolean(session && (contextError || session !== verified?.session ||
+    verified.location !== stationLocation || verified.revision !== revision));
+  useEffect(() => {
+    if (accessPaused || previousLocation.current === stationLocation) return;
+    previousLocation.current = stationLocation;
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    headingRef.current?.focus({ preventScroll: true });
+  }, [accessPaused, stationLocation]);
+  const retryButton = useRef<HTMLButtonElement>(null);
+  const returningFromRetry = useRef(false);
+  const [retrying, setRetrying] = useState(false);
+  const reportDraft = useCallback((pending: boolean) => {
+    // A hidden Activity cleans up effects; that cleanup is not a discarded draft.
+    if (!paused.current) setSettingsPending(pending);
+  }, []);
+  const clearStations = useCallback(() => {
+    setRosterTarget(undefined); setKitTarget(undefined); setMobileMenu(false);
+    setCashStationOpened(false); setPendingSelection(false); setSettingsPending(false);
+    setRaceSwitch(undefined); setExitRequest(undefined); setAthleteIntakeOpened(false);
+    setDirectoryQuery(''); setQuotesOpened(false); setActionError('');
+  }, []);
   useEffect(()=>{
     let active=true,authEvents=0;
     let identity:string|null|undefined;
@@ -215,20 +247,111 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
       const nextIdentity=current?current.user.id+':'+(current.user.email??''):null;
       // Refreshing the same account must preserve an operator's open detail,
       // draft and recovery request. Every session update still reloads authority.
-      if(identity!==nextIdentity){setContext(null);setEvent(null);setCapacitySnapshot(null);setEvents({rows:[],total:0});setQuery('');setRosterTarget(undefined);setKitTarget(undefined);setMobileMenu(false);setOffset(0);setLoading(true);setCashStationOpened(false);setPendingSelection(false);setSettingsPending(false);setRaceSwitch(undefined);setExitRequest(undefined);setAthleteIntakeOpened(false);setDirectoryQuery('');setQuotesOpened(false);setContextError('');setEventError('');setListError('');setActionError('');}
+      if(identity!==nextIdentity){
+        authority.current=null; paused.current=false; returningFromRetry.current=false;
+        setVerified(null);
+        clearStations(); setContext(null); setEvent(null); setCapacitySnapshot(null);
+        setEvents({rows:[],total:0}); setQuery(''); setOffset(0); setLoading(true);
+        setContextError(''); setEventError(''); setListError(''); setRetrying(false);
+      } else if (current) paused.current = true;
       identity=nextIdentity;setSession(current?{...current}:null);
     }
     const {data}=supabase.auth.onAuthStateChange((_event,current)=>{authEvents++;publish(current);});
     const initialEvents=authEvents;
     void supabase.auth.getSession().then(({data})=>{if(authEvents===initialEvents)publish(data.session);});
     return()=>{active=false;data.subscription.unsubscribe();};
-  },[]);
+  },[clearStations]);
   useEffect(() => {
     if (session && paymentReturn) { announceRouteNavigation(paymentReturn); router.replace(paymentReturn); }
   }, [session, paymentReturn, router]);
-  useEffect(()=>{if(!session)return;const controller=new AbortController();void supabase.rpc('actv_operations_context').abortSignal(controller.signal).then(({data,error})=>{if(controller.signal.aborted)return;setContext(error?null:data as Context);setContextError(error?'No fue posible verificar tu acceso. Vuelve a consultar.':'');});return()=>controller.abort();},[session,revision,tab]);
   useEffect(() => {
-    if (!session || eventId || (creating && !deniedWorkspace) || tab !== 'roster') return;
+    if (!session) return;
+    const currentSession = session;
+    const userId = currentSession.user.id;
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function verifyAccess() {
+      // Publish both reads together. A successful context alone must never
+      // unlock a retained race while its assignment is still unverified.
+      const [account, race] = await Promise.all([
+        supabase.rpc('actv_operations_context').abortSignal(signal),
+        eventId ? supabase.rpc('actv_operations_event', { p_event_id: eventId }).abortSignal(signal) : null,
+      ]);
+      if (signal.aborted) return;
+      setRetrying(false);
+      const next = account.data as Context | null;
+      const selected = (race?.data ?? null) as OperationsEvent | null;
+      const accountUnavailable = temporaryReadFailure(account);
+      const raceUnavailable = race && temporaryReadFailure(race);
+      const invalidAccount = !accountUnavailable && (account.error || next?.user_id !== userId ||
+        typeof next.staff !== 'boolean' || typeof next.manager !== 'boolean' || typeof next.organizer !== 'boolean' ||
+        typeof next.can_create_event !== 'boolean');
+      const invalidRace = race && !raceUnavailable && (race.error || typeof selected?.id !== 'string' || selected.id.toLowerCase() !== eventId.toLowerCase() ||
+        typeof selected?.can_sell !== 'boolean' || typeof selected.can_manage !== 'boolean' || typeof selected.can_edit_logistics !== 'boolean');
+      if (invalidAccount || invalidRace) {
+        authority.current = null;
+        paused.current = false;
+        clearStations();
+        setEvents({rows:[],total:0});
+        setCapacitySnapshot(null);
+        setVerified({ session: currentSession, location: stationLocation, revision });
+        setContext(invalidAccount || accountUnavailable ? null : next);
+        setEvent(null);
+        setContextError(invalidAccount || accountUnavailable ? 'No fue posible verificar tu acceso. Vuelve a consultar.' : '');
+        setEventError(invalidRace ? 'Tu cuenta no tiene acceso a esta carrera.' : '');
+        return;
+      }
+      // Even a partial successful check can prove a permission changed. Never
+      // revive the prior station if the second read fails in the same attempt.
+      const changed = authority.current && (
+        (!accountUnavailable && next && accountScope(next) !== authority.current.account) ||
+        (!raceUnavailable && raceScope(selected) !== authority.current.race));
+      if (changed) {
+        clearStations();
+        setEvents({ rows: [], total: 0 });
+        setCapacitySnapshot(null);
+        setLoading(true);
+        setOffset(0);
+        setQuery('');
+        setContext(null);
+        setEvent(null);
+        authority.current = null;
+      }
+      if (accountUnavailable || raceUnavailable) {
+        paused.current = true;
+        setRaceSwitch(undefined);
+        setExitRequest(undefined);
+        setContextError(accountUnavailable ? 'No fue posible verificar tu acceso. Vuelve a consultar.' : 'No fue posible consultar esta carrera.');
+        return;
+      }
+      if (!next) return;
+      authority.current = { account: accountScope(next), race: raceScope(selected) };
+      paused.current = false;
+      setVerified({ session: currentSession, location: stationLocation, revision });
+      setContext(next);
+      setEvent(selected);
+      setEventError('');
+      setContextError('');
+    }
+    void verifyAccess();
+    return () => controller.abort();
+  }, [session, eventId, revision, stationLocation, clearStations]);
+  useLayoutEffect(() => {
+    paused.current = accessPaused;
+    // Native top-layer dialogs keep the rest of the document inert even if
+    // their React owner is hidden. Receipts, kit photos and staff editors are
+    // portalled to body. Use close() so their own close handlers release data.
+    if (accessPaused) document.querySelectorAll<HTMLDialogElement>(
+      '#contenido-operaciones dialog[open], body > dialog[data-console-dialog][open]'
+    ).forEach(dialog => dialog.close());
+    if (contextError && !retrying) retryButton.current?.focus();
+    if (!accessPaused && returningFromRetry.current) {
+      returningFromRetry.current = false;
+      headingRef.current?.focus();
+    }
+  }, [accessPaused, contextError, retrying]);
+  useEffect(() => {
+    if (!session || accessPaused || eventId || (creating && !deniedWorkspace) || tab !== 'roster') return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       setLoading(true);
@@ -251,8 +374,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
       }
     },query ? 180 : 0);
     return () => {clearTimeout(timer);controller.abort();};
-  },[session,query,offset,revision,eventId,creating,tab,deniedWorkspace]);
-  useEffect(()=>{if(!session||!eventId){return;}const controller=new AbortController();void supabase.rpc('actv_operations_event',{p_event_id:eventId}).abortSignal(controller.signal).then(({data,error})=>{if(controller.signal.aborted)return;setEvent(error?null:data as OperationsEvent);setEventError(error?(error.code==='42501'?'Tu cuenta no tiene acceso a esta carrera.':'No fue posible consultar esta carrera.') : data?'':'No se encontró esta carrera.');});return()=>controller.abort();},[session,eventId,revision]);
+  },[session,query,offset,revision,eventId,creating,tab,deniedWorkspace,accessPaused]);
   function selectEvent(id: string, view: OperationsWorkspaceView = 'roster', create = false) {
     if ((pendingSelection && id !== eventId) || (settingsPending && (id !== eventId || create !== creating))) {
       setRaceSwitch({id,view,create});
@@ -265,6 +387,8 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
     setActionError('');
     setDirectoryQuery('');
     if (id !== eventId) {
+      clearStations();
+      authority.current = null;
       setPendingSelection(false);
       setEvent(null);
       setEventError('');
@@ -281,7 +405,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
       const path = operationsStationPath(id || undefined, create ? 'create' : view);
       if (path !== window.location.pathname + window.location.search) window.history.pushState(null,'',path);
     }
-  }, [eventId, requestedTab, creating]);
+  }, [eventId, requestedTab, creating, clearStations]);
   useEffect(() => {
     function restoreStation() {
       const params = new URLSearchParams(window.location.search);
@@ -358,7 +482,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
   const raceGroups = [{label:'Hoy y próximas', rows:visibleRaces.filter(item => item.fecha && item.fecha >= today)}, {label:'Carreras anteriores', rows:visibleRaces.filter(item => !item.fecha || item.fecha < today)}];
   const capacityIds = useMemo(() => visibleRaces.filter(row => row.can_sell && row.fecha >= today).map(row => row.id),[visibleRaces,today]);
   useEffect(() => {
-    if (!session || eventId || creating || requestedTab !== 'roster' || !capacityIds.length) return;
+    if (!session || accessPaused || eventId || creating || requestedTab !== 'roster' || !capacityIds.length) return;
     const controller = new AbortController();
     void supabase.rpc('actv_availability',{p_event_ids:capacityIds}).abortSignal(controller.signal).then(({data,error}) => {
       if (controller.signal.aborted) return;
@@ -371,7 +495,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
       setCapacitySnapshot({rows:visibleRaces,session,revision,used:usedById});
     });
     return () => controller.abort();
-  },[session,eventId,creating,requestedTab,capacityIds,revision,visibleRaces]);
+  },[session,eventId,creating,requestedTab,capacityIds,revision,visibleRaces,accessPaused]);
   const availability = (item: OperationsEvent) => {
     const used = capacitySnapshot?.rows === visibleRaces && capacitySnapshot.session === session && capacitySnapshot.revision === revision && !loading ? capacitySnapshot.used[item.id] : undefined;
     if (!item.can_sell || !capacityIds.includes(item.id) || used === undefined || !Number.isFinite(Number(item.cupo_maximo)) || item.cupo_maximo <= 0) return null;
@@ -392,8 +516,8 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
   }
 
   return <div className={actvDisplay.variable + ' ' + styles.surface} data-actv-page-shell data-actv-december data-actv-motion data-actv-console="staff" onClickCapture={guardPortalLink}>
-    <ActvMasthead suite="Operaciones" href="/pdv" skipTo="contenido-operaciones" actions={<nav aria-label="Cuenta y portales">
-      <details ref={portalMenu} className={styles.portals} data-console-portals onKeyDown={event => {
+    <ActvMasthead suite="Operaciones" href="/pdv" pending={accessPaused} skipTo="contenido-operaciones" actions={<nav aria-label="Cuenta y portales">
+      {!accessPaused && <details ref={portalMenu} className={styles.portals} data-console-portals onKeyDown={event => {
         if (event.key === 'Escape' && event.currentTarget.open) {
           event.preventDefault();
           event.currentTarget.open = false;
@@ -402,19 +526,20 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
       }}>
         <summary data-actv-nav-item="tabs">Portales <ChevronDown size={14} aria-hidden="true" data-actv-chevron /></summary>
         <div><Link data-actv-nav-item="rail" href="/inicio"><Globe size={18} aria-hidden="true" /> Inicio</Link><Link data-actv-nav-item="rail" href="/mi-actv"><UserRound size={18} aria-hidden="true" /> Mi ACTV</Link><Link data-actv-nav-item="rail" href="/organizadores"><LayoutDashboard size={18} aria-hidden="true" /> Organizadores</Link></div>
-      </details>
+      </details>}
       {session&&<button data-actv-command="text" className={styles.rosterAction} title="Cerrar sesión para cambiar de operador" onClick={()=>pendingSelection || settingsPending ? setExitRequest({signOut:true}) : void signOut()}><LogOut size={16} aria-hidden="true"/> Cerrar sesión</button>}
     </nav>} /><main id="contenido-operaciones" tabIndex={-1} className={styles.body} data-actv-entry data-assigned-race={Boolean(event)}>
     {session===undefined&&<section className={styles.eventHeader} aria-busy="true"><h1>Operaciones</h1><p role="status">Cargando sesión…</p></section>}{session===null&&<Login loginPath={loginPath}/>}
     {session && paymentReturn && <p role="status">Abriendo Pagos…</p>}
-    {session && context && raceSwitch && <OperationsConfirm label={creating ? 'Salir de nueva carrera' : 'Cambiar carrera'} description={[pendingSelection && 'Hay participantes seleccionados en Caja. Se perderá esa selección sin cobrar.', settingsPending && 'Hay cambios o una revisión pendiente en la configuración de la carrera. Se perderán los datos sin guardar.'].filter(Boolean).join(' ')} action={settingsPending ? 'Descartar cambios y continuar' : 'Descartar selección y cambiar'} onDismiss={() => setRaceSwitch(undefined)} onConfirm={async () => changeEvent(raceSwitch.id,raceSwitch.view,raceSwitch.create)} />}
-    {session && context && exitRequest && <OperationsConfirm label={settingsPending ? 'Salir de Operaciones' : 'Salir de Caja'} description={[pendingSelection && 'Hay participantes seleccionados en una orden que todavía no has preparado. Si sales, tendrás que volver a seleccionarlos.', settingsPending && 'Hay cambios o una revisión pendiente en la configuración de la carrera. Se perderán los datos sin guardar.'].filter(Boolean).join(' ')} action={settingsPending ? 'Descartar cambios y salir' : 'Descartar selección y salir'} onDismiss={() => setExitRequest(undefined)} onConfirm={async () => {
+    {session && context && !accessPaused && raceSwitch && <OperationsConfirm label={creating ? 'Salir de nueva carrera' : 'Cambiar carrera'} description={[pendingSelection && 'Hay participantes seleccionados en Caja. Se perderá esa selección sin cobrar.', settingsPending && 'Hay cambios o una revisión pendiente en la configuración de la carrera. Se perderán los datos sin guardar.'].filter(Boolean).join(' ')} action={settingsPending ? 'Descartar cambios y continuar' : 'Descartar selección y cambiar'} onDismiss={() => setRaceSwitch(undefined)} onConfirm={async () => changeEvent(raceSwitch.id,raceSwitch.view,raceSwitch.create)} />}
+    {session && context && exitRequest && (!accessPaused || 'signOut' in exitRequest) && <OperationsConfirm label={settingsPending ? 'Salir de Operaciones' : 'Salir de Caja'} description={[pendingSelection && 'Hay participantes seleccionados en una orden que todavía no has preparado. Si sales, tendrás que volver a seleccionarlos.', settingsPending && 'Hay cambios o una revisión pendiente en la configuración de la carrera. Se perderán los datos sin guardar.'].filter(Boolean).join(' ')} action={settingsPending ? 'Descartar cambios y salir' : 'Descartar selección y salir'} onDismiss={() => setExitRequest(undefined)} onConfirm={async () => {
       setPendingSelection(false);
       setSettingsPending(false);
       if ('href' in exitRequest) { announceRouteNavigation(exitRequest.href); router.push(exitRequest.href); }
       else await signOut();
     }} />}
-    {session&&!paymentReturn&&context&&<div data-console-layout>
+    {session&&!paymentReturn&&context&&<Activity mode={accessPaused ? 'hidden' : 'visible'} key={accountScope(context) + raceScope(event)}>
+    <div data-console-layout>
       <aside data-console-sidebar data-mobile-open={mobileMenu} aria-label="Navegación de operaciones" onKeyDown={event=>{if(event.key==='Escape' && mobileMenu){setMobileMenu(false);event.currentTarget.querySelector<HTMLButtonElement>('[data-console-menu]')?.focus();}}}>
         <div data-console-identity><span data-console-avatar><UserRound size={20} aria-hidden="true" /></span><div><strong>{role || 'Cuenta sin acceso'}</strong><span title={session.user.email}>{session.user.email}</span></div></div>
         <button data-console-menu type="button" aria-expanded={mobileMenu} onClick={()=>setMobileMenu(value=>!value)}><span><Menu size={20} aria-hidden="true" /> Menú de operaciones</span><ChevronDown size={18} aria-hidden="true" /></button>
@@ -497,7 +622,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
           <button data-actv-command="text" className={styles.rosterAction} disabled={loading || offset+20 >= events.total} onClick={()=>{setLoading(true);setOffset(offset+20);}}>Siguiente</button>
         </div>}
       </section>}
-      {creating&&context.can_create_event&&<EventOperationsSettings event={null} manager={context.manager} onDraftPending={setSettingsPending} onSaved={id=>{changeEvent(id,'roster',false);reload();}}/>}
+      {creating&&context.can_create_event&&<EventOperationsSettings event={null} manager={context.manager} onDraftPending={reportDraft} onSaved={id=>{changeEvent(id,'roster',false);reload();}}/>}
       {!!eventId&&!event&&tab==='roster'&&(eventError ? <p className={styles.notice} role="alert">{eventError} <button data-actv-command="secondary" className={styles.button} onClick={reload}>Volver a consultar</button></p> : <p className={styles.notice} role="status">Consultando carrera…</p>)}
       {event&&eventTabs.some(([key])=>key===tab)&&<>
         {tab==='roster'&&<EventOperationsRoster key={event.id} eventId={event.id} eventDate={event.fecha ?? undefined} initialFolio={rosterTarget} manager={context.manager}
@@ -518,8 +643,8 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
       {tab==='privacy'&&context.manager&&<PrivacyPolicyAdmin key={context.user_id}/>}
       </div>
       {event && (event.can_manage || event.can_edit_logistics) && (settingsPending || tab === 'settings') && <div key="settings-station" className="actv-reveal" hidden={tab !== 'settings'}>
-        {event.can_manage ? <EventOperationsSettings key={context.user_id + ':' + event.id} event={event} manager={context.manager} onSaved={reload} onDraftPending={setSettingsPending}/>
-          : <EventRaceLogistics key={context.user_id + ':' + event.id} event={event} onSaved={reload} onDraftPending={setSettingsPending}/>}
+        {event.can_manage ? <EventOperationsSettings key={context.user_id + ':' + event.id} event={event} manager={context.manager} onSaved={reload} onDraftPending={reportDraft}/>
+          : <EventRaceLogistics key={context.user_id + ':' + event.id} event={event} onSaved={reload} onDraftPending={reportDraft}/>}
       </div>}
       {event?.can_sell && (cashStationOpened || tab === 'sales') && <div key="cash-station" className="actv-reveal" hidden={tab !== 'sales'}>
         <TabCaja key={context.user_id + ':' + event.id} event={event} recargarDatos={reload} userRole={role} userId={context.user_id} onSelectionPending={setPendingSelection}/>
@@ -532,9 +657,9 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
       </div>}
       </div>
       </div>
-    </div>}
-    {session&&!context&&!contextError&&!paymentReturn&&<section className={styles.eventHeader} aria-busy="true"><h1>Operaciones</h1><p role="status">Consultando permisos…</p></section>}
-    {session&&!context&&contextError&&<div className={styles.error} role="alert">{contextError} <button data-actv-command="secondary" type="button" onClick={reload}>Volver a consultar</button></div>}
+    </div></Activity>}
+    {session&&(!context || accessPaused)&&!contextError&&!paymentReturn&&<section className={styles.eventHeader} aria-busy="true"><h1>Operaciones</h1><p role="status">Consultando permisos…</p></section>}
+    {session&&contextError&&!paymentReturn&&<div className={styles.error} role="alert">{contextError} <button ref={retryButton} data-actv-command="secondary" type="button" disabled={retrying} onClick={()=>{returningFromRetry.current=true;setRetrying(true);reload();}}>{retrying ? 'Consultando permisos…' : 'Volver a consultar'}</button></div>}
   </main></div>;
 }
 

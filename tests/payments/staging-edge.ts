@@ -51,6 +51,8 @@ const rpcArguments: Record<string, string[]> = {
   actv_mp_confirm_foreign_notice: ['p_attempt_id','p_payment_id','p_notice_version'],
   actv_queue_mp_verified_reference: ['p_operator','p_order','p_attempt','p_payment','p_notice_version','p_reason'],
   actv_claim_mp_chargeback: [],
+  actv_record_mp_dispatch_result: ['p_request','p_attempt','p_refund','p_status'],
+  actv_bind_mp_reviewed_refund: ['p_operator','p_order','p_request','p_attempt','p_payment','p_refund','p_amount','p_items','p_created','p_case','p_status'],
   actv_claim_mp_known_refund: [],
   actv_note_mp_chargeback: ['p_case','p_version','p_lease','p_error'],
   actv_apply_mp_chargeback: ['p_case','p_version','p_lease','p_collector','p_payments','p_coverage'],

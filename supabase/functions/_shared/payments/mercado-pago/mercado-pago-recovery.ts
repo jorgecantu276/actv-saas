@@ -1,7 +1,7 @@
 import { HttpError, rpc } from '../../http.ts';
 import { searchMercadoPagoAttempt, verifyDirectPaymentBinding } from './mercado-pago-direct.ts';
 import { connectedMercadoPago } from './mercado-pago-oauth.ts';
-import { cancelMercadoPagoSandboxPayment, getMercadoPagoPayment, providerId, toMinor } from './mercado-pago.ts';
+import { cancelMercadoPagoSandboxPayment, getMercadoPagoPayment, marketplaceFeeEvidence, providerId, toMinor } from './mercado-pago.ts';
 
 type ReviewAttempt = {
   order_id: string; id: string; collector: string; amount: number; expected_fee: number;
@@ -38,8 +38,7 @@ async function observedPayment(row: ReviewAttempt, accessToken: string, paymentI
     id: paymentId, collector: row.collector, attemptId: row.id, amount: row.amount, liveMode: false,
   });
   const fees = Array.isArray(payment.fee_details) ? payment.fee_details : null;
-  const fee = toMinor(payment.application_fee ?? fees?.find(entry => entry?.type === 'application_fee' ||
-    entry?.type === 'marketplace_fee')?.amount);
+  const { fee, evidence: feeEvidence } = marketplaceFeeEvidence(payment);
   const providerRefunds = Array.isArray(payment.refunds) ? payment.refunds : null;
   const parsedRefunds = providerRefunds ? providerRefunds.flatMap(entry => {
     const id = providerId(entry?.id);
@@ -50,12 +49,18 @@ async function observedPayment(row: ReviewAttempt, accessToken: string, paymentI
   }) : null;
   const refunds = parsedRefunds && providerRefunds && parsedRefunds.length === providerRefunds.length ? parsedRefunds : null;
   return { paymentId, status: safeCode(payment.status), statusDetail: safeCode(payment.status_detail),
-    captured: typeof payment.captured === 'boolean' ? payment.captured : null, refunded, fee,
+    captured: typeof payment.captured === 'boolean' ? payment.captured : null, refunded, fee, feeEvidence,
     applicationFeePresent: payment.application_fee != null, feeDetailsPresent: fees !== null,
     feeTypes: fees ? [...new Set(fees.map(entry => safeCode(entry?.type)).filter(Boolean))] : null, refunds };
 }
 
 type Observation = Awaited<ReturnType<typeof observedPayment>>;
+
+function captureConflict(observation: Observation) {
+  return (['rejected','cancelled'].includes(observation.status ?? '') ||
+    (observation.status === 'pending' && observation.statusDetail === 'pending_challenge')) &&
+    (observation.captured !== false || observation.refunded !== 0);
+}
 
 function canResolve(row: ReviewAttempt, observation: Observation) {
   return row.payment_id === observation.paymentId && !row.notice_payment_id && !row.has_capture &&
@@ -69,15 +74,16 @@ export async function inspectMercadoPagoAttempt(actor: string, orderId: string, 
   const { row, seller, paymentId } = await readAttempt(actor, orderId, attemptId, originalPaymentId);
   const observation = paymentId ? await observedPayment(row, seller.accessToken, paymentId) : null;
   return { matched: Boolean(observation), attemptState: row.state, orderState: row.order_state,
-    expectedFee: row.expected_fee, observation, canResolve: observation ? canResolve(row, observation) : false,
-    canQueueReference: Boolean(originalPaymentId && observation && !row.payment_id && !row.notice_payment_id &&
+    expectedFee: row.expected_fee, observation, captureConflict: observation ? captureConflict(observation) : false, canResolve: observation ? canResolve(row, observation) : false,
+    canQueueReference: Boolean(originalPaymentId && observation && !captureConflict(observation) && !row.payment_id && !row.notice_payment_id &&
       (!row.reference_recovery_payment_id || row.reference_recovery_payment_id === originalPaymentId) && ['processing','action_required'].includes(row.state)),
     resolutionStatus: row.resolution_status, checkedAt: new Date().toISOString() };
 }
 
 export async function queueVerifiedMercadoPagoReference(actor: string, orderId: string, attemptId: string, paymentId: string, reason: string) {
   const { row, seller } = await readAttempt(actor, orderId, attemptId, paymentId);
-  await observedPayment(row, seller.accessToken, paymentId);
+  const observed = await observedPayment(row, seller.accessToken, paymentId);
+  if (captureConflict(observed)) throw new HttpError(409, 'payment_needs_reconciliation');
   if (!Number.isSafeInteger(row.notice_version) || row.notice_version < 0 || !await rpc<boolean>('actv_queue_mp_verified_reference', {
     p_operator: actor, p_order: orderId, p_attempt: attemptId, p_payment: paymentId,
     p_notice_version: row.notice_version, p_reason: reason,

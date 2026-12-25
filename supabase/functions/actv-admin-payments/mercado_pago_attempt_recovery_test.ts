@@ -101,6 +101,10 @@ Deno.test('expired sandbox payment is inspected, canceled once and recovered aft
     assert.equal((await run('resolve-expired-mp-attempt', resolution)).status, 409);
     mismatched = false; captured = true;
     assert.equal((await run('resolve-expired-mp-attempt', resolution)).status, 409);
+    const held = await (await run('inspect-mp-attempt')).json();
+    assert.equal(held.captureConflict,true);
+    assert.equal(held.canResolve,false);
+    assert.equal(held.observation.feeEvidence,'missing');
     captured = false;
     const inspected = await (await run('inspect-mp-attempt')).json();
     assert.equal(inspected.canResolve, true);
