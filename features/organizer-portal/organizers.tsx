@@ -118,7 +118,6 @@ function OrganizerHome({ userId }: { userId: string }) {
   const createIdentity = useRef(pendingId ?? '');
   const submitting = useRef(false);
   const [canPublishDraft, setCanPublishDraft] = useState(false);
-  const [recovered, setRecovered] = useState(false);
   const [profile, setProfile] = useState<OrganizerHomeData | null>(null);
   const [organizerName, setOrganizerName] = useState('');
   const [eventName, setEventName] = useState('');
@@ -248,7 +247,6 @@ function OrganizerHome({ userId }: { userId: string }) {
     submitting.current = true;
     createIdentity.current ||= crypto.randomUUID();
     setPendingId(createIdentity.current);
-    setRecovered(false);
     try { sessionStorage.setItem(attemptKey, createIdentity.current); }
     catch { /* Preserve the request in memory when session storage is unavailable. */ }
     setBusy(true);
@@ -268,7 +266,6 @@ function OrganizerHome({ userId }: { userId: string }) {
       if (saved?.created === false) {
         // The existing values win when a committed response was lost.
         reload();
-        setRecovered(true);
         return;
       }
       openDraft(eventId);
@@ -312,7 +309,7 @@ function OrganizerHome({ userId }: { userId: string }) {
         {pendingId && <div className={styles.notice} role="status">
           {savedDraft ? <>
             <p>El borrador de {savedDraft.name} ya se guardó.</p>
-            {recovered && <p>Se conservó la versión anterior. Revisa sus datos antes de publicar.</p>}
+            <p>Se conservó la versión anterior. Revisa sus datos antes de publicar.</p>
             <button data-actv-command="primary" type="button" onClick={() => openDraft(savedDraft.event_id)}>Abrir carrera <ArrowRight size={16} aria-hidden="true" /></button>
           </> : <>
             <p>Hay un borrador pendiente de confirmar. Consulta el guardado anterior antes de preparar otra carrera.</p>

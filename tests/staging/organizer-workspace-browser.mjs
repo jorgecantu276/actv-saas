@@ -197,7 +197,7 @@ export async function verifyOrganizerDraftRecovery({ page, appOrigin, apiUrl, db
     assert.equal(await page.evaluate(key => sessionStorage.getItem(key), pendingKey), id);
     await capacity.fill('40');
     await form.getByRole('button', { name: 'Confirmar borrador', exact: true }).click();
-    await page.getByText('Se conservó la versión anterior. Revisa sus datos antes de publicar.', { exact: true }).waitFor();
+    await page.getByText('No pudimos confirmar el borrador.', { exact: false }).waitFor();
     assert.deepEqual(attempts, [ { id, capacity: 20, created: true }, { id, capacity: 40, created: false } ]);
     const stored = await db.query('select nombre_carrera, cupo_maximo from public.eventos where id=$1', [id]);
     assert.equal(stored.rowCount, 1);
@@ -206,6 +206,7 @@ export async function verifyOrganizerDraftRecovery({ page, appOrigin, apiUrl, db
     // Reload should read the existing draft, without another creation attempt.
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.getByText(`El borrador de ${raceName} ya se guardó.`, { exact: true }).waitFor();
+    await page.getByText('Se conservó la versión anterior. Revisa sus datos antes de publicar.', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Abrir carrera', exact: true }).click();
     await page.waitForURL(appOrigin + '/organizadores?evento=' + encodeURIComponent(id));
     await page.getByRole('heading', { name: 'Resumen de la carrera', exact: true }).waitFor();
