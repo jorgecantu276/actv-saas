@@ -28,6 +28,8 @@ Deno.test('a partial refund uses the sandbox payment history and reads the same 
   const next = { ...row, id: crypto.randomUUID(), known_refunds: { [String(refund.id)]: 10000 } };
   const nextRefund = { ...refund, id: 99188812 };
   let active = row;
+  let standalone: unknown = [];
+  let listReads = 0;
   let historyOverride: unknown[] | undefined;
   let detailOverride = {};
   let reviewed = 0;
@@ -39,6 +41,12 @@ Deno.test('a partial refund uses the sandbox payment history and reads the same 
     globalThis.fetch = async (input, init) => {
       const request = new Request(input, init);
       const path = new URL(request.url).pathname;
+      if (path === '/v1/payments/' + row.payment_id + '/refunds/') {
+        assert.equal(request.method, 'GET');
+        assert.equal(request.headers.has('x-idempotency-key'), false);
+        listReads++;
+        return standalone === null ? Response.json({}, {status:403}) : Response.json(standalone);
+      }
       if (path.endsWith('/actv_mp_oauth_credentials')) return Response.json(credential);
       if (path.endsWith('/actv_claim_mp_known_refund')) {
         return Response.json({...row, status:'pending', provider_refund_id:String(refund.id)});
@@ -82,6 +90,25 @@ Deno.test('a partial refund uses the sandbox payment history and reads the same 
     assert.deepEqual((await inspectMercadoPagoRefund({...row,mp_dispatch_claimed_at:null})).matches,[]);
     assert.equal((await inspectMercadoPagoRefund({...row,mp_dispatch_claimed_at:null})).definitelyUnsubmitted,true);
     assert.equal((await inspectMercadoPagoRefund({...row,mp_dispatch_claimed_at:row.requested_at})).definitelyUnsubmitted,false);
+    const held = {...row,mp_dispatch_claimed_at:row.requested_at};
+    assert.equal(listReads,1,'Only the dispatched, unbound case needs a second source');
+    const empty = await inspectMercadoPagoRefund(held);
+    assert.equal(empty.separateHistory,'empty');
+    assert.equal(empty.refundedMinor,0);
+    assert.equal(empty.definitelyUnsubmitted,false);
+    standalone = [refund];
+    const disputed = await inspectMercadoPagoRefund(held);
+    assert.equal(disputed.separateHistory,'review');
+    assert.equal(disputed.canReview,false);
+    assert.deepEqual(disputed.matches,[]);
+    standalone = [{...refund,payment_id:'9876543'}];
+    assert.equal((await inspectMercadoPagoRefund(held)).separateHistory,'inconsistent');
+    standalone = null;
+    const unavailable = await inspectMercadoPagoRefund(held);
+    assert.equal(unavailable.separateHistory,'unavailable');
+    assert.equal(unavailable.definitelyUnsubmitted,false);
+    assert.equal(posts,0);
+    assert.equal(reviewed,0);
     dispatchAllowed = false;
     await assert.rejects(executeMercadoPagoRefund(row), /refund_needs_reconciliation/);
     assert.equal(posts,0);
@@ -98,6 +125,7 @@ Deno.test('a partial refund uses the sandbox payment history and reads the same 
     await assert.rejects(executeMercadoPagoRefund(lost,String(refund.id),{...review,originalRequest:next.id}), /refund_needs_reconciliation/);
     await assert.rejects(executeMercadoPagoRefund(lost,String(refund.id),{...review,supportCase:''}), /refund_needs_reconciliation/);
     assert.equal((await inspectMercadoPagoRefund(lost)).canReview,true);
+    assert.equal(listReads,5,'A matching payment does not need an independent lookup');
     const delayed = {...lost,requested_at:new Date(Date.now()-12*60000).toISOString(),mp_dispatch_claimed_at:new Date().toISOString()};
     historyOverride = [{...refund,date_created:new Date(Date.now()-10*60000).toISOString()}];
     assert.equal((await inspectMercadoPagoRefund(delayed)).matches.length,0);

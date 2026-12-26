@@ -11,13 +11,33 @@ type Props = {
   onRecovered: () => void;
 };
 
+const peso = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
+const refundHistoryNotice = {
+  empty: 'Mercado Pago devolvió una lista independiente vacía. Conserva la solicitud en espera.',
+  no_match: 'Hay devoluciones en el historial independiente, pero ninguna coincide con esta solicitud.',
+  unavailable: 'No se pudo consultar el historial independiente. Conserva la solicitud pendiente.',
+  inconsistent: 'El historial independiente contiene referencias inconsistentes. Solicita una revisión.',
+  review: 'El historial independiente muestra una posible devolución ausente del cobro. Verifica el movimiento con el vendedor antes de continuar.',
+} as const;
+
+type RefundInspection = {
+  matches: { id: string; amount: number; status: string; createdAt: string | null }[];
+  separateHistory?: keyof typeof refundHistoryNotice | null;
+  refundedMinor?: number | null;
+  definitelyUnsubmitted: boolean;
+  checkedAt: string;
+  requestKey: string;
+  boundReference: string | null;
+  canReview: boolean;
+};
+
 export default function MercadoPagoRefundRecovery({ orderId, request, disabled, onRecovered }: Props) {
   const [refundId, setRefundId] = useState('');
   const [supportCase, setSupportCase] = useState('');
   const [originalRequest, setOriginalRequest] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [checked, setChecked] = useState<{ matches: { id: string; amount: number; status: string; createdAt: string | null }[]; definitelyUnsubmitted: boolean; checkedAt: string; requestKey: string; boundReference: string | null; canReview: boolean } | null>(null);
+  const [checked, setChecked] = useState<RefundInspection | null>(null);
   const [reason, setReason] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const running = useRef(false);
@@ -68,10 +88,12 @@ export default function MercadoPagoRefundRecovery({ orderId, request, disabled, 
     <button type="button" data-actv-command="secondary" disabled={disabled || busy} onClick={() => void inspect()}>Consultar movimientos sin enviar devolución</button>
     {checked && <div className={styles.recoveryForm}>
       <p>Consulta del proveedor: {new Date(checked.checkedAt).toLocaleString('es-MX')}.</p>
+      {checked.refundedMinor != null && <p>El cobro original informa un total devuelto de {peso.format(checked.refundedMinor / 100)} MXN.</p>}
+      {checked.separateHistory && <p role="status">{refundHistoryNotice[checked.separateHistory]}</p>}
       {checked.matches.length > 0 ? <ul>{checked.matches.map((match) => <li key={match.id}>
         <code>{match.id}</code>
-        {' · '}{new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(match.amount / 100)} · {match.status === 'approved' ? 'Confirmado' : 'Pendiente'}
-      </li>)}</ul> : <p>No se encontró una devolución compatible. La ausencia de un movimiento no demuestra que no se haya enviado.</p>}
+        {' · '}{peso.format(match.amount / 100)} · {match.status === 'approved' ? 'Confirmado' : 'Pendiente'}
+      </li>)}</ul> : checked.separateHistory === 'review' || checked.separateHistory === 'inconsistent' ? null : <p>No se encontró una devolución compatible. La ausencia de un movimiento no demuestra que no se haya enviado.</p>}
       {'requestId' in request && checked.definitelyUnsubmitted && checked.matches.length === 0 && <div className={styles.recoveryForm}>
         <p>ACTV confirma que todavía no autorizó el envío de esta solicitud. Puedes cancelarla si corresponde.</p>
         <label>Motivo de cancelación<textarea value={reason} maxLength={500} disabled={disabled || busy} onChange={event => { setReason(event.target.value); setConfirmed(false); }} /></label>

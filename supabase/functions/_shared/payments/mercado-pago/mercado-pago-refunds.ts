@@ -173,6 +173,24 @@ function eligibleMovement(row: MercadoPagoRefund, entry: Record<string, unknown>
       !Object.hasOwn(row.known_refunds ?? {}, id) && inDispatchWindow(row, entry.date_created));
 }
 
+// A lost dispatch acknowledgment is not proof of failure. Ask the same seller
+// for a second source when the payment has no matching refund. This supplemental
+// GET cannot change candidates, bind an ID, or initiate another submission.
+async function checkRefundList(row: MercadoPagoRefund, token: string) {
+  try {
+    const entries = await listMercadoPagoRefunds(token, row.payment_id);
+    if (entries.some(entry => providerId(entry.payment_id) !== row.payment_id || !providerId(entry.id))) {
+      return 'inconsistent';
+    }
+    if (entries.some(entry => eligibleMovement(row, entry))) return 'review';
+    return entries.length === 0 ? 'empty' : 'no_match';
+  } catch (error) {
+    // A sandbox seller may have access to payment details only.
+    if (!(error instanceof HttpError)) throw error;
+    return 'unavailable';
+  }
+}
+
 // This action never submits a new refund. Matching amount and time is evidence
 // for operator review, not enough to bind an unmatched provider movement.
 export async function inspectMercadoPagoRefund(row: MercadoPagoRefund) {
@@ -183,7 +201,11 @@ export async function inspectMercadoPagoRefund(row: MercadoPagoRefund) {
     return {id: providerId(entry.id), amount: row.amount, status: entry.status,
       createdAt: Number.isFinite(created) ? new Date(created).toISOString() : null};
   });
+  const separateHistory = embedded && row.mp_dispatch_claimed_at && !row.provider_refund_id && !matches.length
+    ? await checkRefundList(row, seller.accessToken) : null;
   return { matches, requestKey: row.id, boundReference: row.provider_refund_id,
+    separateHistory, originalStatus: typeof payment.status==='string' && /^[a-z_]{1,32}$/.test(payment.status) ? payment.status : null,
+    refundedMinor: toMinor(payment.transaction_amount_refunded),
     canReview: !row.provider_refund_id && matches.length === 1 && (row.duplicate || Boolean(row.mp_dispatch_claimed_at)) &&
       consistentHistory(row, payment, refunds, matches[0].id!),
     definitelyUnsubmitted: !row.duplicate && row.status === 'requested' &&
