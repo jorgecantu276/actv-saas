@@ -73,8 +73,8 @@ const rpcArguments: Record<string, string[]> = {
   actv_record_stripe_event: ['p_account_id','p_live_mode','p_event_id','p_type','p_object_id','p_order_id'],
   actv_read_order: ['p_order_id'],
   actv_confirm_stripe: ['p_order_id','p_account_id','p_live_mode','p_payment_id','p_amount','p_currency','p_session_id','p_charge_id'],
-  actv_finish_stripe_event: ['p_account_id','p_live_mode','p_event_id'],
-  actv_checked_stripe_event: ['p_account_id','p_live_mode','p_event_id','p_failure_code'],
+  actv_claim_received_stripe_event: ['p_live_mode','p_account_id','p_event_id'],
+  actv_finish_stripe_event_retry: ['p_account_id','p_live_mode','p_event_id','p_lease','p_failure_code'],
 };
 
 for (const [key, value] of Object.entries({

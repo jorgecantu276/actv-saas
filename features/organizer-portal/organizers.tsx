@@ -67,7 +67,7 @@ function formatRaceDate(date: string | null) {
 const searchable = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('es-MX');
 const invalidOrganizerName = 'Escribe un nombre de organizador de 3 a 100 caracteres.';
 
-type OrganizerEvent = { event_id: string; name: string; slug: string | null; date: string | null };
+type OrganizerEvent = { organizer_id: string; organizer_name: string; event_id: string; name: string; slug: string | null; date: string | null };
 type RaceDetails = {
   venue: string | null;
   start_time: string | null;
@@ -77,7 +77,9 @@ type RaceDetails = {
   image_url?: string | null;
 };
 type EventDetail = {
-  account_id: string | null;
+  can_publish: boolean;
+  organizer_name: string;
+  account_id?: string | null;
   event_name: string;
   online_enabled: boolean;
   ready: boolean;
@@ -115,6 +117,8 @@ function OrganizerHome({ userId }: { userId: string }) {
   const [pendingId, setPendingId] = useState(() => pendingRaceIdentity(attemptKey));
   const createIdentity = useRef(pendingId ?? '');
   const submitting = useRef(false);
+  const [canPublishDraft, setCanPublishDraft] = useState(false);
+  const [recovered, setRecovered] = useState(false);
   const [profile, setProfile] = useState<OrganizerHomeData | null>(null);
   const [organizerName, setOrganizerName] = useState('');
   const [eventName, setEventName] = useState('');
@@ -131,7 +135,7 @@ function OrganizerHome({ userId }: { userId: string }) {
   const savedDraft = profile?.events.find(race => race.event_id === pendingId);
   const showCreate = !savedDraft && (createOpen || profile?.events.length === 0);
   const search = searchable(raceQuery.trim());
-  const races = (profile?.events ?? []).filter(race => searchable([race.name, race.date, formatRaceDate(race.date)].join(' ')).includes(search)).sort((a,b) => {
+  const races = (profile?.events ?? []).filter(race => searchable([race.name, race.organizer_name, race.date, formatRaceDate(race.date)].join(' ')).includes(search)).sort((a,b) => {
     const dateA = a.date ?? '';
     const dateB = b.date ?? '';
     const upcomingA = dateA >= earliestRaceDate;
@@ -236,7 +240,7 @@ function OrganizerHome({ userId }: { userId: string }) {
     const price = Number(form.get('price'));
     const capacity = Number(form.get('capacity'));
     const distance = String(form.get('distance') ?? '').trim() || 'Por confirmar';
-    const mode = String(form.get('mode') ?? '');
+    const mode = canPublishDraft ? String(form.get('mode') ?? '') : 'test';
     const values = {name,date,slug,price,capacity,distance,package_name:'Individual',mode,online_enabled:false,folio_start:1};
     const validation = raceConfigurationError(values,true);
     if (validation) { setError(validation); return; }
@@ -244,6 +248,7 @@ function OrganizerHome({ userId }: { userId: string }) {
     submitting.current = true;
     createIdentity.current ||= crypto.randomUUID();
     setPendingId(createIdentity.current);
+    setRecovered(false);
     try { sessionStorage.setItem(attemptKey, createIdentity.current); }
     catch { /* Preserve the request in memory when session storage is unavailable. */ }
     setBusy(true);
@@ -254,9 +259,16 @@ function OrganizerHome({ userId }: { userId: string }) {
         p_values: { organizer_id: String(form.get('organizer_id')), name, date, slug, price, capacity, distance, package_name: values.package_name,
           live_mode: mode === 'live', online_enabled: false, folio_start: 1 },
       });
-      const eventId = (data as OrganizerEvent | null)?.event_id;
+      const saved = data as {event_id?: string; created?: boolean} | null;
+      const eventId = saved?.event_id;
       if (error || !eventId || !isEventUuid(eventId) || eventId !== createIdentity.current) {
         setError(organizerHomeError('No pudimos confirmar el borrador. Consulta el guardado anterior o corrige los datos para volver a intentar.', error?.code));
+        return;
+      }
+      if (saved?.created === false) {
+        // The existing values win when a committed response was lost.
+        reload();
+        setRecovered(true);
         return;
       }
       openDraft(eventId);
@@ -300,6 +312,7 @@ function OrganizerHome({ userId }: { userId: string }) {
         {pendingId && <div className={styles.notice} role="status">
           {savedDraft ? <>
             <p>El borrador de {savedDraft.name} ya se guardó.</p>
+            {recovered && <p>Se conservó la versión anterior. Revisa sus datos antes de publicar.</p>}
             <button data-actv-command="primary" type="button" onClick={() => openDraft(savedDraft.event_id)}>Abrir carrera <ArrowRight size={16} aria-hidden="true" /></button>
           </> : <>
             <p>Hay un borrador pendiente de confirmar. Consulta el guardado anterior antes de preparar otra carrera.</p>
@@ -340,7 +353,7 @@ function OrganizerHome({ userId }: { userId: string }) {
                           {entries.map(race => (
                             <li key={race.event_id}>
                               <Link href={'/organizadores?evento=' + encodeURIComponent(race.event_id)} className={styles.raceNameLink}>
-                                <span>{race.name}</span><ArrowUpRight size={16} aria-hidden="true" />
+                                <span><span>{race.name}</span>{race.organizer_name && <small className={styles.muted}> · {race.organizer_name}</small>}</span><ArrowUpRight size={16} aria-hidden="true" />
                               </Link>
                               <Link data-actv-command="secondary" href={operationsStationPath(race.event_id)}
                                 aria-label={'Folios de ' + race.name}><ClipboardList size={16} aria-hidden="true" /> Folios</Link>
@@ -363,7 +376,7 @@ function OrganizerHome({ userId }: { userId: string }) {
               <h2 className={styles.heading}>{profile.events.length ? 'Nueva carrera' : 'Crea tu primera carrera'}</h2>
               <p className={styles.muted}>{pendingId ? 'Vuelve a introducir los datos del borrador pendiente para confirmar la misma carrera.' : 'Guarda el borrador antes de abrir las inscripciones.'}</p>
             </div>
-            <RaceOwnerField />
+            <RaceOwnerField onPublishChange={setCanPublishDraft} />
             <label>Nombre de la carrera
               <input ref={raceNameField} className={paymentInput} value={eventName} onChange={(event) => setEventName(event.target.value)}
                 minLength={3} maxLength={100} required disabled={busy || loading} />
@@ -384,6 +397,7 @@ function OrganizerHome({ userId }: { userId: string }) {
                   inputMode="numeric" required disabled={busy || loading} />
               </label>
             </div>
+            {canPublishDraft ? (
             <fieldset disabled={busy || loading}>
               <legend>Entorno de cobro</legend>
               <p className={styles.muted}>Usa Pruebas para preparar y verificar la carrera sin cobros reales.</p>
@@ -392,6 +406,7 @@ function OrganizerHome({ userId }: { userId: string }) {
                 <label><input type="radio" name="mode" value="live" /> Real</label>
               </div>
             </fieldset>
+            ) : <p className={styles.muted}>El borrador se guardará en pruebas, con las inscripciones cerradas.</p>}
             <details className={styles.address} data-console-disclosure>
               <summary data-actv-disclosure><Globe size={19} aria-hidden="true" /> Editar dirección de inscripción</summary>
               <label data-console-disclosure-body>Enlace público de la carrera
@@ -450,7 +465,9 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
   const paneHash = useSyncExternalStore(subscribeOrganizerPane, () => window.location.hash, () => '');
   const legacyPane = mercadoPagoReturn || shouldResume ? 'stripe' : initialPublication ? 'publish' : 'summary';
   const fallbackPane = organizerPaneFromHash(initialSection ? '#' + initialSection : '', legacyPane);
-  const selectedPane = organizerPaneFromHash(paneHash, fallbackPane);
+  const editorial = detail?.can_publish !== true;
+  const requestedPane = organizerPaneFromHash(paneHash, fallbackPane);
+  const selectedPane = editorial && (requestedPane === 'publish' || requestedPane === 'stripe') ? 'summary' : requestedPane;
   const publicationPane = selectedPane === 'summary' ? null : selectedPane;
   const mobilePaneLayout = useSyncExternalStore(subscribeMobilePaneLayout, () => window.matchMedia('(max-width: 800px)').matches, () => false);
   const horizontalPaneLayout = mobilePaneLayout && !mobileMenu;
@@ -504,10 +521,6 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
     if (!session?.user.id || !isEventUuid(initialEventId)) return;
     const controller = new AbortController();
     async function load() {
-      // The provider status and race detail are independent reads. Start both
-      // before awaiting the detail so publication controls need only one round trip.
-      const providerRequest = Promise.resolve(supabase.rpc('actv_mp_organizer_status', { p_event_id: initialEventId }).abortSignal(controller.signal))
-        .catch(() => null);
       try {
         const { data, error } = await supabase.rpc('actv_organizer_event_detail', { p_event_id: initialEventId }).abortSignal(controller.signal);
         if (controller.signal.aborted) return;
@@ -541,13 +554,25 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
         } else {
           setRelayDraft(current => current && Number(current) > Math.min(20, result.capacity ?? 20) ? nextRelay.size : current);
         }
+        if (result.can_publish !== true) {
+          setConnection(null);
+          setProviderDraft(null);
+          setProviderChange(null);
+          setRegistrationChange(null);
+          setEditingAddress(false);
+          setMpStatus(null);
+          setProviderLoading(false);
+          setProviderError(false);
+          setDetailError('');
+          return;
+        }
         setConnection({
           accountId: result.account_id, ready: result.ready,
           onlineEnabled: result.online_enabled, slug: result.slug, eventName: result.event_name,
         });
         setDetailError('');
         try {
-          const mp = await providerRequest;
+          const mp = await supabase.rpc('actv_mp_organizer_status', { p_event_id: initialEventId }).abortSignal(controller.signal);
           if (controller.signal.aborted) return;
           const status = mp?.data as MercadoPagoStatus | null;
           const valid = mp && !mp.error && status && [null, 'stripe', 'mercadopago'].includes(status.provider)
@@ -807,7 +832,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
   }
 
   const usesMercadoPago = mpStatus?.provider === 'mercadopago';
-  const providerVerified = !providerLoading && !providerError && mpStatus !== null;
+  const providerVerified = detail?.can_publish === true && !providerLoading && !providerError && mpStatus !== null;
   const providerName = usesMercadoPago ? 'Mercado Pago' : 'Stripe';
   const ready = providerVerified && (usesMercadoPago ? Boolean(mpStatus.ready) : connection?.ready ?? Boolean(connection?.chargesEnabled && connection.payoutsEnabled));
   const publicDetails = detail?.public_details;
@@ -846,12 +871,14 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
   const savedAddress = connection?.slug || eventId;
   const registrationLabel = listed ? 'Cerrar inscripciones' : detail?.live_mode ? 'Abrir inscripciones' : 'Abrir inscripciones de prueba';
   const activePane = publicationPane;
-  const panes = [
+  const allPanes = [
     { id: 'summary', title: 'Resumen', status: null, tone: null, icon: LayoutDashboard },
     { id: 'details', title: 'Datos para participantes', status: logisticsReady ? 'Completo' : 'Datos pendientes', tone: logisticsReady ? 'good' : 'pending', icon: CalendarDays },
     { id: 'publish', title: 'Inscripción en línea', status: cancelled ? 'Cancelada' : postponed ? 'Aplazada' : paused ? 'Pausada' : !providerVerified ? 'Sin verificar' : available ? 'Abierta' : listed && ready ? verification?.blocker ?? 'Comprobando' : listed ? 'Cobros bloqueados' : 'Cerrada', tone: available ? 'good' : 'pending', icon: ClipboardList },
     { id: 'stripe', title: 'Cobros', status: !providerVerified ? 'Sin verificar' : ready ? 'Conectado' : 'Sin conectar', tone: ready ? 'good' : 'pending', icon: WalletCards },
   ] as const;
+
+  const panes = editorial ? allPanes.filter(({ id }) => id === 'summary' || id === 'details') : allPanes;
 
   function reloadProvider() {
     setProviderLoading(true);
@@ -870,7 +897,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
   }
 
   function selectPane(pane: OrganizerPane, focus: 'tab' | 'panel', collapseMenu = true) {
-    if (busy || signingOut) return;
+    if (busy || signingOut || !panes.some(option => option.id === pane)) return;
     const hash = organizerPaneHashes[pane];
     if (window.location.hash !== hash) {
       window.history.pushState(window.history.state, '', hash);
@@ -938,6 +965,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
               </nav>
               {viewingEvent && detail && <nav className={styles.publicationRail} data-console-nav data-console-stations aria-label="Configuración de la inscripción">
                   <h2 title={detail.event_name}>{detail.event_name}</h2>
+                  <p className={styles.muted}>{detail.organizer_name}</p>
                   <div className={styles.paneTabs} role="tablist" aria-label="Secciones de la carrera" aria-orientation={horizontalPaneLayout ? 'horizontal' : 'vertical'}>
                   {panes.map(({ id, title, status, tone, icon: Icon }, index) => (
                     <button key={id} id={'organizer-tab-' + id} ref={node => { paneButtons.current[id] = node; }} type="button" data-actv-nav-item="rail" role="tab"
@@ -973,7 +1001,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                     <span>{detail.capacity == null ? 'Cupo por definir' : detail.capacity.toLocaleString('es-MX') + ' lugares de cupo'}</span>
                   </p>
                   <p className={styles.statusLine}>
-                    <strong data-tone={available ? 'good' : 'pending'}>{registrationStatus}</strong>
+                    <strong data-tone={available ? 'good' : 'pending'}>{editorial ? 'Edición de carrera' : registrationStatus}</strong>
                     <span className={styles.environment} data-test={!detail.live_mode}>{detail.live_mode ? 'Entorno real' : 'Entorno de pruebas'}</span>
                   </p>
                 </>
@@ -1020,10 +1048,11 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                     </div>
                     <div data-organizer-operation>
                       <div><h2 className={styles.operationTitle}><Settings aria-hidden="true" size={21} /> Configuración de carrera</h2>
-                        <p>Fecha, cupo, precios, paquetes, contenido y estado de la carrera.</p>
+                        <p>{editorial ? 'Fecha, cupo y datos de la carrera.' : 'Fecha, cupo, precios, paquetes, contenido y estado de la carrera.'}</p>
                       </div>
                       <Link data-actv-command="secondary" href={operationsStationPath(eventId, 'settings')}>Configurar carrera <ArrowRight size={16} aria-hidden="true" /></Link>
                     </div>
+                    {editorial ? <p className={styles.muted}>El responsable de cobros administra los precios y la inscripción en línea.</p> : (
                     <div data-organizer-operation>
                       <div>
                         <h2 className={styles.operationTitle}><WalletCards aria-hidden="true" size={21} /> Inscripción en línea</h2>
@@ -1035,8 +1064,10 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                         <button data-actv-command="text" type="button" onClick={() => openPane('stripe')}><WalletCards size={18} aria-hidden="true" /> {ready || !providerVerified ? 'Consultar cobros' : 'Configurar cobros'}</button>
                       </div>
                     </div>
+                    )}
                   </section>
-                  <div id="organizer-pane-stripe" role="tabpanel" aria-labelledby="organizer-tab-stripe" tabIndex={0} className={styles.paneSlot} data-actv-pane hidden={activePane !== 'stripe'}>
+                  {!editorial && (
+                    <div id="organizer-pane-stripe" role="tabpanel" aria-labelledby="organizer-tab-stripe" tabIndex={0} className={styles.paneSlot} data-actv-pane hidden={activePane !== 'stripe'}>
                   {providerReadNotice()}
                   {providerVerified && <>
                   {mercadoPagoReturn === 'conectado' && mpStatus && <p className={styles.savedFeedback} role="status">
@@ -1098,6 +1129,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                   </section>)}
                   </>}
                   </div>
+                  )}
                   <div id="organizer-pane-details" role="tabpanel" aria-labelledby="organizer-tab-details" tabIndex={0} className={styles.paneSlot} data-actv-pane hidden={activePane !== 'details'}>
                   <section className={styles.fields} aria-labelledby="public-race-data">
                     <h2 id="public-race-data">Datos para participantes</h2>
@@ -1128,7 +1160,8 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                     {showFeedback('logistics')}
                   </section>
                   </div>
-                  <div id="organizer-pane-publish" role="tabpanel" aria-labelledby="organizer-tab-publish" tabIndex={0} className={styles.paneSlot} data-actv-pane hidden={activePane !== 'publish'}>
+                  {!editorial && (
+                    <div id="organizer-pane-publish" role="tabpanel" aria-labelledby="organizer-tab-publish" tabIndex={0} className={styles.paneSlot} data-actv-pane hidden={activePane !== 'publish'}>
                   <section className={styles.fields} aria-labelledby="registration-page-title">
                     <h2 id="registration-page-title">Página de inscripción</h2>
                     {providerReadNotice()}
@@ -1200,6 +1233,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                     {showFeedback('registration')}
                   </section>
                   </div>
+                  )}
                 </div>
 
               </div>

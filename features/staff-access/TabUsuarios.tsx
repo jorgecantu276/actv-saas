@@ -437,7 +437,7 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
                   </select>
                 </label>
                 <p className="text-sm text-slate-700">{roleDescriptions[formEdit.rol]}</p>
-              {formEdit.rol === 'Cajero' && <p>Al guardar, se revocan los permisos de entrega. Vuelve a autorizarlos en la lista de personal.</p>}
+              {formEdit.rol === 'Cajero' && <p>Los cambios de contacto conservan los permisos de entrega. Al retirar una carrera se revoca su permiso.</p>}
 
               {/* ASIGNACIÓN AUTO-ADD (EDICIÓN) */}
               {(formEdit.rol === 'Moderador' || formEdit.rol === 'Cajero') && (

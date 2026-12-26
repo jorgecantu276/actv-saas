@@ -98,6 +98,14 @@ async function webhookEvent(
   });
 }
 
+async function persistedNotice(request: Request) {
+  const args = await request.json();
+  return {
+    event_type: args.p_type, account_id: args.p_account_id, live_mode: args.p_live_mode,
+    order_id: args.p_order_id, object_id: args.p_object_id, event_id: args.p_event_id, lease: 'lease-fixture',
+  };
+}
+
 async function withMockFetch(fetcher: typeof fetch, run: () => Promise<void>): Promise<void> {
   const values = {
     ACTV_STRIPE_MODE: 'test',
@@ -167,6 +175,7 @@ Deno.test('integrated payment recovers its reservation, binds before releasing t
   let authenticationFailed = false;
   let confirmations = 0;
   try {
+    let stored: Record<string, unknown> | null = null;
     await withMockFetch(async (input, init) => {
       const req = new Request(input, init);
       const url = new URL(req.url);
@@ -204,12 +213,19 @@ Deno.test('integrated payment recovers its reservation, binds before releasing t
           elementsOrder = { ...elementsOrder, provider_payment_id: intent.id };
           return Response.json(elementsOrder);
         case 'actv_claim_stripe_elements_check': return Response.json(true);
-        case 'actv_record_stripe_event': return Response.json({ processed: false });
-        case 'actv_finish_stripe_event': return Response.json(null);
-        case 'actv_checked_stripe_event':
-          assert((await req.json()).p_failure_code === 'provider_attachment_pending', 'persist a retryable failure');
+        case 'actv_record_stripe_event': {
+          stored = await persistedNotice(req);
+          return Response.json({ processed: false });
+        }
+        case 'actv_claim_received_stripe_event': return Response.json(stored);
+        case 'actv_finish_stripe_event_retry': {
+          const ack = await req.json();
+          assert(ack.p_lease === 'lease-fixture', 'only the claimant can acknowledge');
+          if (!ack.p_failure_code) return Response.json(true);
+          assert(ack.p_failure_code === 'provider_attachment_pending', 'persist a retryable failure');
           attachmentPending++;
-          return Response.json(null);
+          return Response.json(true);
+        }
         case 'actv_confirm_stripe': {
           const args = await req.json();
           assert(args.p_session_id === null && args.p_payment_id === intent.id && args.p_charge_id === 'ch_test000',
@@ -500,10 +516,16 @@ Deno.test('signed event only issues from exact bound session and can replay safe
   let processed = false;
   let confirmed = 0;
   let validBinding = true;
+  let otherClaim = true;
+  let stored: Record<string, unknown> | null = null;
   await withMockFetch(async (input, init) => {
     const req = new Request(input, init);
     const path = new URL(req.url).pathname;
-    if (path.endsWith('actv_record_stripe_event')) return Response.json({ processed });
+    if (path.endsWith('actv_record_stripe_event')) {
+      stored = await persistedNotice(req);
+      return Response.json({ processed });
+    }
+    if (path.endsWith('actv_claim_received_stripe_event')) return Response.json(otherClaim ? null : stored);
     if (req.url.startsWith('https://api.stripe.com/')) {
       assert(req.headers.get('stripe-account') === account, 'fetch provider event object in account scope');
       return Response.json(session);
@@ -521,12 +543,17 @@ Deno.test('signed event only issues from exact bound session and can replay safe
       confirmed++;
       return Response.json({ ...order, state: 'issued' });
     }
-    if (path.endsWith('actv_finish_stripe_event')) {
-      processed = true;
-      return Response.json(null);
+    if (path.endsWith('actv_finish_stripe_event_retry')) {
+      const result = await req.json();
+      assert(result.p_lease === 'lease-fixture', 'synchronous delivery must finish its own claim');
+      processed = !result.p_failure_code;
+      return Response.json(true);
     }
     throw new Error(`Unexpected path ${path}`);
   }, async () => {
+    const inFlight = await webhookHandler(await webhookEvent({ id: sessionId, metadata }));
+    assert(inFlight.ok && Number(confirmed) === 0 && !processed, 'a held event cannot issue or acknowledge');
+    otherClaim = false;
     const validEvent = await webhookHandler(await webhookEvent({ id: sessionId, metadata }));
     assert(validEvent.ok, 'initial webhook confirmed');
     const replay = await webhookHandler(await webhookEvent({ id: sessionId, metadata }));
@@ -550,10 +577,15 @@ Deno.test('signed event only issues from exact bound session and can replay safe
 
 Deno.test('a preexisting full refund is recorded before capture confirmation', async () => {
   const writes: string[] = [];
+  let stored: Record<string, unknown> | null = null;
   await withMockFetch(async (input, init) => {
     const req = new Request(input, init);
     const path = new URL(req.url).pathname;
-    if (path.endsWith('actv_record_stripe_event')) return Response.json({ processed: false });
+    if (path.endsWith('actv_record_stripe_event')) {
+      stored = await persistedNotice(req);
+      return Response.json({ processed: false });
+    }
+    if (path.endsWith('actv_claim_received_stripe_event')) return Response.json(stored);
     if (path.endsWith(sessionId)) {
       return Response.json({
         ...session,
@@ -582,7 +614,7 @@ Deno.test('a preexisting full refund is recorded before capture confirmation', a
       writes.push('capture');
       return Response.json({ ...order, state: 'voided' });
     }
-    if (path.endsWith('actv_finish_stripe_event')) return Response.json(null);
+    if (path.endsWith('actv_finish_stripe_event_retry')) return Response.json(true);
     throw new Error(`Unexpected path ${path}`);
   }, async () => {
     const response = await webhookHandler(await webhookEvent({ id: sessionId, metadata }));
@@ -684,10 +716,15 @@ Deno.test('recovery binds only the original Checkout or Terminal object under th
     let processed = false;
     let confirmed = 0;
     let creationRequests = 0;
+    let stored: Record<string, unknown> | null = null;
     await withMockFetch(async (input, init) => {
       const req = new Request(input, init);
       const path = new URL(req.url).pathname;
-      if (path.endsWith('actv_record_stripe_event')) return Response.json({ processed });
+      if (path.endsWith('actv_record_stripe_event')) {
+        stored = await persistedNotice(req);
+        return Response.json({ processed });
+      }
+      if (path.endsWith('actv_claim_received_stripe_event')) return Response.json(stored);
       if (path.endsWith('actv_read_order')) {
         return Response.json({
           ...original,
@@ -711,11 +748,12 @@ Deno.test('recovery binds only the original Checkout or Terminal object under th
         confirmed++;
         return Response.json({ ...original, state: 'issued' });
       }
-      if (path.endsWith('actv_finish_stripe_event')) {
-        processed = true;
-        return Response.json(null);
+      if (path.endsWith('actv_finish_stripe_event_retry')) {
+        const result = await req.json();
+        assert(result.p_lease === 'lease-fixture', 'synchronous delivery must finish its own claim');
+        processed = !result.p_failure_code;
+        return Response.json(true);
       }
-      if (path.endsWith('actv_checked_stripe_event')) return Response.json(null);
       assert(req.headers.get('stripe-account') === account, 'provider ownership checked');
       if (req.method === 'GET' && path.endsWith(providerId)) return Response.json(fixture);
       if (req.method === 'POST' && path.endsWith(online ? '/checkout/sessions' : '/payment_intents')) {

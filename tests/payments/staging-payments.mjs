@@ -463,6 +463,13 @@ try {
   await db.query('insert into actv_payments.organizers(id,name) values($1,$2)',[secondOrganizer,'Segundo organizador']);
   await db.query('insert into actv_payments.mercadopago_accounts(organizer_id,live_mode,collector_id,ready) values($1,false,$2,true)',[secondOrganizer,secondCollector]);
   const secondRace = await event(2,secondOrganizer);
+  // Exercise the integrity constraint as the fixture owner, below RPC grants.
+  const originalBinding=await db.query('select id from actv_payments.orders where account_id=$1 and not live_mode limit 1',[stripeAccount]);
+  assert.equal(originalBinding.rowCount,1);
+  await assert.rejects(db.query('update actv_payments.orders set organizer_id=$1 where id=$2',
+    [secondOrganizer,originalBinding.rows[0].id]),{code:'23503',constraint:'actv_order_race_seller'});
+  await assert.rejects(db.query('update actv_payments.accounts set organizer_id=$1 where account_id=$2 and not live_mode',
+    [secondOrganizer,stripeAccount]),{code:'23503',constraint:'actv_order_stripe_seller'});
   await db.query('update actv_payments.events set mercadopago_enabled=true where event_id=$1',[secondRace]);
   assert.equal(await rpc('actv_mp_direct_available',[secondRace,secondCollector,false]),true);
   assert.equal(await rpc('actv_mp_direct_available',[secondRace,mpCollector,false]),false);
@@ -522,6 +529,10 @@ try {
   assert.equal(await rpc('actv_claim_mp_direct',[direct.order_id,false]),null);
   assert.equal((await rpc('actv_begin_mp_direct',[direct.order_id])).send,false);
   await rpc('actv_record_mp_direct_notice',[directAttempt,'53338001',false]);
+  // Replays are acknowledged without shortening a provider outage backoff.
+  await Promise.all(Array.from({length:10},()=>rpc('actv_record_mp_direct_notice',[directAttempt,'53338001',false])));
+  assert.equal(await rpc('actv_claim_mp_direct',[direct.order_id,false]),null);
+  await db.query("update actv_payments.mercadopago_attempts set retry_after=now()-interval '1 second' where id=$1",[directAttempt]);
   const resumedDirect = await rpc('actv_claim_mp_direct',[direct.order_id,false]);
   assert.equal(resumedDirect.notice_version,2);
   await rpc('actv_note_mp_direct_lookup',[directAttempt,resumedDirect.checked_at,2,null]);
@@ -531,6 +542,18 @@ try {
   assert.deepEqual(await rpc('actv_admin_mp_reconciliation',[cashier,false,direct.order_id]),[]);
   assert.equal((await rpc('actv_apply_mp_direct',[directAttempt,'53338001','action_required',0,null,2])).state,'pending');
   const directPaid = await rpc('actv_apply_mp_direct',[directAttempt,'53338001','captured',0,1500,2]);
+
+  // A fresh notification after the first refresh commits must still wake it.
+  assert.equal(await rpc('actv_queue_bound_mp_direct_notice',['53338001',false]),true);
+  const refreshing = await rpc('actv_claim_mp_direct',[direct.order_id,false]);
+  assert.equal(refreshing.notice_payment_id,'53338001');
+  await Promise.all(Array.from({length:10},()=>rpc('actv_queue_bound_mp_direct_notice',['53338001',false])));
+  assert.equal(await rpc('actv_claim_mp_direct',[direct.order_id,false]),null);
+  await rpc('actv_note_mp_direct_lookup',[directAttempt,refreshing.checked_at,refreshing.notice_version,'late_lookup']);
+  await db.query("update actv_payments.mercadopago_attempts set retry_after=now()-interval '1 second' where id=$1",[directAttempt]);
+  const followup = await rpc('actv_claim_mp_direct',[direct.order_id,false]);
+  assert.equal(followup.notice_version,refreshing.notice_version+1);
+  assert.deepEqual((await rpc('actv_apply_mp_direct',[directAttempt,'53338001','captured',0,1500,followup.notice_version])).registrations,directPaid.registrations);
   assert.equal(directPaid.state,'issued');
   assert.equal(directPaid.mercadopago_payment_id,'53338001');
   assert.deepEqual(await rpc('actv_apply_mp_direct',[directAttempt,'53338001','captured',0,1500,1]),directPaid);
@@ -1023,6 +1046,8 @@ try {
     await transaction.query('commit');
 
     await rpc('actv_finish_stripe_event',[stripeAccount,false,directId]);
+    assert.equal(await rpc('actv_claim_received_stripe_event',[false,stripeAccount,directId]),null);
+    assert.equal(await rpc('actv_finish_stripe_event_retry',[stripeAccount,false,directId,parallelClaim.lease,null]),true);
     assert.equal(await rpc('actv_finish_stripe_event_retry',[stripeAccount,false,directId,parallelClaim.lease,'late_failure']),false);
     assert.equal(await rpc('actv_finish_stripe_event_retry',[stripeAccount,false,retryId,firstClaim.lease,'temporary_failure']),true);
     assert.equal(await rpc('actv_claim_stripe_event_retry',[false]),null);

@@ -194,7 +194,7 @@ export async function verifyOrganizerDraftRecovery({ page, appOrigin, apiUrl, db
     assert.equal(await page.evaluate(key => sessionStorage.getItem(key), pendingKey), id);
     await capacity.fill('40');
     await form.getByRole('button', { name: 'Confirmar borrador', exact: true }).click();
-    await page.getByText('No pudimos confirmar el borrador.', { exact: false }).waitFor();
+    await page.getByText('Se conservó la versión anterior. Revisa sus datos antes de publicar.', { exact: true }).waitFor();
     assert.deepEqual(attempts, [ { id, capacity: 20, created: true }, { id, capacity: 40, created: false } ]);
     const stored = await db.query('select nombre_carrera, cupo_maximo from public.eventos where id=$1', [id]);
     assert.equal(stored.rowCount, 1);

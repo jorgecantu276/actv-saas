@@ -58,6 +58,8 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','aa650000-0000-4000-8000-000000000003',true);
 do $$ declare race constant uuid:='bb650000-0000-4000-8000-000000000001'; result jsonb; begin
   assert public.actv_set_kit_access('aa650000-0000-4000-8000-000000000001',race,true);
+  perform public.actv_set_staff_access('aa650000-0000-4000-8000-000000000001','Caja','', 'Cajero',array[race],true);
+  perform public.actv_set_staff_access('aa650000-0000-4000-8000-000000000001','Caja','555', 'Cajero',array[race],true);
   result:=public.actv_operations_roster(race,p_filter=>'delivered');
   assert (select jsonb_agg(row->>'evidence_state') from jsonb_array_elements(result->'rows') row)
     ='["confirmed","confirmed","missing","ambiguous","historical_reference","none"]'::jsonb;
@@ -85,7 +87,21 @@ begin
   assert result::text not like '%fixture-private%' and result::text not like '%legacy-fixture%';
 end $$;
 
+select set_config('request.jwt.claim.sub','aa650000-0000-4000-8000-000000000003',true);
+do $$ declare
+  race uuid:='bb650000-0000-4000-8000-000000000001';
+  cashier uuid:='aa650000-0000-4000-8000-000000000001';
+begin
+  assert public.actv_set_kit_access(cashier,race,true);
+  perform public.actv_set_staff_access(cashier,'Caja','555','Cajero','{}',true);
+  perform public.actv_set_staff_access(cashier,'Caja','555','Cajero',array[race],true);
+end $$;
 reset role;
+do $$ begin
+  assert not exists(select from actv_payments.staff_events where user_id='aa650000-0000-4000-8000-000000000001' and issue_kit);
+  assert exists(select from actv_payments.staff_audit where before_state->'kit_events'=
+    '["bb650000-0000-4000-8000-000000000001"]'::jsonb and after_state->'kit_events'='[]'::jsonb);
+end $$;
 delete from actv_payments.staff where user_id='aa650000-0000-4000-8000-000000000003';
 set local role authenticated;
 select set_config('request.jwt.claim.sub','aa650000-0000-4000-8000-000000000003',true);

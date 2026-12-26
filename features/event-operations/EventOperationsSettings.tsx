@@ -121,6 +121,8 @@ export default function EventOperationsSettings({ event, manager, onSaved, onDra
   const [busy, setBusy] = useState<'event' | 'policy' | null>(null);
   const [eventError, setEventError] = useState('');
   const [draftEvent, setDraftEvent] = useState(event);
+  const [mayPublishDraft, setMayPublishDraft] = useState(false);
+  const canPublish = draftEvent ? draftEvent.can_publish === true : mayPublishDraft;
   const [formRevision, setFormRevision] = useState(0);
   const [reloadRequired, setReloadRequired] = useState(false);
   const [reloading, setReloading] = useState(false);
@@ -199,8 +201,8 @@ export default function EventOperationsSettings({ event, manager, onSaved, onDra
         package_name: String(form.get('package_name') ?? '').trim(),
         price2: form.get('price2') ? Number(form.get('price2')) : null,
         package_name2: String(form.get('package_name2') ?? '').trim(),
-        slug: String(form.get('slug') ?? '').trim(), mode: String(form.get('mode') ?? ''),
-        online_enabled: form.get('online') === 'on', folio_start: Number(form.get('folio_start') || 1),
+        slug: !canPublish && draftEvent ? draftEvent.slug ?? '' : String(form.get('slug') ?? '').trim(), mode: canPublish ? String(form.get('mode') ?? '') : draftEvent?.live_mode ? 'live' : 'test',
+        online_enabled: canPublish ? form.get('online') === 'on' : Boolean(draftEvent?.online_enabled), folio_start: Number(form.get('folio_start') || 1),
       };
       const validation = raceConfigurationError(values, !eventId);
       if (validation) { setEventError(validation); return; }
@@ -287,7 +289,7 @@ export default function EventOperationsSettings({ event, manager, onSaved, onDra
           const section = (validation.target as HTMLElement).closest('details');
           if (section) section.open = true;
         }}>
-        {!eventId && <RaceOwnerField />}
+        {!eventId && <RaceOwnerField onPublishChange={setMayPublishDraft} />}
         <details className={group} open>
           <summary data-actv-disclosure className={sectionTitle}><CalendarDays size={19} aria-hidden="true" /><span data-console-setting-label><strong>Datos de la carrera</strong>{draftEvent && <small>{raceDate(draftEvent.fecha)} · {draftEvent.distancia} · {draftEvent.cupo_maximo} lugares</small>}</span></summary>
           <div className={grid}>
@@ -302,11 +304,12 @@ export default function EventOperationsSettings({ event, manager, onSaved, onDra
           <summary data-actv-disclosure className={sectionTitle}><Package size={19} aria-hidden="true" /><span data-console-setting-label><strong>Paquetes y precios</strong>{draftEvent && <small>{draftEvent.nombre_precio_1} · ${draftEvent.precio_1} MXN{draftEvent.nombre_precio_2 && draftEvent.precio_2 ? ` / ${draftEvent.nombre_precio_2} · $${draftEvent.precio_2} MXN` : ""}</small>}</span></summary>
           <div className={grid}>
             <label className={controlLabel}>Paquete 1<input className="actv-control" name="package_name" defaultValue={draftEvent?.nombre_precio_1 ?? 'Individual'} required maxLength={100}/></label>
-            <label className={controlLabel}>Precio 1 (MXN)<input className="actv-control" name="price" type="number" min={racePriceLimits.min} max={racePriceLimits.max} step="0.01" defaultValue={draftEvent?.precio_1 ?? ''} required/></label>
+            <label className={controlLabel}>Precio 1 (MXN)<input className="actv-control" name="price" readOnly={Boolean(draftEvent && !canPublish)} type="number" min={racePriceLimits.min} max={racePriceLimits.max} step="0.01" defaultValue={draftEvent?.precio_1 ?? ''} required/></label>
             <label className={controlLabel}>Paquete 2 (opcional)<input className="actv-control" name="package_name2" defaultValue={draftEvent?.nombre_precio_2 ?? ''} maxLength={100}/></label>
-            <label className={controlLabel}>Precio 2 (MXN)<input className="actv-control" name="price2" type="number" min={racePriceLimits.min} max={racePriceLimits.max} step="0.01" defaultValue={draftEvent?.precio_2 ?? ''}/></label>
+            <label className={controlLabel}>Precio 2 (MXN)<input className="actv-control" name="price2" readOnly={Boolean(draftEvent && !canPublish)} type="number" min={racePriceLimits.min} max={racePriceLimits.max} step="0.01" defaultValue={draftEvent?.precio_2 ?? ''}/></label>
           </div>
         </details>
+        {canPublish ? (
         <details className={group} open={!draftEvent || undefined}>
           <summary data-actv-disclosure className={sectionTitle}><CreditCard size={19} aria-hidden="true" /><span data-console-setting-label><strong>Entorno de cobro y publicación</strong>{draftEvent && <small>{draftEvent.live_mode ? "Producción" : "Pruebas"} · Ver publicación en Organizadores</small>}</span></summary>
           <div className={grid}>
@@ -328,6 +331,9 @@ export default function EventOperationsSettings({ event, manager, onSaved, onDra
             {draftEvent && <Link className="self-center text-sm font-semibold underline" href={`/organizadores?evento=${draftEvent.id}&inscripcion=1`}>Gestionar inscripción en línea y relevos</Link>}
           </div>
         </details>
+        ) : <p className="text-sm text-slate-600">{draftEvent
+          ? 'El responsable de cobros puede cambiar los precios y la publicación.'
+          : 'La carrera se guardará en pruebas con las inscripciones cerradas.'}</p>}
         <details className={group}>
           <summary data-actv-disclosure className={sectionTitle}><Globe size={19} aria-hidden="true" /><span data-console-setting-label><strong>Contenido de la página pública</strong>{draftEvent && <small>{draftEvent.descripcion ? "Descripción registrada" : "Sin descripción"} · {draftEvent.imagen_evento ? "Foto registrada" : "Sin foto"}</small>}</span></summary>
           <div className="mt-3 grid gap-3">

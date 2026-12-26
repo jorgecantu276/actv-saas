@@ -11,8 +11,8 @@ insert into actv_payments.staff(user_id,role) values
  ('a8000000-0000-4000-8000-000000000001','manager'),
  ('a8000000-0000-4000-8000-000000000002','cashier');
 insert into actv_payments.organizers(id,name) values ('a8000000-0000-4000-8000-000000000005','ACL fixture organizer');
-insert into actv_payments.members(organizer_id,user_id)
-  values ('a8000000-0000-4000-8000-000000000005','a8000000-0000-4000-8000-000000000003');
+insert into actv_payments.members(organizer_id,user_id,payment_admin)
+  values ('a8000000-0000-4000-8000-000000000005','a8000000-0000-4000-8000-000000000003',true);
 
 -- An owner can retain historical creator and creation date during import.
 insert into public.atletas(id,nombre,apellido,telefono,telefono_emergencia,talla_playera,usuario_id,created_at)
