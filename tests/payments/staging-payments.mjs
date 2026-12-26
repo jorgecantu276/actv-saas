@@ -678,6 +678,15 @@ try {
   const orderState = async order => (await rpc('actv_mp_direct_status',[order.order_id,order.status_token])).state;
   assert.equal(await orderState(abandoned),'closed');
   assert.equal(await orderState(expiredRejected),'closed');
+  const pastReview=[cashier,false,expiredRejected.order_id];
+  const historyRows=await rpc('actv_admin_mp_reconciliation',pastReview);
+  assert.equal(historyRows.length,1);
+  assert.equal(historyRows[0].historical_only,true);
+  assert.equal(await rpc('actv_begin_mp_expired_attempt_resolution',[cashier,expiredRejected.order_id,terminalAttempt.id,'Historical closed order']),false);
+  assert.equal(historyRows[0].payment_id,'53338993');
+  assert.deepEqual(await rpc('actv_admin_mp_reconciliation',[cashier,true,expiredRejected.order_id]),[]);
+  await assert.rejects(rpc('actv_admin_mp_reconciliation',[randomUUID(),false,expiredRejected.order_id]),{code:'42501'});
+  assert.equal(await orderState(expiredRejected),'closed');
   assert.equal(await orderState(unknown),'pending');
   assert.equal(await orderState(queued),'pending');
   assert.equal(await orderState(challenged),'pending');

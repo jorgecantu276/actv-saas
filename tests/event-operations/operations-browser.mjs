@@ -399,8 +399,11 @@ export async function verifyOperationsBrowser(context) {
       equal(await venueField.inputValue(), 'Synthetic unsaved logistics');
     }
     const masthead = await managerPage.locator('[data-actv-masthead]').elementHandle();
-    await managerPage.getByRole('button', { name: 'Inscripciones y asistencia', exact: true }).click();
+    await managerPage.getByRole('button', { name: 'Inscripciones y asistencia', exact: true }).press('Enter');
     await managerPage.getByRole('searchbox', { name: 'Folio o participante' }).waitFor();
+    await managerPage.waitForFunction(() => document.activeElement?.matches('#contenido-operaciones h1') &&
+      document.activeElement.getBoundingClientRect().bottom>0 && document.activeElement.getBoundingClientRect().top<innerHeight);
+    equal(await managerPage.getByRole('navigation',{name:'Secciones de esta carrera'}).locator('button[aria-current=page]').count(),1);
     await settingsForm.waitFor({ state: 'hidden' });
     await openSettings();
     equal(await nameField.inputValue(), 'Synthetic unsaved race configuration');

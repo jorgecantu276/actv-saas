@@ -83,6 +83,7 @@ type Details = {
     payment_id: string | null;
     state?: string;
     expired?: boolean;
+    historical_only?: boolean;
     fee_attention?: boolean;
     resolution_pending?: boolean;
     last_lookup_error: string | null;
@@ -1087,7 +1088,8 @@ type AttemptObservation = {
   checkedAt: string;
 };
 
-function MercadoPagoAttemptReview({ orderId, attemptId, disabled, refresh }: {
+function MercadoPagoAttemptReview({ orderId, attemptId, disabled, refresh, historical }: {
+  historical?: boolean;
   orderId: string; attemptId: string; disabled: boolean; refresh: () => void;
 }) {
   const [observation, setObservation] = useState<AttemptObservation | null>(null);
@@ -1143,14 +1145,14 @@ function MercadoPagoAttemptReview({ orderId, attemptId, disabled, refresh }: {
     <button type="button" data-actv-command="secondary" disabled={disabled || busy} onClick={() => void inspect()}>
       {busy ? 'Consultando…' : 'Consultar intento con el proveedor'}
     </button>
-    <details>
+    {!historical && <details>
       <summary data-actv-disclosure>Consultar una referencia original del vendedor</summary>
       <p>Busca en la cuenta de prueba del vendedor la referencia externa <code>{attemptId}</code>. Solicita el identificador del pago original a Mercado Pago si no aparece. Una búsqueda vacía deja el intento en revisión.</p>
       <label>Identificador del pago<input className="actv-control" inputMode="numeric" pattern="[1-9][0-9]{0,18}" maxLength={19}
         value={originalReference} disabled={disabled || busy} onChange={event => { setOriginalReference(event.target.value); setObservation(null); setConfirmed(false); }} /></label>
       <button type="button" data-actv-command="secondary" disabled={disabled || busy || !/^[1-9][0-9]{0,18}$/.test(originalReference.trim())}
         onClick={() => void inspect(originalReference.trim())}>Verificar referencia original</button>
-    </details>
+    </details>}
     {observation && <div role="status">
       <small>Consulta del {formatDate(observation.checkedAt)}</small>
       {!observation.matched ? <p>No se encontró un pago. Conserva el intento original hasta verificar su resultado.</p>
@@ -1165,7 +1167,7 @@ function MercadoPagoAttemptReview({ orderId, attemptId, disabled, refresh }: {
           {observation.observation.feeEvidence === 'missing' && <p>Falta el desglose de la comisión ACTV. Consulta la liquidación del vendedor incluso cuando el importe esperado sea cero.</p>}
         </>}
     </div>}
-    {observation?.canResolve && !observation.resolutionStatus && <>
+    {!historical && observation?.canResolve && !observation.resolutionStatus && <>
       <p>El pedido venció. Se volverá a verificar el mismo pago y, si sigue pendiente de autenticación, se solicitará su cancelación.</p>
       <label>Motivo de la resolución<textarea value={reason} maxLength={500} disabled={disabled || busy}
         onChange={event => { setReason(event.target.value); setConfirmed(false); }} /></label>
@@ -1174,7 +1176,7 @@ function MercadoPagoAttemptReview({ orderId, attemptId, disabled, refresh }: {
       <button type="button" data-actv-command="confirm-danger" disabled={disabled || busy || !confirmed || reason.trim().length < 3}
         onClick={() => void resolve()}>Verificar y cerrar sin cobro</button>
     </>}
-    {observation?.canQueueReference && <>
+    {!historical && observation?.canQueueReference && <>
       <p>La referencia corresponde al intento y vendedor originales. Se verificará de nuevo antes de enviarla al conciliador.</p>
       <label>Motivo de la vinculación<textarea value={reason} maxLength={500} disabled={disabled || busy}
         onChange={event => { setReason(event.target.value); setConfirmed(false); }} /></label>
@@ -1241,7 +1243,8 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh, stale 
   const [commission, setCommission] = useState(refundRequest?.refund_application_fee ?? canRefundCommission);
   const [understood, setUnderstood] = useState(false);
   const readOnly = loading || stale || Boolean(details.providerUnavailable);
-  const canRequest = Boolean(!stale && !details.providerUnavailable && provider && (provider.canRefund || refundRequest) && !hasRefundId);
+  const historyOnly = payment.state === 'closed' && details.mercadoPagoReconciliation?.some(attempt => attempt.historical_only);
+  const canRequest = Boolean(!historyOnly && !stale && !details.providerUnavailable && provider && (provider.canRefund || refundRequest) && !hasRefundId);
   const cardCountry = provider?.country && /^[A-Z]{2}$/.test(provider.country) ? countries.of(provider.country) : null;
   const cardDescription = [provider?.brand, provider?.last4 && `•••• ${provider.last4}`,
     provider?.funding && funding[provider.funding], cardCountry, provider?.wallet].filter(Boolean).join(' · ');
@@ -1285,12 +1288,12 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh, stale 
         {payment.provider_payment_id && <div><dt>Referencia del proveedor</dt><dd><code>{payment.provider_payment_id}</code></dd></div>}
       </dl>
     </details>
-    {payment.channel !== 'cash' && !readOnly && <OrderOwnershipRecovery orderId={payment.id} onRecovered={refresh}/>}
+    {payment.channel !== 'cash' && !historyOnly && !readOnly && <OrderOwnershipRecovery orderId={payment.id} onRecovered={refresh}/>}
     {!!details.mercadoPagoReconciliation?.length && <section aria-label="Conciliación de Mercado Pago">
       <h3>Conciliación de Mercado Pago</h3>
       <ul className={styles.adjustments}>
         {details.mercadoPagoReconciliation.map((attempt) => <li key={attempt.id}>
-          <strong>{attempt.additional_charge ? 'Movimiento adicional en el pedido'
+          <strong>{attempt.historical_only ? 'Pedido cerrado · rechazo histórico · solo consulta' : attempt.additional_charge ? 'Movimiento adicional en el pedido'
             : attempt.resolution_pending ? 'Resolución pendiente de confirmar'
             : attempt.fee_attention ? 'Comisión pendiente de verificación'
             : attempt.state === 'action_required' && attempt.expired ? 'Autenticación pendiente de un pedido vencido'
@@ -1314,11 +1317,11 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh, stale 
             {mercadoPagoLookupMessages[attempt.last_lookup_error] ?? 'La consulta posterior presentó un error.'} Conserva la referencia del intento hasta verificar su resultado.
           </small>}
           {attempt.retry_after && <small>Se vuelve a consultar a partir del {formatDate(attempt.retry_after)}</small>}
-          {mercadoPago && <MercadoPagoAttemptReview orderId={payment.id} attemptId={attempt.id} disabled={readOnly} refresh={refresh} />}
+          {mercadoPago && <MercadoPagoAttemptReview historical={attempt.historical_only} orderId={payment.id} attemptId={attempt.id} disabled={readOnly} refresh={refresh} />}
           {payment.state === 'pending' && !attempt.payment_id && attempt.submission_http_status === 400 &&
             attempt.submission_provider_error === 'bad_request' && attempt.submission_cause_codes?.join(',') === '4050' &&
             <PayerRejectionResolution orderId={payment.id} attemptId={attempt.id} disabled={readOnly} refresh={refresh} />}
-          {attempt.additional_charge && <DuplicateRefund orderId={payment.id} attempt={attempt} refresh={refresh} disabled={readOnly} />}
+          {!attempt.historical_only && attempt.additional_charge && <DuplicateRefund orderId={payment.id} attempt={attempt} refresh={refresh} disabled={readOnly} />}
         </li>)}
       </ul>
     </section>}
@@ -1336,7 +1339,7 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh, stale 
       {refundRequest.provider_refund_id && <> Referencia del reembolso <code>{refundRequest.provider_refund_id}</code>.</>}
       {!mercadoPago && (refundRequest.refund_application_fee ? ' Incluye la devolución de la comisión de ACTV.' : ' Conserva la comisión de ACTV.')}
     </p>}
-    {!late && <details className={styles.refundOptions}>
+    {!historyOnly && !late && <details className={styles.refundOptions}>
       <summary data-actv-disclosure><ReceiptText size={19} aria-hidden="true" /> Reembolsar uno o varios participantes</summary>
       <ParticipantRefunds orderId={payment.id} onChanged={refresh} readOnly={readOnly} />
     </details>}

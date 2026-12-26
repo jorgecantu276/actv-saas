@@ -171,7 +171,8 @@
     "20261223020400_actv_mp_expired_attempt_recovery.sql",
     "20261223020500_actv_mp_dispatch_boundary.sql",
     "20261223020600_actv_mp_verified_notice_recovery.sql",
-    "20261224020700_actv_mp_refund_review.sql"
+    "20261224020700_actv_mp_refund_review.sql",
+    "20261225020800_actv_mp_closed_attempt_history.sql"
   ],
   "functions": [
     "actv-checkout",

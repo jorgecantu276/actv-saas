@@ -215,8 +215,7 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
       if (!destination) return;
       event.preventDefault();
       navigateRunnerHash(url.hash);
-      document.getElementById('runner-tab-' + destination.id)?.focus({ preventScroll: true });
-      tabList.current?.scrollIntoView({ block: 'nearest' });
+      document.getElementById('runner-tab-' + destination.id)?.focus();
     };
     document.addEventListener('click', followSamePageTab, true);
     return () => document.removeEventListener('click', followSamePageTab, true);
@@ -233,8 +232,7 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
     navigateRunnerHash(hash);
     if (isTab && !tabList.current?.contains(anchor)) {
       const nextTab = document.getElementById('runner-tab-' + runnerSectionFromHash(hash, recoverOrders));
-      nextTab?.focus({ preventScroll: true });
-      tabList.current?.scrollIntoView({ block: 'nearest' });
+      nextTab?.focus();
     }
   }
 
@@ -247,7 +245,7 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
     event.preventDefault();
     const id = runnerSections[next].id;
     navigateRunnerHash('#' + id);
-    document.getElementById('runner-tab-' + id)?.focus({ preventScroll: true });
+    document.getElementById('runner-tab-' + id)?.focus();
   }
   const registrations = dashboard?.registrations ?? [];
 

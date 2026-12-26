@@ -128,6 +128,9 @@ export async function verifyOrganizerWorkspaceBrowser({ page, appOrigin, race, r
     await page.locator('[role="tablist"][aria-label="Secciones de la carrera"][aria-orientation="horizontal"]').waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
     assert.equal(await tabs.getByRole('tab').count(), 4);
+    for (const label of ['Resumen','Datos','Inscripción','Cobros']) {
+      assert.equal(await tabs.getByRole('tab',{name:new RegExp(label)}).count(),1);
+    }
     await tabFor(views[2]).press('ArrowRight');
     await inspect(views[3], eventPath + '&inscripcion=1#cobros');
     await tabFor(views[3]).press('ArrowLeft');

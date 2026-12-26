@@ -63,6 +63,7 @@ function captureConflict(observation: Observation) {
 }
 
 function canResolve(row: ReviewAttempt, observation: Observation) {
+  if (row.order_state === 'closed' && row.state === 'rejected' && !row.resolution_requested) return false;
   return row.payment_id === observation.paymentId && !row.notice_payment_id && !row.has_capture &&
     ['pending', 'closed'].includes(row.order_state) && ['processing', 'action_required', 'rejected'].includes(row.state) &&
     Date.parse(row.expires_at) <= Date.now() && observation.captured === false && observation.refunded === 0 &&

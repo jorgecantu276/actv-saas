@@ -224,7 +224,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
     if (accessPaused || previousLocation.current === stationLocation) return;
     previousLocation.current = stationLocation;
     window.scrollTo({ top: 0, behavior: 'instant' });
-    headingRef.current?.focus({ preventScroll: true });
+    headingRef.current?.focus();
   }, [accessPaused, stationLocation]);
   const retryButton = useRef<HTMLButtonElement>(null);
   const returningFromRetry = useRef(false);

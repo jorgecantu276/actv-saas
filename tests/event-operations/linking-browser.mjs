@@ -127,6 +127,12 @@ export async function verifyLinkingBrowser({ managerPage, browser, appOrigin, ap
     await expectPanel(...destinations[1]);
     const desktopViewport = page.viewportSize();
     await page.setViewportSize({ width: 320, height: 720 });
+    await tabs.getByRole('tab',{selected:true}).press('End');
+    await expectPanel(...destinations[7]);
+    check(await page.evaluate(()=>document.activeElement?.getAttribute('role')==='tab' &&
+      document.activeElement.getBoundingClientRect().right<=window.innerWidth && document.activeElement.getBoundingClientRect().left>=0));
+    await tabs.getByRole('tab',{selected:true}).press('Home');
+    await expectPanel(...destinations[0]);
     await tabs.getByRole('tab', { name: 'Pasaporte', exact: true }).click();
     await expectPanel(...destinations[6]);
     check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));

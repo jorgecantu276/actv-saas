@@ -108,6 +108,11 @@ Deno.test('expired sandbox payment is inspected, canceled once and recovered aft
     captured = false;
     const inspected = await (await run('inspect-mp-attempt')).json();
     assert.equal(inspected.canResolve, true);
+    row.order_state='closed';row.state='rejected';
+    assert.equal((await (await run('inspect-mp-attempt')).json()).canResolve,false);
+    assert.equal((await run('resolve-expired-mp-attempt',resolution)).status,409);
+    assert.equal(begins,0);assert.equal(puts,0);assert.equal(finishes,0);
+    row.order_state='pending';row.state='action_required';
     assert.equal(inspected.observation.fee, null);
     assert.equal(inspected.observation.captured, false);
     assert(!JSON.stringify(inspected).includes('private@example.invalid'));
