@@ -120,7 +120,7 @@
   "supabase/migrations/20261226020900_actv_explicit_race_owner.sql": "983b538d4802139d851fc904745b6ab33afae9c7a1aac25fcf2b7a95e9a7fa5a",
   "supabase/migrations/20261226021000_actv_partial_folio_health.sql": "7cd204cff2903cd95d180fd4fcbc0bc912d1038ec31283d1dc9f107760bc814b",
   "supabase/migrations/20261226021100_actv_scoped_staff_custody.sql": "eddf86f49061f238d70b4a1d10d0512643d33309a75a8970e9f7749c93552268",
-  "supabase/migrations/20261226021200_actv_race_capabilities_and_kit_history.sql": "df5e2f1a00dbde3a24723c4ac9ed8ba8c508dc0298b24a596c1b4b0a55ce1f8e",
+  "supabase/migrations/20261226021200_actv_race_capabilities_and_kit_history.sql": "8c4587283efc423744d4d1e1dfab9c5f8493096eb3d0664d7d136f58c7395026",
   "supabase/migrations/20261226021300_actv_order_seller_integrity.sql": "81a52a99f03c67c10821b27654e3151ad5ea528d6db9cc51811200f9f8a7db1e",
   "supabase/migrations/20261226021400_actv_race_day_read_cost.sql": "4f2925ef066618cb360ddf910de3123d9266f49a278b7ec67de3116a4b6416a9",
   "supabase/migrations/20261226021500_actv_mp_notice_backpressure.sql": "1a147de934875aafb757d14f9be21cec4d4a7e2ba5daf3ce2c80058490567da7",

@@ -120,6 +120,16 @@ begin
   return v_value;
 end $$;
 
+create or replace function public.actv_race_owners() returns jsonb
+language sql stable security definer set search_path='' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id',o.id,'name',o.name,
+    'can_publish',coalesce(actv_payments.can_manage(auth.uid(),o.id),false)) order by o.name,o.id),'[]'::jsonb)
+  from actv_payments.organizers o
+  where actv_payments.is_manager(auth.uid()) or exists (
+    select from actv_payments.members m where m.user_id=auth.uid() and m.organizer_id=o.id
+  )
+$$;
+
 create or replace function public.actv_organizer_events()
 returns jsonb language sql stable security definer set search_path='' as $$
   with owned as (

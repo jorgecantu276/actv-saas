@@ -202,6 +202,10 @@ declare
     'live_mode',false,'online_enabled',false,'folio_start',1);
 begin
   assert jsonb_array_length(public.actv_race_owners())=2;
+  assert exists(select from jsonb_array_elements(public.actv_race_owners()) team
+    where (team->>'id')::uuid=a and team->'can_publish'='true'::jsonb);
+  assert exists(select from jsonb_array_elements(public.actv_race_owners()) team
+    where (team->>'id')::uuid=b and team->'can_publish'='false'::jsonb);
   begin
     perform public.actv_create_race_draft_once(race,draft);
     raise exception 'Draft accepted an implicit owner';
