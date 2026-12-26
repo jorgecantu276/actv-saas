@@ -7,7 +7,7 @@ begin
   if not actv_payments.is_manager(p_operator) then raise exception 'No autorizado' using errcode='42501'; end if;
   select jsonb_agg(to_jsonb(detail) order by detail.historical_only,detail.created_at desc,detail.id desc) into result
   from (
-    select (not o.live_mode and o.state='closed' and a.state='rejected' and a.payment_id is not null and (r.attempt_id is null or r.resolved_at is not null)) as historical_only,
+    select (not o.live_mode and o.state='closed' and a.state='rejected' and a.payment_id is not null and r.attempt_id is null) as historical_only,
       a.id,a.payment_id,a.created_at,a.last_lookup_error,a.retry_after,a.state,
       o.expires_at<=now() as expired,
       (r.attempt_id is not null and r.resolved_at is null) as resolution_pending,
@@ -29,11 +29,11 @@ begin
         and a.submission_outcome<>'payment_received' and a.state in ('processing','rejected')) or (
         o.mercadopago_payment_id is not null and a.payment_id<>o.mercadopago_payment_id
         and a.state in ('captured','reversed')) or (not o.live_mode and (
-        (not o.live_mode and o.state='closed' and a.state='rejected' and a.payment_id is not null and (r.attempt_id is null or r.resolved_at is not null)) or
+        (not o.live_mode and o.state='closed' and a.state='rejected' and a.payment_id is not null and r.attempt_id is null) or
         (r.attempt_id is not null and r.resolved_at is null) or
         (o.state='pending' and o.expires_at<=now() and a.state in ('processing','action_required','rejected')) or
         (a.payment_id is not null and a.payment_id=o.mercadopago_payment_id and a.fee_observed is distinct from o.application_fee_amount))))
-    order by (not o.live_mode and o.state='closed' and a.state='rejected' and a.payment_id is not null and (r.attempt_id is null or r.resolved_at is not null)),a.created_at desc,a.id desc limit 20
+    order by (not o.live_mode and o.state='closed' and a.state='rejected' and a.payment_id is not null and r.attempt_id is null),a.created_at desc,a.id desc limit 20
   ) detail;
   return coalesce(result,'[]'::jsonb);
 end $$;
