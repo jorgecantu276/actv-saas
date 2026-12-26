@@ -678,6 +678,11 @@ export async function verifyOperationsBrowser(context) {
     await interruptAccess(staffPage, 'actv_operations_event', recheckSession);
     await recoveredReceipt.waitFor({ state: 'hidden' });
     equal((await db.query('select count(*)::integer as n from actv_payments.captures where order_id=$1', [order.order_id])).rows[0].n, 1);
+    mark('assigned cashier needs an explicit kit grant in the current session');
+    const grant = { p_user: cashier.id, p_event: race, p_allowed: true };
+    const kitAccess = async () => (await rpc(cashier.client,'actv_operations_roster',{ p_event_id: race })).can_issue_kit;
+    equal(await kitAccess(), false);
+    equal(await rpc(manager.client,'actv_set_kit_access',grant), true);
     await chooseStaffStation('Entrega de kits');
     await staffPage.getByRole('searchbox', { name: 'Folio, nombre o teléfono para entrega de kit' }).fill(registration.folio_asignado);
     const deliverKit = staffPage.getByRole('button', { name: 'Entregar Kit', exact: true });
@@ -692,6 +697,8 @@ export async function verifyOperationsBrowser(context) {
     await (await chooser).setFiles([]);
     await photo.press('Escape');
     await kitDialog.waitFor({ state: 'hidden' });
+    equal(await rpc(manager.client,'actv_set_kit_access',{ ...grant,p_allowed:false }), false);
+    equal(await kitAccess(), false);
     await staffPage.getByRole('button', { name: 'Folios y asistencia', exact: true }).click();
     await staffPage.getByRole('searchbox', { name: 'Folio o participante' }).fill(registration.folio_asignado);
     await staffPage.getByRole('list', { name: 'Inscripciones encontradas' }).getByRole('listitem').filter({ hasText: 'Browser Corrected Participant' }).waitFor();
