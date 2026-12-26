@@ -352,8 +352,9 @@ function OrganizerHome({ userId }: { userId: string }) {
                         <ul className={styles.groupedRaces} role="list">
                           {entries.map(race => (
                             <li key={race.event_id}>
-                              <Link href={'/organizadores?evento=' + encodeURIComponent(race.event_id)} className={styles.raceNameLink}>
-                                <span><span>{race.name}</span>{race.organizer_name && <small className={styles.muted}> · {race.organizer_name}</small>}</span><ArrowUpRight size={16} aria-hidden="true" />
+                              <Link href={'/organizadores?evento=' + encodeURIComponent(race.event_id)} className={styles.raceNameLink}
+                                aria-label={race.name} aria-describedby={'race-team-' + race.event_id}>
+                                <span><span>{race.name}</span>{race.organizer_name && <small id={'race-team-' + race.event_id} className={styles.muted}> · {race.organizer_name}</small>}</span><ArrowUpRight size={16} aria-hidden="true" />
                               </Link>
                               <Link data-actv-command="secondary" href={operationsStationPath(race.event_id)}
                                 aria-label={'Folios de ' + race.name}><ClipboardList size={16} aria-hidden="true" /> Folios</Link>

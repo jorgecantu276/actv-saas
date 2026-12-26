@@ -10,6 +10,9 @@ export async function verifyOrganizerWorkspaceBrowser({ page, appOrigin, race, r
   await page.goto(appOrigin + '/organizadores');
   const raceLink = page.getByRole('link', { name: raceName, exact: true });
   await raceLink.waitFor();
+  const team = await raceLink.getAttribute('aria-describedby');
+  assert.equal(team,'race-team-' + race);
+  assert((await raceLink.locator('small').innerText()).replace('·','').trim().length > 0, 'Each race names its own organizer');
   assert.equal(await raceLink.getAttribute('href'), eventPath);
   const providerEndpoint = '**/rest/v1/rpc/actv_mp_organizer_status';
   const detailEndpoint = '**/rest/v1/rpc/actv_organizer_event_detail';
