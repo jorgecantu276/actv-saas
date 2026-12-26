@@ -68,8 +68,8 @@ export async function verifyRefundContracts(context, retained) {
   // Real Auth/PostgREST + actual Edge handler; only Stripe HTTP is synthetic.
   const stripeRace=randomUUID(),org=randomUUID(),account='acct_Refund'+org.replaceAll('-','');
   await db.query("insert into actv_payments.organizers(id,name) values($1,'Synthetic refund organizer')",[org]);
-  await rpc(manager.client,'actv_operations_save_event',{p_event_id:stripeRace,p_values:{organizer_id:org,name:'Synthetic Stripe refunds',date:today,distance:'5K',capacity:20,price:500,package_name:'General',live_mode:false,online_enabled:false,slug:'refund-stripe-'+randomUUID(),folio_start:800}});
   await db.query('insert into actv_payments.accounts(organizer_id,live_mode,account_id,ready) values($1,false,$2,true)',[org,account]);
+  await rpc(manager.client,'actv_operations_save_event',{p_event_id:stripeRace,p_values:{organizer_id:org,name:'Synthetic Stripe refunds',date:today,distance:'5K',capacity:20,price:500,package_name:'General',live_mode:false,online_enabled:true,slug:'refund-stripe-'+randomUUID(),folio_start:800}});
   const online=await rpc(admin,'actv_create_order',{p_event_id:stripeRace,p_request_id:randomUUID(),p_channel:'online',p_items:Array.from({length:3},(_,n)=>({package:1,nombre:'Stripe refund '+n,apellido:'Synthetic',telefono:'8685550100',telefono_emergencia:'8685550101',talla_playera:'M'})),p_buyer_email:'synthetic-refund@example.invalid',p_live_mode:false});
   const payment='pi_Refund'+randomUUID().replaceAll('-',''),charge='ch_Refund'+randomUUID().replaceAll('-','');
   await db.query('update actv_payments.orders set provider_payment_id=$1 where id=$2',[payment,online.order_id]);
