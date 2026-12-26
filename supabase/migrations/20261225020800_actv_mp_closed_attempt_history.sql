@@ -49,7 +49,7 @@ begin
   select * into a from actv_payments.mercadopago_attempts where id=p_attempt and order_id=o.id for update;
   if not found then return false; end if;
   if exists(select from actv_payments.mp_expired_attempt_resolution r where r.attempt_id=a.id
-    and r.order_id=o.id and r.payment_id=a.payment_id and r.resolved_at is not null) then return true; end if;
+    and r.order_id=o.id and r.payment_id=a.payment_id and r.resolved_at is not null) then return false; end if;
   -- A new decision must never be started against a terminal rejection.
   -- Retain the existing recovery path if an authorized request was interrupted.
   if o.state='closed' and a.state='rejected' and not exists(

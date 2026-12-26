@@ -710,6 +710,7 @@ try {
   assert.equal(await rpc('actv_finish_mp_expired_attempt_resolution',[cashier,challenged.order_id,challengedAttempt.id,'53338995','cancelled']),true);
   assert.equal(await rpc('actv_finish_mp_expired_attempt_resolution',[cashier,challenged.order_id,challengedAttempt.id,'53338995','cancelled']),true);
   assert.equal(await orderState(challenged),'closed');
+  assert.equal(await rpc('actv_begin_mp_expired_attempt_resolution',[cashier,challenged.order_id,challengedAttempt.id,'Stale review after completion']),false);
   assert.deepEqual(await rpc('actv_admin_mp_reconciliation',[cashier,false,challenged.order_id]),[]);
   assert.equal((await db.query('select count(*)::int n from actv_payments.mp_expired_attempt_resolution where attempt_id=$1',[challengedAttempt.id])).rows[0].n,1);
   assert.equal((await db.query('select count(*)::int n from actv_payments.captures where order_id=any($1::uuid[])',[[abandoned.order_id,expiredRejected.order_id,challenged.order_id]])).rows[0].n,0);

@@ -63,7 +63,8 @@ function captureConflict(observation: Observation) {
 }
 
 function canResolve(row: ReviewAttempt, observation: Observation) {
-  if (row.order_state === 'closed' && row.state === 'rejected' && !row.resolution_requested) return false;
+  if (row.resolution_status != null ||
+    (row.order_state === 'closed' && row.state === 'rejected' && !row.resolution_requested)) return false;
   return row.payment_id === observation.paymentId && !row.notice_payment_id && !row.has_capture &&
     ['pending', 'closed'].includes(row.order_state) && ['processing', 'action_required', 'rejected'].includes(row.state) &&
     Date.parse(row.expires_at) <= Date.now() && observation.captured === false && observation.refunded === 0 &&
@@ -96,6 +97,15 @@ export async function resolveExpiredMercadoPagoAttempt(actor: string, orderId: s
   const { row, seller, paymentId } = await readAttempt(actor, orderId, attemptId);
   if (!paymentId) throw new HttpError(409, 'payment_needs_reconciliation');
   let observation = await observedPayment(row, seller.accessToken, paymentId);
+  // A completed resolution is an acknowledgement only, even if the seller
+  // subsequently reports a challenge for the same provider ID.
+  if (row.resolution_status != null) {
+    if (!row.resolution_requested || row.order_state !== 'closed' || row.state !== 'rejected' ||
+      row.payment_id !== paymentId || row.notice_payment_id || row.has_capture ||
+      !['rejected','cancelled'].includes(row.resolution_status) || row.resolution_status !== observation.status ||
+      observation.captured !== false || observation.refunded !== 0) throw new HttpError(409, 'payment_needs_reconciliation');
+    return { status: 'closed', providerStatus: observation.status, paymentId };
+  }
   if (!canResolve(row, observation)) throw new HttpError(409, 'payment_needs_reconciliation');
   const args = { p_operator: actor, p_order: orderId, p_attempt: attemptId };
   if (!await rpc<boolean>('actv_begin_mp_expired_attempt_resolution', { ...args, p_reason: reason })) {

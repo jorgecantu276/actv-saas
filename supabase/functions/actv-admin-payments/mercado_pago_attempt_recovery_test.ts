@@ -126,7 +126,12 @@ Deno.test('expired sandbox payment is inspected, canceled once and recovered aft
       assert.equal(response.status, 200);
       assert.deepEqual(await response.json(), { status: 'closed', providerStatus: 'cancelled', paymentId });
     }
-    assert.equal(puts, 1); assert.equal(finishes, 2);
+    assert.equal(puts,1);assert.equal(begins,1);assert.equal(finishes,1);
+    status = 'pending';
+    assert.equal((await (await run('inspect-mp-attempt')).json()).canResolve,false);
+    assert.equal((await run('resolve-expired-mp-attempt',resolution)).status,409);
+    assert.equal(puts,1);assert.equal(begins,1);assert.equal(finishes,1);
+    status = 'cancelled';
     Deno.env.set('ACTV_STRIPE_MODE', 'live');
     assert.equal((await run('inspect-mp-attempt')).status, 400);
     assert.equal((await run('resolve-expired-mp-attempt', resolution)).status, 400);

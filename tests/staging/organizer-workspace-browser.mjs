@@ -128,8 +128,12 @@ export async function verifyOrganizerWorkspaceBrowser({ page, appOrigin, race, r
     await page.locator('[role="tablist"][aria-label="Secciones de la carrera"][aria-orientation="horizontal"]').waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
     assert.equal(await tabs.getByRole('tab').count(), 4);
-    for (const label of ['Resumen','Datos','Inscripción','Cobros']) {
-      assert.equal(await tabs.getByRole('tab',{name:new RegExp(label)}).count(),1);
+    const compactLabels = ['Resumen','Datos','Inscripción','Cobros'];
+    for (const [index, view] of views.entries()) {
+      const tab = tabFor(view);
+      const visibleLabel = (await tab.locator('[data-console-mobile-label]').textContent()).trim();
+      assert.equal(visibleLabel,compactLabels[index]);
+      assert((await tab.getAttribute('aria-label')).split(' · ').includes(visibleLabel));
     }
     await tabFor(views[2]).press('ArrowRight');
     await inspect(views[3], eventPath + '&inscripcion=1#cobros');
