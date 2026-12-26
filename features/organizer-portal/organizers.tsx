@@ -940,7 +940,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                   <div className={styles.paneTabs} role="tablist" aria-label="Secciones de la carrera" aria-orientation={horizontalPaneLayout ? 'horizontal' : 'vertical'}>
                   {panes.map(({ id, title, status, tone, icon: Icon }, index) => (
                     <button key={id} id={'organizer-tab-' + id} ref={node => { paneButtons.current[id] = node; }} type="button" data-actv-nav-item="rail" role="tab"
-                      aria-label={[title, horizontalPaneLayout && ({summary: 'Resumen', details: 'Datos', publish: 'Inscripción', stripe: 'Cobros'})[id], status].filter((value, position, all) => value && all.indexOf(value) === position).join(' · ')} aria-selected={selectedPane === id} data-active={selectedPane === id}
+                      aria-label={horizontalPaneLayout ? [title, ({summary: 'Resumen', details: 'Datos', publish: 'Inscripción', stripe: 'Cobros'})[id], status].filter((value, position, all) => value && all.indexOf(value) === position).join(' · ') : undefined} aria-selected={selectedPane === id} data-active={selectedPane === id}
                       aria-controls={'organizer-pane-' + id} tabIndex={selectedPane === id ? 0 : -1}
                       aria-disabled={busy || signingOut} onClick={() => selectPane(id, 'tab')} onKeyDown={event => paneKey(event, index)}>
                       <Icon size={20} aria-hidden="true" />

@@ -390,7 +390,7 @@ export async function verifyOperationsBrowser(context) {
       await page.getByRole('navigation', { name: 'Secciones de esta carrera' }).waitFor();
     }
     mark('staff transient context and race verification retain guarded settings');
-    const goToRoster = () => managerPage.getByRole('button', { name: 'Inscripciones y asistencia', exact: true }).click();
+    const goToRoster = () => managerPage.getByRole('button', { name: 'Folios y asistencia', exact: true }).click();
     for (const rpcName of ['actv_operations_context', 'actv_operations_event']) {
       await interruptAccess(managerPage, rpcName, goToRoster);
       await managerPage.getByRole('searchbox', { name: 'Folio o participante' }).waitFor();
@@ -399,7 +399,11 @@ export async function verifyOperationsBrowser(context) {
       equal(await venueField.inputValue(), 'Synthetic unsaved logistics');
     }
     const masthead = await managerPage.locator('[data-actv-masthead]').elementHandle();
-    await managerPage.getByRole('button', { name: 'Inscripciones y asistencia', exact: true }).press('Enter');
+    const rosterLink = managerPage.getByRole('button', { name: 'Folios y asistencia', exact: true });
+    equal((await rosterLink.locator('[data-console-desktop-label]').textContent()).trim(),'Folios y asistencia');
+    equal((await rosterLink.locator('[data-console-mobile-label]').textContent()).trim(),'Folios');
+    equal((await managerPage.locator('[data-console-race-switch] small').textContent()).trim(),'Cambiar carrera ·');
+    await rosterLink.press('Enter');
     await managerPage.getByRole('searchbox', { name: 'Folio o participante' }).waitFor();
     await managerPage.waitForFunction(() => document.activeElement?.matches('#contenido-operaciones h1') &&
       document.activeElement.getBoundingClientRect().bottom>0 && document.activeElement.getBoundingClientRect().top<innerHeight);
@@ -424,7 +428,7 @@ export async function verifyOperationsBrowser(context) {
     equal(await venueField.inputValue(), originalVenue);
     await nameField.fill(originalName);
     await venueField.fill(originalVenue);
-    await managerPage.getByRole('button', { name: 'Inscripciones y asistencia', exact: true }).click();
+    await managerPage.getByRole('button', { name: 'Folios y asistencia', exact: true }).click();
     await managerPage.getByRole('searchbox', { name: 'Folio o participante' }).fill(registration.folio_asignado);
     await managerPage.getByRole('list', { name: 'Inscripciones encontradas' }).getByRole('listitem').filter({ hasText: 'Browser Original Participant' }).waitFor();
     equal((await db.query('select nombre_carrera from public.eventos where id=$1',[race])).rows[0].nombre_carrera, originalName);
@@ -688,7 +692,7 @@ export async function verifyOperationsBrowser(context) {
     await (await chooser).setFiles([]);
     await photo.press('Escape');
     await kitDialog.waitFor({ state: 'hidden' });
-    await staffPage.getByRole('button', { name: 'Inscripciones y asistencia', exact: true }).click();
+    await staffPage.getByRole('button', { name: 'Folios y asistencia', exact: true }).click();
     await staffPage.getByRole('searchbox', { name: 'Folio o participante' }).fill(registration.folio_asignado);
     await staffPage.getByRole('list', { name: 'Inscripciones encontradas' }).getByRole('listitem').filter({ hasText: 'Browser Corrected Participant' }).waitFor();
     await staffPage.screenshot({ path: join(root, '.verification/operations-tablet.png'), fullPage: true });
@@ -711,7 +715,7 @@ export async function verifyOperationsBrowser(context) {
     await report.getByRole('table', { name: 'Resultados del reporte de inscripciones' }).waitFor();
     await report.getByRole('button', { name: 'Browser Corrected Participant', exact: true }).waitFor();
     equal(await report.getByRole('button', { name: 'Exportar CSV', exact: true }).count(), 0);
-    await staffPage.getByRole('button', { name: 'Inscripciones y asistencia', exact: true }).click();
+    await staffPage.getByRole('button', { name: 'Folios y asistencia', exact: true }).click();
     await staffPage.getByRole('searchbox', { name: 'Folio o participante' }).waitFor();
     mark('assigned cashier directory search only');
     for (const [view, field] of [['atletas','Buscar atleta en el padrón'],['clubes','Buscar club o responsable']]) {

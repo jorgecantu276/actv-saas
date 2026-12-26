@@ -191,7 +191,7 @@
 .muted,
 .notice,
 .empty {
-  color: var(--actv-neutral);
+  color: #424943;
   font-size: .88rem;
   line-height: 1.45;
 }
@@ -440,7 +440,7 @@
 }
 
 .savedValues dt {
-  color: var(--actv-neutral);
+  color: #525a54;
   font-size: .84rem;
 }
 

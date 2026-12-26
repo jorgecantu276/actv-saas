@@ -445,7 +445,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
   const needsAssignment = context?.assignment_required === true;
   const role = context?.staff || needsAssignment ? context?.staff_label ?? 'Personal' : context?.organizer ? 'Organizador' : null;
   const globalTabs=context?.staff?[['athletes','Atletas'],['intake','Alta de atleta'],['clubs','Clubes'],...(context.manager?[['quotes','Clientes y cotizaciones'],['calendar','Calendario comunitario'],['users','Usuarios y asignaciones'],['evidence','Evidencias de kits'],['privacy','Privacidad y ARCO'],['finance','Conciliación financiera']]:[])]:[];
-  const coreTabs=event?[...(event.can_sell?[['sales','Caja y recuperación']]:[]),['roster','Inscripciones y asistencia'],...(event.can_sell?[['kits','Entrega de kits']]:[])]:[];
+  const coreTabs=event?[...(event.can_sell?[['sales','Caja y recuperación']]:[]),['roster','Folios y asistencia'],...(event.can_sell?[['kits','Entrega de kits']]:[])]:[];
   const settingsTabs=event?[...(event.can_sell?[['reports','Reportes']]:[]),...(event.can_manage || event.can_edit_logistics?[['settings',event.can_manage?'Configuración':'Datos de salida y kits']]:[])]:[];
   const eventTabs=[...coreTabs,...settingsTabs];
   const managementTabs=[...settingsTabs,...globalTabs];
@@ -501,7 +501,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
     if (!item.can_sell || !capacityIds.includes(item.id) || used === undefined || !Number.isFinite(Number(item.cupo_maximo)) || item.cupo_maximo <= 0) return null;
     return {remaining:Math.max(0,Number(item.cupo_maximo)-used),usage:Math.max(0,Math.min(100,used/Number(item.cupo_maximo)*100))};
   };
-  const navigationLabels: Record<string,string> = { roster: 'Folios y asistencia', sales: 'Caja', quotes: 'Clientes y cotizaciones', calendar: 'Calendario', users: 'Usuarios', finance: 'Pagos' };
+  const navigationLabels: Record<string,string> = { sales: 'Caja', quotes: 'Clientes y cotizaciones', calendar: 'Calendario', users: 'Usuarios', finance: 'Pagos' };
   const communityTabs = globalTabs.filter(([key]) => ['athletes', 'intake', 'clubs'].includes(key));
   const businessTabs = globalTabs.filter(([key]) => !communityTabs.some(([communityKey]) => communityKey === key));
   const navigationIcons = { roster: ClipboardCheck, sales: WalletCards, kits: PackageCheck, reports: BarChart3, settings: Settings, athletes: Users, intake: UserPlus, clubs: UsersRound, quotes: FileText, calendar: CalendarDays, users: ShieldCheck, evidence: Camera, privacy: ShieldCheck, finance: CreditCard };
@@ -548,7 +548,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
           {context.can_create_event && <button type="button" data-actv-nav-item="rail" aria-current={creating ? 'page' : undefined} onClick={()=>selectEvent('','roster',true)}><CalendarPlus size={20} aria-hidden="true" />Nueva carrera</button>}
         </nav>
         {event && <nav aria-label="Secciones de esta carrera" data-console-nav data-console-stations>
-          <h2><button type="button" data-console-race-switch aria-label={'Cambiar carrera · ' + event.nombre_carrera} title={event.nombre_carrera} onClick={() => selectEvent('')}><RaceThumbnail source={event.imagen_evento || event.imagen_url}/><span data-console-race-switch-name><small>Carrera seleccionada</small><strong>{event.nombre_carrera}</strong></span><Repeat2 size={18} aria-hidden="true" /></button></h2>
+          <h2><button type="button" data-console-race-switch aria-label={'Cambiar carrera · ' + event.nombre_carrera} title={event.nombre_carrera} onClick={() => selectEvent('')}><RaceThumbnail source={event.imagen_evento || event.imagen_url}/><span data-console-race-switch-name><small>Cambiar carrera · </small><strong>{event.nombre_carrera}</strong></span><Repeat2 size={18} aria-hidden="true" /></button></h2>
           {coreTabs.map(item => renderNavigationItem(item, true))}
         </nav>}
         {settingsTabs.length > 0 && <details data-console-secondary open={settingsTabs.some(([key])=>key===tab)}>
