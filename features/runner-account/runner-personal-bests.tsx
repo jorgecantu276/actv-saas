@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Award, Clock3, Pencil, Plus, RefreshCw } from 'lucide-react';
 import { supabase } from '@/shared/supabase/client';
 import { raceDate } from '@/shared/ui/race-date';
@@ -32,6 +32,9 @@ export function RunnerPersonalBests({ today }: { today: string }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [retry, setRetry] = useState(0);
+  const editTrigger = useRef<HTMLButtonElement | null>(null);
+  const addButton = useRef<HTMLButtonElement | null>(null);
+  const distanceField = useRef<HTMLSelectElement | null>(null);
 
   useEffect(() => {
     const request = new AbortController();
@@ -43,7 +46,16 @@ export function RunnerPersonalBests({ today }: { today: string }) {
     return () => request.abort();
   }, [retry]);
 
-  function edit(mark?: PersonalBest) {
+  useEffect(() => {
+    if (editing) distanceField.current?.focus();
+    else if (editTrigger.current) {
+      (editTrigger.current.isConnected ? editTrigger.current : addButton.current)?.focus();
+      editTrigger.current = null;
+    }
+  }, [editing]);
+
+  function edit(trigger: HTMLButtonElement, mark?: PersonalBest) {
+    editTrigger.current = trigger;
     setDistance(mark?.distance ?? distances.find(value => !marks?.some(item => item.distance === value)) ?? '5K');
     setTime(mark ? elapsedTime(mark.elapsed_seconds) : '');
     setDate(mark?.achieved_on ?? today);
@@ -81,16 +93,16 @@ export function RunnerPersonalBests({ today }: { today: string }) {
 
   return <section className={styles.personalBests} id="marcas" aria-labelledby="personal-bests-title">
     <header><div><Award size={23} aria-hidden="true"/><h2 id="personal-bests-title">Mis mejores marcas</h2></div>
-      {marks && !editing && <button type="button" className={styles.textButton} onClick={() => edit()}><Plus size={16} aria-hidden="true"/>Añadir marca</button>}</header>
+      {marks && !editing && <button ref={addButton} type="button" className={styles.textButton} onClick={event => edit(event.currentTarget)}><Plus size={16} aria-hidden="true"/>Añadir marca</button>}</header>
     <p>Tu registro privado de tiempos que introduces tú. Consulta los resultados oficiales en ACTV.</p>
     {!marks && !error && <p role="status">Cargando marcas…</p>}
     {marks && (marks.length ? <ul>{marks.map(mark => <li key={mark.distance}>
       <div><strong>{mark.distance}</strong><time dateTime={mark.achieved_on}>{raceDate(mark.achieved_on)}</time></div>
       <div><Clock3 size={15} aria-hidden="true"/><b>{elapsedTime(mark.elapsed_seconds)}</b></div>
-      <button type="button" aria-label={'Editar marca de ' + mark.distance} onClick={() => edit(mark)} disabled={busy}><Pencil size={17} aria-hidden="true"/></button>
+      <button type="button" aria-label={'Editar marca de ' + mark.distance} onClick={event => edit(event.currentTarget,mark)} disabled={busy}><Pencil size={17} aria-hidden="true"/></button>
     </li>)}</ul> : !editing && <p className={styles.bestEmpty}>Añade tu primera marca para seguir tu progreso.</p>)}
     {editing && <form onSubmit={submit} className={styles.bestForm}>
-      <div><label htmlFor="best-distance">Distancia</label><select id="best-distance" className="actv-control" value={distance} disabled={busy} onChange={event => {
+      <div><label htmlFor="best-distance">Distancia</label><select ref={distanceField} id="best-distance" className="actv-control" value={distance} disabled={busy} onChange={event => {
         const mark = marks?.find(item => item.distance === event.target.value);
         setDistance(event.target.value); setTime(mark ? elapsedTime(mark.elapsed_seconds) : ''); setDate(mark?.achieved_on ?? today);
       }}>{distances.map(value => <option key={value}>{value}</option>)}</select></div>

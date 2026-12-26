@@ -1,5 +1,6 @@
 import 'server-only';
-import { load } from 'cheerio/slim';
+import { TextNode } from 'node-html-parser';
+import { parsePublishedHtml, publishedText } from './editorial-dom';
 import { connection } from 'next/server';
 import sanitizeHtml from 'sanitize-html';
 import { storyHref, storySlug, wordpressSite } from './wordpress-content';
@@ -78,72 +79,71 @@ export async function loadEditorial(path: string, collection: Collection, includ
     if (!item || item.content?.protected) return null;
     if (!item.content?.rendered || !item.title?.rendered) return fallback();
 
-    const $ = load(item.content.rendered, {}, false);
+    let document = parsePublishedHtml(item.content.rendered);
     let heading: string | undefined;
 
     if (collection === 'pages') {
       // Keep the authored Elementor widgets and use ACTV's own layout for them.
-      const widgets = $('.elementor-widget-heading, .elementor-widget-text-editor, .elementor-widget-button');
+      const widgets = document.querySelectorAll('.elementor-widget-heading, .elementor-widget-text-editor, .elementor-widget-button');
       if (widgets.length) {
-        const firstHeading = widgets.find('h2').first();
-        const headingText = firstHeading.clone();
-        headingText.find('br').replaceWith(' ');
-        heading = headingText.text().trim().replace(/\s+/g, ' ');
-        firstHeading.remove();
-        const fragment = widgets.map((_, widget) => $(widget).html() ?? '').get().join('\n');
-        $.root().html(fragment);
+        const firstHeading = widgets.flatMap(widget => widget.querySelectorAll('h2'))[0];
+        for (const lineBreak of firstHeading?.querySelectorAll('br') ?? []) lineBreak.replaceWith(new TextNode(' '));
+        heading = publishedText(firstHeading).trim().replace(/\s+/g, ' ');
+        firstHeading?.remove();
+        document = parsePublishedHtml(widgets.map(widget => widget.innerHTML).join('\n'));
       }
     }
 
-    $('h1, h2, h3, h4, h5, h6').each((_, element) => {
-      if (!$(element).text().trim()) $(element).remove();
-      else if (element.tagName === 'h1' || (collection === 'posts' && element.tagName === 'h3')) {
-        const sectionHeading = $('<h2></h2>').html($(element).html() ?? '');
-        $(element).replaceWith(sectionHeading);
+    for (const element of document.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
+      if (!publishedText(element).trim()) element.remove();
+      else if (element.rawTagName === 'h1' || (collection === 'posts' && element.rawTagName === 'h3')) {
+        const sectionHeading = parsePublishedHtml('<h2></h2>').firstElementChild!;
+        sectionHeading.innerHTML = element.innerHTML;
+        element.replaceWith(sectionHeading);
       }
-    });
+    }
 
-    const sections = collection === 'pages' ? $('h2').map((index, element) => {
-      const id = $(element).attr('id') || 'seccion-' + (index + 1);
-      $(element).attr('id', id);
-      return { id, title: $(element).text().trim() };
-    }).get() : [];
+    const sections = collection === 'pages' ? document.querySelectorAll('h2').map((element, index) => {
+      const id = element.getAttribute('id') || 'seccion-' + (index + 1);
+      element.setAttribute('id', id);
+      return { id, title: publishedText(element).trim() };
+    }) : [];
 
     const galleries: PublishedGallery[] = [];
-    $('.foogallery-container').each((index, element) => {
-      const gallery = $(element);
-      const id = gallery.attr('id') ?? '';
+    document.querySelectorAll('.foogallery-container').forEach((gallery, index) => {
+      const id = gallery.getAttribute('id') ?? '';
       const galleryId = /^foogallery-gallery-(\d+)$/.exec(id)?.[1];
-      const thumbs = gallery.find('a.fg-thumb');
+      const thumbs = gallery.querySelectorAll('a.fg-thumb');
       const source = new URL(original);
       source.hash = id;
       const galleryRoute = collection === 'posts' && thumbs.length ? storyHref(path) + '/fotos?galeria=' + (index + 1) : source.href;
 
       if (includeGalleryPhotos) {
         // FooGallery puts the remaining pages in its non-script fallback.
-        const rest = galleryId ? $('.foogallery-noscript').filter((_, fallback) =>
-          $(fallback).attr('data-gallery-id') === galleryId).find('a.fg-noscript-link').toArray() : [];
+        const rest = galleryId ? document.querySelectorAll('.foogallery-noscript').filter(fallback =>
+          fallback.getAttribute('data-gallery-id') === galleryId).flatMap(fallback => fallback.querySelectorAll('a.fg-noscript-link')) : [];
         const photos = new Map<string, GalleryPhoto>();
-        for (const element of [...thumbs.toArray(), ...rest]) {
-          const link = $(element);
-          const image = link.find('img').first();
-          const href = publishedPhotoUrl(link.attr('href'), original);
+        for (const link of [...thumbs, ...rest]) {
+          const image = link.querySelector('img');
+          const href = publishedPhotoUrl(link.getAttribute('href'), original);
           if (!href || photos.has(href)) continue;
-          const preview = publishedPhotoUrl(image.attr('src'), original) || href;
-          const caption = link.closest('figure').find('figcaption, .fg-caption').first().text().trim()
-            || [link.attr('data-title'), link.attr('data-description')].filter(Boolean).join(' · ');
-          photos.set(href, { href, preview, alt: image.attr('alt')?.trim() ?? '', caption });
+          const preview = publishedPhotoUrl(image?.getAttribute('src'), original) || href;
+          const caption = publishedText(link.closest('figure')?.querySelector('figcaption, .fg-caption')).trim()
+            || [link.getAttribute('data-title'), link.getAttribute('data-description')].filter(Boolean).join(' · ');
+          photos.set(href, { href, preview, alt: image?.getAttribute('alt')?.trim() ?? '', caption });
         }
         galleries.push({ id, original: source.href, photos: [...photos.values()] });
       }
 
-      const preview = $('<div class="wp-gallery-preview"></div>').attr('id', id).append(thumbs.slice(0, 3).clone());
-      const link = $('<a class="wp-gallery-link">Ver la galería completa</a>').attr('href', galleryRoute);
-      gallery.replaceWith([...preview.get(), ...link.get()]);
+      const preview = parsePublishedHtml('<div class="wp-gallery-preview"></div>').firstElementChild!;
+      preview.setAttribute('id', id).append(...thumbs.slice(0, 3).map(thumb => thumb.clone()));
+      const link = parsePublishedHtml('<a class="wp-gallery-link">Ver la galería completa</a>').firstElementChild!;
+      link.setAttribute('href', galleryRoute);
+      gallery.replaceWith(preview, link);
     });
-    $('.fg-paging-container, .fg-hidden').remove();
+    for (const element of document.querySelectorAll('.fg-paging-container, .fg-hidden')) element.remove();
 
-    const body = sanitizeHtml($.html(), {
+    const body = sanitizeHtml(document.innerHTML, {
       allowedTags: ['p', 'div', 'h2', 'h3', 'h4', 'h5', 'h6', 'b', 'strong', 'em', 'i', 'u', 's',
         'br', 'hr', 'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'blockquote', 'a', 'img', 'figure', 'figcaption',
         'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'sub', 'sup', 'span'],
@@ -188,21 +188,20 @@ export async function loadEditorial(path: string, collection: Collection, includ
 
     const results = new Map<string, { href: string; label: string }>();
     if (collection === 'posts') {
-      const published = load(body, {}, false);
-      published('a[href]').each((_, element) => {
-        const anchor = published(element);
-        const url = URL.parse(anchor.attr('href') ?? '', original);
+      const published = parsePublishedHtml(body);
+      published.querySelectorAll('a[href]').forEach(anchor => {
+        const url = URL.parse(anchor.getAttribute('href') ?? '', original);
         if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password
           || (url.hostname !== 'mitiempochip.com' && !url.hostname.endsWith('.mitiempochip.com'))
           || (url.pathname === '/' && !url.search && !url.hash)) return;
 
-        const label = anchor.text().trim() || 'Ver resultados en Mi Tiempo Chip';
+        const label = publishedText(anchor).trim() || 'Ver resultados en Mi Tiempo Chip';
         results.set(url.href, { href: url.href, label });
       });
     }
 
     return {
-      title: load(item.title.rendered, {}, false).root().text().trim(),
+      title: publishedText(parsePublishedHtml(item.title.rendered)).trim(),
       heading,
       body,
       comments: item.comment_status === 'open',

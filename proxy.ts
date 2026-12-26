@@ -1,22 +1,28 @@
 import { isPublicHost, isIndexablePath } from './features/race-discovery/public-discovery';
 import { NextResponse, type NextRequest } from 'next/server';
 import { legacyRacePages } from './features/race-discovery/legacy-race-pages';
-import { missingPublicRaceResponse, publicRaceIsMissing } from './features/race-discovery/public-race-route';
+import { missingPublicRaceResponse, publicRaceLookup, publicRaceHeader, encodePublicRaceMetadata } from './features/race-discovery/public-race-route';
 
 async function raceResponse(request: NextRequest) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return NextResponse.next();
   const segment = /^\/carreras\/([^/]+)\/?$/.exec(request.nextUrl.pathname)?.[1];
   if (!segment) return NextResponse.next();
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.delete(publicRaceHeader);
+  const continueRequest = () => NextResponse.next({request:{headers:requestHeaders}});
   let slug: string;
-  try { slug = decodeURIComponent(segment); } catch { return NextResponse.next(); }
+  try { slug = decodeURIComponent(segment); } catch { return continueRequest(); }
 
   // Archived articles retain their editorial route. A payment recovery may
   // belong to a now-closed race; the order token is verified inside checkout.
   if (request.nextUrl.searchParams.get('pago') === 'retomar' || legacyRacePages.some(race => race.slug === slug)) {
-    return NextResponse.next();
+    return continueRequest();
   }
 
-  return await publicRaceIsMissing(slug) ? missingPublicRaceResponse(request.method) : NextResponse.next();
+  const lookup = await publicRaceLookup(slug);
+  if (lookup.kind === 'missing') return missingPublicRaceResponse(request.method);
+  requestHeaders.set(publicRaceHeader, encodePublicRaceMetadata(lookup));
+  return continueRequest();
 }
 
 export async function proxy(request: NextRequest) {

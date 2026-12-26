@@ -7,6 +7,7 @@ import { goToCheckout, orderStatusPath, paymentFunction, PaymentsError, resumeOr
 import { PublicSite, raceDate } from '../../shared/ui/public-site';
 import { RaceHeading } from './race-heading';
 import { GuestPaymentReceipt } from './guest-receipt';
+import { orderClaimPath } from './pending-order-claim';
 import { paymentRouteId } from '@/features/payments/actv-payment-paths';
 import styles from '../race-discovery/race-journey.module.css';
 import layout from '../../shared/ui/public-site.module.css';
@@ -216,7 +217,7 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
                   <button data-actv-command="text" className={styles.textButton} type="button" disabled={checking} onClick={() => { setChecking(true); setError(''); setPollRound(round => round + 1); }}>{checking ? 'Consultando…' : 'Actualizar estado'}</button>
                 </div>
                 <CopyText label="Copiar enlace privado del pedido" copied="Enlace privado copiado." value={statusLink} />
-                <Link data-actv-nav-item="tabs" href="/mi-actv?pedidos=1#pedidos" className={styles.textButton}>Vincular este pedido en Mi ACTV</Link>
+                <Link data-actv-nav-item="tabs" href={orderClaimPath(orderId, token ?? "")} className={styles.textButton}>Vincular este pedido en Mi ACTV</Link>
                 <small>{order.folios.length > 1 ? 'Comparte solo el folio de cada persona. El enlace privado muestra todo el pedido.' : 'Guarda este enlace en un lugar privado para consultar el estado y el comprobante.'}</small>
               </div>
             </section>
@@ -225,7 +226,7 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
           <div className={styles.statePanel}>
             {!order && error && <p role="alert" className={styles.error}>{error}</p>}
             {!order && !error && <p role="status">Consultando el estado del pedido…</p>}
-            {needsRecovery && <p>Usa el enlace privado original. Si vinculaste el pedido a Mi ACTV, allí podrás consultar su estado. Si perdiste el enlace, pide asistencia a ACTV con tu comprobante de pago.</p>}
+            {needsRecovery && <p>Usa el enlace privado original. Si vinculaste el pedido a Mi ACTV, allí podrás consultar su estado. Si perdiste el enlace, puedes registrar una solicitud de revisión con tu cuenta confirmada.</p>}
             {order && !eventCanceled && (
               <p>
                 {order.status === 'pending'
@@ -251,8 +252,9 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
               {race?.slug && <Link data-actv-nav-item="tabs" href={racePath} className={styles.textButton}>Ver carrera</Link>}
               <Link data-actv-command={needsRecovery ? 'primary' : undefined} data-actv-nav-item={needsRecovery ? undefined : 'tabs'}
                 href="/mi-actv?pedidos=1#pedidos" className={needsRecovery ? styles.action : styles.textButton}>
-                {needsRecovery ? 'Recuperar mis pedidos' : 'Mis pedidos en Mi ACTV'} <ArrowUpRight size={16} aria-hidden="true" />
+                {needsRecovery ? 'Ver mis pedidos vinculados' : 'Mis pedidos en Mi ACTV'} <ArrowUpRight size={16} aria-hidden="true" />
               </Link>
+              {needsRecovery && <Link data-actv-command="secondary" className={styles.outline} href="/mi-actv?pedidos=1&asistencia=1#recuperar-pedido">Compré sin cuenta y perdí mi enlace</Link>}
             </div>
           </div>
         )}

@@ -1,11 +1,12 @@
 import { field, HttpError, liveMode, rpc } from '../../http.ts';
-import { getMercadoPagoPayment, providerId, requestMercadoPago, submitMercadoPagoSandboxPayment, toMinor, verifyMercadoPagoTestSeller } from './mercado-pago.ts';
+import { getMercadoPagoPayment, marketplaceFeeEvidence, providerId, requestMercadoPago, submitMercadoPagoSandboxPayment, toMinor, verifyMercadoPagoTestSeller } from './mercado-pago.ts';
 import { checkoutReservationFailure, type Order } from '../../registration/orders.ts';
 import { connectedMercadoPago } from './mercado-pago-oauth.ts';
 
 type DirectOrder = Order & { mercadopago_direct: true };
 type Attempt = {
   id: string;
+  created_at: string;
   payment_id: string | null;
   notice_payment_id: string | null;
   notice_version: number;
@@ -86,35 +87,69 @@ export function closeMercadoPagoDirect(order: DirectOrder) {
 
 export type MercadoPagoChallenge = { url: string; creq: string };
 
-async function syncAttempt(order: DirectOrder, attempt: Attempt) {
-  const config = await settings(undefined, order);
-  let paymentId = attempt.payment_id ?? attempt.notice_payment_id ?? undefined;
-  if (!paymentId) {
-    const query = new URLSearchParams({ external_reference: attempt.id, limit: '2', range: 'date_created',
-      begin_date: 'NOW-30DAYS', end_date: 'NOW' });
-    const search = await requestMercadoPago(config.accessToken, `/v1/payments/search?${query}`);
-    const results = Array.isArray(search.results) ? search.results : [];
-    if (results.length > 1) throw new HttpError(409, 'mercadopago_multiple_payments');
-    paymentId = providerId(results[0]?.id) ?? undefined;
+export async function searchMercadoPagoAttempt(accessToken: string, attempt: { id: string; created_at: string }) {
+  const created = Date.parse(attempt.created_at);
+  if (!Number.isFinite(created) || created > Date.now()) {
+    throw new HttpError(409, 'mercadopago_attempt_date_invalid');
   }
-  if (!paymentId) return { order, challenge: undefined, unmatched: true };
-  const payment = await getMercadoPagoPayment(config.accessToken, paymentId);
-  if (!attempt.payment_id && attempt.notice_payment_id === paymentId &&
-    (providerId(payment.collector_id) !== config.collectorId || payment.external_reference !== attempt.id)) {
-    await rpc('actv_mp_discard_foreign_notice', { p_attempt_id: attempt.id, p_payment_id: paymentId,
-      p_notice_version: attempt.notice_version });
-    return { order, challenge: undefined };
+  const earliest = new Date();
+  earliest.setUTCFullYear(earliest.getUTCFullYear() - 1);
+  if (created < earliest.getTime()) throw new HttpError(409, 'mercadopago_search_history_expired');
+  // Include the original attempt even when the default 30-day history has
+  // elapsed. The preceding day accommodates provider clock skew.
+  const query = new URLSearchParams({ external_reference: attempt.id, limit: '2', range: 'date_created',
+    begin_date: new Date(Math.max(created - 86_400_000, earliest.getTime())).toISOString(), end_date: 'NOW' });
+  const search = await requestMercadoPago(accessToken, `/v1/payments/search?${query}`);
+  const results = search.results;
+  const paging = search.paging as Record<string, unknown> | undefined;
+  const total = paging?.total;
+  if (!Array.isArray(results) || typeof total !== 'number' || !Number.isSafeInteger(total) || total < 0 || paging?.offset !== 0) {
+    throw new HttpError(503, 'mercadopago_search_invalid');
   }
-  if (providerId(payment.collector_id) !== config.collectorId || payment.live_mode !== order.live_mode ||
-    payment.external_reference !== attempt.id || payment.currency_id !== 'MXN' ||
-    toMinor(payment.transaction_amount) !== order.amount || payment.installments !== 1 ||
+  if (results.length > 1 || total > 1) throw new HttpError(409, 'mercadopago_multiple_payments');
+  const paymentId = providerId(results[0]?.id);
+  if (results.length !== total || (total === 1 && !paymentId)) {
+    throw new HttpError(503, 'mercadopago_search_invalid');
+  }
+  return paymentId;
+}
+
+export function verifyDirectPaymentBinding(payment: Awaited<ReturnType<typeof getMercadoPagoPayment>>, binding: {
+  id: string; collector: string; attemptId: string; amount: number; liveMode: boolean;
+}) {
+  if (providerId(payment.id) !== binding.id || providerId(payment.collector_id) !== binding.collector ||
+    payment.live_mode !== binding.liveMode || payment.external_reference !== binding.attemptId ||
+    payment.currency_id !== 'MXN' || toMinor(payment.transaction_amount) !== binding.amount || payment.installments !== 1 ||
     !['credit_card', 'debit_card', 'prepaid_card'].includes(String(payment.payment_type_id))) {
     throw new HttpError(409, 'mercadopago_payment_mismatch');
   }
   const refunded = toMinor(payment.transaction_amount_refunded ?? 0);
-  if (refunded === null || refunded > order.amount || (payment.status === 'refunded' && refunded !== order.amount)) {
+  if (refunded === null || refunded > binding.amount || (payment.status === 'refunded' && refunded !== binding.amount)) {
     throw new HttpError(409, 'mercadopago_refund_mismatch');
   }
+  return refunded;
+}
+
+async function syncAttempt(order: DirectOrder, attempt: Attempt) {
+  const config = await settings(undefined, order);
+  const paymentId = attempt.payment_id ?? attempt.notice_payment_id ?? await searchMercadoPagoAttempt(config.accessToken, attempt);
+  if (!paymentId) return { order, challenge: undefined, unmatched: true };
+  const payment = await getMercadoPagoPayment(config.accessToken, paymentId);
+  const reference = payment.external_reference;
+  if (!attempt.payment_id && attempt.notice_payment_id === paymentId && providerId(payment.collector_id) !== null &&
+    payment.live_mode === order.live_mode && typeof reference === 'string' && reference.trim().length > 0 &&
+    reference === reference.trim() && reference !== attempt.id) {
+    await rpc('actv_mp_confirm_foreign_notice', { p_attempt_id: attempt.id, p_payment_id: paymentId,
+      p_notice_version: attempt.notice_version });
+    return { order, challenge: undefined };
+  }
+  const refunded = verifyDirectPaymentBinding(payment, { id: paymentId, collector: config.collectorId,
+    attemptId: attempt.id, amount: order.amount, liveMode: order.live_mode });
+  // Only an explicit no-capture observation may release a rejected attempt
+  // or invite the buyer to perform another authentication step.
+  if ((['rejected', 'cancelled'].includes(String(payment.status)) ||
+    (payment.status === 'pending' && payment.status_detail === 'pending_challenge')) &&
+    (payment.captured !== false || refunded !== 0)) throw new HttpError(409, 'mercadopago_capture_mismatch');
   const state = payment.status === 'charged_back' ? 'disputed'
     : payment.status === 'refunded' || (payment.status === 'approved' && refunded > 0) ? 'reversed'
     : payment.status === 'approved' && payment.status_detail === 'accredited' ? 'captured'
@@ -123,9 +158,11 @@ async function syncAttempt(order: DirectOrder, attempt: Attempt) {
   if (['disputed', 'reversed', 'captured'].includes(state) && payment.captured !== true) {
     throw new HttpError(409, 'mercadopago_capture_mismatch');
   }
-  const fees = Array.isArray(payment.fee_details) ? payment.fee_details : [];
-  const fee = toMinor(payment.application_fee ?? fees.find(entry => entry?.type === 'application_fee' ||
-    entry?.type === 'marketplace_fee')?.amount);
+  const { fee, evidence } = marketplaceFeeEvidence(payment);
+  // Fee evidence must never suppress a verified reversal or dispute hold.
+  if (evidence === 'conflict' && !['reversed','disputed'].includes(state)) {
+    throw new HttpError(409, 'mercadopago_fee_mismatch');
+  }
   const current = await rpc<DirectOrder>('actv_apply_mp_direct', {
     p_attempt_id: attempt.id, p_payment_id: paymentId, p_state: state,
     p_refunded: refunded, p_fee: fee, p_notice_version: attempt.notice_version,
@@ -134,7 +171,7 @@ async function syncAttempt(order: DirectOrder, attempt: Attempt) {
     console.warn(JSON.stringify({ component: 'actv-mercadopago-direct', code: 'extra_capture_requires_review',
       orderId: order.order_id, attemptId: attempt.id }));
   }
-  if (state === 'captured' && fee !== order.application_fee_amount && order.application_fee_amount > 0) {
+  if (state === 'captured' && fee !== order.application_fee_amount) {
     console.warn(JSON.stringify({ component: 'actv-mercadopago-direct', code: 'commission_needs_reconciliation',
       orderId: order.order_id }));
   }
@@ -159,7 +196,7 @@ export async function submitMercadoPagoDirect(order: DirectOrder, input: Record<
   if (!/^[a-z0-9_]+$/i.test(method) || issuer === null || !order.buyer_email) {
     throw new HttpError(400, 'mercadopago_invalid_card');
   }
-  const attempt = await rpc<Attempt>('actv_begin_mp_direct', { p_order_id: order.order_id });
+  const attempt = await rpc<Attempt>('actv_prepare_mp_direct', { p_order_id: order.order_id });
   if (!attempt.send) return await getMercadoPagoDirectState(order);
   const url = new URL(config.webhookUrl);
   url.searchParams.set('attempt_id', attempt.id);
@@ -178,6 +215,9 @@ export async function submitMercadoPagoDirect(order: DirectOrder, input: Record<
     capture: true,
     binary_mode: false,
   };
+  if (!await rpc<boolean>('actv_claim_mp_dispatch', {
+    p_order_id: order.order_id, p_attempt_id: attempt.id, p_live_mode: order.live_mode,
+  })) return await getMercadoPagoDirectState(order);
   let submitted;
   try {
     submitted = await submitMercadoPagoSandboxPayment(config.accessToken, payload, attempt.id);
@@ -234,10 +274,10 @@ export async function getMercadoPagoDirectState(order: DirectOrder) {
     p_order_id: order.order_id, p_live_mode: order.live_mode,
   });
   const current = attempt ? await lookupAttempt(attempt) : { order, challenge: undefined, failure: null };
-  const status = await rpc<Pick<Attempt, 'challenge_url' | 'challenge_request'> & { state: string } | null>(
+  const status = await rpc<Pick<Attempt, 'challenge_url' | 'challenge_request'> & { state: string; dispatch_available?: boolean; notice_pending?: boolean } | null>(
     'actv_mp_attempt_state', { p_order_id: order.order_id },
   );
-  const safeWithoutCharge = !status || status.state === 'rejected';
+  const safeWithoutCharge = !current.failure && (!status || (!status.notice_pending && (status.state === 'rejected' || status.dispatch_available === true)));
   const expired = Date.parse(current.order.expires_at) <= Date.now();
   if (expired && current.order.state === 'pending' && safeWithoutCharge) {
     current.order = await closeMercadoPagoDirect(current.order);
@@ -269,7 +309,7 @@ async function lookupAttempt(attempt: Attempt & { order: DirectOrder }) {
 }
 
 export async function reconcileMercadoPagoDirect() {
-  if (!mercadoPagoWebhookConfig()) return null;
+  if (!mercadoPagoWebhookConfig()) throw new HttpError(503, 'mercadopago_webhook_configuration');
   const attempt = await rpc<(Attempt & { order: DirectOrder }) | null>('actv_claim_mp_direct', {
     p_order_id: null, p_live_mode: false,
   });

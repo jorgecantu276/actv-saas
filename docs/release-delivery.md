@@ -236,3 +236,22 @@ See [integration rules](integration-rules.md) for branch composition,
 provider contracts and evidence handoff.
 
 The read-only `ACTV read-only health monitor` workflow uses the existing health probe. Its manual target and expected SHA must match the running release. Configure the dedicated repository secret `ACTV_STAGING_HEALTH_TOKEN` or `ACTV_PRODUCTION_HEALTH_TOKEN` for its target; leave scheduled monitoring disabled until the responsible owner accepts notification delivery. Set `ACTV_MONITOR_TARGET`, `ACTV_MONITOR_EXPECTED_SHA` and `ACTV_MONITOR_ENABLED=true` to enable the 15-minute independent probe after review. It uses no deployment or provider credentials. Demonstrate an unhealthy or stale fixture reaches the named responder and records recovery; successful local checks are not hosted alert acceptance.
+
+### Dedicated staging health credential
+
+The staging release can overlay the independently generated repository secret
+ACTV_STAGING_HEALTH_TOKEN on the staging application configuration as
+ACTV_OPS_HEALTH_TOKEN. Both preflight and deployment use the same overlay,
+which is removed from the environment passed to the Hostinger client. The
+production target does not consume this overlay. Once the exact staging
+release is observed, manually dispatch the existing health monitor with
+target=staging and the full observed SHA. A failing run is meaningful even
+when public routes work: inspect only the aggregated signals and reconcile
+the original transactions before marking service healthy. Record delivery and
+acknowledgment by the named primary and backup during the F4 drill.
+
+During the paused staging rollout, refresh any open cash custody manager tabs
+after deployment. The former unchecked cash resolution endpoint rejects direct
+client access. The updated desk requires the current custody revision before
+recording a physical return or retained amount. Resume the controlled staging
+rehearsal after verifying the current application revision.

@@ -17,13 +17,13 @@ import { SharePublicRace } from '../../shared/ui/share-public-race';
 import layout from '../../shared/ui/public-site.module.css';
 import styles from '../race-discovery/race-journey.module.css';
 import { consentFor } from './registration-contract';
-import { paymentRouteId } from '@/features/payments/actv-payment-paths';
 import {
   clearCheckoutDraft, createParticipant, initialParticipants, editableFields, emailId, normalizedBirthDate, participantInputId,
   restoreCheckoutDraft, saveCheckoutDraft,
   participantName, validateBuyer, validateParticipant, type FieldIssue, type ParticipantForm,
 } from './checkout-fields';
 import { ParticipantEditor } from './participant-editor';
+import { clearStripeReturn, loadReservation, prepareStripeReturn, orderReturnCredentials, type RecoveryState, type RequestIdentity } from './checkout-recovery';
 import { pollPendingOrder } from './poll-pending-order';
 import { requestTurnstileToken } from '@/shared/auth/turnstile';
 const paymentFallback = () => <p role="status">Preparando el formulario de pago…</p>;
@@ -32,7 +32,6 @@ const MercadoPagoPayment = dynamic(() => import('./mercado-pago-payment'), { ssr
 const MercadoPagoChallenge = dynamic(() => import('./mercado-pago-payment').then(module => module.MercadoPagoChallenge),
   { ssr: false, loading: paymentFallback });
 
-type RequestIdentity = { eventId: string; idempotencyKey: string; provider?: OnlineProvider };
 
 const errorSummaryId = 'checkout-error-summary';
 const formHeadingId = 'checkout-form-title';
@@ -67,8 +66,9 @@ export default function Checkout({ slug, initialRecovery = false }: { slug: stri
   const draftKey = `actv:race-draft:${slug}`;
   const requestIdentity = useRef<RequestIdentity | null>(null);
   const [requestEventId, setRequestEventId] = useState<string | null>(null);
-  const [recovering, setRecovering] = useState(true);
-  const [recoveryFailed, setRecoveryFailed] = useState(false);
+  const [recovery, setRecovery] = useState<RecoveryState>('loading');
+  const recovering = recovery === 'loading';
+  const recoveryFailed = recovery !== 'ready' && !recovering;
   const [recoveryRound, setRecoveryRound] = useState(0);
   const [order, setOrder] = useState<StartedOrder | null>(null);
   const [provider, setProvider] = useState<OnlineProvider>('stripe');
@@ -84,30 +84,42 @@ export default function Checkout({ slug, initialRecovery = false }: { slug: stri
 
   useEffect(() => {
     const url = new URL(window.location.href);
-    if (url.searchParams.has('payment_intent_client_secret')) {
+    const hasStripeParams = ['payment_intent', 'payment_intent_client_secret', 'redirect_status'].some(key => url.searchParams.has(key));
+    const stripeReturned = hasStripeParams || url.searchParams.get('retorno') === 'stripe';
+    if (hasStripeParams) {
+      url.searchParams.set('retorno', 'stripe');
       for (const key of ['payment_intent', 'payment_intent_client_secret', 'redirect_status']) url.searchParams.delete(key);
       window.history.replaceState(window.history.state, '', url);
     }
     const controller = new AbortController();
     async function recover() {
       try {
-        if (url.searchParams.get('pago') === 'retomar' && url.searchParams.has('orden')) {
-          const requestedOrder = paymentRouteId(url.searchParams.get('orden'));
-          const requestedToken = paymentRouteId(new URLSearchParams(url.hash.slice(1)).get('token'));
-          if (!requestedOrder || !requestedToken) throw new Error('Enlace incompleto');
+        const returning = url.searchParams.get('pago') === 'retomar';
+        if (stripeReturned && !returning) throw new Error('Retorno de pago incompleto');
+        if (returning && url.searchParams.has('orden')) {
+          const credentials = orderReturnCredentials(url, slug, () => window.sessionStorage);
+          if (!credentials) throw new Error('Enlace incompleto');
+          const { orderId: requestedOrder, orderToken: requestedToken, fromStripeReturn } = credentials;
           const current = await paymentFunction<OrderStatus>('actv-checkout', {
             action: 'status', orderId: requestedOrder, orderToken: requestedToken,
           }, controller.signal);
           if (controller.signal.aborted) return;
-          if (current.race?.slug !== slug || (current.status === 'pending' && !current.resumeInApp)) {
+          if (current.race?.slug !== slug || (fromStripeReturn && current.provider !== 'stripe') || (current.status === 'pending' && !current.resumeInApp)) {
             throw new Error('Pedido incompatible');
           }
           setOrder({ ...current, orderId: requestedOrder, orderToken: requestedToken });
+          setRecovery('ready');
           return;
         }
-        const saved = sessionStorage.getItem(storageKey);
-        if (!saved) return;
-        const identity = JSON.parse(saved) as RequestIdentity;
+        let stored: ReturnType<typeof loadReservation>;
+        try { stored = loadReservation(window.sessionStorage, storageKey); }
+        catch { stored = { state: 'storage-unavailable' }; }
+        if (stored.state !== 'ready') { setRecovery(stored.state); return; }
+        const identity = stored.identity;
+        if (!identity) {
+          if (returning || stripeReturned) throw new Error('Pedido original no disponible');
+          setRecovery('ready'); return;
+        }
         requestIdentity.current = identity;
         setRequestEventId(identity.eventId);
         setProvider(identity.provider ?? 'stripe');
@@ -119,12 +131,11 @@ export default function Checkout({ slug, initialRecovery = false }: { slug: stri
           if (!controller.signal.aborted) setOrder(current);
         } catch (error) {
           // Keep the same key even if reservation creation has not reached the DB yet.
-          if (!(error instanceof PaymentsError && error.status === 404)) throw error;
+          if (stripeReturned || !(error instanceof PaymentsError && error.status === 404)) throw error;
         }
+        if (!controller.signal.aborted) setRecovery('ready');
       } catch {
-        if (!controller.signal.aborted) setRecoveryFailed(true);
-      } finally {
-        if (!controller.signal.aborted) setRecovering(false);
+        if (!controller.signal.aborted) setRecovery('uncertain');
       }
     }
     void recover();
@@ -290,10 +301,16 @@ export default function Checkout({ slug, initialRecovery = false }: { slug: stri
   }, [race, compactContext, recovering]);
 
   useEffect(() => {
-    if (race && window.location.hash === '#informacion-carrera') {
-      document.getElementById('informacion-carrera')?.scrollIntoView();
+    function openLogistics() {
+      if (!race || window.location.hash !== '#informacion-carrera') return;
+      const logistics = document.getElementById('informacion-carrera');
+      if (logistics instanceof HTMLDetailsElement) logistics.open = true;
+      logistics?.scrollIntoView();
     }
-  }, [race]);
+    openLogistics();
+    window.addEventListener('hashchange', openLogistics);
+    return () => window.removeEventListener('hashchange', openLogistics);
+  }, [race, showRacePage]);
 
   const canRegister = race && !needsRefresh && (!race.phase || race.phase === 'scheduled') && !race.sales_paused &&
     race.options.length > 0 && maxParticipants >= (relaySize ?? 1) && providers.length > 0;
@@ -354,6 +371,7 @@ export default function Checkout({ slug, initialRecovery = false }: { slug: stri
     if (!order || (order.status !== 'issued' && order.status !== 'closed')) return;
     if (order.status === 'issued') setPriorReceipt(orderStatusPath(order.orderId, order.orderToken));
     clearCheckoutDraft(storageKey);
+    try { clearStripeReturn(window.sessionStorage, slug); } catch { /* Browser storage is unavailable. */ }
     requestIdentity.current = null;
     setRequestEventId(null);
     submittedPayload.current = null;
@@ -361,6 +379,7 @@ export default function Checkout({ slug, initialRecovery = false }: { slug: stri
     const url = new URL(location.href);
     url.searchParams.delete('pago');
     url.searchParams.delete('orden');
+    url.searchParams.delete('retorno');
     url.hash = '';
     window.history.replaceState(window.history.state, '', url);
     discardDraft();
@@ -369,6 +388,8 @@ export default function Checkout({ slug, initialRecovery = false }: { slug: stri
     setChecking(false);
     setOrder(null);
     setError('');
+    setRecovery('loading');
+    setRecoveryRound(round => round + 1);
     setLoading(true);
     setReload(round => round + 1);
   }
@@ -422,7 +443,17 @@ export default function Checkout({ slug, initialRecovery = false }: { slug: stri
         return;
       }
       const challengeToken = await requestTurnstileToken(challenge.current, 'checkout');
-      sessionStorage.setItem(storageKey, JSON.stringify(identity));
+      try { sessionStorage.setItem(storageKey, JSON.stringify(identity)); }
+      catch {
+        if (!requestIdentity.current) {
+          setRecovery('storage-unavailable');
+          return;
+        }
+        // A prior request may exist remotely. Keep and recover the same
+        // identity instead of offering a new payment.
+        setRecovery('uncertain');
+        return;
+      }
       requestIdentity.current = identity;
       setRequestEventId(identity.eventId);
       submittedPayload.current = payloadKey;
@@ -440,7 +471,7 @@ export default function Checkout({ slug, initialRecovery = false }: { slug: stri
       const holdBudget = code === 'checkout_hold_budget';
       const invalidRegistration = code === 'checkout_registration_invalid' || code === 'invalid_participants' || code === 'invalid_email';
       if (reservationChanged || invalidRegistration || holdBudget) {
-        sessionStorage.removeItem(storageKey);
+        clearCheckoutDraft(storageKey);
         requestIdentity.current = null;
         setRequestEventId(null);
         submittedPayload.current = null;
@@ -553,7 +584,13 @@ export default function Checkout({ slug, initialRecovery = false }: { slug: stri
         <Link className={layout.textLink} href="/carreras"><ArrowLeft size={16} aria-hidden="true" /> Calendario</Link>
 
         <Link className={layout.textLink} href="/mi-actv?pedidos=1#pedidos">Mis pedidos</Link>
-        {showRacePage && (race ? <a className={layout.textLink} href="#informacion-carrera">Salida y entrega de kit</a> : loading ? <span className={styles.loadingNavSlot} aria-hidden="true">Salida y entrega de kit</span> : null)}
+        {(race || showRacePage) && (race ? <a className={layout.textLink} href="#informacion-carrera" onClick={event => {
+          if (!order || !location.hash.includes('token=')) return;
+          event.preventDefault();
+          const logistics = document.getElementById('informacion-carrera');
+          if (logistics instanceof HTMLDetailsElement) logistics.open = true;
+          logistics?.scrollIntoView();
+        }}>Salida y entrega de kit</a> : loading ? <span className={styles.loadingNavSlot} aria-hidden="true">Salida y entrega de kit</span> : null)}
       </RaceHeading>
       <div className={layout.wrap + ' ' + layout.page + ' ' + (showRacePage ? styles.raceDetailBody : styles.checkoutPage) + (!race && loading ? ' ' + layout.loadingPanel : '')} data-registration-intro={!compactContext}>
       {showRacePage && race?.description && <p className={styles.description}>{race.description}</p>}
@@ -567,10 +604,13 @@ export default function Checkout({ slug, initialRecovery = false }: { slug: stri
       )}
       {recovering && <p role="status" className={styles.notice}>Buscando un pedido en curso…</p>}
       {recoveryFailed && <div className={styles.notice}>
-        <p>No pudimos recuperar el pedido en curso.</p>
-        <button data-actv-command="secondary" type="button" className={styles.outline} onClick={() => {
-          setRecovering(true); setRecoveryFailed(false); setRecoveryRound(round => round + 1);
-        }}>Volver a consultar</button>
+        <p role="alert">{recovery === 'storage-unavailable' ? 'No podemos guardar el pedido en este navegador. Habilita el almacenamiento para continuar con seguridad.'
+          : recovery === 'invalid-record' ? 'El pedido guardado no se puede leer. Consulta tu pedido original antes de volver a pagar.'
+          : 'No pudimos recuperar el pedido en curso.'}</p>
+        {recovery !== 'invalid-record' && <button data-actv-command="secondary" type="button" className={styles.outline} onClick={() => {
+          setRecovery('loading'); setRecoveryRound(round => round + 1);
+        }}>{recovery === 'storage-unavailable' ? 'Comprobar almacenamiento' : 'Volver a consultar'}</button>}
+        <Link href="/registro/estado" className={styles.textButton}>Buscar mi pedido o solicitar asistencia</Link>
       </div>}
       {order && <section className={styles.paymentPanel} aria-live="polite">
         {!payment && error && <p role="alert" className={styles.error}>{error}</p>}
@@ -592,6 +632,17 @@ export default function Checkout({ slug, initialRecovery = false }: { slug: stri
           <button data-actv-command="secondary" type="button" className={styles.outline} onClick={startAnotherRegistration}>Volver a la inscripción</button>
         </>}
         {order.status === 'pending' && (payment ? <StripePayment payment={payment}
+          prepareReturn={() => {
+            if (!orderId || !orderToken) return null;
+            try {
+              const returnUrl = prepareStripeReturn(window.sessionStorage, location.origin, { slug, orderId, orderToken });
+              if (returnUrl) {
+                // Keep the current page resumable if the bank returns here.
+                window.history.replaceState(window.history.state, '', returnUrl + location.hash);
+              }
+              return returnUrl;
+            } catch { return null; }
+          }}
           amount={formattedPrice(order.amount ?? optionsTotal, order.currency ?? 'mxn')}
           verify={message => { setError(message ?? ''); setPayment(undefined); setChecking(true); }} cancel={cancelOrder} />
           : !order.paymentNeedsReview && mercadoPago?.challenge ? <MercadoPagoChallenge {...mercadoPago.challenge} />
@@ -617,7 +668,7 @@ export default function Checkout({ slug, initialRecovery = false }: { slug: stri
       {recoveryEditionChanged && !recovering && !recoveryFailed && <div className={styles.notice} role="alert">
         <p>Esta carrera cambió desde tu intento de pago. Consulta el pedido anterior antes de iniciar una inscripción nueva.</p>
         <button data-actv-command="secondary" type="button" className={styles.outline} onClick={() => {
-          setRecovering(true); setRecoveryRound(round => round + 1);
+          setRecovery('loading'); setRecoveryRound(round => round + 1);
         }}>Volver a consultar</button>
         <Link className={layout.textLink} href="/mi-actv?pedidos=1#pedidos">Mis pedidos</Link>
         <a data-actv-command="secondary" className={styles.outline} href={`/carreras/${encodeURIComponent(slug)}`} target="_blank" rel="noopener noreferrer">Inscribirme a la nueva edición en otra pestaña</a>
@@ -787,7 +838,11 @@ export default function Checkout({ slug, initialRecovery = false }: { slug: stri
         <EditorialClose title="Salida y entrega de kit" headingId="race-guide-title" id="informacion-carrera" photo={actvPhotography.runners}>
           <RaceLogisticsDetails race={race} />
         </EditorialClose>
-      ) : null)}
+      ) : <div className={layout.wrap}><details id="informacion-carrera" className={styles.notice} onToggle={event => {
+        if (!event.currentTarget.open && active && document.getElementById(participantInputId(active.rowId, 'nombre'))) {
+          document.getElementById(participantInputId(active.rowId, 'nombre'))?.focus({preventScroll: true});
+        }
+      }}><summary>Salida y entrega de kit</summary><RaceLogisticsDetails race={race} /></details></div>)}
     </PublicSite>
   );
 }

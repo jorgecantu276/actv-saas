@@ -6,7 +6,7 @@ insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data,raw_app_me
  ('a1760000-0000-4000-8000-000000000003','relay-outsider@example.invalid',now(),'{}','{}');
 insert into actv_payments.staff(user_id,role) values ('a1760000-0000-4000-8000-000000000001','manager');
 insert into actv_payments.organizers(id,name) values ('b1760000-0000-4000-8000-000000000001','Synthetic relay organizer');
-insert into actv_payments.members values ('b1760000-0000-4000-8000-000000000001','a1760000-0000-4000-8000-000000000002');
+insert into actv_payments.members(organizer_id,user_id,payment_admin) values ('b1760000-0000-4000-8000-000000000001','a1760000-0000-4000-8000-000000000002',true);
 insert into actv_payments.accounts(organizer_id,live_mode,account_id,ready) values ('b1760000-0000-4000-8000-000000000001',false,'acct_relay176',true);
 insert into actv_payments.mercadopago_accounts values ('b1760000-0000-4000-8000-000000000001',false,'176176176',true);
 insert into public.eventos(id,nombre_carrera,fecha,organizador,distancia,precio_1,nombre_precio_1,precio_2,nombre_precio_2,cupo_maximo,folio_inicial)

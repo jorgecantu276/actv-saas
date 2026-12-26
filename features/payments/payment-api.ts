@@ -73,9 +73,19 @@ export type MercadoPagoPayment = {
 };
 
 export class PaymentsError extends Error {
-  constructor(readonly status: number, readonly code?: string) {
+  constructor(readonly status: number, readonly code?: string,
+    readonly diagnostic?: { providerStatus: number; providerCauseCodes: string[] }) {
     super('No se pudo completar la solicitud.');
   }
+}
+
+export function mercadoPagoRefundFailureMessage(error: unknown) {
+  if (!(error instanceof PaymentsError) || !error.diagnostic) return null;
+  const { providerStatus, providerCauseCodes } = error.diagnostic;
+  const codes = providerCauseCodes.length ? ' (códigos ' + providerCauseCodes.join(', ') + ')' : '';
+  const observation = providerStatus === 0 ? 'Mercado Pago no devolvió una respuesta verificable.'
+    : 'Mercado Pago devolvió HTTP ' + providerStatus + codes + '.';
+  return observation + ' Conserva la solicitud y verifica su estado antes de iniciar otra devolución.';
 }
 
 export async function paymentFunction<T>(
@@ -86,8 +96,17 @@ export async function paymentFunction<T>(
   const { data, error } = await supabase.functions.invoke<T>(name, { body, signal, timeout: 25_000 });
   if (error instanceof FunctionsHttpError) {
     const response = await error.context.json().catch(() => null);
+    const detail = response?.diagnostic;
+    const validStatus = Number.isInteger(detail?.providerStatus) &&
+      (detail.providerStatus === 0 || (detail.providerStatus >= 100 && detail.providerStatus <= 599));
+    const diagnostic = name === 'actv-admin-payments' && validStatus ? {
+      providerStatus: detail.providerStatus as number,
+      providerCauseCodes: Array.isArray(detail.providerCauseCodes)
+        ? detail.providerCauseCodes.filter((code: unknown): code is string => typeof code === 'string' && /^\d{1,10}$/.test(code)).slice(0, 5)
+        : [],
+    } : undefined;
     throw new PaymentsError(error.context.status,
-      typeof response?.error === 'string' ? response.error : undefined);
+      typeof response?.error === 'string' ? response.error : undefined, diagnostic);
   }
   if (error) throw new PaymentsError(0);
   if (!data) throw new PaymentsError(0);

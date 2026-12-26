@@ -274,3 +274,18 @@
 @media (max-width: 700px) { .site.editorial .utilityLink[href="/mi-actv"] { padding-inline: .5rem; font-size: .78rem; } }
 .site.editorial .utilityLink[href="/mi-actv"] { color: #fff; background: transparent; border: 1px solid #aaa; }
 .site.editorial .utilityLink[href="/mi-actv"]:hover { background: #ffffff14; color: #fff; }
+
+/* Shared reading rhythm for narrow public and runner surfaces. Keep
+   purchase/recovery controls within easy reach, and let content wrap. */
+@media (max-width: 760px) {
+  .site.editorial {
+    --actv-public-section-space: 2.75rem;
+    --actv-public-item-gap: 1.2rem;
+    --actv-reading-heading: clamp(2.05rem, 8.2vw, 2.75rem);
+    --actv-reading-line: 1.6;
+  }
+  .site.editorial .sectionTitle { font-size: var(--actv-reading-heading); line-height: 1; }
+  .site.editorial .sectionHead { gap: .35rem 1rem; }
+  .site.editorial .note { line-height: var(--actv-reading-line); }
+  .site.editorial .utilityLink { min-height: 44px; }
+}

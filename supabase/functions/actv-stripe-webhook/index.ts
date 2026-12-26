@@ -2,10 +2,8 @@ import { boundedBody, env, handler, HttpError, liveMode, rpc } from '../_shared/
 import {
   acknowledgeEvent,
   applyEvent,
-  completeEvent,
   type EventRetry,
   eventTypes,
-  noteFailedEvent,
   recordEvent,
   type StoredEvent,
 } from '../_shared/payments/stripe/stripe-events.ts';
@@ -19,22 +17,16 @@ async function processReceivedEvent(stripe: Stripe, notice: StoredEvent) {
     p_account_id: notice.account_id,
     p_event_id: notice.event_id,
   };
+  const claimed = await rpc<EventRetry | null>('actv_claim_received_stripe_event', identity);
+  if (!claimed) return;
+  let failure: string | null = null;
   try {
-    const claimed = await rpc<EventRetry | null>('actv_claim_received_stripe_event', identity);
-    if (!claimed) return;
-    let failure: string | null = null;
-    try {
-      await applyEvent(stripe, claimed);
-    } catch (error) {
-      failure = stripeErrorCode(error);
-    }
-    const acknowledged = await acknowledgeEvent(claimed, failure);
-    if (acknowledged && failure) {
-      console.error(JSON.stringify({ component: 'actv-stripe-webhook', code: failure }));
-    }
+    await applyEvent(stripe, claimed);
   } catch (error) {
-    console.error(JSON.stringify({ component: 'actv-stripe-webhook', code: stripeErrorCode(error) }));
+    failure = stripeErrorCode(error);
   }
+  const acknowledged = await acknowledgeEvent(claimed, failure);
+  if (acknowledged && failure) throw new HttpError(503, 'webhook_processing_pending');
 }
 
 export async function signedEvent(stripe: Stripe, raw: string, signature: string, secret: string) {
@@ -89,18 +81,16 @@ export const webhookHandler = handler('actv-stripe-webhook', async (request) => 
   const result = await recordEvent(record);
   if (result.processed) return { received: true, duplicate: true };
   const runtime = (globalThis as BackgroundGlobal).EdgeRuntime;
+  // Both dispatch modes compete for the same durable event. Never apply
+  // an unclaimed payload or finish somebody else's retry by event ID.
+  const work = processReceivedEvent(stripe, record);
   if (runtime?.waitUntil) {
-    runtime.waitUntil(processReceivedEvent(stripe, record));
+    runtime.waitUntil(work.catch((error) => {
+      console.error(JSON.stringify({ component: 'actv-stripe-webhook', code: stripeErrorCode(error) }));
+    }));
     return { received: true, queued: true };
   }
-  try {
-    await completeEvent(stripe, record);
-  } catch (error) {
-    const code = stripeErrorCode(error);
-    await noteFailedEvent(record, code);
-    console.error(JSON.stringify({ component: 'actv-stripe-webhook', code }));
-    throw new HttpError(503, 'webhook_processing_pending');
-  }
+  await work;
   return { received: true };
 });
 

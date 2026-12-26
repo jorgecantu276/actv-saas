@@ -74,6 +74,9 @@ export interface Registration {
   evidence_state?: 'confirmed' | 'missing' | 'ambiguous' | 'historical_reference' | 'none';
   kit_revision?: string | null;
   kit_exception?: boolean;
+  kit_pickup_allowed?: boolean;
+  kit_legacy_review_allowed?: boolean;
+  kit_legacy_approved?: boolean;
   asistencia?: boolean | null;
   attended?: boolean;
   atletas: ReceiptAthlete;
@@ -159,4 +162,4 @@ export interface StaffScreenProps {
   userId: string | null;
 }
 
-export type OperationsEvent=RaceEvent&{edit_revision?:string|null;imagen_url?:string|null;can_sell:boolean;can_manage:boolean;can_edit_logistics?:boolean;public_details?:{venue:string|null;start_time:string|null;pickup_details:string|null};live_mode:boolean;online_enabled:boolean;slug:string|null;reader_id?:string|null;ready:boolean};
+export type OperationsEvent=RaceEvent&{edit_revision?:string|null;imagen_url?:string|null;can_sell:boolean;can_manage:boolean;can_publish?:boolean;can_edit_logistics?:boolean;public_details?:{venue:string|null;start_time:string|null;pickup_details:string|null};live_mode:boolean;online_enabled:boolean;slug:string|null;reader_id?:string|null;ready:boolean};

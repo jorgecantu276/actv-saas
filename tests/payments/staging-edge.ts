@@ -42,15 +42,22 @@ const rpcArguments: Record<string, string[]> = {
   actv_reserve_mp_direct: ['p_event_id','p_request_id','p_items','p_buyer_email','p_collector_id','p_live_mode'],
   actv_recover_mp_direct: ['p_request_id','p_event_id','p_live_mode'],
   actv_mp_direct_status: ['p_order_id','p_status_token'],
-  actv_begin_mp_direct: ['p_order_id'],
+  actv_prepare_mp_direct: ['p_order_id'],
+  actv_claim_mp_dispatch: ['p_order_id','p_attempt_id','p_live_mode'],
   actv_reject_mp_submission: ['p_attempt_id','p_live_mode'],
   actv_record_mp_direct_notice: ['p_attempt_id','p_payment_id','p_live_mode','p_challenge_url','p_challenge_request'],
   actv_queue_bound_mp_direct_notice: ['p_payment_id','p_live_mode'],
   actv_queue_mp_chargeback: ['p_case','p_payment','p_collector'],
+  actv_mp_confirm_foreign_notice: ['p_attempt_id','p_payment_id','p_notice_version'],
+  actv_queue_mp_verified_reference: ['p_operator','p_order','p_attempt','p_payment','p_notice_version','p_reason'],
   actv_claim_mp_chargeback: [],
+  actv_record_mp_dispatch_result: ['p_request','p_attempt','p_refund','p_status'],
+  actv_bind_mp_reviewed_refund: ['p_operator','p_order','p_request','p_attempt','p_payment','p_refund','p_amount','p_items','p_created','p_case','p_status'],
+  actv_claim_mp_known_refund: [],
   actv_note_mp_chargeback: ['p_case','p_version','p_lease','p_error'],
   actv_apply_mp_chargeback: ['p_case','p_version','p_lease','p_collector','p_payments','p_coverage'],
   actv_claim_mp_direct: ['p_order_id','p_live_mode'],
+  actv_close_expired_mp_orders: ['p_limit'],
   actv_note_mp_direct_lookup: ['p_attempt_id','p_checked_at','p_notice_version','p_failure'],
   actv_note_mp_submission_outcome: ['p_attempt_id','p_live_mode','p_outcome','p_http_status','p_provider_error','p_cause_codes'],
   actv_apply_mp_direct: ['p_attempt_id','p_payment_id','p_state','p_refunded','p_fee','p_notice_version'],
@@ -66,8 +73,8 @@ const rpcArguments: Record<string, string[]> = {
   actv_record_stripe_event: ['p_account_id','p_live_mode','p_event_id','p_type','p_object_id','p_order_id'],
   actv_read_order: ['p_order_id'],
   actv_confirm_stripe: ['p_order_id','p_account_id','p_live_mode','p_payment_id','p_amount','p_currency','p_session_id','p_charge_id'],
-  actv_finish_stripe_event: ['p_account_id','p_live_mode','p_event_id'],
-  actv_checked_stripe_event: ['p_account_id','p_live_mode','p_event_id','p_failure_code'],
+  actv_claim_received_stripe_event: ['p_live_mode','p_account_id','p_event_id'],
+  actv_finish_stripe_event_retry: ['p_account_id','p_live_mode','p_event_id','p_lease','p_failure_code'],
 };
 
 for (const [key, value] of Object.entries({
@@ -123,7 +130,7 @@ globalThis.fetch = async (input, init) => {
     }
     if (url.pathname === '/v1/payments/search') {
       assert.equal(url.searchParams.get('external_reference'), mpAttempt);
-      return Response.json({ results: [{ id: mpPaymentId }] });
+      return Response.json({ paging: { total: 1, offset: 0, limit: 2 }, results: [{ id: mpPaymentId }] });
     }
     if (url.pathname === '/v1/chargebacks/' + mpCase) {
       assert.equal(request.headers.get('x-caller-id'), String(mpCollector));
@@ -328,7 +335,8 @@ async function verifyMercadoPagoPayment() {
   const diagnostics = (await db.query(`select id,state,submission_outcome,submission_http_status,submission_provider_error,
     submission_cause_codes,submission_observed_at from actv_payments.mercadopago_attempts
     where id=any($1::uuid[])`, [[rejectedAttempt,mpAttempt]])).rows;
-  const definite=diagnostics.find(row=>row.id===rejectedAttempt), uncertain=diagnostics.find(row=>row.id===mpAttempt);
+  const definite=diagnostics.find((row: { id:string })=>row.id===rejectedAttempt);
+  const uncertain=diagnostics.find((row: { id:string })=>row.id===mpAttempt);
   assert(definite?.submission_observed_at && uncertain?.submission_observed_at);
   assert.equal(definite.state,'rejected'); assert.equal(definite.submission_outcome,'card_input_rejected');
   assert.equal(definite.submission_http_status,400); assert.deepEqual(definite.submission_cause_codes,['2062']);
@@ -380,6 +388,7 @@ async function verifyMercadoPagoPayment() {
     // The preceding financial SQL suite leaves unrelated synthetic attempts in
     // this same disposable database. Keep them out of this worker run.
     await db.query('update actv_payments.mercadopago_attempts set checked_at=now() where order_id<>$1', [reserved.orderId]);
+    await db.query("update actv_payments.participant_refund_requests set recovery_after=now()+interval '1 hour' where order_id<>$1 and status in ('requested','pending','requires_action')", [reserved.orderId]);
     const result = await reconcileMercadoPago(post('reconcile', {}, { 'x-actv-mp-reconcile-secret':mpWorkerSecret }));
     const value = await result.json();
     assert(result.ok, JSON.stringify(value));

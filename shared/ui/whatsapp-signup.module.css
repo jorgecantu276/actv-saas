@@ -14,6 +14,19 @@
   text-wrap: pretty;
 }
 .form, .fields { display: grid; gap: .75rem; }
+.signupDetails > summary[data-actv-disclosure] {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  list-style: none;
+  color: white;
+  border-color: var(--actv-night-edge);
+  justify-content: space-between;
+  padding-inline: 0;
+  min-height: 44px;
+}
+.signupDetails > summary::-webkit-details-marker { display: none; }
+.signupDetails[open] > .form { margin-block-start: 1rem; }
 .fields { grid-template-columns: 1fr 1fr; }
 .fields > label {
   min-width: 0;
@@ -52,8 +65,8 @@
 .fields input { border-radius: 2px; font-size: 1rem; }
 .fallback { display: inline-flex; align-items: center; gap: .35rem; text-decoration: underline; text-underline-offset: .2em; }
 @media (max-width: 760px) {
-  .signup { gap: 1rem; }
-  .signup h2 { max-width: 31ch; }
+  .signup { gap: .5rem; }
+  .signup h2 { max-width: 26ch; font-size: 1.3rem; }
   .actions { gap: .8rem; }
   .actions button { width: 100%; }
 }

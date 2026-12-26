@@ -4,11 +4,12 @@ import { loadStripe } from '@stripe/stripe-js/pure';
 import type { StripeElementsPayment } from '../payments/payment-api';
 import styles from '../race-discovery/race-journey.module.css';
 
-function CardForm({ payment, amount, verify, cancel }: {
+function CardForm({ payment, amount, verify, cancel, prepareReturn }: {
   payment: StripeElementsPayment;
   amount: string;
   verify: (message?: string) => void;
   cancel: () => Promise<void>;
+  prepareReturn: () => string | null;
 }) {
   const stripe = useStripe();
   const elements = useElements();
@@ -23,11 +24,16 @@ function CardForm({ payment, amount, verify, cancel }: {
     setBusy(true);
     setError('');
     try {
+      const returnUrl = prepareReturn();
+      if (!returnUrl) {
+        setError('No podemos guardar el pedido para recuperarlo después de la verificación bancaria. Conserva el enlace privado del pedido y habilita el almacenamiento antes de continuar.');
+        return;
+      }
       const result = payment.actionRequired
         ? await stripe.handleNextAction({ clientSecret: payment.clientSecret })
         : await stripe.confirmPayment({
           elements,
-          confirmParams: { return_url: `${location.origin}${location.pathname}?pago=retomar` },
+          confirmParams: { return_url: returnUrl },
           redirect: 'if_required',
         });
       if (!payment.actionRequired && result.error?.type === 'validation_error') {

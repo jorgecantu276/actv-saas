@@ -302,14 +302,16 @@ export async function runFullStaging() {
   const marker = join(contextDirectory, '.codex-actv-owned.json');
   writeFileSync(marker, JSON.stringify({ projectId, root: contextDirectory }), { mode: 0o600 });
   let db, adminDb, networkCreated = false, status;
+  const pinnedCliVersion = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).devDependencies.supabase;
+  assert.match(pinnedCliVersion, /^\d+\.\d+\.\d+$/, 'Pin the exact Supabase CLI version');
   const evidence = { sourceSha: sync('git', ['rev-parse', 'HEAD']), dirtySource: Boolean(sync('git', ['status', '--porcelain'])),
     startedAt: new Date().toISOString(), kind: 'isolated_full_supabase_staging', productionQualified: false,
-    hostedProductionConfigurationQualified: false, phases: [], cliVersion: '3.1.0' };
+    hostedProductionConfigurationQualified: false, phases: [], cliVersion: pinnedCliVersion };
   const catalog = JSON.parse(readFileSync(join(root, 'tests/staging/baseline-catalog.json'), 'utf8'));
   const migrations = readdirSync(join(root, 'supabase/migrations')).filter(name => name.endsWith('.sql')).sort();
   const migrate = async () => { for (const name of migrations) await applySql(db, readFileSync(join(root, 'supabase/migrations', name), 'utf8')); };
   try {
-    assert.equal(JSON.parse(readFileSync(join(root, 'node_modules/supabase/package.json'), 'utf8')).version, '3.1.0');
+    assert.equal(JSON.parse(readFileSync(join(root, 'node_modules/supabase/package.json'), 'utf8')).version, pinnedCliVersion);
     const [apiPort, dbPort, shadowPort, mailPort, browserPort] = await reservePorts();
     mkdirSync(join(contextDirectory, 'supabase'));
     const replacements = { __PROJECT_ID__: projectId, __API_PORT__: apiPort, __DB_PORT__: dbPort,

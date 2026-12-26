@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from '../../shared/ui/RouteLink';
 import { CalendarDays, CreditCard, FileText, Globe, Package, ShieldAlert } from 'lucide-react';
+import RaceOwnerField from './RaceOwnerField';
 import { supabase } from '@/shared/supabase/client';
 import type { OperationsEvent } from './staff-types';
 import styles from './EventOperations.module.css';
@@ -32,13 +33,29 @@ const sectionTitle = 'cursor-pointer py-1 font-semibold text-[var(--actv-ink)]';
 const grid = 'mt-3 grid gap-3 sm:grid-cols-2';
 const controlLabel = 'grid content-start gap-1 text-sm font-semibold';
 
-export function EventRaceLogistics({ event, onSaved, embedded = false }: { event: OperationsEvent; onSaved: () => void; embedded?: boolean }) {
+function hasFormChanges(form: HTMLFormElement) {
+  return Array.from(form.elements).some(control => {
+    if (control instanceof HTMLInputElement) {
+      if (control.type === 'checkbox' || control.type === 'radio') return control.checked !== control.defaultChecked;
+      return control.value !== control.defaultValue;
+    }
+    return control instanceof HTMLTextAreaElement && control.value !== control.defaultValue;
+  });
+}
+
+export function EventRaceLogistics({ event, onSaved, embedded = false, onDraftPending }: { event: OperationsEvent; onSaved: () => void; embedded?: boolean; onDraftPending?: (pending: boolean) => void }) {
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const [notice,setNotice] = useState('');
   const [baseline,setBaseline] = useState(event.public_details);
   const [conflict,setConflict] = useState(false);
+  const [dirty,setDirty] = useState(false);
   const saving = useRef(false);
+
+  useEffect(() => {
+    onDraftPending?.(dirty || busy);
+    return () => onDraftPending?.(false);
+  }, [dirty, busy, onDraftPending]);
 
   async function refreshLogistics() {
     if (saving.current) return;
@@ -48,6 +65,7 @@ export function EventRaceLogistics({ event, onSaved, embedded = false }: { event
       if (error || !data?.public_details) throw new Error('No se pudieron consultar los datos actuales.');
       setBaseline(data.public_details);
       setConflict(false);
+      setDirty(false);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'No se pudo consultar.');
     } finally { saving.current=false;setBusy(false); }
@@ -70,6 +88,7 @@ export function EventRaceLogistics({ event, onSaved, embedded = false }: { event
       }
       if (error || !data) throw new Error(error?.message || 'No se confirmó el guardado.');
       setBaseline({venue:data.venue,start_time:data.start_time,pickup_details:data.pickup_details});
+      setDirty(false);
       setNotice('Datos de salida y entrega de kits guardados.');
       onSaved();
     } catch (failure) { setError(failure instanceof Error ? failure.message : 'No se pudo guardar.'); }
@@ -79,7 +98,7 @@ export function EventRaceLogistics({ event, onSaved, embedded = false }: { event
     <h2 id="race-logistics-title" data-actv-work-heading>Datos de salida y entrega de kits</h2>
     <p className={styles.muted}>Actualiza el lugar, la hora y las instrucciones de entrega que pueden consultar los participantes.</p>
     {!baseline ? <p role="status" className={styles.notice}>No se pudo consultar los datos actuales. <button data-actv-command="text" type="button" onClick={refreshLogistics}>Volver a consultar</button></p> :
-      <form key={JSON.stringify(baseline)} className={grid} onSubmit={save} aria-busy={busy}>
+      <form key={JSON.stringify(baseline)} className={grid} onSubmit={save} onChange={change => setDirty(hasFormChanges(change.currentTarget))} aria-busy={busy}>
         <fieldset disabled={busy || conflict} className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
           <label className={controlLabel}>Lugar de salida<input className="actv-control" name="venue" maxLength={180} defaultValue={baseline.venue ?? ''}/></label>
           <label className={controlLabel}>Hora de salida en Matamoros<input className="actv-control" name="start_time" type="time" defaultValue={baseline.start_time ?? ''}/></label>
@@ -93,14 +112,17 @@ export function EventRaceLogistics({ event, onSaved, embedded = false }: { event
   </section>;
 }
 
-export default function EventOperationsSettings({ event, manager, onSaved }: {
+export default function EventOperationsSettings({ event, manager, onSaved, onDraftPending }: {
   event: OperationsEvent | null;
   manager: boolean;
   onSaved: (id: string) => void;
+  onDraftPending?: (pending: boolean) => void;
 }) {
   const [busy, setBusy] = useState<'event' | 'policy' | null>(null);
   const [eventError, setEventError] = useState('');
   const [draftEvent, setDraftEvent] = useState(event);
+  const [mayPublishDraft, setMayPublishDraft] = useState(false);
+  const canPublish = draftEvent ? draftEvent.can_publish === true : mayPublishDraft;
   const [formRevision, setFormRevision] = useState(0);
   const [reloadRequired, setReloadRequired] = useState(false);
   const [reloading, setReloading] = useState(false);
@@ -109,10 +131,19 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
   const [policyNotice, setPolicyNotice] = useState('');
   const [policy, setPolicy] = useState<Policy | null>(null);
   const [policyRevision, setPolicyRevision] = useState(0);
+  const [eventDirty, setEventDirty] = useState(false);
+  const [policyDirty, setPolicyDirty] = useState(false);
+  const [logisticsPending, setLogisticsPending] = useState(false);
+  const [lifecyclePending, setLifecyclePending] = useState(false);
   const identity = useRef('');
   const saving = useRef(false);
   const eventId = event?.id;
   const bounds = raceDateBounds();
+
+  useEffect(() => {
+    onDraftPending?.(eventDirty || policyDirty || logisticsPending || lifecyclePending || Boolean(busy) || reloading);
+    return () => onDraftPending?.(false);
+  }, [eventDirty, policyDirty, logisticsPending, lifecyclePending, busy, reloading, onDraftPending]);
 
   useEffect(() => {
     if (!eventId || !manager) return;
@@ -137,6 +168,7 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
       setDraftEvent(data as OperationsEvent);
       setFormRevision(value => value + 1);
       setReloadRequired(false);
+      setEventDirty(false);
       setEventNotice('Datos actualizados. Revisa la carrera antes de guardar.');
       onSaved(eventId);
     } catch {
@@ -169,8 +201,8 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
         package_name: String(form.get('package_name') ?? '').trim(),
         price2: form.get('price2') ? Number(form.get('price2')) : null,
         package_name2: String(form.get('package_name2') ?? '').trim(),
-        slug: String(form.get('slug') ?? '').trim(), mode: String(form.get('mode') ?? ''),
-        online_enabled: form.get('online') === 'on', folio_start: Number(form.get('folio_start') || 1),
+        slug: !canPublish && draftEvent ? draftEvent.slug ?? '' : String(form.get('slug') ?? '').trim(), mode: canPublish ? String(form.get('mode') ?? '') : draftEvent?.live_mode ? 'live' : 'test',
+        online_enabled: canPublish ? form.get('online') === 'on' : Boolean(draftEvent?.online_enabled), folio_start: Number(form.get('folio_start') || 1),
       };
       const validation = raceConfigurationError(values, !eventId);
       if (validation) { setEventError(validation); return; }
@@ -185,6 +217,7 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
       }
       const { mode, ...configuration } = values;
       const p_values = {
+        ...(!eventId ? { organizer_id: String(form.get('organizer_id')) } : {}),
         ...(manager ? { reader_id: String(form.get('reader_id') ?? '').trim() } : {}),
         ...configuration,
         description: form.get('description'), image,
@@ -206,6 +239,7 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
         setFormRevision(value => value + 1);
       }
       setEventNotice('Carrera guardada.');
+      setEventDirty(false);
       onSaved(data.event_id);
     } catch (failure) {
       const rpcFailure = failure as { code?: string; message?: string };
@@ -237,6 +271,7 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
       });
       if (error) throw error;
       setPolicy(data as Policy);
+      setPolicyDirty(false);
       setPolicyNotice('Política registrada para nuevas inscripciones. Los consentimientos anteriores conservan su versión.');
     } catch (failure) {
       setPolicyError((failure as { message?: string }).message ?? 'No se pudo registrar la política.');
@@ -249,11 +284,12 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
   return (
     <section className={styles.panel + ' actv-reveal'} aria-labelledby="race-settings-title">
       <h2 data-actv-work-heading id="race-settings-title">{event ? 'Configuración de la carrera' : 'Nueva carrera'}</h2>
-      <form key={formRevision} className="mt-4 space-y-3" onSubmit={save} aria-label="Datos y ajustes de la carrera" aria-busy={busy === 'event'}
+      <form key={formRevision} className="mt-4 space-y-3" onSubmit={save} onChange={change => setEventDirty(hasFormChanges(change.currentTarget))} aria-label="Datos y ajustes de la carrera" aria-busy={busy === 'event'}
         onInvalid={validation => {
           const section = (validation.target as HTMLElement).closest('details');
           if (section) section.open = true;
         }}>
+        {!eventId && <RaceOwnerField onPublishChange={setMayPublishDraft} />}
         <details className={group} open>
           <summary data-actv-disclosure className={sectionTitle}><CalendarDays size={19} aria-hidden="true" /><span data-console-setting-label><strong>Datos de la carrera</strong>{draftEvent && <small>{raceDate(draftEvent.fecha)} · {draftEvent.distancia} · {draftEvent.cupo_maximo} lugares</small>}</span></summary>
           <div className={grid}>
@@ -268,11 +304,12 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
           <summary data-actv-disclosure className={sectionTitle}><Package size={19} aria-hidden="true" /><span data-console-setting-label><strong>Paquetes y precios</strong>{draftEvent && <small>{draftEvent.nombre_precio_1} · ${draftEvent.precio_1} MXN{draftEvent.nombre_precio_2 && draftEvent.precio_2 ? ` / ${draftEvent.nombre_precio_2} · $${draftEvent.precio_2} MXN` : ""}</small>}</span></summary>
           <div className={grid}>
             <label className={controlLabel}>Paquete 1<input className="actv-control" name="package_name" defaultValue={draftEvent?.nombre_precio_1 ?? 'Individual'} required maxLength={100}/></label>
-            <label className={controlLabel}>Precio 1 (MXN)<input className="actv-control" name="price" type="number" min={racePriceLimits.min} max={racePriceLimits.max} step="0.01" defaultValue={draftEvent?.precio_1 ?? ''} required/></label>
+            <label className={controlLabel}>Precio 1 (MXN)<input className="actv-control" name="price" readOnly={Boolean(draftEvent && !canPublish)} type="number" min={racePriceLimits.min} max={racePriceLimits.max} step="0.01" defaultValue={draftEvent?.precio_1 ?? ''} required/></label>
             <label className={controlLabel}>Paquete 2 (opcional)<input className="actv-control" name="package_name2" defaultValue={draftEvent?.nombre_precio_2 ?? ''} maxLength={100}/></label>
-            <label className={controlLabel}>Precio 2 (MXN)<input className="actv-control" name="price2" type="number" min={racePriceLimits.min} max={racePriceLimits.max} step="0.01" defaultValue={draftEvent?.precio_2 ?? ''}/></label>
+            <label className={controlLabel}>Precio 2 (MXN)<input className="actv-control" name="price2" readOnly={Boolean(draftEvent && !canPublish)} type="number" min={racePriceLimits.min} max={racePriceLimits.max} step="0.01" defaultValue={draftEvent?.precio_2 ?? ''}/></label>
           </div>
         </details>
+        {canPublish ? (
         <details className={group} open={!draftEvent || undefined}>
           <summary data-actv-disclosure className={sectionTitle}><CreditCard size={19} aria-hidden="true" /><span data-console-setting-label><strong>Entorno de cobro y publicación</strong>{draftEvent && <small>{draftEvent.live_mode ? "Producción" : "Pruebas"} · Ver publicación en Organizadores</small>}</span></summary>
           <div className={grid}>
@@ -294,6 +331,9 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
             {draftEvent && <Link className="self-center text-sm font-semibold underline" href={`/organizadores?evento=${draftEvent.id}&inscripcion=1`}>Gestionar inscripción en línea y relevos</Link>}
           </div>
         </details>
+        ) : <p className="text-sm text-slate-600">{draftEvent
+          ? 'El responsable de cobros puede cambiar los precios y la publicación.'
+          : 'La carrera se guardará en pruebas con las inscripciones cerradas.'}</p>}
         <details className={group}>
           <summary data-actv-disclosure className={sectionTitle}><Globe size={19} aria-hidden="true" /><span data-console-setting-label><strong>Contenido de la página pública</strong>{draftEvent && <small>{draftEvent.descripcion ? "Descripción registrada" : "Sin descripción"} · {draftEvent.imagen_evento ? "Foto registrada" : "Sin foto"}</small>}</span></summary>
           <div className="mt-3 grid gap-3">
@@ -309,10 +349,10 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
         <p role="status" className={eventNotice ? styles.success + ' actv-feedback' : 'sr-only'}>{eventNotice}</p>
         <button data-actv-command="primary" className={styles.button} disabled={Boolean(busy) || reloading || reloadRequired}>{busy === 'event' ? 'Guardando…' : 'Guardar carrera'}</button>
       </form>
-      {event?.can_edit_logistics && <div className="mt-5"><EventRaceLogistics embedded event={event} onSaved={()=>onSaved(event.id)}/></div>}
+      {event?.can_edit_logistics && <div className="mt-5"><EventRaceLogistics embedded event={event} onSaved={()=>onSaved(event.id)} onDraftPending={setLogisticsPending}/></div>}
       {event && <details data-actv-task>
         <summary data-actv-disclosure><ShieldAlert size={19} aria-hidden="true" /> Estado y cancelación de la carrera</summary>
-        <EventLifecycle eventId={event.id} canOpenPayments={manager} onChanged={() => onSaved(event.id)}/>
+        <EventLifecycle eventId={event.id} canOpenPayments={manager} onChanged={() => onSaved(event.id)} onDraftPending={setLifecyclePending}/>
       </details>}
       {eventId && manager && <details className={group + ' mt-4'}>
         <summary data-actv-disclosure className={sectionTitle}><FileText size={19} aria-hidden="true" /> Campos y documentos de inscripción</summary>
@@ -322,7 +362,7 @@ export default function EventOperationsSettings({ event, manager, onSaved }: {
           setPolicyError('');
           setPolicyRevision(value => value + 1);
         }}>Volver a consultar</button> : <p role="status" className="mt-2 text-sm text-slate-600">Consultando política…</p>)}
-        {policy && <form className={grid} onSubmit={savePolicy} aria-label="Política de inscripción" aria-busy={busy === 'policy'}>
+        {policy && <form key={policy.revision} className={grid} onSubmit={savePolicy} onChange={change => setPolicyDirty(hasFormChanges(change.currentTarget))} aria-label="Política de inscripción" aria-busy={busy === 'policy'}>
           <fieldset className="sm:col-span-2">
             <legend className="mb-2 text-sm font-semibold">Campos obligatorios</legend>
             <div className="flex flex-wrap gap-2">{Object.entries(fieldLabels).map(([value, label]) => (

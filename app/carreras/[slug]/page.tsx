@@ -11,18 +11,21 @@ import { RaceDetailPhoto, RaceHeading } from '../../../features/registration/rac
 import layout from '../../../shared/ui/public-site.module.css';
 import styles from '../../../features/race-discovery/race-journey.module.css';
 import Checkout from '../../../features/registration/checkout';
-import { loadPublicRaces } from '../../../features/race-discovery/public-races';
+import { publicRaceLookup, publicRaceHeader, decodePublicRaceMetadata } from '../../../features/race-discovery/public-race-route';
 
 export async function generateMetadata({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ pago?: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const base: Metadata = { title: 'Inscripciones en línea | ACTV', referrer: 'no-referrer', robots: { index: false, follow: false } };
   if ((await searchParams).pago === 'retomar') return base;
-  const { races } = await loadPublicRaces();
-  const race = races.find(item => item.slug === slug);
+  const forwarded = (await headers()).get(publicRaceHeader);
+  // Non-archive requests already passed the pre-stream existence lookup. The
+  // legacy article path skips that lookup, so read only its own public race.
+  const lookup = forwarded === null ? await publicRaceLookup(slug) : null;
+  const race = lookup ? lookup.kind === 'found' ? lookup.race : null : decodePublicRaceMetadata(forwarded,slug);
   const legacy = legacyRacePages.find(item => item.slug === slug);
   if (!race && !legacy) return base;
   const title = (race?.name ?? legacy?.title) + ' | ACTV';
-  const description = race ? [raceDate(race.date), race.distance, race.venue].filter(Boolean).join(' · ') : 'Consulta esta carrera en el archivo ACTV.';
+  const description = race ? [race.date && raceDate(race.date), race.distance, race.venue].filter(Boolean).join(' · ') : 'Consulta esta carrera en el archivo ACTV.';
   const rawImage = race?.image_url ?? (legacy ? legacyRaceCoverage[legacy.slug]?.image : undefined);
   const configured = URL.parse(process.env.ACTV_APP_URL ?? '');
   const origin = configured?.protocol === 'https:' && !configured.username && !configured.password ? configured.origin : 'https://actv.mx';

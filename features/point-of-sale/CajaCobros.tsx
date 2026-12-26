@@ -356,7 +356,7 @@ function CajaBody({ eventId, userId, cart, participantNames, estimate, remaining
       if (!incident.error && ['prepared','retained'].includes(incident.data?.custody)) {
         next.custodyRetained = incident.data.custody === 'retained';
         next.tenderPrepared = true; next.received = incident.data.tendered; next.shiftId = incident.data.shift_id;
-        setTender((incident.data.tendered / 100).toFixed(2));
+        if (typeof incident.data.tendered === 'number') setTender((incident.data.tendered / 100).toFixed(2));
       } else if (!incident.error && incident.data?.custody === null) {
         // The server proved that no custody intent exists. A failed lookup
         // preserves the local lock until it can be checked safely.
@@ -395,7 +395,9 @@ function CajaBody({ eventId, userId, cart, participantNames, estimate, remaining
     if (error) throw new Error(`${error.message}. No recibas efectivo hasta confirmar la preparación. Consulta la misma orden.`);
     if (data.state !== 'prepared') { await refreshOrder(current); return; }
     storeDraft({ ...current, tenderPrepared: true });
-    setMessage('Recepción preparada. Recibe el importe indicado, entrega el cambio y confirma una sola vez.');
+    setMessage(data.collection_allowed === true
+      ? 'Recepción preparada. Recibe el importe indicado, entrega el cambio y confirma una sola vez.'
+      : 'Recepción anterior recuperada. No cobres de nuevo. Confirma solo si ya recibiste el dinero o consulta con administración.');
   });
 
   const confirmCash = () => void run(async () => {
@@ -666,19 +668,19 @@ function CajaBody({ eventId, userId, cart, participantNames, estimate, remaining
             </div>
             {pending && <section className="space-y-2" aria-label="Datos aceptados de la orden">
               <h4 className="font-semibold text-sm">Revisa la orden antes de cobrar</h4>
-              {!currentReview ? <p className="text-sm" role="status">Consultando participantes y paquetes�</p>
+              {!currentReview ? <p className="text-sm" role="status">Consultando participantes y paquetes…</p>
                 : !currentReview.data?.complete ? <p className="text-sm text-amber-900">{currentReview.data
-                  ? 'Esta orden no tiene todos los datos de aceptaci�n. Consulta con administraci�n antes de iniciar un cobro.'
+                  ? 'Esta orden no tiene todos los datos de aceptación. Consulta con administración antes de iniciar un cobro.'
                   : 'No se pudieron consultar los datos de la orden.'} <button data-actv-command="text" type="button" onClick={() => { setReviewedOrder(null); setReview(null); setReviewRevision(value => value + 1); }}>Volver a consultar</button></p>
                   : <>
                     <ul className="divide-y">
                       {currentReview.data.items.map(item => <li className="flex items-start justify-between gap-3 py-2 text-sm" key={item.id}>
-                        <div><strong>{item.participant_name}</strong><p>{item.package} � {item.shirt_size ? 'Talla ' + item.shirt_size : 'Sin talla registrada'}</p></div>
+                        <div><strong>{item.participant_name}</strong><p>{item.package} · {item.shirt_size ? 'Talla ' + item.shirt_size : 'Sin talla registrada'}</p></div>
                         <strong className="tabular-nums">{formatMoney(item.amount)}</strong>
                       </li>)}
                     </ul>
                     {currentReview.data.amount !== estimate && !draft?.tenderPrepared && !draft?.terminalTouched && <p className="text-sm text-amber-900">Verifica el total confirmado por el servidor antes de recibir el pago.</p>}
-                    {!draft?.tenderPrepared && <label className="actv-choice"><input type="checkbox" checked={reviewAccepted} onChange={event => setReviewedOrder(event.target.checked ? reviewOrderId : null)} /><span>Revis� participantes, tallas, paquetes e importe.</span></label>}
+                    {!draft?.tenderPrepared && <label className="actv-choice"><input type="checkbox" checked={reviewAccepted} onChange={event => setReviewedOrder(event.target.checked ? reviewOrderId : null)} /><span>Revisé participantes, tallas, paquetes e importe.</span></label>}
                   </>}
             </section>}
             {pending && cash && (
@@ -699,7 +701,7 @@ function CajaBody({ eventId, userId, cart, participantNames, estimate, remaining
                     : <button data-actv-command="primary" type="button" disabled={loading || expired || draft.custodyRetained} onClick={confirmCash}>Confirmar efectivo recibido</button>}
                   <button data-actv-command="danger" type="button" disabled={loading || hasUnresolvedTender} onClick={cancelCash}>Cancelar orden</button>
                 </div>
-                {draft?.tenderPrepared && <p className="text-sm text-amber-900">{draft.custodyRetained ? 'Administración registró efectivo retenido. Espera la resolución de esta orden.' : 'Si no se recibió o devolvió el efectivo, pide a administración resolver esta orden antes de continuar.'}</p>}
+                {draft?.tenderPrepared && <p className="text-sm text-amber-900">{draft.custodyRetained ? 'Administración registró efectivo retenido. Espera la resolución de esta orden.' : 'Confirma únicamente el efectivo que ya recibiste. Si la carrera se suspendió, no recibas dinero. Pide a administración resolver la orden si no se recibió o se devolvió el efectivo.'}</p>}
                 {hasUnresolvedTender && !draft?.tenderPrepared && <p className="text-sm text-amber-900">Consulta la recepción en el servidor antes de recibir efectivo.</p>}
               </>
             )}

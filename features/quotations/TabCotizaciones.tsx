@@ -10,11 +10,13 @@ import OperationsDialog, { OperationsConfirm } from '../../shared/ui/OperationsD
 import QuoteFollowupDialog, { quoteStateLabel, quoteStates } from './QuoteFollowupDialog';
 import { supabase } from '../../shared/supabase/client';
 import { createStaffRecord, hasPendingStaffCreation, recoverStaffCreation, type StaffCreation } from '../staff-access/staff-record-create';
+import QuoteLineEditor from './QuoteLineEditor';
+import QuoteEditorSummary from './QuoteEditorSummary';
 import { calculateQuoteMoney } from './quote-money';
 import { describeQuoteDiscount } from './quote-display';
 import QuotePrintView from './QuotePrintView';
 import { whatsappNumber } from '../../lib/actv-whatsapp-number';
-import { FileText, Users, Briefcase, PlusCircle, Calculator, Percent, Printer, Calendar, Edit, Trash2, Search, MessageCircle, ChevronLeft, ChevronRight, ChevronDown, ArrowUpDown } from 'lucide-react';
+import { FileText, Users, Briefcase, PlusCircle, Calculator, Printer, Calendar, Edit, Trash2, Search, MessageCircle, ChevronLeft, ChevronRight, ChevronDown, ArrowUpDown } from 'lucide-react';
 
 
 // The complete but small selection lists are read in bounded pages. Quote
@@ -790,87 +792,19 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
                   </div>
                 </div>
 
-                <div className="pt-5 border-t border-slate-100 mt-6">
-                  <label className="block text-xs font-black text-slate-900 uppercase tracking-wider mb-3 pl-1">Servicios y Conceptos a Cotizar</label>
-                  <div className="space-y-2.5 max-h-60 overflow-y-auto pr-2 pb-4 custom-scrollbar">
-                    {servicios.map(s => {
-                      const isSelected = serviciosSeleccionados.includes(s.id);
-                      const precioActual = preciosCustom[s.id] !== undefined ? preciosCustom[s.id] : s.precio_unitario;
-
-                      return (
-                        <div key={s.id} className={`p-4 rounded-xl border flex flex-col sm:flex-row justify-between sm:items-center gap-3 transition-colors ${isSelected ? 'bg-slate-50 border-slate-900' : 'bg-white border-slate-200 hover:border-slate-300'}`}>
-                          <label className="actv-choice flex-1" data-console-service-choice>
-                            <input type="checkbox" checked={isSelected} onChange={() => toggleServicio(s.id)} />
-                            <span className="w-full justify-start"><strong>{s.nombre}</strong><small>{s.tipo_cobro}</small></span>
-                          </label>
-
-                          <div className="flex items-center gap-3 justify-between sm:justify-end">
-                            <div className={`flex items-center border rounded-xl px-3 py-1.5 transition-all ${isSelected ? 'bg-white border-slate-400 shadow-sm' : 'bg-slate-50 border-slate-200'}`}>
-                              <span className="text-slate-400 text-xs font-black mr-1.5">$</span>
-                              <input data-actv-field
-                                type="number"
-                                step="0.01"
-                                value={precioActual}
-                                aria-label={'Precio unitario de ' + s.nombre}
-                                onChange={(e) => setPreciosCustom({...preciosCustom, [s.id]: e.target.value})}
-                                className="w-20 text-right text-sm font-black text-slate-900 bg-transparent"
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
+                <QuoteLineEditor servicios={servicios} serviciosSeleccionados={serviciosSeleccionados}
+                  preciosCustom={preciosCustom} toggleServicio={toggleServicio}
+                  onPriceChange={(id, value) => setPreciosCustom(current => ({ ...current, [id]: value }))} />
               </form>
             </div>
 
             {/* LADO DERECHO: RESUMEN */}
-            <div className="lg:col-span-2 bg-[var(--actv-panel)] rounded-md border border-[var(--actv-rule)] p-4 md:p-5 flex flex-col text-[var(--actv-ink)] h-fit justify-between">
-              <div>
-                <h3 className="text-base font-semibold mb-4 border-b border-[var(--actv-rule)] pb-3">Resumen de la cotización</h3>
-                <div className="space-y-4 relative z-10">
-                  <div className="flex justify-between text-[var(--actv-neutral)] text-sm"><span>Subtotal</span><span className="font-bold text-[var(--actv-ink)]">${subtotal.toLocaleString('es-MX')}</span></div>
+            <QuoteEditorSummary subtotal={subtotal} iva={iva} total={total} montoDescuentoCalculado={montoDescuentoCalculado}
+              discountType={formCotizacion.tipo_descuento} discountValue={formCotizacion.descuento} previewError={previewError}
+              guardando={guardando} canSubmit={Boolean(formCotizacion.cliente_id && serviciosSeleccionados.length && preview)}
+              onDiscountTypeChange={tipo_descuento => setFormCotizacion(current => ({ ...current, tipo_descuento }))}
+              onDiscountChange={descuento => setFormCotizacion(current => ({ ...current, descuento }))} />
 
-                  <details data-console-disclosure>
-                    <summary data-actv-disclosure><Percent size={19} aria-hidden="true" /><span data-console-disclosure-copy><strong>Descuento (opcional)</strong><span>{montoDescuentoCalculado > 0 ? `-$${montoDescuentoCalculado.toLocaleString("es-MX")}` : "Sin descuento"}</span></span></summary>
-                    <div data-console-disclosure-body className="space-y-3">
-                    <div className="flex flex-wrap justify-between items-center gap-2">
-                      <span className="text-xs font-bold text-[var(--actv-neutral)] flex items-center"><Percent className="w-3 h-3 mr-1"/> Tipo Descuento</span>
-                      <div className="relative">
-                        <select data-actv-field aria-label="Tipo de descuento"
-                          className="bg-transparent text-[10px] uppercase font-black text-[var(--actv-neutral)] tracking-wider text-right cursor-pointer pr-4 appearance-none"
-                          value={formCotizacion.tipo_descuento}
-                          onChange={e => setFormCotizacion({...formCotizacion, tipo_descuento: e.target.value})}
-                        >
-                          <option value="Fijo">Total ($)</option>
-                          <option value="Porcentaje">Porcentaje (%)</option>
-                          <option value="Por Atleta">Por Atleta ($)</option>
-                        </select>
-                        <ChevronDown className="absolute right-0 top-1/2 -translate-y-1/2 h-3 w-3 text-slate-500 pointer-events-none" />
-                      </div>
-                    </div>
-                    <div className="flex justify-between items-center text-[var(--actv-neutral)]">
-                      <span className="text-xs font-medium">Monto / Valor:</span>
-                      <input data-actv-field type="number" step="0.01" className="w-24 bg-[var(--actv-control-paper)] rounded-lg p-1.5 text-right text-sm font-black text-[var(--actv-ink)] focus:border-slate-500" aria-label="Descuento" value={formCotizacion.descuento || ''} onChange={e => setFormCotizacion({...formCotizacion, descuento: parseFloat(String(e.target.value)) || 0})} placeholder="0.00" />
-                    </div>
-                    {montoDescuentoCalculado > 0 && (
-                      <div className="text-right text-[10px] text-red-400 font-bold pt-1 border-t border-slate-900">- ${montoDescuentoCalculado.toLocaleString('es-MX')} Aplicados</div>
-                    )}
-                    </div>
-                  </details>
-
-                  <div className="flex justify-between text-[var(--actv-neutral)] text-sm"><span>I.V.A. (16%)</span><span className="font-bold text-[var(--actv-ink)]">${iva.toLocaleString('es-MX')}</span></div>
-                </div>
-              </div>
-              <div className="border-t border-[var(--actv-rule)] pt-6 mt-8 relative z-10">
-                {previewError && <p className="text-sm text-red-700 mb-3" role="status">{previewError}</p>}
-                <div className="flex justify-between items-end mb-6"><span className="text-xs font-black text-[var(--actv-neutral)] uppercase tracking-wider">Total Neto</span><span className="text-3xl font-black text-[var(--actv-focus)] tracking-tighter">${total.toLocaleString('es-MX')}</span></div>
-                <button data-actv-command="primary" type="submit" form="formCot" disabled={guardando || !formCotizacion.cliente_id || serviciosSeleccionados.length === 0 || !preview} className="w-full">
-                  {guardando ? 'Guardando...' : 'Guardar cotización'}
-                </button>
-              </div>
-            </div>
           </div>
         </OperationsDialog>,
         document.body

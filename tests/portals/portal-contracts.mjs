@@ -64,7 +64,7 @@ try {
   assertions += 2;
 
   const day = (await db.query("select ((now() at time zone 'America/Matamoros')::date+1)::text as day")).rows[0].day;
-  const raceInput = [randomUUID(), { name: 'Synthetic portal race', date: day, slug: 'portal-' + suffix,
+  const raceInput = [randomUUID(), { organizer_id: organizer.organizer_id, name: 'Synthetic portal race', date: day, slug: 'portal-' + suffix,
     price: 500, package_name: 'Individual', capacity: 10, distance: '5K', description: '',
     live_mode: false, online_enabled: false, folio_start: 1 }];
   const race = await rpc('actv_operations_save_event', raceInput, owner);

@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function MiActvPage({ searchParams }: { searchParams: Promise<{ pedidos?: string | string[] }> }) {
-  const { pedidos } = await searchParams;
-  return <RunnerSpace liveMode={process.env.ACTV_PUBLIC_RACE_MODE === 'live'} recoverOrders={pedidos === '1'} />;
+export default async function MiActvPage({ searchParams }: { searchParams: Promise<{ pedidos?: string | string[]; asistencia?: string | string[] }> }) {
+  const { pedidos, asistencia } = await searchParams;
+  return <RunnerSpace liveMode={process.env.ACTV_PUBLIC_RACE_MODE === 'live'} recoverOrders={pedidos === '1'} supportRecovery={asistencia === '1'} />;
 }

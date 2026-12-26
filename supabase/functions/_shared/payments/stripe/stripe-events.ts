@@ -143,15 +143,6 @@ export async function applyEvent(stripe: Stripe, record: StoredEvent) {
   }
 }
 
-export async function completeEvent(stripe: Stripe, record: StoredEvent) {
-  await applyEvent(stripe, record);
-  await rpc('actv_finish_stripe_event', {
-    p_account_id: record.account_id,
-    p_live_mode: record.live_mode,
-    p_event_id: record.event_id,
-  });
-}
-
 export async function syncPendingOrder(
   stripe: Stripe,
   order: Pick<
@@ -190,13 +181,4 @@ export async function syncPendingOrder(
       }
     }
   }
-}
-
-export function noteFailedEvent(record: StoredEvent, failureCode: string) {
-  return rpc('actv_checked_stripe_event', {
-    p_account_id: record.account_id,
-    p_live_mode: record.live_mode,
-    p_event_id: record.event_id,
-    p_failure_code: failureCode,
-  });
 }

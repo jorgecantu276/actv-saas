@@ -41,7 +41,9 @@ function api(socketPath, method, path, body, accepted = [200, 201, 204, 304]) {
 
 function assertOwned(container, projectId, contextDirectory, networkName) {
   assert.equal(container.Config.Labels['com.supabase.cli.project'], projectId);
-  assert.equal(container.Config.Labels['com.docker.compose.project'], projectId);
+  // Supabase CLI 3.7 uses a prefixed Compose project label. Both labels
+  // remain bound to this disposable project, workdir and owned network.
+  assert([projectId, 'supabase_' + projectId].includes(container.Config.Labels['com.docker.compose.project']));
   assert.equal(resolve(container.Config.Labels['com.supabase.cli.workdir']), resolve(contextDirectory));
   assert(container.NetworkSettings.Networks[networkName]);
   assert.equal(Object.keys(container.NetworkSettings.Networks).length, 1);

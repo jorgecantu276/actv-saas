@@ -80,7 +80,9 @@ try {
   check.postgresImage = sync('docker', ['inspect', '--format', '{{.Image}}', containerId]);
   let ready = false;
   for (let attempt = 0; attempt < 30; attempt++) {
-    try { sync('docker', ['exec', containerId, 'pg_isready', '-U', 'postgres', '-d', 'actv_payment_staging']); ready = true; break; }
+    // The image starts a temporary Unix-socket server during initialization.
+    // Wait for the final TCP listener used by the mapped test connection.
+    try { sync('docker', ['exec', containerId, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres', '-d', 'actv_payment_staging']); ready = true; break; }
     catch { await new Promise(done => setTimeout(done, 1000)); }
   }
   if (!ready) throw Error('New disposable PostgreSQL did not become ready');

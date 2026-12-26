@@ -17,6 +17,7 @@ import { verifyOrganizerWorkspaceBrowser, verifyOrganizerDraftRecovery } from '.
 import { verifyRouteProgress } from '../staging/navigation-browser.mjs';
 import { verifyBrowserAccessibility } from '../staging/browser-accessibility.mjs';
 import { verifyDiscoveryBrowser } from '../staging/public-discovery-browser.mjs';
+import { verifyFinanceWorkspaceBrowser } from '../staging/finance-workspace-browser.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const delay = milliseconds => new Promise(done => setTimeout(done, milliseconds));
@@ -38,7 +39,9 @@ async function stopOwnedServer(server) {
 export async function verifyOperationsBrowser(context) {
   const { db, apiUrl, anonKey, serviceKey } = context;
   assert.equal(new URL(apiUrl).hostname, '127.0.0.1');
-  assert.equal(JSON.parse(readFileSync(join(root, 'node_modules/playwright/package.json'), 'utf8')).version, '1.65.1');
+  const pinnedBrowserVersion = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).devDependencies.playwright;
+  assert.match(pinnedBrowserVersion, /^\d+\.\d+\.\d+$/, 'Pin the exact Playwright version');
+  assert.equal(JSON.parse(readFileSync(join(root, 'node_modules/playwright/package.json'), 'utf8')).version, pinnedBrowserVersion);
   assert(!readdirSync(root).some(name => name.startsWith('.env')), 'Browser staging refuses inherited dotenv files');
   const buildFile = join(root, '.next/BUILD_ID');
   const productionBuild = existsSync(buildFile) ? readFileSync(buildFile, 'utf8') : null;
@@ -328,8 +331,108 @@ export async function verifyOperationsBrowser(context) {
         check(await trigger.evaluate(element => element === document.activeElement), `Escape must return focus to menu trigger at ${width}px`);
       }
     }
-    mark('manager registration correction');
     await managerPage.setViewportSize({ width: 1440, height: 1080 });
+    mark('staff station deep link requires a race and retains the requested station');
+    await managerPage.goto(appOrigin + '/pdv/reportes', { waitUntil: 'domcontentloaded', timeout: 90000 });
+    await managerPage.getByRole('heading', { name: 'Selecciona una carrera para Reportes', exact: true }).waitFor();
+    await managerPage.getByLabel('Buscar carrera', { exact: true }).fill(raceName);
+    const requestedRace = managerPage.locator('[data-console-race-list] > li').filter({ hasText: raceName });
+    await requestedRace.getByRole('button', { name: 'Reportes', exact: true }).click();
+    await managerPage.getByRole('region', { name: 'Reporte de inscripciones' }).waitFor();
+    equal(new URL(managerPage.url()).pathname, '/pdv/reportes');
+    equal(new URL(managerPage.url()).searchParams.get('evento'), race);
+    mark('same race settings and logistics retain unsaved fields across stations');
+    const openSettings = async () => {
+      const settings = managerPage.getByRole('button', { name: 'Configuración', exact: true });
+      if (!await settings.isVisible()) await managerPage.locator('summary').filter({ hasText: 'Administrar carrera' }).click();
+      await settings.click();
+      await managerPage.getByRole('form', { name: 'Datos y ajustes de la carrera' }).waitFor();
+    };
+    await openSettings();
+    const settingsForm = managerPage.getByRole('form', { name: 'Datos y ajustes de la carrera' });
+    const nameField = settingsForm.getByLabel('Nombre', { exact: true });
+    const venueField = managerPage.getByRole('region', { name: 'Datos de salida y entrega de kits', exact: true }).getByLabel('Lugar de salida', { exact: true });
+    const originalName = await nameField.inputValue(), originalVenue = await venueField.inputValue();
+    await nameField.fill('Synthetic unsaved race configuration');
+    await venueField.fill('Synthetic unsaved logistics');
+    // Fail only the owned authority read. Retrying must use the real signed-in
+    // operator and assignment, without saving or restoring from browser storage.
+    async function interruptAccess(page, rpcName, navigate, denied = false, keyboardRetry = false) {
+      const endpoint = new URL('/rest/v1/rpc/' + rpcName, apiUrl).href;
+      const fail = route => route.request().method() === 'OPTIONS' ? route.continue() : route.fulfill({
+        status: denied ? 403 : 503,
+        headers: { 'access-control-allow-origin': appOrigin },
+        json: { code: denied ? '42501' : 'synthetic_unavailable', message: 'Synthetic authority check' },
+      });
+      await page.route(endpoint, fail);
+      try {
+        await navigate();
+        const alert = page.getByRole('alert').filter({ hasText: denied ? 'Tu cuenta no tiene acceso a esta carrera' :
+          rpcName === 'actv_operations_context' ? 'No fue posible verificar tu acceso' : 'No fue posible consultar esta carrera' });
+        await alert.waitFor();
+        equal(await page.getByRole('form', { name: 'Datos y ajustes de la carrera' }).count(), 0);
+        equal(await page.getByRole('region', { name: 'Punto de venta' }).count(), 0);
+        equal(await page.getByLabel(/Nombre\(s\)/).filter({ visible: true }).count(), 0);
+        if (!denied) {
+          equal(await page.getByRole('navigation', { name: 'Secciones de esta carrera' }).count(), 0);
+          equal(await page.locator('dialog[open]').count(), 0, 'No protected native modal may retain top-layer access');
+          const retry = alert.getByRole('button', { name: 'Volver a consultar' });
+          await retry.click({ trial: true });
+          check(await retry.evaluate(node => node === document.activeElement && node === document.elementFromPoint(
+            node.getBoundingClientRect().x + node.offsetWidth / 2, node.getBoundingClientRect().y + node.offsetHeight / 2
+          )), 'Authority retry must receive keyboard focus and pointer hits');
+        }
+      } finally {
+        await page.unroute(endpoint, fail);
+      }
+      if (keyboardRetry) await page.keyboard.press('Enter');
+      else await page.getByRole('alert').getByRole('button', { name: 'Volver a consultar', exact: true }).click();
+      await page.getByRole('navigation', { name: 'Secciones de esta carrera' }).waitFor();
+    }
+    mark('staff transient context and race verification retain guarded settings');
+    const goToRoster = () => managerPage.getByRole('button', { name: 'Folios y asistencia', exact: true }).click();
+    for (const rpcName of ['actv_operations_context', 'actv_operations_event']) {
+      await interruptAccess(managerPage, rpcName, goToRoster);
+      await managerPage.getByRole('searchbox', { name: 'Folio o participante' }).waitFor();
+      await openSettings();
+      equal(await nameField.inputValue(), 'Synthetic unsaved race configuration');
+      equal(await venueField.inputValue(), 'Synthetic unsaved logistics');
+    }
+    const masthead = await managerPage.locator('[data-actv-masthead]').elementHandle();
+    const rosterLink = managerPage.getByRole('button', { name: 'Folios y asistencia', exact: true });
+    equal((await rosterLink.locator('[data-console-desktop-label]').textContent()).trim(),'Folios y asistencia');
+    equal((await rosterLink.locator('[data-console-mobile-label]').textContent()).trim(),'Folios');
+    equal((await managerPage.locator('[data-console-race-switch] small').textContent()).trim(),'Cambiar carrera ·');
+    await rosterLink.press('Enter');
+    await managerPage.getByRole('searchbox', { name: 'Folio o participante' }).waitFor();
+    await managerPage.waitForFunction(() => document.activeElement?.matches('#contenido-operaciones h1') &&
+      document.activeElement.getBoundingClientRect().bottom>0 && document.activeElement.getBoundingClientRect().top<innerHeight);
+    equal(await managerPage.getByRole('navigation',{name:'Secciones de esta carrera'}).locator('button[aria-current=page]').count(),1);
+    await settingsForm.waitFor({ state: 'hidden' });
+    await openSettings();
+    equal(await nameField.inputValue(), 'Synthetic unsaved race configuration');
+    equal(await venueField.inputValue(), 'Synthetic unsaved logistics');
+    check(await masthead.evaluate(element => element === document.querySelector('[data-actv-masthead]')), 'Staff masthead remains in the same document across stations');
+    await managerPage.getByRole('button', { name: 'Cambiar carrera · ' + raceName, exact: true }).click();
+    const draftSwitch = managerPage.getByRole('dialog', { name: 'Cambiar carrera', exact: true });
+    await draftSwitch.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    equal(await nameField.inputValue(), 'Synthetic unsaved race configuration');
+    await managerPage.locator('summary').filter({ hasText: 'Portales' }).click();
+    await managerPage.getByRole('link', { name: 'Inicio', exact: true }).click();
+    await managerPage.getByRole('dialog', { name: 'Salir de Operaciones', exact: true }).getByRole('button', { name: 'Cancelar', exact: true }).click();
+    equal(new URL(managerPage.url()).pathname, '/pdv/ajustes');
+    mark('explicit race denial discards unsaved settings before reauthorization');
+    await interruptAccess(managerPage, 'actv_operations_event', goToRoster, true);
+    await openSettings();
+    equal(await nameField.inputValue(), originalName);
+    equal(await venueField.inputValue(), originalVenue);
+    await nameField.fill(originalName);
+    await venueField.fill(originalVenue);
+    await managerPage.getByRole('button', { name: 'Folios y asistencia', exact: true }).click();
+    await managerPage.getByRole('searchbox', { name: 'Folio o participante' }).fill(registration.folio_asignado);
+    await managerPage.getByRole('list', { name: 'Inscripciones encontradas' }).getByRole('listitem').filter({ hasText: 'Browser Original Participant' }).waitFor();
+    equal((await db.query('select nombre_carrera from public.eventos where id=$1',[race])).rows[0].nombre_carrera, originalName);
+    mark('manager registration correction');
     await managerPage.getByRole('list', { name: 'Inscripciones encontradas' }).getByRole('listitem').filter({ hasText: 'Browser Original Participant' }).getByRole('button').click();
     await managerPage.getByRole('region', { name: 'Inscripción seleccionada', exact: true }).getByRole('button', { name: 'Detalle', exact: true }).click();
     const detail = managerPage.getByRole('region', { name: 'Datos e historial de inscripción', exact: true });
@@ -360,6 +463,16 @@ export async function verifyOperationsBrowser(context) {
     mkdirSync(join(root, '.verification'), { recursive: true });
     await managerPage.screenshot({ path: join(root, '.verification/operations-desktop.png'), fullPage: true });
     mark('cash custody incident review and stale data guard');
+    const retainedAthlete = randomUUID();
+    await db.query(`insert into public.atletas(id,nombre,apellido,telefono,telefono_emergencia,talla_playera)
+      values($1,'Synthetic retained cash','Participant','8685550100','8685550101','M')`, [retainedAthlete]);
+    const retainedOrder = await rpc(cashier.client,'actv_create_staff_order',{p_event_id:race,p_request_id:randomUUID(),
+      p_channel:'cash',p_items:[{athlete_id:retainedAthlete,package:1}],p_relay:false});
+    await rpc(cashier.client,'actv_prepare_cash_tender',{p_order_id:retainedOrder.order_id,p_shift_id:shift.id,p_received:55000});
+    const preparedIncident = (await rpc(manager.client,'actv_cash_incident_desk',{})).orders.find(row => row.order_id === retainedOrder.order_id);
+    check(Boolean(preparedIncident?.custody_revision),'Prepared cash has a custody revision');
+    await rpc(manager.client,'actv_resolve_cash_tender_checked',{p_order_id:retainedOrder.order_id,p_resolution:'retained',p_expected_revision:preparedIncident.custody_revision,
+      p_amount:50000,p_reason:'Synthetic physical count after change'});
     await managerPage.getByRole('button', { name: 'Caja y recuperación', exact: true }).click();
     const cashDesk = managerPage.locator('details').filter({ has: managerPage.getByText('Incidencias de efectivo y cierre de emergencia', { exact: true }) });
     await cashDesk.locator('summary').click();
@@ -367,6 +480,18 @@ export async function verifyOperationsBrowser(context) {
     const shiftRow = cashDesk.getByRole('region', { name: 'Turnos abiertos', exact: true }).getByRole('listitem').filter({ hasText: shift.id });
     const closeByManager = shiftRow.getByRole('button', { name: 'Cierre por administración', exact: true });
     await closeByManager.waitFor();
+    const retainedRow = cashDesk.getByRole('region', { name: 'Recepciones pendientes', exact: true }).getByRole('listitem').filter({ hasText: retainedOrder.order_id });
+    await retainedRow.getByRole('button',{name:'Revisar recepción',exact:true}).click();
+    const retainedDialog = managerPage.getByRole('dialog',{name:'Resolver recepción',exact:true});
+    check(await retainedDialog.getByText('Pendiente por devolver',{exact:true}).isVisible(),'Manager sees remaining physical cash');
+    await retainedDialog.getByRole('combobox',{name:'Resultado confirmado físicamente',exact:true}).selectOption('returned');
+    equal(await retainedDialog.getByLabel('Importe físico devuelto o retenido (MXN)').inputValue(),'500.00');
+    await retainedDialog.getByLabel('Motivo y evidencia física').fill('Synthetic physical return');
+    await retainedDialog.getByRole('checkbox',{name:'Confirmo que verifiqué el resultado físico y que no se repetirá una entrega o cobro.',exact:true}).check();
+    await retainedDialog.getByRole('button',{name:'Registrar resolución',exact:true}).click();
+    await retainedDialog.waitFor({state:'hidden'});
+    await retainedRow.waitFor({state:'hidden'});
+    equal((await db.query("select state from actv_payments.cash_tender_intents where order_id=$1",[retainedOrder.order_id])).rows[0].state,'returned');
     await managerPage.setViewportSize({ width: 390, height: 844 });
     await closeByManager.click();
     const cashDialog = managerPage.getByRole('dialog', { name: 'Cierre auditado del turno', exact: true });
@@ -518,12 +643,26 @@ export async function verifyOperationsBrowser(context) {
     await cashierStation.getByRole('list', { name: 'Resultados de participantes' }).waitFor();
     await chooseStaffStation('Alta de atleta');
     await intake.fill('Synthetic draft');
-    await chooseStaffStation('Caja y recuperación');
+    mark('cashier and intake drafts survive a transient authority failure');
+    await interruptAccess(staffPage, 'actv_operations_context', () => chooseStaffStation('Caja y recuperación'));
     equal(await cashierSearch.inputValue(), 'Browser later profile');
     await chooseStaffStation('Alta de atleta');
     equal(await intake.inputValue(), 'Synthetic draft');
     await chooseStaffStation('Caja y recuperación');
     await cashierSearch.fill('');
+    mark('native quick-entry dialog releases the retry surface during same-race session revalidation');
+    const recheckSession = () => staffPage.evaluate(() => { window.dispatchEvent(new Event('visibilitychange')); });
+    await staffPage.bringToFront();
+    const quickEntry = cashierStation.getByRole('button', { name: 'Nuevo atleta', exact: true });
+    const quickDialog = staffPage.getByRole('dialog', { name: 'Registro rápido de atleta', exact: true });
+    const quickName = quickDialog.getByLabel('Nombre', { exact: true });
+    await quickEntry.click();
+    await quickName.fill('Synthetic retained entry');
+    await interruptAccess(staffPage, 'actv_operations_context', recheckSession, false, true);
+    await quickDialog.waitFor({ state: 'hidden' });
+    await quickEntry.click();
+    equal(await quickName.inputValue(), 'Synthetic retained entry');
+    await quickDialog.getByRole('button', { name: 'Cerrar registro rápido' }).click();
     const terminal = cashierStation.getByRole('radio', { name: 'Tarjeta · terminal', exact: true });
     await terminal.press('Space');
     check(await terminal.isChecked(), 'Keyboard selection must enable terminal payment method');
@@ -535,8 +674,15 @@ export async function verifyOperationsBrowser(context) {
     await activeCheckout.getByRole('button', { name: 'Ver recibo', exact: true }).click();
     const recoveredReceipt = staffPage.getByRole('dialog', { name: 'Recibo de inscripción', exact: true });
     check((await recoveredReceipt.innerText()).includes(registration.folio_asignado));
-    await recoveredReceipt.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    mark('receipt portal releases the pointer and hides protected receipt data on failed race refresh');
+    await interruptAccess(staffPage, 'actv_operations_event', recheckSession);
+    await recoveredReceipt.waitFor({ state: 'hidden' });
     equal((await db.query('select count(*)::integer as n from actv_payments.captures where order_id=$1', [order.order_id])).rows[0].n, 1);
+    mark('assigned cashier needs an explicit kit grant in the current session');
+    const grant = { p_user: cashier.id, p_event: race, p_allowed: true };
+    const kitAccess = async () => (await rpc(cashier.client,'actv_operations_roster',{ p_event_id: race })).can_issue_kit;
+    equal(await kitAccess(), false);
+    equal(await rpc(manager.client,'actv_set_kit_access',grant), true);
     await chooseStaffStation('Entrega de kits');
     await staffPage.getByRole('searchbox', { name: 'Folio, nombre o teléfono para entrega de kit' }).fill(registration.folio_asignado);
     const deliverKit = staffPage.getByRole('button', { name: 'Entregar Kit', exact: true });
@@ -551,7 +697,9 @@ export async function verifyOperationsBrowser(context) {
     await (await chooser).setFiles([]);
     await photo.press('Escape');
     await kitDialog.waitFor({ state: 'hidden' });
-    await staffPage.getByRole('button', { name: 'Inscripciones y asistencia', exact: true }).click();
+    equal(await rpc(manager.client,'actv_set_kit_access',{ ...grant,p_allowed:false }), false);
+    equal(await kitAccess(), false);
+    await staffPage.getByRole('button', { name: 'Folios y asistencia', exact: true }).click();
     await staffPage.getByRole('searchbox', { name: 'Folio o participante' }).fill(registration.folio_asignado);
     await staffPage.getByRole('list', { name: 'Inscripciones encontradas' }).getByRole('listitem').filter({ hasText: 'Browser Corrected Participant' }).waitFor();
     await staffPage.screenshot({ path: join(root, '.verification/operations-tablet.png'), fullPage: true });
@@ -574,7 +722,7 @@ export async function verifyOperationsBrowser(context) {
     await report.getByRole('table', { name: 'Resultados del reporte de inscripciones' }).waitFor();
     await report.getByRole('button', { name: 'Browser Corrected Participant', exact: true }).waitFor();
     equal(await report.getByRole('button', { name: 'Exportar CSV', exact: true }).count(), 0);
-    await staffPage.getByRole('button', { name: 'Inscripciones y asistencia', exact: true }).click();
+    await staffPage.getByRole('button', { name: 'Folios y asistencia', exact: true }).click();
     await staffPage.getByRole('searchbox', { name: 'Folio o participante' }).waitFor();
     mark('assigned cashier directory search only');
     for (const [view, field] of [['atletas','Buscar atleta en el padrón'],['clubes','Buscar club o responsable']]) {
@@ -606,9 +754,11 @@ export async function verifyOperationsBrowser(context) {
     const downloadedKit = await kitDownload;
     try {
       const csv = readFileSync(await downloadedKit.path(), 'utf8');
-      check(downloadedKit.suggestedFilename().startsWith('Kits_Pendientes_ACTV_'));
-      check(csv.includes('"Acceso"') && csv.includes('"Fecha de consulta UTC"') && csv.includes(registration.folio_asignado) && csv.includes('"Vigente"'));
-      check(!csv.includes('"Teléfono"') && !csv.includes('"Evidencia privada"'));
+      check(downloadedKit.suggestedFilename().startsWith('Kits_Pendientes_ACTV_'), 'Kit download has the pending-list filename');
+      check(csv.includes('"Entrega autorizada"') && csv.includes('"Fecha de consulta UTC"'), 'Kit export declares custody authorization and snapshot time');
+      const paidKitRow = csv.split('\n').find(row => row.startsWith('"' + registration.folio_asignado + '",'));
+      check(paidKitRow?.includes('"Autorizada"'), 'Paid folio remains authorized for pending kit pickup');
+      check(!csv.includes('"Teléfono"') && !csv.includes('"Evidencia privada"'), 'Kit export omits private contact and evidence');
     } finally { await downloadedKit.delete(); }
     mark('manager bulk directory permissions');
     await managerPage.goto(appOrigin + '/pdv/atletas');
@@ -639,6 +789,56 @@ export async function verifyOperationsBrowser(context) {
     await queryPrior.waitFor();
     check((await managerPage.evaluate(key=>sessionStorage.getItem(key),serviceAttemptKey))?.includes(unknownServiceId), 'Unknown creation keeps its original retry identity');
     await managerPage.evaluate(key=>sessionStorage.removeItem(key), serviceAttemptKey);
+    mark('manager financial workspace navigation');
+    const financePage = await managerPage.context().newPage();
+    let financeWorkspace;
+    try {
+      // The owned integration stack intentionally excludes Edge Runtime. Bridge
+      // the three read-only finance calls to their real local database RPCs,
+      // verifying the browser's actual Auth identity before each call.
+      const financeRequests = new Set();
+      let failInitialFinanceRead = true;
+      await financePage.route(apiUrl + '/functions/v1/actv-admin-payments', async route => {
+        const request = route.request();
+        const headers = { 'access-control-allow-origin': appOrigin, 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, OPTIONS' };
+        if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+        try {
+          assert.equal(request.method(), 'POST');
+          const authorization = request.headers().authorization;
+          assert(authorization?.startsWith('Bearer '));
+          const identity = await admin.auth.getUser(authorization.slice(7));
+          assert.equal(identity.data.user?.id, manager.id);
+          const input = request.postDataJSON();
+          const base = { p_operator: manager.id, p_live_mode: false, p_offset: input.offset ?? 0 };
+          let result;
+          if (input.action === 'find') {
+            assert.equal(input.eventId, race);
+            if (failInitialFinanceRead) {
+              failInitialFinanceRead = false;
+              return route.fulfill({ status: 503, headers, json: {code: 'synthetic_initial_unavailable'} });
+            }
+            result = await rpc(admin, 'actv_find_admin_payment', { ...base, p_reference: null, p_order: null, p_event: race, p_state: input.state || null });
+          } else if (input.action === 'outflows') {
+            result = await rpc(admin, 'actv_list_admin_outflows', { ...base, p_from: input.from, p_to: input.to });
+          } else if (input.action === 'list') {
+            result = await rpc(admin, 'actv_list_admin_payments', { ...base, p_from: input.from, p_to: input.to, p_channel: input.channel || null, p_state: input.state || null, p_search: input.search || '' });
+          } else throw new Error('Unexpected finance browser action');
+          financeRequests.add(input.action);
+          return route.fulfill({ status: 200, headers, json: { ...result, liveMode: false } });
+        } catch {
+          return route.fulfill({ status: 400, headers, json: { code: 'synthetic_finance_contract' } });
+        }
+      });
+      financePage.setDefaultTimeout(20000);
+      await financePage.goto(appOrigin + '/pdv/finanzas?evento=' + encodeURIComponent(race) + '&volver=reportes#incidencias', { waitUntil: 'domcontentloaded' });
+      await financePage.getByRole('alert').first().waitFor();
+      await financePage.getByRole('button', { name: 'Volver a consultar incidencias', exact: true }).click();
+      await financePage.getByRole('button', { name: 'Actualizar', exact: true }).waitFor();
+      financeWorkspace = await verifyFinanceWorkspaceBrowser({ page: financePage, appOrigin, race });
+      financeWorkspace.initialFailureRecovery = true;
+      check(financeRequests.has('find') && financeRequests.has('outflows'), 'Finance workspace used the authorized local database contracts');
+      financeWorkspace.readOnlyEdgeBridge = true;
+    } finally { await financePage.close(); }
     mark('organizer participant-data access boundaries');
     const organizerPage = await open(organizer, { width: 1280, height: 900 }, 'Browser Corrected Participant');
     equal(await organizerPage.locator('[data-console-identity] strong').textContent(), 'Organizador');
@@ -679,7 +879,7 @@ export async function verifyOperationsBrowser(context) {
     restoreNextEnv();
     if (productionBuild !== null) equal(readFileSync(buildFile, 'utf8'), productionBuild);
     equal(readFileSync(join(root, 'tsconfig.json'), 'utf8'), rootTypeScriptConfig);
-    return { assertions, linking, checkoutReconnect, authRecovery, organizerDraftRecovery, routeProgress, publicDiscovery, browserVersion, browserAccessibility, actualBrowserAuthAndPostgrest: true, isolatedTemporaryBrowserContexts: true, publicRoutesWarmedAnonymously: true,
+    return { assertions, linking, checkoutReconnect, authRecovery, organizerDraftRecovery, financeWorkspace, routeProgress, publicDiscovery, browserVersion, browserAccessibility, actualBrowserAuthAndPostgrest: true, isolatedTemporaryBrowserContexts: true, publicRoutesWarmedAnonymously: true,
       managerCorrectionAndReceipt: true, staffAndOrganizerBoundaries: true, activeRevocation: true,
       externalRequests: blockedExternal, externalProviderRequests, fontMode: 'synthetic_local_system_fallback',
       screenshots: ['operations-desktop.png', 'operations-tablet.png'].map(path => ({ path,

@@ -66,7 +66,7 @@ export async function verifyLinkingBrowser({ managerPage, browser, appOrigin, ap
     // The supported password entry lives on the organizer account screen;
     // signing in there does not confer organizer membership or staff access.
     await page.goto(appOrigin + '/organizadores', { waitUntil: 'domcontentloaded', timeout: 90000 });
-    await page.getByRole('heading', { name: 'Entra a tu panel', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Panel de organizadores', exact: true }).waitFor();
     await page.getByRole('button', { name: 'Entrar con contraseña', exact: true }).click();
     await page.getByLabel('Correo electrónico', { exact: true }).fill(recipient.email);
     await page.getByLabel('Contraseña', { exact: true }).fill(recipient.password);
@@ -87,9 +87,88 @@ export async function verifyLinkingBrowser({ managerPage, browser, appOrigin, ap
       const scheduleRequested = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname === '/rest/v1/rpc/actv_public_race_schedule', { timeout: 15000 });
       await page.goto(new URL('/mi-actv', appOrigin).href, { waitUntil: 'domcontentloaded', timeout: 90000 });
       await scheduleRequested;
+      await page.getByRole('tab', { name: 'Próximos folios', exact: true }).click();
       await page.getByRole('heading', { name: 'Mis próximos folios', exact: true }).waitFor();
       await page.getByText('No tienes inscripciones próximas vinculadas.', { exact: true }).waitFor();
     } finally { releaseSchedule.resolve(); await page.unroute(schedule, delayedSchedule); }
+    mark('dedicated runner tab panels');
+    const tabs = page.getByRole('tablist', { name: 'Secciones de Mi ACTV', exact: true });
+    const profileHeader = await page.locator('#perfil').elementHandle();
+    const destinations = [
+      ['Mi actividad', 'actividad', 'Mi historial deportivo'],
+      ['Comunidad', 'comunidad', 'Comunidad'],
+      ['Mis marcas', 'marcas', 'Mis mejores marcas'],
+      ['Próximos folios', 'inscripciones', 'Mis próximos folios'],
+      ['Pedidos en línea', 'pedidos', 'Mis pedidos en línea'],
+      ['Invitaciones', 'invitaciones', 'Invitaciones y folios de acompañantes'],
+      ['Pasaporte', 'pasaporte', 'Mi pasaporte de carreras'],
+      ['Historial', 'folios-anteriores', 'Otras inscripciones'],
+    ];
+    async function expectPanel(label, hash, heading) {
+      const selected = tabs.getByRole('tab', { name: label, exact: true });
+      const panel = page.getByRole('tabpanel', { name: label, exact: true });
+      await panel.getByRole('heading', { name: heading, exact: true }).waitFor();
+      check(await selected.getAttribute('aria-selected') === 'true');
+      check(await page.getByRole('tabpanel').count() === 1);
+      check(new URL(page.url()).hash === '#' + hash);
+      check(await profileHeader.evaluate(element => element === document.getElementById('perfil')));
+    }
+    for (const destination of destinations) {
+      await tabs.getByRole('tab', { name: destination[0], exact: true }).click();
+      await expectPanel(...destination);
+    }
+    await page.goBack();
+    await expectPanel(...destinations[6]);
+    await page.goForward();
+    await expectPanel(...destinations[7]);
+    await tabs.getByRole('tab', { name: 'Historial', exact: true }).press('Home');
+    await expectPanel(...destinations[0]);
+    await tabs.getByRole('tab', { name: 'Mi actividad', exact: true }).press('ArrowRight');
+    await expectPanel(...destinations[1]);
+    const desktopViewport = page.viewportSize();
+    await page.setViewportSize({ width: 320, height: 720 });
+    await tabs.getByRole('tab',{selected:true}).press('End');
+    await expectPanel(...destinations[7]);
+    check(await page.evaluate(()=>document.activeElement?.getAttribute('role')==='tab' &&
+      document.activeElement.getBoundingClientRect().right<=window.innerWidth && document.activeElement.getBoundingClientRect().left>=0));
+    await tabs.getByRole('tab',{selected:true}).press('Home');
+    await expectPanel(...destinations[0]);
+    await tabs.getByRole('tab', { name: 'Pasaporte', exact: true }).click();
+    await expectPanel(...destinations[6]);
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    if (desktopViewport) await page.setViewportSize(desktopViewport);
+    await tabs.getByRole('tab', { name: 'Próximos folios', exact: true }).click();
+    const dashboardEndpoint = '**/rest/v1/rpc/actv_runner_dashboard';
+    const unavailableDashboard = route => route.fulfill({status:503, contentType:'application/json',headers:{'access-control-allow-origin':appOrigin},json:{message:'Synthetic dashboard failure'}});
+    await page.route(dashboardEndpoint, unavailableDashboard);
+    await page.getByRole('button', { name: 'Actualizar mis folios', exact: true }).click();
+    const stale = page.getByText('Mostramos tus datos de la última consulta. No se pudieron actualizar.', { exact: true });
+    await stale.waitFor();
+    await tabs.getByRole('tab', { name: 'Pasaporte', exact: true }).click();
+    await stale.waitFor();
+    await tabs.getByRole('tab', { name: 'Mi actividad', exact: true }).click();
+    await stale.waitFor();
+    await page.unroute(dashboardEndpoint, unavailableDashboard);
+    await page.getByRole('button', { name: 'Volver a intentar', exact: true }).click();
+    await stale.waitFor({state:'hidden'});
+    await page.getByText('Actualizando tus inscripciones y asistencias…', {exact:true}).waitFor({state:'hidden'});
+    await tabs.getByRole('tab', { name: 'Mis marcas', exact: true }).click();
+    const addMark = page.getByRole('button', {name:'Añadir marca',exact:true});
+    await addMark.waitFor();
+    await addMark.press('Enter');
+    await page.waitForFunction(() => document.activeElement?.id === 'best-distance');
+    await page.getByRole('button', {name:'Cancelar', exact:true}).click();
+    await page.waitForFunction(() => document.activeElement?.textContent?.includes('Añadir marca'));
+    await page.goto(appOrigin + '/mi-actv?pedidos=1#comunidad', { waitUntil: 'domcontentloaded', timeout: 90000 });
+    await page.getByRole('tabpanel', { name: 'Comunidad', exact: true }).waitFor();
+    const footerHeader = await page.locator('#perfil').elementHandle();
+    await page.getByRole('link', { name: 'Mis pedidos y folios', exact: true }).click();
+    await page.getByRole('tabpanel', { name: 'Pedidos en línea', exact: true }).waitFor();
+    check(new URL(page.url()).hash === '#pedidos');
+    check(await footerHeader.evaluate(element => element === document.getElementById('perfil')));
+    await page.goto(appOrigin + '/mi-actv?pedidos=1&asistencia=1#recuperar-pedido', { waitUntil: 'domcontentloaded', timeout: 90000 });
+    await page.getByRole('tabpanel', { name: 'Pedidos en línea', exact: true }).getByRole('heading', { name: 'Mis pedidos en línea', exact: true }).waitFor();
+    check(await page.locator('#recuperar-pedido').getAttribute('open') !== null);
     await page.goto(link, { waitUntil: 'domcontentloaded', timeout: 90000 });
     await page.route('**/rest/v1/rpc/actv_accept_participant_invitation', async route => {
       const response = await route.fetch(); assert(response.ok());
@@ -100,6 +179,7 @@ export async function verifyLinkingBrowser({ managerPage, browser, appOrigin, ap
     await page.getByRole('button', { name: 'Aceptar invitación', exact: true }).click();
     await page.getByText('Vinculado a tu historial personal', { exact: true }).waitFor();
     check(!page.url().includes('vincular')); check(!page.url().includes(new URL(link).hash.slice(10)));
+    check(new URL(page.url()).hash === '#invitaciones');
     check((await db.query('select user_id from actv_payments.runner_entries where registration_id=$1', [registration.id])).rows[0].user_id === recipient.id);
     check(external === 0);
 
@@ -188,7 +268,7 @@ export async function verifyLinkingBrowser({ managerPage, browser, appOrigin, ap
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.getByText('Vinculado a tu historial personal', { exact: true }).waitFor();
     check((await db.query('select count(*)::int n from actv_payments.runner_entries where registration_id=$1', [registration.id])).rows[0].n === 1);
-    return { assertions, privateFragmentInvitation: true, lostResponseCreateAndAcceptRecovery: true, realRecipientBrowserLogin: true, auditedAttendanceCorrection: true, staleAttendanceRevisionRecovery: true,
+    return { assertions, dedicatedRunnerPanels: true, runnerPanelHistory: true, runnerMobileTabs: true, privateFragmentInvitation: true, lostResponseCreateAndAcceptRecovery: true, realRecipientBrowserLogin: true, auditedAttendanceCorrection: true, staleAttendanceRevisionRecovery: true,
       cashParticipantRefund: true, eventCancellation: true, preservedPersonalOwnership: true };
   } finally {
     managerPage.off('framenavigated', navigation);

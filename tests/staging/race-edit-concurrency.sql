@@ -11,9 +11,9 @@ insert into actv_payments.staff(user_id,role,all_events,active) values
 insert into actv_payments.organizers(id,name) values
  ('c1820000-0000-4000-8000-000000000001','Race edit fixture'),
  ('c1820000-0000-4000-8000-000000000002','Unrelated organizer');
-insert into actv_payments.members(organizer_id,user_id) values
- ('c1820000-0000-4000-8000-000000000001','a1820000-0000-4000-8000-000000000002'),
- ('c1820000-0000-4000-8000-000000000002','a1820000-0000-4000-8000-000000000005');
+insert into actv_payments.members(organizer_id,user_id,payment_admin) values
+ ('c1820000-0000-4000-8000-000000000001','a1820000-0000-4000-8000-000000000002',true),
+ ('c1820000-0000-4000-8000-000000000002','a1820000-0000-4000-8000-000000000005',false);
 insert into public.eventos(id,nombre_carrera,fecha,organizador,distancia,precio_1,nombre_precio_1,cupo_maximo,folio_inicial)
 values ('b1820000-0000-4000-8000-000000000001','Race edit fixture',current_date+3,'Race edit fixture','5K',100,'Individual',100,1);
 insert into actv_payments.events(event_id,organizer_id,slug) values
@@ -154,7 +154,8 @@ end $$;
 select set_config('request.jwt.claim.sub','a1820000-0000-4000-8000-000000000002',true);
 do $$
 declare race constant uuid:='b1820000-0000-4000-8000-000000000002';
-  draft jsonb:=jsonb_build_object('name','Create once fixture','date',current_date+3,'distance','5K',
+  draft jsonb:=jsonb_build_object('organizer_id','c1820000-0000-4000-8000-000000000001',
+    'name','Create once fixture','date',current_date+3,'distance','5K',
     'capacity',100,'price',100,'package_name','Individual','slug','create-once-fixture',
     'live_mode',false,'online_enabled',false,'folio_start',1);
   result jsonb; revision text;
@@ -181,6 +182,101 @@ begin
   begin
     perform public.actv_create_race_draft_once('b1820000-0000-4000-8000-000000000003',draft||'{"slug":"denied-draft"}');
     raise exception 'Cashier created a race';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+
+-- The same editor belongs to A and B. Select the higher UUID deliberately.
+insert into actv_payments.members(organizer_id,user_id) values
+ ('c1820000-0000-4000-8000-000000000002','a1820000-0000-4000-8000-000000000002');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','a1820000-0000-4000-8000-000000000002',true);
+do $$
+declare
+  race uuid:='b1820000-0000-4000-8000-000000000004';
+  a uuid:='c1820000-0000-4000-8000-000000000001';
+  patch text;
+  b uuid:='c1820000-0000-4000-8000-000000000002';
+  draft jsonb:=jsonb_build_object('name','Two owners','date',current_date+3,'distance','5K',
+    'capacity',100,'price',100,'package_name','Individual','slug','explicit-owner',
+    'live_mode',false,'online_enabled',false,'folio_start',1);
+begin
+  assert jsonb_array_length(public.actv_race_owners())=2;
+  assert exists(select from jsonb_array_elements(public.actv_race_owners()) team
+    where (team->>'id')::uuid=a and team->'can_publish'='true'::jsonb);
+  assert exists(select from jsonb_array_elements(public.actv_race_owners()) team
+    where (team->>'id')::uuid=b and team->'can_publish'='false'::jsonb);
+  begin
+    perform public.actv_create_race_draft_once(race,draft);
+    raise exception 'Draft accepted an implicit owner';
+  exception when invalid_parameter_value then null; end;
+  begin
+    perform public.actv_operations_save_event(race,draft);
+    raise exception 'Implicit owner accepted';
+  exception when invalid_parameter_value then null; end;
+  assert (public.actv_create_race_draft_once(race,draft||jsonb_build_object('organizer_id',b))->>'created')::boolean;
+  -- A shared editor can open a new race without getting the account.
+  assert public.actv_organizer_event_detail(race)->>'can_publish'='false';
+  assert not (public.actv_organizer_event_detail(race) ? 'account_id');
+  assert exists(select from jsonb_array_elements(public.actv_organizer_events()->'events') x
+    where (x->>'event_id')::uuid=race and (x->>'organizer_id')::uuid=b);
+  assert public.actv_operations_event(race)->>'can_publish'='false';
+  perform public.actv_operations_save_event_guarded(race,public.actv_operations_event(race)->>'edit_revision',
+    draft||'{"distance":"10K"}');
+  foreach patch in array array['{"live_mode":true}','{"online_enabled":true}','{"price":180}','{"slug":"changed-url"}'] loop
+    begin
+      perform public.actv_operations_save_event_guarded(race,public.actv_operations_event(race)->>'edit_revision',draft||patch::jsonb);
+      raise exception 'Non-finance editor published or repriced a race';
+    exception when insufficient_privilege then null; end;
+  end loop;
+  begin
+    perform public.actv_create_race_draft_once(gen_random_uuid(),draft||jsonb_build_object('organizer_id',b,'live_mode',true,'slug','blocked-live'));
+    raise exception 'Live draft accepted';
+  exception when insufficient_privilege then null; end;
+  perform set_config('request.jwt.claim.sub','a1820000-0000-4000-8000-000000000005',true);
+  begin
+    perform public.actv_organizer_event_detail('b1820000-0000-4000-8000-000000000001');
+    raise exception 'Unrelated detail accepted';
+  exception when insufficient_privilege then null; end;
+  perform set_config('request.jwt.claim.sub','a1820000-0000-4000-8000-000000000002',true);
+  begin
+    perform public.actv_operations_save_event(race,draft||jsonb_build_object('organizer_id',a));
+    raise exception 'Legacy writer accepted unguarded edit';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.actv_create_race_draft_once(race,draft||jsonb_build_object('organizer_id',a));
+    raise exception 'Retry switched organizers';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.actv_operations_save_event_guarded(race,public.actv_operations_event(race)->>'edit_revision',draft||jsonb_build_object('organizer_id',a));
+    raise exception 'Update switched organizers';
+  exception when insufficient_privilege then null; end;
+  perform set_config('request.jwt.claim.sub','a1820000-0000-4000-8000-000000000001',true);
+  perform public.actv_operations_save_event('b1820000-0000-4000-8000-000000000005',
+    draft||jsonb_build_object('organizer_id',a,'slug','explicit-manager'));
+end $$;
+reset role;
+do $$ begin
+  begin
+    update actv_payments.events set organizer_id='c1820000-0000-4000-8000-000000000001'
+      where event_id='b1820000-0000-4000-8000-000000000004';
+    raise exception 'Direct race transfer accepted';
+  exception when check_violation then null; end;
+  assert (select organizer_id='c1820000-0000-4000-8000-000000000002' from actv_payments.events
+    where event_id='b1820000-0000-4000-8000-000000000004');
+  assert (select organizer_id='c1820000-0000-4000-8000-000000000001' from actv_payments.events
+    where event_id='b1820000-0000-4000-8000-000000000005');
+end $$;
+delete from actv_payments.members where organizer_id='c1820000-0000-4000-8000-000000000002'
+  and user_id='a1820000-0000-4000-8000-000000000002';
+set local role authenticated;
+select set_config('request.jwt.claim.sub','a1820000-0000-4000-8000-000000000002',true);
+do $$ begin
+  assert jsonb_array_length(public.actv_race_owners())=1;
+  begin
+    perform public.actv_create_race_draft_once('b1820000-0000-4000-8000-000000000004',
+      '{"organizer_id":"c1820000-0000-4000-8000-000000000002","online_enabled":false}');
+    raise exception 'Revoked membership recovered a draft';
   exception when insufficient_privilege then null; end;
 end $$;
 reset role;

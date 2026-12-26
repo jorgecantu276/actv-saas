@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import Link from '@/shared/ui/RouteLink';
 import { paymentRouteId } from '@/features/payments/actv-payment-paths';
 import { supabase } from '@/shared/supabase/client';
+import { GuestRecoveryRequest } from '../registration/guest-recovery-request';
+import { clearPendingClaim, readPendingClaim } from '../registration/pending-order-claim';
 import styles from './runner-space.module.css';
 
 type PendingOrder = {
@@ -29,7 +31,7 @@ export function PendingOrders({ liveMode, refresh, onLinked }: {
   const [offset, setOffset] = useState(0);
   const [retry, setRetry] = useState(0);
   const [error, setError] = useState(false);
-  const [privateLink, setPrivateLink] = useState('');
+  const [privateLink, setPrivateLink] = useState(() => typeof window === 'undefined' ? '' : readPendingClaim());
   const [linking, setLinking] = useState(false);
   const [feedback, setFeedback] = useState('');
 
@@ -52,6 +54,7 @@ export function PendingOrders({ liveMode, refresh, onLinked }: {
     try {
       const { error } = await supabase.rpc('actv_claim_online_order', { p_order_id: orderId, p_status_token: token });
       if (error) throw error;
+      clearPendingClaim();
       setPrivateLink('');
       setFeedback('Pedido vinculado a tu cuenta.');
       setOffset(0);
@@ -101,16 +104,17 @@ export function PendingOrders({ liveMode, refresh, onLinked }: {
       <h2 id="pending-orders-title">Mis pedidos en línea</h2>
     </div>
     <p className={styles.sectionIntro}>Consulta el estado de pago y los comprobantes de los pedidos que vinculaste a esta cuenta, incluidos los de acompañantes.</p>
-    <details className={styles.inboxDetails}>
+    <details className={styles.inboxDetails} open={privateLink !== '' || undefined}>
       <summary>Vincular un pedido</summary>
       <form onSubmit={event => { event.preventDefault(); void linkOrder(); }}>
         <label>Enlace privado original del pedido
           <input className="actv-control" type="text" required value={privateLink} onChange={event => setPrivateLink(event.target.value)} autoComplete="off" disabled={linking} placeholder="Pega el enlace completo" />
         </label>
-        <p className={styles.sectionIntro}>Si perdiste el enlace, solicita asistencia a ACTV con el comprobante de pago.</p>
+        <p className={styles.sectionIntro}>Confirma que este es tu pedido antes de vincularlo a tu cuenta. Si perdiste el enlace, puedes solicitar una revisión.</p>
         <div><button type="submit" className={styles.secondary} disabled={linking}>{linking ? 'Vinculando…' : 'Vincular pedido'}</button></div>
       </form>
     </details>
+    <GuestRecoveryRequest />
     {feedback && <p role="status" className={styles.sectionIntro}>{feedback}</p>}
     {error && <div className={styles.empty}>
       <p role="alert">No pudimos consultar tus pedidos. Vuelve a intentarlo.</p>

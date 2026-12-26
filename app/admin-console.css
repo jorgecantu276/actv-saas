@@ -121,11 +121,13 @@
 [data-actv-console] [data-console-heading] h1 { display: flex; align-items: center; gap: 10px; }
 [data-actv-console] [data-console-section-icon] { flex: 0 0 25px; color: var(--actv-ink); }
 [data-actv-console] [data-console-menu] > span { display: flex; align-items: center; gap: 9px; }
-[data-actv-console] [data-console-menu][aria-expanded="true"] > svg { transform: rotate(180deg); }
 [data-actv-console] [data-console-identity] span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-actv-console] [data-console-nav] h2 { font-size: .8rem; }
 @media(max-width:800px) {
   [data-actv-console="staff"] [data-console-sidebar], [data-actv-console="organizer"] [data-console-sidebar] { position: sticky; top: var(--console-header); z-index: 15; min-height: 0; max-height: calc(100dvh - var(--console-header)); overflow: auto; }
+  /* Release an expanded rail when the main workflow owns focus, so keyboard
+     navigation never places an active control beneath the sticky menu. */
+  :is([data-actv-console="staff"], [data-actv-console="organizer"]) [data-console-sidebar][data-mobile-open="true"]:has(+ [data-console-content]:focus-within) { position: static; }
   [data-actv-console] [data-console-sidebar][data-mobile-open="false"] { padding-block: 4px; }
   [data-actv-console] [data-console-nav] :is(a,button)[data-actv-nav-item] { min-height: 48px; }
   [data-actv-console] [data-console-menu] { min-height: 48px; font-size: 1rem; border-radius: 0; border: 0; }
@@ -141,13 +143,15 @@
   [data-actv-console] [data-console-sidebar][data-mobile-open="false"] [data-console-stations][data-console-nav] { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 2px; }
   [data-actv-console] [data-console-sidebar][data-mobile-open="false"] [data-console-stations] > [data-console-mobile-extra] { display: none; }
   [data-actv-console] [data-console-sidebar][data-mobile-open="false"] [data-console-stations] > h2 { display: block; grid-column: 1 / -1; padding: 2px 6px 4px; font-size: .76rem; line-height: 1.3; overflow-wrap: anywhere; }
+  [data-actv-console] [data-console-sidebar][data-mobile-open="false"] [data-console-stations] > h2:not(:has([data-console-race-switch])),
+  [data-actv-console] [data-console-sidebar][data-mobile-open="false"] [data-console-race-switch-name] > strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   [data-actv-console] [data-console-sidebar][data-mobile-open="false"] [data-console-stations] :is(button,a)[data-actv-nav-item] { flex-direction: column; justify-content: center; gap: 4px; min-height: 56px; padding: 6px 3px; border-radius: 0; text-align: center; font-size: .8rem; }
   [data-actv-console] [data-console-sidebar][data-mobile-open="false"] [data-console-stations] [data-console-desktop-label] { display: none; }
   [data-actv-console] [data-console-sidebar][data-mobile-open="false"] [data-console-stations] [data-console-mobile-label] { display: block; }
   [data-actv-console] [data-console-sidebar][data-mobile-open="false"] [data-console-stations] :is(button,a)[data-actv-nav-item][aria-current] { background: linear-gradient(#d6d6d8,#d6d6d8) center bottom / 100% 3px no-repeat #353535; }
   [data-actv-console] [data-console-sidebar][data-mobile-open="false"] [data-console-stations] > button[data-console-mobile-extra] { display: none; }
   [data-actv-console] [data-console-sidebar][data-mobile-open="true"] [data-console-mobile-label] { display: none; }
-  [data-actv-console] [data-console-layout]:has([data-console-stations]) [data-console-content] :is(input,button,select,textarea,summary,[id]) { scroll-margin-top: calc(var(--console-header) + 158px); }
+  [data-actv-console] [data-console-layout]:has([data-console-stations]) [data-console-content] :is(input,button,select,textarea,summary,[id]) { scroll-margin-top: calc(var(--console-header) + 13rem); }
 }
 
 [data-actv-console] [data-console-sidebar] [data-console-secondary] { margin: 0; border: 0; border-top: 1px solid #434343; border-radius: 0; padding: 4px 0 0; background: transparent; }
@@ -250,6 +254,7 @@ dialog[data-console-dialog] {
   max-height: calc(100dvh - 24px);
   max-width: calc(100% - 24px);
   overflow: auto;
+  scroll-padding-block-start: 8rem;
   overscroll-behavior: contain;
   border: 1px solid #b0b0ad;
   border-radius: 8px;
@@ -306,7 +311,7 @@ dialog[data-console-dialog] [data-console-assignment] > span > button { min-heig
 [data-actv-console] details[data-console-portals] > div a:hover { background: #f0f0ed; }
 [data-actv-console] details[data-console-portals] > div a:focus-visible { outline-color: #232323; }
 @media(max-width:540px) {
-  dialog[data-console-dialog] { max-width: calc(100% - 16px); max-height: calc(100dvh - 16px); }
+  dialog[data-console-dialog] { max-width: calc(100% - 16px); max-height: calc(100dvh - 16px); scroll-padding-block-start: 12rem; }
   dialog[data-console-dialog] [data-console-dialog-heading] { padding: 13px 12px; }
   dialog[data-console-dialog] [data-console-dialog-body] { padding: 14px 12px; }
   dialog[data-console-dialog] [data-console-dialog-title] { gap: 8px; }
@@ -604,7 +609,6 @@ dialog[data-console-dialog] [data-actv-command="primary"] { border-radius: 7px; 
   [data-actv-console="staff"] [data-console-sidebar][data-mobile-open="false"] [data-console-stations] :is(button,a)[data-actv-nav-item] { flex-direction: row; min-height: 44px; gap: 6px; padding: 5px; }
   [data-actv-console="staff"] [data-console-sidebar][data-mobile-open="false"] [data-console-stations] :is(button,a)[data-actv-nav-item] svg { width: 17px; height: 17px; flex-basis: 17px; }
   [data-actv-console] [data-console-sidebar][data-mobile-open="true"] [data-console-identity] { display: flex; margin-top: 4px; }
-  [data-actv-console="staff"] [data-console-layout]:has([data-console-stations]) [data-console-content] :is(input,button,select,textarea,summary,[id]) { scroll-margin-top: calc(var(--console-header) + 145px); }
 }
 
 /* Staff can return to any race or station without losing the working context. */

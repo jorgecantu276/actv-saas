@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_on": "2026-12-20",
+  "updated_on": "2026-12-25",
   "purpose": "Single current record for discovery decisions, known defects and required acceptance. Dated research is supporting evidence, not a competing task list.",
   "readiness": "NOT_QUALIFIED",
   "capability_inventory_complete": false,
@@ -339,6 +339,78 @@
       "scope": "2026-12-20_experience_refinement_candidate",
       "reference": "Branch codex/actv-experience-refinement from a1dd12686bd726ca648adb4ed79040903aa7381a, incorporating PR #25 and the active security session's completed Turnstile work. Focused independent source review by the parallel ACTV maintainability session.",
       "supports": "Editorial race photography and one purple homepage primary action, responsive community-first runner experience, club discovery and activity from discoverable athletes sharing verified achievements, shareable achievement links, official ACTV recaps, mobile shortcuts, attendance by month and visible seasons, private athlete-entered distance marks. Additive schema changes ran through clean and retained synthetic migration inventory; regenerated the effective schema index and public TypeScript contracts. Independent review found no blocking access concerns, recommended a bounded club query and additional exercises; the query now uses indexed public affiliations and published personal entries, and the portal suite checks the 20-item cap, ordering, sharing, discoverability and blocking gates. Personal-best SQL coverage includes cross-account, anonymous and direct-grant denial, validation, update/delete and account-deletion cascade. TypeScript, 88 unit cases, production-mode build and focused local synthetic browser checks passed; exact-head complete verification remains required. Personal bests remain private and separate from official timing. No hosted acceptance or deployment."
+    },
+    {
+      "id": "E45",
+      "scope": "2026-12-21_red_team_baseline_and_audit_remediation",
+      "reference": "Deployed baseline 8ae9a2ffb664c0263e6aece8e06948a595e55f45; candidate verification 50617515055; staging delivery 50830484284; isolated retained PostgreSQL reproduction and composed source candidate codex/actv-audit-remediation. Verify this branch using npm run verify and record the observed deployment receipt before operational acceptance.",
+      "supports": "Baseline audit reproduced cancelled-race cash preparation, incorrect retained cash display and unverified historical kit release; middleware routing and frontend availability inconsistencies were traced independently. The remediation candidate adds forward migrations, regression tests, bounded exact QR lookup, finance exception recovery, race and guest recovery, and dedicated staging monitor binding. Native intermediate rehearsal on the revised scan RPC issued 1,500 folios per provider with zero unfunded records and printed p95 exact lookup of 31.53 ms (Stripe phase) and 8.91 ms (Mercado Pago phase). The rehearsal inputs changed before completion; these are intermediate source measurements only. Production target, hardware, actual seller settlement, live MP lifecycle, owner/backup assignment, alert delivery, and formal W6/W7 acceptance remain open. No production changes."
+    },
+    {
+      "id": "E46",
+      "scope": "2026-12-21_exact_source_and_hosted_sandbox",
+      "reference": "PR #28 head 812ee381aa878e1f023ace85fc61fb5f5d6679ac; https://github.com/jorgecantu276/actv-saas/actions/runs/50862057490 attempt 1; https://github.com/jorgecantu276/actv-saas/actions/runs/50863495332; https://github.com/jorgecantu276/actv-saas/actions/runs/50864696891",
+      "supports": "Exact CI passed 98 Node tests, 60 Edge tests and 40 full-stack phases; 1,500 unique funded folios per provider simulation with zero unfunded registrations. Staging deployment observed 113 migration ledger entries and 11 functions. Actual standard Stripe and MP sandbox captures each issued three folios against MXN300 and recovered original receipts; MP fee MXN45. Stripe 3DS remained action-required and the original intent was closed without capture or folio. MP scoped refund returned HTTP400 cause 2084; original durable refund remained under review. The operational probe was degraded. Physical and production qualification remain open."
+    },
+    {
+      "id": "E47",
+      "scope": "2026-12-23_read_only_staging_rebaseline",
+      "reference": "https://staging.actv.mx/api/version; Hostinger build 01a299c1-3685-7d2b-a6b3-dddbc1c890a9; Supabase ACTV-Staging fwbvbppwixzbearrlsza; https://github.com/jorgecantu276/actv-saas/actions/runs/51422110430; read-only CLI and independent health observations by Codex",
+      "supports": "Observed running SHA 812ee381aa878e1f023ace85fc61fb5f5d6679ac, 113 migration rows, 11 active functions, sales paused, zero live events/orders. Stripe and MP reconciliation workers completed healthy steps at 19:46 UTC; both and the health sampler were scheduled each minute. No approved evidence retention duration and cleanup was disabled. Independent probe still degraded: 11 overdue provider orders and MP attempts, 10 unmatched MP lookups, three review orders, six expired orders without provider reference, captured-without-eligible-folios, fee and refund attention. The probe cannot establish provider settlement or authorize resolution. No staging data mutations."
+    },
+    {
+      "id": "E48",
+      "scope": "2026-12-23_local_recovery_and_independent_source_review",
+      "reference": "Recovered composed candidate 7a2da5743dde35ffd55a4bfcbe25123648cf82d4; intermediate local verification of 635c7cd with recovered mobile patch before final reviewed image sizes and browser assertions; PR #28 for exact-source CI and hosted receipts.",
+      "supports": "Local npm check and build passed (100 Node unit tests; 60 Edge tests; zero npm audit vulnerabilities). Loopback public, runner and staff route checks at 320, 390, 768 and 1440 pixels found no horizontal overflow; landing race/folio actions and product and subscription disclosures worked at those widths. Replacement CTS 5K Norteño Run archive photo decoded successfully. Independent source review found no release-blocking regression, confirmed current legacy calendar/406-photo gallery parser parity, identified oversized mobile thumbnail requests (corrected), and noted Mercado Pago payment-search history is provider-limited to 12 months. Older unmatched attempts require manual reconciliation. This is intermediate local evidence. CI run 51439893478 then exposed an existing 320px Mi ACTV photograph requirement; the responsive runner photo was restored below the form while keeping typography and content-density improvements. Repeat exact-source CI, hosted provider behavior and operational acceptance remain to be observed."
+    },
+    {
+      "id": "E49",
+      "scope": "2026-12-23_exact_source_and_staging_payment_operations",
+      "reference": "PR #28; 9befe6620dfbf978d0c48e85d270e51c996e6851; https://github.com/jorgecantu276/actv-saas/actions/runs/51460291241; https://github.com/jorgecantu276/actv-saas/actions/runs/51461772281; https://github.com/jorgecantu276/actv-saas/actions/runs/51463224783; staging aggregate and original-order recovery evidence 23:29–23:43 UTC.",
+      "supports": "Exact CI passed 100 Node tests, 60 Edge tests and 40 full-stack phases; hosted SHA and 113 migration entries/11 functions verified, sales paused, zero live orders/events. Five expired Mercado Pago reservations with no attempt, capture, registration or provider reference were closed through the existing guest cancel path. Repeated status returned the original closed orders with zero captures, zero folios and no new attempts. Independent review confirmed closure evidence. Expired orders without provider reference fell from six to one; 11 overdue provider orders including 10 unmatched attempts remain. Authenticated seller-side refund inspection found no matching movements for two old scoped refund requests, both with durable dispatch claims; retain them for provider/remedy review. Seven historical review-order details were inspected, including provider-confirmed Stripe charge/adjustment details. Three review orders remain actionable. The synthetic QA manager was revoked. No live or production mutations, no new charges or refunds. Actual alert delivery, cleanup approval, provider settlement and remaining acceptance remain open."
+    },
+    {
+      "id": "E50",
+      "scope": "2026-12-24_expired_reservation_and_runner_workspace_staging",
+      "reference": "PR #28; 772eb9ef5ed893e5804c4caed7ee51ea1a285700; https://github.com/jorgecantu276/actv-saas/actions/runs/51467094015; https://github.com/jorgecantu276/actv-saas/actions/runs/51468332014; native rehearsal 90ded91f-cf3d-4b0f-839a-b2cd2c871b43; authenticated hosted checks 00:00–00:06 UTC.",
+      "supports": "Exact CI passed 100 Node tests, 61 Edge tests and 40 full-stack phases. Native clean and retained PostgreSQL workflows, Edge contracts and backup/restore matched 6,013 preserved receipt fingerprints. Hosted source 772eb9e and all 114 migration hashes confirmed; sales paused. Authenticated runner desktop and 320px browser checks confirmed eight isolated panels and persistent header, reload, browser history, keyboard and footer navigation. A bounded recovery sweep closed the sixth expired reservation with provider rejection evidence; expired reservations without a reference fell to zero. 24 seller-authenticated provider inspections returned successfully, 14 matched and 10 remained unmatched. One pending challenge reported captured=true despite no confirmed local capture or folio; recovery correctly refused resolution. Three review orders, two historical refund obligations and missing provider fee evidence remain open. Two temporary QA accounts were revoked or removed; runner deletion required clearing its own empty legacy profile first. Independent health workflow 51469233006 reported application_unreachable; direct staging observations confirmed successful workers and degraded financial backlog. No live sales, charges, refunds or production changes."
+    },
+    {
+      "id": "E51",
+      "scope": "2026-12-24_exact_source_and_hosted_private_workspaces",
+      "reference": "PR #28; e2d76018cca498d4d36aee644bede253a9809a90; https://github.com/jorgecantu276/actv-saas/actions/runs/51475037600; https://github.com/jorgecantu276/actv-saas/actions/runs/51476111999; https://github.com/jorgecantu276/actv-saas/actions/runs/51476607008",
+      "supports": "The exact revision passed 100 Node tests, 61 Edge tests and 40 full-stack phases with actual local Auth/PostgREST and both provider simulations. Stage release observed Hostinger build 01a2a584-a5f1-7cb0-87aa-24657c7f7295, 114 migration entries and 11 functions. Hosted authenticated browser checks validated the four organizer panes, staff race/station navigation and unsaved settings protection, four finance views with actual loaded incident, movement, historical and race-scoped data, browser history and mobile layout. Test roles revoked; synthetic users banned; stage sales paused, zero live events/orders. Independent monitoring confirmed zero expired orders without reference, 11 overdue provider orders, 10 unmatched attempts, three actionable reviews, unresolved fee/refund/folio attention and disabled kit cleanup. The December 24 follow-up read-only query confirmed all ten unmatched attempts still have null submission outcome and reached maximum lookup backoff while scheduled retries continue. Further source changes are being accumulated on the draft branch for one reviewed batch."
+    },
+    {
+      "id": "E52",
+      "scope": "2026-12-24_reviewed_dispatch_monitor_and_hosting_candidate",
+      "reference": "PR #28; 2d74010564f3aa261c4d79d2beb11be871234a2d; https://github.com/jorgecantu276/actv-saas/actions/runs/51482334525; native receipt 6f42cb95-c207-4ebe-aedf-45931ca1cf42",
+      "supports": "Exact source passed 105 Node and 61 Edge tests and 40 full-stack phases. Local native rehearsal completed 299 phases and 6014 receipt fingerprints. Independent review covered dispatch and monitor boundaries. Changes accumulated in the draft; no hosted acceptance of this revision."
+    },
+    {
+      "id": "E53",
+      "scope": "2026-12-24_payment_evidence_and_hosting_rebaseline",
+      "reference": "Staging independent operational observation 01:37–01:40 UTC; e2d76018cca498d4d36aee644bede253a9809a90; docs/hostinger-integration.md",
+      "supports": "24 seller-authenticated attempt inspections returned HTTP 200, 14 matched and ten unmatched; none allowed closure. No charge, cancellation or refund was sent; synthetic manager revoked. Fresh minute workers, paused sales, zero live events and orders, 11 overdue provider orders, three actionable reviews, zero expired unreferenced orders. Private JPEG evidence bucket has six committed matching objects, two rejected requests with no object, zero unmapped references/orphans/pending cleanups; previous public URL denied. Cleanup and independent alert schedule remain disabled. Supabase backup listing empty, PITR false; Hostinger web backups list daily and weekly retention of seven each. Stage has 135 Auth profiles, 95 banned, three active managers and one cashier, 77 inactive staff grants, zero active staff Auth bans; 25 of 31 foreign keys to Auth use NO ACTION. No banned-account public/discovery enabled. Supabase and Hostinger permissions and email values remain pending."
+    },
+    {
+      "id": "E54",
+      "scope": "2026-12-24_integrated_staging_delivery_and_operational_acceptance",
+      "reference": "PR #28; b6ea84a1f7a4c5bb03b31f570caad0f4669c6ef4; https://github.com/jorgecantu276/actv-saas/actions/runs/51486171593; https://github.com/jorgecantu276/actv-saas/actions/runs/51487396904; https://github.com/jorgecantu276/actv-saas/actions/runs/51488055238; native receipt 84c9edfb-0b20-4ec1-8dbf-4d2385800401",
+      "supports": "Exact candidate verified ten steps, 105 Node tests, 62 Edge tests, 40 isolated full-stack phases and 301 local native phases. Restore matched 6,015 original receipts and nine sequences. Independent reviewers confirmed migration order and no recovery blockers. Single synthetic staging deployment applied two forward migrations; 116 ledger entries, 11 matching Edge functions, Hostinger build 01a2a5c8-6acf-7389-9bcb-3c90df0c3827, exact SHA observed. Hostinger most recent vulnerability scan returned empty; npm audit zero. Hosted authenticated organizer transient-detail retry preserved logistics, runner stale/retry across dependent panels and personal-best focus passed, staff unsaved station settings preserved, finance initial failure/retry and four views, mobile and history passed. Actual seller-bound original reference inspection succeeded and mismatched reference rejected; no payment or refund mutation. Test manager and organizer roles revoked, both banned, zero active QA staff or memberships. Sales paused, zero live orders/events and no queued reference recoveries or unclaimed prepared attempts. Stripe and MP workers healthy after delivery. Independent probe reached exact sandbox release and correctly returned degraded status: 11 overdue provider orders, ten unmatched attempts, three review orders, zero expired unreferenced orders; fee/refund/folio attention and cleanup disabled. Owner-dependent acceptance remains open."
+    },
+    {
+      "id": "E55",
+      "scope": "2026-12-25_stage_seller_recheck_and_joint_candidate",
+      "reference": "Staging-only signed manager observations, 2026-12-25T22:39:26Z; prior hosted b6ea84a; original seller export requirements in docs/mercado-pago.md",
+      "supports": "All 24 attempt inspections and two claimed original participant refund reads returned 200. Fourteen seller payments matched. Ten unmatched processing rows had zero notice generations, no original submission outcome, no dispatch preparation and no payment ID. Two unmatched attempts expected MXN 1.00 commission and eight zero. Pending challenge and historical rejected challenge both report captured=true and zero refunded. No automatic resolution was eligible. Twelve fee cases lack explicit application commission despite zero expected. Both uncertain original MXN 100 refunds have zero verified candidates. Temporary manager deactivated and banned. No provider payment or refund submission, cancellation, binding, reissue or forced operational closure. Forward recovery and staff changes need exact integrated source verification and hosted observation."
+    },
+    {
+      "id": "E56",
+      "scope": "2026-12-25_combined_mp_ledger_and_staff_draft_sandbox",
+      "reference": "Draft PR 28; 2618ad12ab204777a2179900af832797a6331698; https://github.com/jorgecantu276/actv-saas/actions/runs/51860282247 attempt 1; https://github.com/jorgecantu276/actv-saas/actions/runs/51861213597; https://github.com/jorgecantu276/actv-saas/actions/runs/51861657948; native 16693b3c-69a1-4615-b50a-422328c8646c; Hostinger 01a2af71-a746-7db2-9332-3a93dee4f595; release aabc174d50b0f965071ec2b52d1408b2bc61f47b7987760bd940fad331e941ca",
+      "supports": "Integrated review covered seller history, refund replay, cached challenges, drafts, stale permission lists and portalled native dialogs. Exact source passed all ten verification steps, 105 unit, 63 Edge, 40 full-stack phases, local clean and retained 303 native phases with 6,015 restored receipt fingerprints and nine sequences. Authenticated browser faults covered context and event 503s, explicit denial, retry keyboard and pointer, unsaved settings, intake, cash and receipt modal. Hosted manager verified two unsaved settings, both transient interruptions, protected content withheld, keyboard recovery, explicit denial reset, station change guard and 320px layout. Six hosted seller inspections confirmed unmatched, missing application fee, both capture conflicts and two held empty refund histories. Manager role revoked and synthetic account banned. Target verified 117 matching migration hashes, 11 enrolled functions, paused sandbox and zero live orders and events. Counts unchanged across smoke: 60 captures, 84 registrations, eight movements, 11 bound refunds, two unbound claims and zero manual bindings. Worker failure at 23:05 was traced to a conflicting seller capture status and a later successful heartbeat; the provider obligation stays unresolved. Probe degraded on 11 overdue orders, ten unmatched attempts, three review orders, unsettled commissions, refund recovery and disabled evidence cleanup. Hostinger scanner zero. No new refund submission or case attribution, sales opening or production work."
     }
   ],
   "benchmark_method": {
@@ -362,7 +434,13 @@
         "resource": "OpenEnv tau2",
         "url": "https://huggingface.co/docs/openenv/main/environments/tau2",
         "use": "Assert approved-policy and final persisted outcomes; deterministic money/access checks and human physical acceptance, without an AI runtime."
-      }
+      },
+    {
+      "id": "E57",
+      "scope": "2026-12-26_signed_sandbox_seller_reads_and_independent_refund_check",
+      "reference": "Staging 0e1e8a01f6a7ce16b03da8c51f9aec8523b8eddc, signed operator at 2026-12-26T04:59:54Z. Sandbox health run 51899872096. Focused synthetic cases in supabase/functions/actv-admin-payments/mercado_pago_refunds_test.ts.",
+      "supports": "26 read-only sandbox inspections. Fourteen of 24 payment attempts matched seller records. Four approved MXN 100 reversals matched ACTV movements by order and amount. Three also matched the original ACTV refund provider IDs. The remaining movement lacks a matching request in these two request ledgers. Two separate dispatched requests remain unbound. No seller lookup clearance for 10 unmatched attempts, two contradictory captures or 12 missing commission observations. Operator disabled and banned. The candidate adds a secondary GET for held refunds, never an authorization to retry or bind. No production acceptance."
+    }
     ],
     "focused_change_sequence": [
       "G3-A",
@@ -649,7 +727,8 @@
             "E25",
             "E27",
             "E28",
-            "E30"
+            "E30",
+            "E48"
           ],
           "remaining_validation": "Local SQL actual three-person Stripe-style synthetic contract now verifies partial refund/dispute replay, attendance, capacity, amounts and requested fee behavior. Hosted provider and actual fee reconciliation remain."
         },
@@ -664,9 +743,11 @@
             "E25",
             "E26",
             "E27",
-            "E28"
+            "E28",
+            "E48",
+            "E49"
           ],
-          "remaining_validation": "Three historical review orders have fully mapped settled partial refunds; three have unresolved dispute or unmatched reversal facts. Verify provider evidence and owner-approved remedy for these and aged MP lookup obligations. Preserve original ledger and attendance; new synthetic MP full refund and cash close passed."
+          "remaining_validation": "Three historical review orders have fully mapped settled partial refunds; three have unresolved dispute or unmatched reversal facts. Verify provider evidence and owner-approved remedy for these and aged MP lookup obligations, including manual reconciliation outside the provider search-history window. Preserve original ledger and attendance; new synthetic MP full refund and cash close passed."
         }
       ],
       "closure_evidence": []
@@ -949,7 +1030,8 @@
             "E26",
             "E27",
             "E28",
-            "E29"
+            "E29",
+            "E48"
           ],
           "remaining_validation": "Local release probe now covers 12 core routes. Confirm actual distinct retained WordPress origin, DNS/proxy, final destinations and outages."
         }
@@ -1007,7 +1089,9 @@
             "E28",
             "E29",
             "E30",
-            "E31"
+            "E31",
+            "E48",
+            "E49"
           ],
           "remaining_validation": "Full local Supabase clean/adoption, RLS/role and 99-assertion browser suite plus navigation passed. Exact committed/hosted candidate acceptance and representative retained-data migration remain."
         }
@@ -1064,7 +1148,9 @@
             "E28",
             "E29",
             "E30",
-            "E31"
+            "E31",
+            "E48",
+            "E49"
           ],
           "remaining_validation": "Actual local browser both provider reconnect/edition isolation, original order recovery, organizer draft and runner invitation passed; hosted Stripe capture, provider reconciliation, partial hosted refunds, physical terminal and hosted SMTP remain."
         }
@@ -1172,7 +1258,8 @@
             "E27",
             "E29",
             "E30",
-            "E31"
+            "E31",
+            "E49"
           ],
           "remaining_validation": "Full local Storage/Auth and database recovery contracts passed. Assign responders, verify actual alert delivery, hosted restore/evidence and numeric recovery goals."
         },
@@ -1433,25 +1520,46 @@
       "closure_evidence": []
     }
   ],
+  "execution_backlog": {
+    "as_of": "2026-12-26",
+    "working_policy": "Accumulate focused source changes on the existing draft candidate. Run scoped checks during development, then independent review and full exact-source CI over the composed revision. Record the result and use the staging release gate once for the approved batch. The existing staging revision remains the hosted baseline until a new batch is explicitly selected for deployment. Acceptance items below remain authoritative for launch; this register tracks engineering, operational, UX and maintenance work against them.",
+    "items": [
+      {"id":"B01","priority":"P0","status":"BLOCKED_PROVIDER_EVIDENCE","scope":"Ten original unmatched Mercado Pago attempts","readiness":["G4","F2"],"owner_roles":["actv_finance","engineering_primary"],"observed":"All ten legacy attempts still return no match. Each has notice version zero, unrecorded provider response, no ID and no evidence of safe local non-dispatch. Eight expect zero ACTV fee and two MXN 1.00. An operator case list now separates the attempt external reference from its order.","next":"Ten external attempt UUIDs and seller lookup keys were checked against stage history and provided in the private working register. Obtain original sandbox movement IDs or support evidence, inspect seller-scoped references and retain the historical hold until confirmed.","evidence":["E55","E56","E57"]},
+      {"id":"B02","priority":"P0","status":"BLOCKED_PROVIDER_EVIDENCE","scope":"Pending 3DS, refunds, dispute and fee reconciliation","readiness":["G4","F2","L2"],"owner_roles":["actv_finance","engineering_primary"],"observed":"Reviewed first-binding audit and aggregate validation now deployed to synthetic staging. Two capture contradictions remain under review, including the expired pending challenge with the worker mismatch and no cached challenge available. Both original refund movements held and no candidates. Twelve commission observations lack explicit ACTV proof. See E55, E56 and E57.","next":"Obtain seller confirmation of the original challenge outcomes, settlement lines and movement-to-request evidence. Verify approved scoped recovery with attributable provider proof. Keep late capture, payout, dispute and refund exceptions held under their original decisions.","evidence":["E55","E56","E57"]},
+      {"id":"B03","priority":"P0","status":"VERIFIED","scope":"Prevent stranded unsubmitted Mercado Pago attempts","readiness":["F2","G4","G7"],"owner_roles":["engineering_primary"],"observed":"Deployed 20500/20600: explicit once-only claim, contiguous verified foreign-notice watermark, conservative legacy handling and active-attempt manager-audited original reference recovery. Exact full CI, native retained migration, independent review, hosted seller-bound inspection and conflict rejection passed. No unclaimed preparations or queued audit references in hosted stage.","next":"Monitor new staged attempts when an approved sandbox sales drill runs. Continue original-reference evidence recovery for legacy cases under B01/B02. No new provider POST was exercised on hosted paused sales.","evidence":["E54"]},
+      {"id":"B04","priority":"P0","status":"VERIFIED","scope":"Independent operational monitor transport reliability","readiness":["F4","F1"],"owner_roles":["engineering_primary"],"observed":"Bounded transport retries passed full exact CI. Manual independent probe on deployed b6ea84a reached the correct sandbox and explicitly reported real financial/cleanup backlog. Stripe and MP scheduled workers succeeded after deployment.","next":"Enroll approved independent notification routing and escalation under B05; keep degraded backlog visible and investigate new reachability failures.","evidence":["E54"]},
+      {"id":"B05","priority":"P0","status":"AWAITING_OWNER","scope":"Alert routing, recovery coverage and operational decisions","readiness":["F4","F1","G7"],"owner_roles":["actv_operations","engineering_primary","engineering_backup"],"observed":"Independent monitor on exact hosted target reached the sandbox, reported a real degradation and flagged a capture-evidence mismatch at 23:05. A successful worker heartbeat followed. Recipient, escalation, independent schedule and cleanup remain pending; paused sales.","next":"Obtain approved staging recipient, responders, acknowledgement and escalation times; exercise delivery and stalled heartbeat detection. Confirm backup coverage and recovery objectives.","evidence":["E56"]},
+      {"id":"B06","priority":"P1","status":"OPEN","scope":"Mercado Pago live-capable contract and actual provider acceptance","readiness":["F2","L2"],"owner_roles":["engineering_primary","actv_finance"],"observed":"Live mode stays gated. The remaining mode/account/OAuth, webhook, refunds, disputes, settlement and reconciliation contracts are documented in docs/mercado-pago.md.","next":"Implement reviewed mode isolation and seller binding with sandbox fixtures. Confirm provider/merchant approval, successful challenge, scoped refunds and settlement before a separate real-mode authorization."},
+      {"id":"B07","priority":"P1","status":"OPEN","scope":"Kit evidence custody, privacy and legacy Auth/profile deletion","readiness":["G1","G3","L1"],"owner_roles":["engineering_primary","actv_privacy_contact","actv_operations"],"observed":"Negative worker heartbeat for thrown claim/processing failure deployed after exact regression tests. Private stage bucket and six committed object mappings verified; no orphans or pending cleanup. Cleanup schedule remains disabled. Auth deletion retains 25 restrictive references.","next":"Review bounded cleanup status, approved retention/holds, actual object backup/restore and rights workflow before enabling cleanup or deleting identities.","evidence":["E54"]},
+      {"id":"B08","priority":"P1","status":"OPEN","scope":"Cash, event lifecycle, role, runner and POS operational acceptance","readiness":["G3","G4","G5","G6","F3"],"owner_roles":["actv_operations","engineering_primary"],"observed":"Combined CI and native replay, original receipt restore, kit and cash custody, staff retry and authority revocation exercised. Fresh synthetic hosted manager checked guarded multi-station changes and enforced authorization. Physical station and operator handovers remain outstanding. Signed SQL fixtures cover a non-finance editor in a second organization and kit grant preservation, removal and audit. Database checks bind the race and Stripe seller to the order. Native PostgreSQL replay and Edge RPCs use synthetic fixtures.","next":"On paused staging, verify signed-in editor detail, finance denials, guarded logistics, revocation and staff custody. Keep the real-device acceptance drill open.","evidence":["E54","E55","E56"]},
+      {"id":"B09","priority":"P1","status":"OPEN","scope":"UI/UX refinement and accessibility follow-up","readiness":["G2","G6","G8","F1"],"owner_roles":["engineering_primary","actv_operations"],"observed":"Staff transient read draft issue verified on hosted 2618ad1. Two setting fields survived both 503s and recovered via keyboard. 42501 discarded changes. Combined CI also verified cash/intake and portal receipt recovery on an interrupted session. Actor, authority or event scope changes purge retained state.","next":"Keep the new access and failure regressions as release checks. Continue mobile, assistive-technology and secondary-control review on dense admin tasks. Sensitive modal media still requires reselection when safely closed.","evidence":["E54","E55","E56"]},
+      {"id":"B10","priority":"P1","status":"OPEN","scope":"Dependency and build/test maintenance","readiness":["F1","F4","G7"],"owner_roles":["engineering_primary","engineering_backup"],"observed":"December 25 post-delivery stage scanner and npm audit returned zero findings. Baseline 18 lint warnings, eleven direct upgrades (seven permitted by ranges), Node 20 action runtime warning in the download action. Coordinate deployment-tool and dependency compatibility. Candidate read paths were measured on 1,500 and 15,000 synthetic registrations. Direct notice bursts and competing Stripe claims have isolated regression coverage.","next":"Check the exact candidate in CI and at low volume on staging. Compare eligibility and partial folio results. Keep full concurrency, provider acceptance and the dependency maintenance backlog separate.","evidence":["E54","E56"]},
+      {"id":"B11","priority":"P1","status":"AWAITING_OWNER","scope":"Hosted mail, real abuse protection and retained recovery","readiness":["F2","F4","G7","L1"],"owner_roles":["actv_operations","engineering_primary","actv_privacy_contact"],"observed":"Stage backup listing again contained zero downloadable entries and PITR disabled. Native synthetic receipt and sequence restore verified for the integrated batch. Actual external object storage, Auth and database restore and real abuse-protection acceptance remain unverified. Email values deferred.","next":"Configure approved SMTP later using guarded stage template. Confirm storage/database backup schedule and coverage, owner-approved RPO/RTO and redacted restore evidence; qualify challenge and hosted email delivery.","evidence":["E56"]},
+      {"id":"B12","priority":"P1","status":"AWAITING_OWNER","scope":"Legal, consumer, seller, privacy and fiscal responsibilities","readiness":["L1","L2","G3","G4"],"owner_roles":["actv_legal_reviewer","actv_finance","actv_privacy_contact"],"observed":"Decisions remain open on seller identity, inclusive price, fee responsibility, remedies, fiscal issuers/CFDI, legal perimeter, privacy rights, consent and minors.","next":"Document accountable named approvals and accepted operating policies, then run the relevant accepted/rejected and support/remedy scenarios."},
+      {"id":"B13","priority":"P2","status":"AWAITING_OWNER","scope":"Device qualification, burst/restore and total cutover","readiness":["G6","G7","G8","F3","F4","F5"],"owner_roles":["actv_operations","engineering_primary","engineering_backup"],"observed":"Isolated CI and native synthetic load/restore passed. Actual tablet, printer/reader/camera, competition traffic profiles, retained-store/legacy issuer control and final W6/W7 are pending.","next":"Complete device/workload and recovery rehearsal, owner handover, legacy/store routing, zero-current-races check and separate production decision. Keep sales paused until authorized."},
+      {"id":"B14","priority":"P0","status":"BLOCKED_SCOPE","scope":"Hostinger hPanel staging database registration and target-bound configuration","readiness":["F1","F4","G8"],"owner_roles":["engineering_primary","actv_operations"],"observed":"Existing staging app uses ACTV-Staging. Native hPanel registration asks Projects and Secrets write scope across the shared Supabase organization containing production; browser identity differed from authorized project owner. Consent declined. Staging ten variables and direct project access are intact; hPanel web backups list daily/weekly retention.","next":"Use direct target-bound setup and documented admin links. Register hPanel native card when staging-only authorization is available. Record separate database/storage backup references."},
+      {"id":"B15","priority":"P0","status":"AWAITING_OWNER","scope":"Hostinger staging and Google Workspace transactional email administration","readiness":["F1","F2","F4","G8","L1"],"owner_roles":["engineering_primary","actv_operations","actv_privacy_contact"],"observed":"ACTV confirmed Google Workspace remains the domain email provider. DNS uses Google MX and SPF, DMARC monitoring. Hostinger mail orders are empty and the staging email card shows setup incomplete. Staging Auth redirects and confirmation are configured; live custom SMTP sender/delivery are unverified.","next":"User requested leaving the sender and credential values for later. The batch provides a guarded ACTV-Staging-only SMTP script, empty values template and tests. Fill authorized values and apply when available, then verify actual synthetic email delivery. Preserve root MX/SPF and production services. Establish admin links, maintenance and backup references per docs/hostinger-integration.md."}
+    ]
+  },
   "source_consolidation": {
     "version": "0.2.0-rc.5",
-    "ref": "codex/actv-experience-refinement",
+    "ref": "codex/actv-audit-remediation",
     "manifest": "ops/source-candidate.json",
     "verification_command": "npm run verify",
-    "scope": "Experience refinement on the integrated runner social, public UI, maintainability and public-admission candidate, including PR #25 Turnstile loading correction. Private personal bests and discoverable club activity remain subject to exact-source verification. Full provider, device, legal, operator and cutover acceptance remain unqualified."
+    "scope": "Audit remediation on protected main 8ae9a2f. Forward cash, kit, finance recovery, event pagination, lifecycle and guest assistance contracts; middleware, UI recovery and dependency maintenance. Exact-source integrated verification and hosted staging observations determine the candidate evidence. Production remains unqualified."
   },
   "latest_hosted_observation": {
-    "source_sha": "f30cf94da5f3e88e8d9387122f61ee568f5fe822",
+    "source_sha": "2618ad12ab204777a2179900af832797a6331698",
     "environment": "ACTV-Staging sandbox",
-    "observed_at": "2026-12-20T06:42:02Z",
+    "observed_at": "2026-12-25T23:06:18.598Z",
     "project_ref": "fwbvbppwixzbearrlsza",
     "origin": "https://staging.actv.mx",
-    "ci_run": "https://github.com/jorgecantu276/actv-saas/actions/runs/50589222139",
-    "hosting_build": "01a2921c-2d79-7558-8579-723e764d8da0",
-    "migrations_observed": 100,
+    "ci_run": "https://github.com/jorgecantu276/actv-saas/actions/runs/51860282247",
+    "hosting_build": "01a2af71-a746-7db2-9332-3a93dee4f595",
+    "migrations_observed": 117,
     "evidence": [
-      "E36",
-      "E37"
+      "E55",
+      "E56"
     ],
     "sales_paused": true,
     "production_qualified": false,

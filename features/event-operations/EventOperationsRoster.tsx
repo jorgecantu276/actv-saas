@@ -19,7 +19,7 @@ type Roster = {
   total: number;
   can_sell: boolean;
   can_record: boolean;
-  stats: { registrations: number; eligible: number; legacy_unknown: number; ineligible: number; kits: number; attended: number };
+  stats: { registrations: number; eligible: number; legacy_unknown: number; ineligible: number; kits: number; attended: number } | null;
 };
 
 const rosterFilters = [
@@ -65,9 +65,12 @@ export default function EventOperationsRoster({ eventId, eventDate, initialFolio
     const controller = new AbortController();
     const timer = setTimeout(() => {
       setLoading(true);
-      void supabase.rpc('actv_operations_roster', {
-        p_event_id: eventId, p_query: query.trim(), p_filter: filter, p_offset: offset, p_limit: 30,
-      }).abortSignal(controller.signal).then(({ data, error }) => {
+      const request = query.trim().startsWith('ACTV1|')
+        ? supabase.rpc('actv_operations_roster_scan', { p_event_id: eventId, p_query: query.trim(), p_filter: filter })
+        : supabase.rpc('actv_operations_roster', {
+          p_event_id: eventId, p_query: query.trim(), p_filter: filter, p_offset: offset, p_limit: 30,
+        });
+      void request.abortSignal(controller.signal).then(({ data, error }) => {
         if (controller.signal.aborted) return;
         const result = error ? null : data as Roster;
         setData(result);
@@ -223,14 +226,14 @@ export default function EventOperationsRoster({ eventId, eventDate, initialFolio
           <span>{offset + 1}–{Math.min(offset + 30, data.total)} de {data.total}</span>
           <button data-actv-command="text" className={styles.button} disabled={offset + 30 >= data.total || loading} onClick={() => { setSelectedId(null); setOffset(offset + 30); }}>Siguiente</button>
         </div>}
-        <details className={styles.disclosure}>
+        {data.stats ? <details className={styles.disclosure}>
           <summary data-actv-disclosure><ClipboardCheck size={19} aria-hidden="true" /><span data-console-disclosure-copy><strong>Totales de la carrera</strong><span>{data.stats.registrations} {data.stats.registrations === 1 ? "inscripción" : "inscripciones"} · {data.can_sell && <>{data.stats.kits} {data.stats.kits === 1 ? "kit" : "kits"} · </>}{data.stats.attended} {data.stats.attended === 1 ? "presente" : "presentes"}</span></span></summary>
           <dl className={styles.stats}>{Object.entries({
             Inscripciones: data.stats.registrations,
             ...(data.can_sell ? { 'Accesos vigentes': data.stats.eligible, 'Pago histórico sin validar': data.stats.legacy_unknown, 'No vigentes': data.stats.ineligible, Kits: data.stats.kits } : {}),
             Presentes: data.stats.attended,
           }).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-        </details>
+        </details> : <p className={styles.muted}>Borra el código para consultar los totales de la carrera.</p>}
       </>}
       </div>
       <section className={styles.deskTask} aria-label="Inscripción seleccionada">

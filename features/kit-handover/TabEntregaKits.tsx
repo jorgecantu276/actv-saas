@@ -67,6 +67,7 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
   const [busqueda, setBusqueda] = useState(initialSelection?.folio ?? '');
   const [cargando, setCargando] = useState(true);
   const [totalRegistros, setTotalRegistros] = useState(0);
+  const [canIssueKit, setCanIssueKit] = useState(false);
   const [loadError, setLoadError] = useState('');
   const loadGeneration = React.useRef(0);
 
@@ -104,7 +105,7 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
 
 
   const [modalEntrega, setModalEntrega] = useState<Registration | null>(null);
-  const [custodyTarget, setCustodyTarget] = useState<Registration | null>(null);
+  const [custodyTarget, setCustodyTarget] = useState<{ row: Registration; revoke?: boolean } | null>(null);
   const [pendingCounts, setPendingCounts] = useState<{ eligible:number; review:number } | null>(null);
   const [fotoArchivo, setFotoArchivo] = useState<File | null>(null);
   const [fotoPreview, setFotoPreview] = useState<string | null>(null);
@@ -161,10 +162,13 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
     const generation = ++loadGeneration.current;
     setCargando(true); setLoadError('');
     if (!selectedEvent) { setInscripciones([]); setTotalRegistros(0); setPendingCounts(null); setCargando(false); return; }
-    const request = supabase.rpc('actv_operations_roster', {
-      p_event_id: selectedEvent, p_query: busqueda.trim(), p_offset: (paginaActual - 1) * itemsPorPagina,
-      p_limit: itemsPorPagina, p_filter: vistaActual === 'pendientes' ? 'pending' : 'delivered',
-    });
+    const filter = vistaActual === 'pendientes' ? 'pending' : 'delivered';
+    const request = busqueda.trim().startsWith('ACTV1|')
+      ? supabase.rpc('actv_operations_roster_scan', { p_event_id: selectedEvent, p_query: busqueda.trim(), p_filter: filter })
+      : supabase.rpc('actv_operations_roster', {
+          p_event_id: selectedEvent, p_query: busqueda.trim(), p_offset: (paginaActual - 1) * itemsPorPagina,
+          p_limit: itemsPorPagina, p_filter: filter,
+        });
     const { data, error } = await (signal ? request.abortSignal(signal) : request);
     if (signal?.aborted || generation !== loadGeneration.current) return;
     if (error || !data?.can_sell) { setInscripciones([]); setTotalRegistros(0); setPendingCounts(null); setLoadError(error?.message || 'Sin acceso actual a la entrega de kits.'); }
@@ -175,6 +179,7 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
         setPaginaActual(lastPage);
         return;
       }
+      setCanIssueKit(data.can_issue_kit === true);
       setInscripciones(data.rows as Registration[]);
       setTotalRegistros(data.total);
       setPendingCounts(typeof data.stats?.kit_pending_eligible==='number' && typeof data.stats?.kit_pending_review==='number' ? { eligible:data.stats.kit_pending_eligible, review:data.stats.kit_pending_review } : null);
@@ -199,7 +204,7 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
   const confirmarEntrega = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!modalEntrega || submittingDelivery.current) return;
-    if (modalEntrega.entry_allowed !== true) {
+    if (modalEntrega.kit_pickup_allowed !== true) {
       setDeliveryError('El acceso de este folio no está vigente. Revisa su estado antes de entregar el kit.');
       return;
     }
@@ -276,11 +281,11 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
       const exportados = await readExportSnapshot<Registration>({ p_kind: 'roster', p_event_id: selectedEvent,
         p_query: busqueda.trim(), p_filter: vistaActual === 'pendientes' ? 'pending' : 'delivered' }, controller.signal);
       const fields = pending
-        ? ['Folio', 'Corredor', 'Evento', 'Talla', 'Paquete', 'Acceso', 'Fecha de consulta UTC']
+        ? ['Folio', 'Corredor', 'Evento', 'Talla', 'Paquete', 'Entrega autorizada', 'Fecha de consulta UTC']
         : ['Folio', 'Corredor', 'Evento', 'Talla', 'Paquete', 'Estado', 'Evidencia privada'];
       const rows = pending ? exportados.map(i => [
         i.folio_asignado, `${i.atletas?.nombre || ''} ${i.atletas?.apellido || ''}`, i.eventos?.nombre_carrera || '',
-        i.atletas?.talla_playera || '', i.paquete_comprado || '', i.entry_allowed === true ? 'Vigente' : 'Por revisar', requestedAt,
+        i.atletas?.talla_playera || '', i.paquete_comprado || '', i.kit_pickup_allowed === true ? 'Autorizada' : 'Por revisar', requestedAt,
       ]) : exportados.map(i => [
         i.folio_asignado, `${i.atletas?.nombre || ''} ${i.atletas?.apellido || ''}`, i.eventos?.nombre_carrera || '',
         i.atletas?.talla_playera || '', i.paquete_comprado || '', i.kit_entregado ? 'Entregado' : 'Pendiente',
@@ -387,7 +392,7 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
         <p role="status" className="px-4 py-6 text-slate-700">Consultando kits…</p>
       ) : (
         <>
-          {!loadError && <div className={counter.kitCount} role="status">{totalRegistros} {vistaActual === 'pendientes' ? (totalRegistros === 1 ? 'inscripción sin entrega' : 'inscripciones sin entrega') : (totalRegistros === 1 ? 'entrega registrada' : 'entregas registradas')}{busqueda.trim() && ' · Resultados de búsqueda'}{vistaActual==='pendientes' && !busqueda.trim() && pendingCounts && <span className="block mt-1 text-sm">{pendingCounts.eligible} con acceso vigente · {pendingCounts.review} por revisar</span>}</div>}
+          {!loadError && <div className={counter.kitCount} role="status">{totalRegistros} {vistaActual === 'pendientes' ? (totalRegistros === 1 ? 'inscripción sin entrega' : 'inscripciones sin entrega') : (totalRegistros === 1 ? 'entrega registrada' : 'entregas registradas')}{busqueda.trim() && ' · Resultados de búsqueda'}{vistaActual==='pendientes' && !busqueda.trim() && pendingCounts && <span className="block mt-1 text-sm">{pendingCounts.eligible} con entrega autorizada · {pendingCounts.review} por revisar</span>}</div>}
           <div className={station.kitQueue} aria-label="Kits de la carrera">
             {inscripciones.length > 0 && <div className={station.kitQueueHead} aria-hidden="true"><span>Folio</span><span>Participante</span><span>Kit y talla</span><span>Estado</span><span>Acción</span></div>}
             <ul className={station.kitQueueList}>
@@ -399,23 +404,25 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
                   {i.actv_eligible == null && <p>Registro histórico · pago sin validar en ACTV</p>}
                 </div>
                 <div className={station.kitPackage}><span>{i.paquete_comprado || 'Paquete no registrado'}</span><strong>Talla {i.atletas?.talla_playera ?? 'No registrada'}</strong></div>
-                <div className={station.kitQueueStatus} data-kit-state={i.kit_entregado ? 'delivered' : i.entry_allowed === true ? 'pending' : 'review'}>
-                  {i.kit_entregado ? <><CheckCircle size={17} aria-hidden="true" /> Entregado</> : i.entry_allowed !== true ? <><ShieldAlert size={17} aria-hidden="true" /> Revisar pago</> : <><Clock3 size={17} aria-hidden="true" /> Pendiente</>}
+                <div className={station.kitQueueStatus} data-kit-state={i.kit_entregado ? 'delivered' : i.kit_pickup_allowed === true ? 'pending' : 'review'}>
+                  {i.kit_entregado ? <><CheckCircle size={17} aria-hidden="true" /> Entregado</> : i.kit_pickup_allowed !== true ? <><ShieldAlert size={17} aria-hidden="true" /> Revisar pago</> : <><Clock3 size={17} aria-hidden="true" /> Pendiente</>}
                 </div>
                 <div className={station.kitQueueActions}>
-                  {!i.kit_entregado && i.entry_allowed !== true && <p>Acceso no vigente. Consulta su inscripción antes de entregar.</p>}
-                  {!i.kit_entregado && i.entry_allowed !== true && onReviewFolio ? <button data-actv-command="secondary" type="button" onClick={() => onReviewFolio(i.folio_asignado)}>Consultar folio</button> : !i.kit_entregado ? <button data-actv-command="primary" type="button" disabled={i.entry_allowed !== true} onClick={() => setModalEntrega(i)}>
+                  {!i.kit_entregado && !canIssueKit && <p>Administración debe autorizar la entrega de kits para esta carrera.</p>}
+                  {!i.kit_entregado && canIssueKit && i.kit_pickup_allowed !== true && <p>Entrega bloqueada. Consulta con administración antes de entregar el kit.</p>}
+                  {!i.kit_entregado && !canIssueKit ? null : !i.kit_entregado && i.kit_pickup_allowed !== true && onReviewFolio ? <button data-actv-command="secondary" type="button" onClick={() => onReviewFolio(i.folio_asignado)}>Consultar folio</button> : !i.kit_entregado ? <button data-actv-command="primary" type="button" disabled={i.kit_pickup_allowed !== true} onClick={() => setModalEntrega(i)}>
                     <Package size={18} aria-hidden="true" /> Entregar Kit
                   </button> : <>
-                    {kitEvidenceStatus(i).available ? <button data-actv-command="secondary" type="button" disabled={evidenceBusy !== null} onClick={() => void abrirEvidencia(i.id)}>
+                    {isManager && kitEvidenceStatus(i).available ? <button data-actv-command="secondary" type="button" disabled={evidenceBusy !== null} onClick={() => void abrirEvidencia(i.id)}>
                       <Eye size={18} aria-hidden="true" /> {evidenceBusy === i.id ? 'Consultando…' : 'Ver Evidencia'}
-                    </button> : <p className={station.kitEvidenceStatus} data-evidence-state={kitEvidenceStatus(i).status}>{i.kit_exception ? 'Entrega excepcional · Sin foto' : kitEvidenceStatus(i).label}</p>}
+                    </button> : <p className={station.kitEvidenceStatus} data-evidence-state={kitEvidenceStatus(i).status}>{!isManager ? 'Evidencia reservada a administración' : i.kit_exception ? 'Entrega excepcional · Sin foto' : kitEvidenceStatus(i).label}</p>}
                   </>}
                   {i.kit_entregado && isMounted && userId && hasPendingKitHandover(userId, i.id) && <button data-actv-command="secondary" type="button" disabled={recoveryBusy !== null} onClick={() => void recoverDelivered(i)}>
                     {recoveryBusy === i.id ? 'Consultando…' : 'Recuperar intento anterior'}
                   </button>}
                   {i.kit_entregado && onReviewFolio && <button data-actv-command="text" type="button" onClick={() => onReviewFolio(i.folio_asignado)}>Consultar folio</button>}
-                  {isManager && (i.kit_entregado || i.entry_allowed===true) && <button data-actv-command="text" type="button" disabled={cargando || evidenceBusy!==null} onClick={()=>setCustodyTarget(i)}>{i.kit_entregado ? 'Corregir entrega' : 'Entrega excepcional'}</button>}
+                  {isManager && (i.kit_entregado || i.kit_pickup_allowed===true || i.kit_legacy_review_allowed===true) && <button data-actv-command="text" type="button" disabled={cargando || evidenceBusy!==null} onClick={()=>setCustodyTarget({row:i})}>{i.kit_entregado ? 'Corregir entrega' : i.kit_legacy_review_allowed && !i.kit_legacy_approved ? 'Autorizar folio histórico' : 'Entrega excepcional'}</button>}
+                  {isManager && !i.kit_entregado && i.kit_legacy_approved && <button data-actv-command="text" type="button" disabled={cargando || evidenceBusy!==null} onClick={()=>setCustodyTarget({row:i,revoke:true})}>Revocar autorización histórica</button>}
                   {isManager && kitEvidenceStatus(i).available && <button data-actv-command="text" type="button" disabled={evidenceBusy !== null} onClick={() => void consultarRetencion(i)}>Retención legal</button>}
                 </div>
               </li>)}
@@ -454,7 +461,7 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
         </>
       )}
 
-      {isManager && custodyTarget && <KitCustodyCorrection row={custodyTarget} eventId={selectedEvent} onDismiss={()=>setCustodyTarget(null)} onSaved={()=>{setCustodyTarget(null);setDeliveryNotice('Corrección del kit registrada.');void cargarDatos();}}/>}
+      {isManager && custodyTarget && <KitCustodyCorrection row={custodyTarget.row} revoke={custodyTarget.revoke} eventId={selectedEvent} onDismiss={()=>setCustodyTarget(null)} onSaved={()=>{setCustodyTarget(null);setDeliveryNotice('Corrección del kit registrada.');void cargarDatos();}}/>}
       {isManager && holdTarget && <OperationsConfirm label="Retención legal" description={holdTarget.legalHold ? `El folio ${holdTarget.folio} tiene retención legal. Retirarla permite aplicar la política de eliminación vigente.` : `La foto del folio ${holdTarget.folio} quedará protegida de la eliminación automática.`}
         action={holdTarget.legalHold ? 'Retirar retención' : 'Activar retención'} onDismiss={()=>setHoldTarget(null)} onConfirm={async()=>{
           const {error}=await supabase.rpc('actv_evidence_hold',{p_evidence:holdTarget.id,p_hold:!holdTarget.legalHold});

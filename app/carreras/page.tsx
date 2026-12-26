@@ -135,14 +135,15 @@ function RegistrationRows({ races, checks }: { races: PublicRace[]; checks: Map<
   </>;
 }
 
-async function CalendarContent({ searchParams }: { searchParams: Promise<{ q?: string | string[]; year?: string | string[] }> }) {
-  const [{ races: salesRaces, unavailable }, community, { q, year: requestedYear }] = await Promise.all([
+async function CalendarContent({ searchParams }: { searchParams: Promise<{ q?: string | string[]; year?: string | string[]; abiertas?: string | string[] }> }) {
+  const [{ races: salesRaces, unavailable }, community, { q, year: requestedYear, abiertas }] = await Promise.all([
     loadPublicRaces(), loadCommunityCalendarMetadata(), searchParams,
   ]);
+  const openOnly = abiertas === '1';
   const communityRaces = Array.isArray(community) ? community : [];
   const years = [...new Set(['2026', '2027', ...communityRaces.map(race => race.event_date.slice(0, 4)), ...salesRaces.map(race => race.date.slice(0, 4))])].sort().reverse();
   const year = typeof requestedYear === 'string' && years.includes(requestedYear) ? requestedYear : '';
-  const showArchive = !year || year === '2026';
+  const showArchive = !openOnly && (!year || year === '2026');
   const showCommunity = !year || (Array.isArray(community) ? year !== '2026' || communityRaces.some(race => race.event_date.startsWith(year)) : year === '2027');
   const communityLinks = communityRegistrationKeys(communityRaces);
   const races = salesRaces.filter(race => !communityLinks.has(race.event_id + ':' + race.date));
@@ -162,7 +163,18 @@ async function CalendarContent({ searchParams }: { searchParams: Promise<{ q?: s
       ? await verify({ eventId: race.event_id, slug: race.slug, date: race.date }) : registrationClosed),
   }))()]));
   const registrationResults = Promise.all(raceChecks.values());
-  const filtersActive = Boolean(search || year);
+  const selectedRegistrations = openOnly ? (await registrationResults).filter(race=>Boolean(race.purchaseUrl)) : results;
+  const selectedCommunityIds = openOnly ? new Set((await visibleCommunity).filter(race=>openRegistrationOptions(race.registrationOptions).length).map(race=>race.id)) : null;
+  const selectedCommunity = selectedCommunityIds ? visibleMetadata.filter(race=>selectedCommunityIds.has(race.id)) : visibleMetadata;
+  const openVerificationFailed = openOnly && ((await registrationResults).some(race=>race.verificationUnavailable) || (await visibleCommunity).some(race=>race.registrationOptions.some(option=>option.verificationUnavailable)));
+  const noOpen = openOnly && selectedRegistrations.length === 0 && selectedCommunity.length === 0;
+  const filtersActive = Boolean(search || year || openOnly);
+  const filterParams = new URLSearchParams();
+  if (year) filterParams.set('year',year);
+  if (search) filterParams.set('q',search);
+  const allDates = '/carreras' + (filterParams.size ? '?' + filterParams : '') + '#calendar-filters';
+  filterParams.set('abiertas','1');
+  const openDates = '/carreras?' + filterParams + '#calendar-filters';
   const clearSearch = '/carreras' + (year ? '?year=' + year : '') + '#calendar-filters';
 
   return (<>
@@ -170,6 +182,7 @@ async function CalendarContent({ searchParams }: { searchParams: Promise<{ q?: s
         <div id="calendar-filters" className={layout.wrap + ' ' + styles.calendarFilters}>
           <RouteSearchForm key={`${year}:${search}`} action="/carreras#calendar-filters" className={styles.search} prefetch={false}>
             <label htmlFor="race-search">Buscar en todo el calendario</label>
+            {openOnly && <input type="hidden" name="abiertas" value="1" />}
             <div>
               <input className="actv-control" id="race-search" name="q" type="search" placeholder="Carrera, fecha, distancia o sede" maxLength={80} defaultValue={search} />
               <div className={styles.yearField}><label htmlFor="calendar-year">Año</label><select className="actv-control" id="calendar-year" name="year" defaultValue={year}>
@@ -180,6 +193,7 @@ async function CalendarContent({ searchParams }: { searchParams: Promise<{ q?: s
               {search && <Link className={layout.textLink} href={clearSearch}>Limpiar búsqueda</Link>}
             </div>
           </RouteSearchForm>
+          <nav aria-label="Disponibilidad" className="flex flex-wrap gap-4 my-3"><Link href={openDates} aria-current={openOnly ? 'page' : undefined} className={layout.textLink}>Con inscripción abierta</Link><Link href={allDates} aria-current={!openOnly ? 'page' : undefined} className={layout.textLink}>Todas las fechas</Link></nav>
           {filtersActive && <p className={styles.activeSearch}>Resultados {search && <>para «{search}»</>} · {year || 'Todos los años'} <Link href="/carreras#calendar-filters" className={layout.textLink}>Ver todas las fechas</Link></p>}
         </div>
         <nav className={layout.wrap + ' ' + styles.calendarNav} aria-label="Secciones del calendario">
@@ -195,12 +209,13 @@ async function CalendarContent({ searchParams }: { searchParams: Promise<{ q?: s
             <Suspense fallback={null}><CommunityRegistrationLink community={visibleCommunity} /></Suspense>
           </div>
           <div className={styles.registrationList} data-editorial-enter>
-            {!unavailable && results.length > 0 && <p className={styles.count}>{results.length} {results.length === 1 ? 'carrera de ACTV' : 'carreras de ACTV'}</p>}
+            {!unavailable && selectedRegistrations.length > 0 && <p className={styles.count}>{selectedRegistrations.length} {selectedRegistrations.length === 1 ? 'carrera de ACTV' : 'carreras de ACTV'}</p>}
             <Suspense fallback={results.length ? null : <p className={styles.notice} role="status">Comprobando inscripciones…</p>}>
               <RegistrationSummary community={visibleCommunity} registrationsPromise={registrationResults}
                 communityUnavailable={community === null} unavailable={unavailable} search={search} year={year} raceCount={races.length} />
             </Suspense>
-            {!unavailable && <RegistrationRows races={results} checks={raceChecks} />}
+            {noOpen && <p className={styles.notice} role="status">{openVerificationFailed || unavailable ? 'No pudimos verificar la disponibilidad.' : 'Sin inscripciones abiertas por ahora.'}</p>}
+            {!unavailable && <RegistrationRows races={selectedRegistrations} checks={raceChecks} />}
           </div>
         </section>
       </div>
@@ -213,7 +228,7 @@ async function CalendarContent({ searchParams }: { searchParams: Promise<{ q?: s
         </PassageHeading>
         <div className={layout.wrap + ' ' + styles.calendarDates}>
           <span id="calendario-2027" />
-          <CommunityCalendar entries={Array.isArray(community) ? visibleMetadata : community} terms={terms} checks={communityChecks} flyers={flyers} />
+          <CommunityCalendar entries={Array.isArray(community) ? selectedCommunity : openOnly ? [] : community} terms={terms} checks={communityChecks} flyers={flyers} />
         </div>
       </section>}
 
@@ -228,7 +243,7 @@ async function CalendarContent({ searchParams }: { searchParams: Promise<{ q?: s
     </>);
 }
 
-export default function RacesPage({ searchParams }: { searchParams: Promise<{ q?: string | string[]; year?: string | string[] }> }) {
+export default function RacesPage({ searchParams }: { searchParams: Promise<{ q?: string | string[]; year?: string | string[]; abiertas?: string | string[] }> }) {
   return (
     <PublicSite editorial compact active="/carreras">
       <header className={styles.calendarHeading}>
