@@ -9,6 +9,7 @@ FUNCTION actv_payments.authorize_provider_before_lifecycle(p_order_id uuid, p_ki
 FUNCTION actv_payments.bind_cash_shift(p_shift uuid, p_mode boolean) RETURNS void
 FUNCTION actv_payments.can_edit_race_logistics(p_user uuid, p_event_id uuid) RETURNS boolean
 FUNCTION actv_payments.can_invite_participant(p_actor uuid, p_registration uuid) RETURNS boolean
+FUNCTION actv_payments.can_issue_kit(p_user uuid, p_event uuid) RETURNS boolean
 FUNCTION actv_payments.can_manage(p_user uuid, p_organizer uuid) RETURNS boolean
 FUNCTION actv_payments.can_operate_event(p_user uuid, p_event uuid) RETURNS boolean
 FUNCTION actv_payments.can_record_attendance(p_user uuid, p_event uuid) RETURNS boolean
@@ -77,6 +78,7 @@ FUNCTION actv_payments.payment_backlog_signals(p jsonb) RETURNS text[]
 FUNCTION actv_payments.payment_health(p_live_mode boolean) RETURNS jsonb
 FUNCTION actv_payments.phone_search_matches(p_phone text, p_query text) RETURNS boolean
 FUNCTION actv_payments.pilot_online_allowed(p_event uuid, p_live_mode boolean) RETURNS boolean
+FUNCTION actv_payments.prevent_race_transfer() RETURNS trigger
 FUNCTION actv_payments.privacy_published() RETURNS jsonb
 FUNCTION actv_payments.privacy_ready() RETURNS boolean
 FUNCTION actv_payments.propagate_club_name() RETURNS trigger
@@ -344,6 +346,7 @@ FUNCTION public.actv_save_runner_best(p_distance text, p_elapsed_seconds integer
 FUNCTION public.actv_save_runner_network_profile(p_display_name text, p_bio text, p_publish boolean, p_share_achievements boolean, p_photo_jpeg text, p_club_name text, p_next_goal text, p_discoverable boolean, p_cover_theme text) RETURNS jsonb
 FUNCTION public.actv_save_runner_profile(p_display_name text, p_bio text, p_publish boolean, p_share_achievements boolean, p_photo_jpeg text) RETURNS jsonb
 FUNCTION public.actv_set_account(p_operator uuid, p_event_id uuid, p_account_id text, p_live_mode boolean, p_ready boolean) RETURNS jsonb
+FUNCTION public.actv_set_kit_access(p_user uuid, p_event uuid, p_allowed boolean) RETURNS boolean
 FUNCTION public.actv_set_online_relay(p_event_id uuid, p_team_size integer) RETURNS jsonb
 FUNCTION public.actv_set_organizer_payment_provider(p_event_id uuid, p_provider text) RETURNS jsonb
 FUNCTION public.actv_set_organizer_payment_provider_guarded(p_event_id uuid, p_provider text, p_expected_provider text, p_confirm_unavailable uuid[]) RETURNS jsonb
@@ -387,7 +390,7 @@ TABLE actv_payments.identity_recovery_audit (id bigint, order_id uuid, registrat
 TABLE actv_payments.items (id uuid, order_id uuid, number integer, athlete_id uuid, participant jsonb, name text, amount bigint, accepted_snapshot jsonb)
 TABLE actv_payments.kit_delivery_audit (request_id uuid, registration_id uuid, event_id uuid, actor_id uuid, action text, reason text, prior_delivered boolean, prior_reference text, prior_evidence_id uuid, prior_revision uuid, recorded_at timestamp with time zone)
 TABLE actv_payments.kit_evidence (id uuid, registration_id uuid, event_id uuid, object_path text, actor_id uuid, requested_at timestamp with time zone, committed_at timestamp with time zone, state text, legacy boolean, legacy_reference text, legal_hold boolean, deleted_at timestamp with time zone, superseded_at timestamp with time zone)
-TABLE actv_payments.members (organizer_id uuid, user_id uuid)
+TABLE actv_payments.members (organizer_id uuid, user_id uuid, payment_admin boolean)
 TABLE actv_payments.mercadopago_accounts (organizer_id uuid, live_mode boolean, collector_id text, ready boolean)
 TABLE actv_payments.mercadopago_attempts (id uuid, order_id uuid, payment_id text, state text, created_at timestamp with time zone, checked_at timestamp with time zone, notice_payment_id text, notice_version bigint, challenge_url text, challenge_request text, fee_observed bigint, retry_after timestamp with time zone, lookup_failures integer, last_lookup_error text, capture_recorded_at timestamp with time zone, submission_observed_at timestamp with time zone, submission_outcome text, submission_http_status integer, submission_provider_error text, submission_cause_codes text[], dispatch_prepared boolean, dispatch_claimed_at timestamp with time zone, foreign_notice_verified_through bigint)
 TABLE actv_payments.mercadopago_chargebacks (case_id text, payment_hint text, collector_hint text, version bigint, check_after timestamp with time zone, attempts integer, last_error text, verified_collector text, verified_payments text[], coverage_applied boolean, verified_at timestamp with time zone)
@@ -435,7 +438,7 @@ TABLE actv_payments.settlements (account_id text, live_mode boolean, payout_id t
 TABLE actv_payments.shifts (id uuid, operator uuid, opened_at timestamp with time zone, closed_at timestamp with time zone, opening bigint, expected bigint, counted bigint, deposit_reference text, deposit_amount bigint, deposited_by uuid, deposited_at timestamp with time zone, live_mode boolean)
 TABLE actv_payments.staff (user_id uuid, role text, all_events boolean, active boolean)
 TABLE actv_payments.staff_audit (id bigint, target_user uuid, actor_user uuid, occurred_at timestamp with time zone, before_state jsonb, after_state jsonb)
-TABLE actv_payments.staff_events (user_id uuid, event_id uuid)
+TABLE actv_payments.staff_events (user_id uuid, event_id uuid, issue_kit boolean)
 TABLE actv_payments.worker_health (live_mode boolean, worker text, enabled_at timestamp with time zone, last_finished_at timestamp with time zone, last_succeeded_at timestamp with time zone, last_run_healthy boolean)
 TABLE public.Tabla de Atletas (id bigint, created_at timestamp with time zone)
 TABLE public.actv_community_event_registration_options (community_event_id uuid, event_id uuid, position integer)

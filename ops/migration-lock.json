@@ -118,5 +118,6 @@
   "supabase/migrations/20261224020700_actv_mp_refund_review.sql": "458f6f80a9443c9c7e8b119ebe55bb7d18dc37c0dda6394b30d62e75aff776c0",
   "supabase/migrations/20261225020800_actv_mp_closed_attempt_history.sql": "63f31cb5487706699bd8b608ecd0630bed0ee2845264e4b170813dd9a0ffadef",
   "supabase/migrations/20261226020900_actv_explicit_race_owner.sql": "983b538d4802139d851fc904745b6ab33afae9c7a1aac25fcf2b7a95e9a7fa5a",
-  "supabase/migrations/20261226021000_actv_partial_folio_health.sql": "7cd204cff2903cd95d180fd4fcbc0bc912d1038ec31283d1dc9f107760bc814b"
+  "supabase/migrations/20261226021000_actv_partial_folio_health.sql": "7cd204cff2903cd95d180fd4fcbc0bc912d1038ec31283d1dc9f107760bc814b",
+  "supabase/migrations/20261226021100_actv_scoped_staff_custody.sql": "eddf86f49061f238d70b4a1d10d0512643d33309a75a8970e9f7749c93552268"
 }

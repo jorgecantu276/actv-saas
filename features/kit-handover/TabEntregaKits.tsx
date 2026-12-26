@@ -67,6 +67,7 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
   const [busqueda, setBusqueda] = useState(initialSelection?.folio ?? '');
   const [cargando, setCargando] = useState(true);
   const [totalRegistros, setTotalRegistros] = useState(0);
+  const [canIssueKit, setCanIssueKit] = useState(false);
   const [loadError, setLoadError] = useState('');
   const loadGeneration = React.useRef(0);
 
@@ -178,6 +179,7 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
         setPaginaActual(lastPage);
         return;
       }
+      setCanIssueKit(data.can_issue_kit === true);
       setInscripciones(data.rows as Registration[]);
       setTotalRegistros(data.total);
       setPendingCounts(typeof data.stats?.kit_pending_eligible==='number' && typeof data.stats?.kit_pending_review==='number' ? { eligible:data.stats.kit_pending_eligible, review:data.stats.kit_pending_review } : null);
@@ -406,13 +408,14 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
                   {i.kit_entregado ? <><CheckCircle size={17} aria-hidden="true" /> Entregado</> : i.kit_pickup_allowed !== true ? <><ShieldAlert size={17} aria-hidden="true" /> Revisar pago</> : <><Clock3 size={17} aria-hidden="true" /> Pendiente</>}
                 </div>
                 <div className={station.kitQueueActions}>
-                  {!i.kit_entregado && i.kit_pickup_allowed !== true && <p>Entrega bloqueada. Consulta con administración antes de entregar el kit.</p>}
-                  {!i.kit_entregado && i.kit_pickup_allowed !== true && onReviewFolio ? <button data-actv-command="secondary" type="button" onClick={() => onReviewFolio(i.folio_asignado)}>Consultar folio</button> : !i.kit_entregado ? <button data-actv-command="primary" type="button" disabled={i.kit_pickup_allowed !== true} onClick={() => setModalEntrega(i)}>
+                  {!i.kit_entregado && !canIssueKit && <p>Administración debe autorizar la entrega de kits para esta carrera.</p>}
+                  {!i.kit_entregado && canIssueKit && i.kit_pickup_allowed !== true && <p>Entrega bloqueada. Consulta con administración antes de entregar el kit.</p>}
+                  {!i.kit_entregado && !canIssueKit ? null : !i.kit_entregado && i.kit_pickup_allowed !== true && onReviewFolio ? <button data-actv-command="secondary" type="button" onClick={() => onReviewFolio(i.folio_asignado)}>Consultar folio</button> : !i.kit_entregado ? <button data-actv-command="primary" type="button" disabled={i.kit_pickup_allowed !== true} onClick={() => setModalEntrega(i)}>
                     <Package size={18} aria-hidden="true" /> Entregar Kit
                   </button> : <>
-                    {kitEvidenceStatus(i).available ? <button data-actv-command="secondary" type="button" disabled={evidenceBusy !== null} onClick={() => void abrirEvidencia(i.id)}>
+                    {isManager && kitEvidenceStatus(i).available ? <button data-actv-command="secondary" type="button" disabled={evidenceBusy !== null} onClick={() => void abrirEvidencia(i.id)}>
                       <Eye size={18} aria-hidden="true" /> {evidenceBusy === i.id ? 'Consultando…' : 'Ver Evidencia'}
-                    </button> : <p className={station.kitEvidenceStatus} data-evidence-state={kitEvidenceStatus(i).status}>{i.kit_exception ? 'Entrega excepcional · Sin foto' : kitEvidenceStatus(i).label}</p>}
+                    </button> : <p className={station.kitEvidenceStatus} data-evidence-state={kitEvidenceStatus(i).status}>{!isManager ? 'Evidencia reservada a administración' : i.kit_exception ? 'Entrega excepcional · Sin foto' : kitEvidenceStatus(i).label}</p>}
                   </>}
                   {i.kit_entregado && isMounted && userId && hasPendingKitHandover(userId, i.id) && <button data-actv-command="secondary" type="button" disabled={recoveryBusy !== null} onClick={() => void recoverDelivered(i)}>
                     {recoveryBusy === i.id ? 'Consultando…' : 'Recuperar intento anterior'}

@@ -11,9 +11,9 @@ insert into actv_payments.staff(user_id,role,all_events,active) values
 insert into actv_payments.organizers(id,name) values
  ('c1820000-0000-4000-8000-000000000001','Race edit fixture'),
  ('c1820000-0000-4000-8000-000000000002','Unrelated organizer');
-insert into actv_payments.members(organizer_id,user_id) values
- ('c1820000-0000-4000-8000-000000000001','a1820000-0000-4000-8000-000000000002'),
- ('c1820000-0000-4000-8000-000000000002','a1820000-0000-4000-8000-000000000005');
+insert into actv_payments.members(organizer_id,user_id,payment_admin) values
+ ('c1820000-0000-4000-8000-000000000001','a1820000-0000-4000-8000-000000000002',true),
+ ('c1820000-0000-4000-8000-000000000002','a1820000-0000-4000-8000-000000000005',false);
 insert into public.eventos(id,nombre_carrera,fecha,organizador,distancia,precio_1,nombre_precio_1,cupo_maximo,folio_inicial)
 values ('b1820000-0000-4000-8000-000000000001','Race edit fixture',current_date+3,'Race edit fixture','5K',100,'Individual',100,1);
 insert into actv_payments.events(event_id,organizer_id,slug) values
@@ -228,6 +228,11 @@ begin
 end $$;
 reset role;
 do $$ begin
+  begin
+    update actv_payments.events set organizer_id='c1820000-0000-4000-8000-000000000001'
+      where event_id='b1820000-0000-4000-8000-000000000004';
+    raise exception 'Direct race transfer accepted';
+  exception when check_violation then null; end;
   assert (select organizer_id='c1820000-0000-4000-8000-000000000002' from actv_payments.events
     where event_id='b1820000-0000-4000-8000-000000000004');
   assert (select organizer_id='c1820000-0000-4000-8000-000000000001' from actv_payments.events

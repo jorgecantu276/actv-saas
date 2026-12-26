@@ -47,7 +47,8 @@ export async function verifyEvidenceContracts(context, retained) {
   check(await rpc(manager.client, 'actv_evidence_adopt_legacy', { p_origin: new URL(context.apiUrl).origin }) >= 1);
   const legacy = await op(manager, retained.registration, null, 'view');
   equal(legacy.legacy, true); equal(legacy.actor, null); equal(legacy.committed_at, null);
-  equal(Buffer.from(await (await staff.client.storage.from('evidencias_kits').download(legacy.path)).data.arrayBuffer()), retained.objectBytes);
+  check((await staff.client.storage.from('evidencias_kits').download(legacy.path)).error);
+  equal(Buffer.from(await (await manager.client.storage.from('evidencias_kits').download(legacy.path)).data.arrayBuffer()), retained.objectBytes);
   check((await unrelated.client.storage.from('evidencias_kits').download(legacy.path)).error);
   const registration = retained.evidenceRegistration;
   check(typeof registration === 'string');
@@ -61,7 +62,12 @@ export async function verifyEvidenceContracts(context, retained) {
     p_expected_delivered: legacyRow.kit_entregado, p_expected_reference: legacyRow.foto_evidencia, p_expected_revision: null };
   check((await staff.client.rpc('actv_correct_kit_delivery', approval)).error);
   equal((await rpc(manager.client,'actv_correct_kit_delivery',approval)).recorded,true);
+  check((await staff.client.from('inscripciones').select('foto_evidencia').eq('id',registration)).error);
   const request = randomUUID(), competitor = randomUUID();
+  await assert.rejects(op(staff,registration,request,'reserve'));
+  const grant = { p_user:staff.id, p_event:retained.race, p_allowed:true };
+  check((await staff.client.rpc('actv_set_kit_access',grant)).error);
+  equal(await rpc(manager.client,'actv_set_kit_access',grant),true);
   const reserved = await op(staff, registration, request, 'reserve');
   const losing = await op(staff, registration, competitor, 'reserve');
   equal(reserved.path, `${retained.race}/${registration}/${request}.jpg`);
@@ -78,7 +84,9 @@ export async function verifyEvidenceContracts(context, retained) {
   equal((await op(staff, registration, request, 'status')).state, 'committed');
   equal(await op(staff, registration, request, 'finalize'), first);
   equal((await op(staff, registration, competitor, 'finalize')).state, 'rejected');
-  equal((await staff.client.storage.from('evidencias_kits').download(reserved.path)).error, null);
+  await assert.rejects(op(staff,registration,null,'view'));
+  check((await staff.client.storage.from('evidencias_kits').download(reserved.path)).error);
+  equal((await manager.client.storage.from('evidencias_kits').download(reserved.path)).error, null);
   check((await unrelated.client.storage.from('evidencias_kits').download(reserved.path)).error);
   check((await staff.client.from('inscripciones').update({ foto_evidencia: null, kit_entregado: false }).eq('id', registration)).error);
   const beforeDelete = await staff.client.storage.from('evidencias_kits').remove([reserved.path]);
@@ -94,7 +102,8 @@ export async function verifyEvidenceContracts(context, retained) {
   check((await staff.client.storage.from('evidencias_kits').download(reserved.path)).error);
   equal(await op(staff,registration,request,'status'),first);
   equal((await admin.storage.from('evidencias_kits').upload(reserved.path,backup,{contentType:'image/jpeg'})).error,null);
-  equal(Buffer.from(await (await staff.client.storage.from('evidencias_kits').download(reserved.path)).data.arrayBuffer()),backup);
+  check((await staff.client.storage.from('evidencias_kits').download(reserved.path)).error);
+  equal(Buffer.from(await (await manager.client.storage.from('evidencias_kits').download(reserved.path)).data.arrayBuffer()),backup);
   equal(await op(staff,registration,request,'status'),first);
   check((await anon.storage.from('evidencias_kits').download(reserved.path)).error);
   check((await unrelated.client.storage.from('evidencias_kits').download(reserved.path)).error);

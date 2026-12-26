@@ -174,7 +174,8 @@
     "20261224020700_actv_mp_refund_review.sql",
     "20261225020800_actv_mp_closed_attempt_history.sql",
     "20261226020900_actv_explicit_race_owner.sql",
-    "20261226021000_actv_partial_folio_health.sql"
+    "20261226021000_actv_partial_folio_health.sql",
+    "20261226021100_actv_scoped_staff_custody.sql"
   ],
   "functions": [
     "actv-checkout",

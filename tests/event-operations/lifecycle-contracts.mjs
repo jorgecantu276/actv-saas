@@ -30,8 +30,8 @@ export async function verifyLifecycleContracts(context) {
  equal(await rpc(manager.client,'actv_complete_guest_recovery',close),true);
  assert((await rpc(runner.client,'actv_my_guest_recovery_requests'))[0].resolved_at);
  equal((await rpc(manager.client,'actv_guest_recovery_inbox',{p_offset:0})).some(row=>row.id===request.id),false);
- await rpc(manager.client,'actv_operations_save_event',{p_event_id:race,p_values:{organizer_id:'00000000-0000-4000-8000-000000000ac7',name:'Synthetic lifecycle',date:today,distance:'5K',capacity:20,price:500,package_name:'General',live_mode:false,online_enabled:false,slug:raceSlug,folio_start:900}});
- const organizer=randomUUID();await db.query("insert into actv_payments.organizers(id,name) values($1,'Synthetic lifecycle organizer')",[organizer]);await db.query('update actv_payments.events set organizer_id=$1 where event_id=$2',[organizer,race]);
+ const organizer=randomUUID();await db.query("insert into actv_payments.organizers(id,name) values($1,'Synthetic lifecycle organizer')",[organizer]);
+ await rpc(manager.client,'actv_operations_save_event',{p_event_id:race,p_values:{organizer_id:organizer,name:'Synthetic lifecycle',date:today,distance:'5K',capacity:20,price:500,package_name:'General',live_mode:false,online_enabled:false,slug:raceSlug,folio_start:900}});
  const logistics={p_event_id:race,p_venue:' Synthetic park ',p_start_time:'07:30',p_pickup_details:'Pickup Friday at the park'};
  await denied(outsider.client,'actv_save_race_logistics',logistics);
  await denied(manager.client,'actv_save_race_logistics',{...logistics,p_start_time:'26:30'},'22023');

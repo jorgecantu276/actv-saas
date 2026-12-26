@@ -19,6 +19,10 @@ insert into actv_payments.kit_evidence(id,registration_id,event_id,object_path,s
  ('f1860000-0000-4000-8000-000000000001','e1860000-0000-4000-8000-000000000001','b1860000-0000-4000-8000-000000000001','kit186-original.jpg','committed','a1860000-0000-4000-8000-000000000002',now(),now()),
  ('f1860000-0000-4000-8000-000000000002','e1860000-0000-4000-8000-000000000001','b1860000-0000-4000-8000-000000000001','kit186-pending.jpg','reserved','a1860000-0000-4000-8000-000000000002',now(),null);
 insert into storage.objects(bucket_id,name) values ('evidencias_kits','kit186-original.jpg'),('evidencias_kits','kit186-pending.jpg');
+update actv_payments.staff set all_events=false where user_id='a1860000-0000-4000-8000-000000000002';
+insert into actv_payments.staff_events(user_id,event_id,issue_kit)
+ values ('a1860000-0000-4000-8000-000000000002','b1860000-0000-4000-8000-000000000001',true),
+        ('a1860000-0000-4000-8000-000000000002','b1860000-0000-4000-8000-000000000002',false);
 set local role authenticated;
 select set_config('request.jwt.claim.role','authenticated',true);
 select set_config('request.jwt.claim.sub','a1860000-0000-4000-8000-000000000002',true);

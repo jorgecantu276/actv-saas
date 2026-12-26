@@ -45,11 +45,32 @@ do $$
 declare race constant uuid:='bb650000-0000-4000-8000-000000000001'; result jsonb;
 begin
   result:=public.actv_operations_roster(race,p_filter=>'delivered');
+  assert (result->>'can_issue_kit')::boolean=false;
+  assert not exists(select from jsonb_array_elements(result->'rows') row
+    where row->>'foto_evidencia' is not null or row->>'evidence_state'<>'restricted');
+  assert not public.actv_evidence_storage_access('new-fixture-private.jpg',false);
+  begin perform public.actv_set_kit_access(auth.uid(),race,true);
+    raise exception 'Self-grant accepted'; exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+insert into actv_payments.staff(user_id,role) values ('aa650000-0000-4000-8000-000000000003','manager');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','aa650000-0000-4000-8000-000000000003',true);
+do $$ declare race constant uuid:='bb650000-0000-4000-8000-000000000001'; result jsonb; begin
+  assert public.actv_set_kit_access('aa650000-0000-4000-8000-000000000001',race,true);
+  result:=public.actv_operations_roster(race,p_filter=>'delivered');
   assert (select jsonb_agg(row->>'evidence_state') from jsonb_array_elements(result->'rows') row)
     ='["confirmed","confirmed","missing","ambiguous","historical_reference","none"]'::jsonb;
   assert result#>>'{rows,1,foto_evidencia}'='legacy-fixture-adopted.jpg';
   assert result::text not like '%-fixture-private.jpg%';
   assert public.actv_operations_roster(race,p_offset=>2,p_limit=>1)#>>'{rows,0,evidence_state}'='missing';
+  perform set_config('request.jwt.claim.sub','aa650000-0000-4000-8000-000000000001',true);
+  assert (public.actv_operations_roster(race)->>'can_issue_kit')::boolean;
+  assert not public.actv_evidence_storage_access('new-fixture-private.jpg',false);
+  perform set_config('request.jwt.claim.sub','aa650000-0000-4000-8000-000000000003',true);
+  assert not public.actv_set_kit_access('aa650000-0000-4000-8000-000000000001',race,false);
+  perform set_config('request.jwt.claim.sub','aa650000-0000-4000-8000-000000000001',true);
+  assert not (public.actv_operations_roster(race)->>'can_issue_kit')::boolean;
   begin perform public.actv_operations_roster('bb650000-0000-4000-8000-000000000002');
     raise exception 'Unassigned race exposed'; exception when insufficient_privilege then null; end;
 end $$;
@@ -64,6 +85,9 @@ begin
   assert result::text not like '%fixture-private%' and result::text not like '%legacy-fixture%';
 end $$;
 
+reset role;
+delete from actv_payments.staff where user_id='aa650000-0000-4000-8000-000000000003';
+set local role authenticated;
 select set_config('request.jwt.claim.sub','aa650000-0000-4000-8000-000000000003',true);
 do $$ begin
   begin perform public.actv_operations_roster('bb650000-0000-4000-8000-000000000001');

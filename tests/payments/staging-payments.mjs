@@ -44,13 +44,13 @@ async function rpc(name, params, identity = 'service_role') {
     client.release();
   }
 }
-async function event(capacity) {
+async function event(capacity, organizer = '00000000-0000-4000-8000-000000000ac7') {
   const id = randomUUID();
   await db.query(`insert into eventos(id,nombre_carrera,fecha,organizador,distancia,nombre_precio_1,precio_1,
     nombre_precio_2,precio_2,folio_inicial,cupo_maximo) values($1,'Carrera de prueba',current_date+7,'ACTV','5k',
       'Individual',500,'Relevo',350,1,$2)`, [id, capacity]);
   await db.query(`insert into actv_payments.events(event_id,organizer_id,online_enabled,reader_id)
-    values($1,'00000000-0000-4000-8000-000000000ac7',true,'tmr_staging')`, [id]);
+    values($1,$2,true,'tmr_staging')`, [id,organizer]);
   return id;
 }
 function online(eventId, attempt = randomUUID()) {
@@ -462,8 +462,8 @@ try {
   const secondCollector = '555000099';
   await db.query('insert into actv_payments.organizers(id,name) values($1,$2)',[secondOrganizer,'Segundo organizador']);
   await db.query('insert into actv_payments.mercadopago_accounts(organizer_id,live_mode,collector_id,ready) values($1,false,$2,true)',[secondOrganizer,secondCollector]);
-  const secondRace = await event(2);
-  await db.query('update actv_payments.events set organizer_id=$1,mercadopago_enabled=true where event_id=$2',[secondOrganizer,secondRace]);
+  const secondRace = await event(2,secondOrganizer);
+  await db.query('update actv_payments.events set mercadopago_enabled=true where event_id=$1',[secondRace]);
   assert.equal(await rpc('actv_mp_direct_available',[secondRace,secondCollector,false]),true);
   assert.equal(await rpc('actv_mp_direct_available',[secondRace,mpCollector,false]),false);
   await assert.rejects(rpc('actv_reserve_mp_direct',[secondRace,randomUUID(),JSON.stringify([buyer]),'buyer@example.invalid',mpCollector,false]));

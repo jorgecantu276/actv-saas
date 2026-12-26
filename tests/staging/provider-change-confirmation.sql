@@ -4,7 +4,7 @@ insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data,raw_app_me
  ('a1830100-0000-4000-8000-000000000002','outsider18301@example.invalid',now(),'{}','{}');
 insert into actv_payments.organizers(id,name,payment_provider_preference)
 values ('b1830100-0000-4000-8000-000000000001','Synthetic provider organizer','stripe');
-insert into actv_payments.members values ('b1830100-0000-4000-8000-000000000001','a1830100-0000-4000-8000-000000000001');
+insert into actv_payments.members(organizer_id,user_id,payment_admin) values ('b1830100-0000-4000-8000-000000000001','a1830100-0000-4000-8000-000000000001',true);
 insert into actv_payments.accounts(organizer_id,live_mode,account_id,ready) values
  ('b1830100-0000-4000-8000-000000000001',false,'acct_provider18301',true);
 insert into actv_payments.mercadopago_accounts values ('b1830100-0000-4000-8000-000000000001',false,'1830118301',true);
@@ -33,6 +33,15 @@ select set_config('request.jwt.claim.sub','a1830100-0000-4000-8000-000000000002'
 do $$ begin
   begin perform public.actv_preview_organizer_payment_provider('c1830100-0000-4000-8000-000000000001','mercadopago');
     raise exception 'Outsider received provider impact'; exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+insert into actv_payments.members(organizer_id,user_id)
+  values('b1830100-0000-4000-8000-000000000001','a1830100-0000-4000-8000-000000000002');
+set local role authenticated;
+do $$ begin
+  assert public.actv_operations_event('c1830100-0000-4000-8000-000000000001')->>'can_manage'='true';
+  begin perform public.actv_preview_organizer_payment_provider('c1830100-0000-4000-8000-000000000001','mercadopago');
+    raise exception 'Editor accessed seller controls'; exception when insufficient_privilege then null; end;
 end $$;
 select set_config('request.jwt.claim.sub','a1830100-0000-4000-8000-000000000001',true);
 do $$ declare
