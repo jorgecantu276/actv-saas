@@ -893,6 +893,9 @@ isOneToOne: false
 "actv_set_account":
 { Args: { "p_account_id": string,"p_event_id": string,"p_live_mode": boolean,"p_operator": string,"p_ready": boolean }; Returns: Json
                            },
+"actv_set_kit_access":
+{ Args: { "p_allowed": boolean,"p_event": string,"p_user": string }; Returns: boolean
+                           },
 "actv_set_online_relay":
 { Args: { "p_event_id": string,"p_team_size": number }; Returns: Json
                            },
@@ -916,9 +919,6 @@ isOneToOne: false
                            },
 "actv_set_sales_pause":
 { Args: { "p_paused": boolean,"p_reason": string }; Returns: Json
-                           },
-"actv_set_kit_access":
-{ Args: { "p_allowed": boolean,"p_event": string,"p_user": string }; Returns: boolean
                            },
 "actv_set_staff_access":
 { Args: { "p_active"?: boolean,"p_events"?: (string)[],"p_name": string,"p_phone": string,"p_role": string,"p_user": string }; Returns: Json
