@@ -547,6 +547,20 @@ try {
   await rpc('actv_apply_mp_direct',[secondAttempt.id,'53338003','captured',0,3000,0]);
   const selection = (await db.query(`select i.id,r.folio_asignado,r.actv_eligible from actv_payments.items i
     join public.inscripciones r on r.actv_order_item_id=i.id where i.order_id=$1 order by i.number`,[group.order_id])).rows;
+  // A paid sibling must not mask a missing folio. Roll back the synthetic discrepancy.
+  const probe = await db.connect();
+  try {
+    await probe.query('begin');
+    const hasGap = async () => (await probe.query(
+      'select actv_payments.payment_health(false) health'
+    )).rows[0].health.captured_without_eligible_folios.some(row => row.order_id === group.order_id);
+    assert.equal(await hasGap(), false);
+    await probe.query('update public.inscripciones set actv_eligible=false where actv_order_item_id=$1', [selection[1].id]);
+    assert.equal(await hasGap(), true);
+  } finally {
+    await probe.query('rollback');
+    probe.release();
+  }
   const duplicate = target=>rpc('actv_begin_mp_scoped_refund',[cashier,group.order_id,null,null,null,null,target]);
   await assert.rejects(duplicate(firstAttempt.id),{code:'23514'});
   const duplicateRequests=await Promise.all([duplicate(secondAttempt.id),duplicate(secondAttempt.id)]);
@@ -579,6 +593,9 @@ try {
   assert.equal((await db.query('select actv_payments.settled_partial_refund($1) as settled',[group.order_id])).rows[0].settled,true);
   assert.equal((await db.query('select count(*)::int n from actv_payments.actionable_payment_reviews(false) where order_id=$1',[group.order_id])).rows[0].n,0);
   assert.deepEqual((await db.query('select amount::int from actv_payments.mercadopago_refund_movements where order_id=$1',[group.order_id])).rows,[{amount:50000}]);
+  const afterRefund = (await db.query('select actv_payments.payment_health(false) health')).rows[0].health;
+  assert.ok(!afterRefund.captured_without_eligible_folios.some(row => row.order_id === group.order_id),
+    'A confirmed participant refund explains the missing folio');
   // A second refund may be pending after the first succeeded. Include it in
   // both admin projections and the existing operational refund recovery alert.
   const nextRequest = randomUUID();
@@ -602,6 +619,8 @@ try {
   assert.equal(ledger.rows[0].refund_status,'requested');
   assert.deepEqual(ledger.rows[0].participant_refund_summary,match.rows[0].participant_refund_summary);
   const health = (await db.query('select actv_payments.payment_health(false) health')).rows[0].health;
+  assert.ok(health.captured_without_eligible_folios.some(row => row.order_id === group.order_id),
+    'Keep the whole-order alert while the last folio is held');
   assert.ok(health.refund_recovery.examples.some(row=>row.id===nextRequest && row.payment_provider==='mercadopago'));
   assert.equal(await rpc('actv_cancel_unsubmitted_mp_refund',[cashier,group.order_id,nextRequest,'Solicitud sin envio']),true);
   assert.equal(await rpc('actv_claim_mp_refund_dispatch',[nextRequest,firstAttempt.id]),false);

@@ -24,12 +24,13 @@ select set_config('request.jwt.claim.role','authenticated',true);
 select set_config('request.jwt.claim.sub','a8000000-0000-4000-8000-000000000001',true);
 do $$
 declare race_id constant uuid:='a8000000-0000-4000-8000-000000000007';
-  race_values jsonb:=jsonb_build_object('name','ACL fixture race','date',current_date+10,'capacity',100,
+  race_values jsonb:=jsonb_build_object('organizer_id','00000000-0000-4000-8000-000000000ac7',
+    'name','ACL fixture race','date',current_date+10,'capacity',100,
     'price',120,'package_name','General','distance','5K','description','Fixture','slug','acl-fixture-race',
     'live_mode',false,'online_enabled',false,'folio_start',1);
 begin
   assert public.actv_operations_save_event(race_id,race_values)->>'event_id'=race_id::text;
-  assert public.actv_operations_save_event(race_id,race_values||'{"price":140}')->>'event_id'=race_id::text;
+  assert public.actv_operations_save_event_guarded(race_id,public.actv_operations_event(race_id)->>'edit_revision',race_values||'{"price":140}')->>'event_id'=race_id::text;
   assert (select precio_1=140 from public.eventos where id=race_id);
   assert not has_table_privilege(current_user,'public.eventos','INSERT,UPDATE,DELETE');
   begin
@@ -60,7 +61,7 @@ do $$
 declare race_id constant uuid:='a8000000-0000-4000-8000-000000000007';
 begin
   begin
-    perform public.actv_operations_save_event(race_id,jsonb_build_object('name','ACL fixture race',
+    perform public.actv_operations_save_event_guarded(race_id,public.actv_operations_event(race_id)->>'edit_revision',jsonb_build_object('name','ACL fixture race',
       'date',current_date+365,'capacity',100,'price',140,'package_name','General','distance','5K',
       'description','Fixture','slug','acl-fixture-race','live_mode',false,'online_enabled',false,'folio_start',1));
     raise exception 'Race obligations did not protect the race date';
@@ -74,12 +75,13 @@ end $$;
 select set_config('request.jwt.claim.sub','a8000000-0000-4000-8000-000000000003',true);
 do $$
 declare race_id constant uuid:='a8000000-0000-4000-8000-000000000008';
-  race_values jsonb:=jsonb_build_object('name','ACL organizer race','date',current_date+12,'capacity',100,
+  race_values jsonb:=jsonb_build_object('organizer_id','a8000000-0000-4000-8000-000000000005',
+    'name','ACL organizer race','date',current_date+12,'capacity',100,
     'price',120,'package_name','General','distance','5K','description','Fixture','slug','acl-organizer-race',
     'live_mode',false,'online_enabled',false,'folio_start',1);
 begin
   assert public.actv_operations_save_event(race_id,race_values)->>'event_id'=race_id::text;
-  assert public.actv_operations_save_event(race_id,race_values||'{"price":150}')->>'event_id'=race_id::text;
+  assert public.actv_operations_save_event_guarded(race_id,public.actv_operations_event(race_id)->>'edit_revision',race_values||'{"price":150}')->>'event_id'=race_id::text;
   assert not exists(select from public.eventos where id=race_id), 'Organizer uses the narrow operations RPC';
   assert not exists(select from public.atletas);
   begin

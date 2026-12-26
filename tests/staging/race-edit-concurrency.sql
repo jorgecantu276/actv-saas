@@ -154,7 +154,8 @@ end $$;
 select set_config('request.jwt.claim.sub','a1820000-0000-4000-8000-000000000002',true);
 do $$
 declare race constant uuid:='b1820000-0000-4000-8000-000000000002';
-  draft jsonb:=jsonb_build_object('name','Create once fixture','date',current_date+3,'distance','5K',
+  draft jsonb:=jsonb_build_object('organizer_id','c1820000-0000-4000-8000-000000000001',
+    'name','Create once fixture','date',current_date+3,'distance','5K',
     'capacity',100,'price',100,'package_name','Individual','slug','create-once-fixture',
     'live_mode',false,'online_enabled',false,'folio_start',1);
   result jsonb; revision text;
@@ -181,6 +182,67 @@ begin
   begin
     perform public.actv_create_race_draft_once('b1820000-0000-4000-8000-000000000003',draft||'{"slug":"denied-draft"}');
     raise exception 'Cashier created a race';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+
+-- The same editor belongs to A and B. Select the higher UUID deliberately.
+insert into actv_payments.members(organizer_id,user_id) values
+ ('c1820000-0000-4000-8000-000000000002','a1820000-0000-4000-8000-000000000002');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','a1820000-0000-4000-8000-000000000002',true);
+do $$
+declare
+  race uuid:='b1820000-0000-4000-8000-000000000004';
+  a uuid:='c1820000-0000-4000-8000-000000000001';
+  b uuid:='c1820000-0000-4000-8000-000000000002';
+  draft jsonb:=jsonb_build_object('name','Two owners','date',current_date+3,'distance','5K',
+    'capacity',100,'price',100,'package_name','Individual','slug','explicit-owner',
+    'live_mode',false,'online_enabled',false,'folio_start',1);
+begin
+  assert jsonb_array_length(public.actv_race_owners())=2;
+  begin
+    perform public.actv_create_race_draft_once(race,draft);
+    raise exception 'Draft accepted an implicit owner';
+  exception when invalid_parameter_value then null; end;
+  begin
+    perform public.actv_operations_save_event(race,draft);
+    raise exception 'Implicit owner accepted';
+  exception when invalid_parameter_value then null; end;
+  assert (public.actv_create_race_draft_once(race,draft||jsonb_build_object('organizer_id',b))->>'created')::boolean;
+  begin
+    perform public.actv_operations_save_event(race,draft||jsonb_build_object('organizer_id',a));
+    raise exception 'Legacy writer accepted unguarded edit';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.actv_create_race_draft_once(race,draft||jsonb_build_object('organizer_id',a));
+    raise exception 'Retry switched organizers';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.actv_operations_save_event_guarded(race,public.actv_operations_event(race)->>'edit_revision',draft||jsonb_build_object('organizer_id',a));
+    raise exception 'Update switched organizers';
+  exception when insufficient_privilege then null; end;
+  perform set_config('request.jwt.claim.sub','a1820000-0000-4000-8000-000000000001',true);
+  perform public.actv_operations_save_event('b1820000-0000-4000-8000-000000000005',
+    draft||jsonb_build_object('organizer_id',a,'slug','explicit-manager'));
+end $$;
+reset role;
+do $$ begin
+  assert (select organizer_id='c1820000-0000-4000-8000-000000000002' from actv_payments.events
+    where event_id='b1820000-0000-4000-8000-000000000004');
+  assert (select organizer_id='c1820000-0000-4000-8000-000000000001' from actv_payments.events
+    where event_id='b1820000-0000-4000-8000-000000000005');
+end $$;
+delete from actv_payments.members where organizer_id='c1820000-0000-4000-8000-000000000002'
+  and user_id='a1820000-0000-4000-8000-000000000002';
+set local role authenticated;
+select set_config('request.jwt.claim.sub','a1820000-0000-4000-8000-000000000002',true);
+do $$ begin
+  assert jsonb_array_length(public.actv_race_owners())=1;
+  begin
+    perform public.actv_create_race_draft_once('b1820000-0000-4000-8000-000000000004',
+      '{"organizer_id":"c1820000-0000-4000-8000-000000000002","online_enabled":false}');
+    raise exception 'Revoked membership recovered a draft';
   exception when insufficient_privilege then null; end;
 end $$;
 reset role;

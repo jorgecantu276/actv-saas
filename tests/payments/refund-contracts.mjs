@@ -17,7 +17,7 @@ export async function verifyRefundContracts(context, retained) {
  try {
   const manager=await identity('manager'),cashier=await identity('cashier'),outsider=await identity();
   const race=randomUUID(),today=(await db.query("select (now() at time zone 'America/Matamoros')::date::text value")).rows[0].value;
-  await rpc(manager.client,'actv_operations_save_event',{p_event_id:race,p_values:{name:'Synthetic refunds',date:today,distance:'5K',capacity:20,price:500,package_name:'General',live_mode:false,online_enabled:false,slug:'refund-'+randomUUID(),folio_start:700}});
+  await rpc(manager.client,'actv_operations_save_event',{p_event_id:race,p_values:{organizer_id:'00000000-0000-4000-8000-000000000ac7',name:'Synthetic refunds',date:today,distance:'5K',capacity:20,price:500,package_name:'General',live_mode:false,online_enabled:false,slug:'refund-'+randomUUID(),folio_start:700}});
   const athletes=[];
   for(let n=0;n<3;n++){const id=randomUUID();athletes.push(id);await db.query("insert into public.atletas(id,nombre,apellido,telefono,telefono_emergencia,talla_playera) values($1,$2,'Refund','8685550100','8685550101','M')",[id,'Refund runner '+n]);}
   const order=await rpc(manager.client,'actv_create_staff_order',{p_event_id:race,p_request_id:randomUUID(),p_channel:'cash',p_items:athletes.map(athlete_id=>({athlete_id,package:1})),p_relay:false});
@@ -67,7 +67,7 @@ export async function verifyRefundContracts(context, retained) {
   equal(issued.registrations.length,3);
   // Real Auth/PostgREST + actual Edge handler; only Stripe HTTP is synthetic.
   const stripeRace=randomUUID(),org=randomUUID(),account='acct_Refund'+org.replaceAll('-','');
-  await rpc(manager.client,'actv_operations_save_event',{p_event_id:stripeRace,p_values:{name:'Synthetic Stripe refunds',date:today,distance:'5K',capacity:20,price:500,package_name:'General',live_mode:false,online_enabled:false,slug:'refund-stripe-'+randomUUID(),folio_start:800}});
+  await rpc(manager.client,'actv_operations_save_event',{p_event_id:stripeRace,p_values:{organizer_id:'00000000-0000-4000-8000-000000000ac7',name:'Synthetic Stripe refunds',date:today,distance:'5K',capacity:20,price:500,package_name:'General',live_mode:false,online_enabled:false,slug:'refund-stripe-'+randomUUID(),folio_start:800}});
   await db.query("insert into actv_payments.organizers(id,name) values($1,'Synthetic refund organizer')",[org]);
   await db.query('insert into actv_payments.accounts(organizer_id,live_mode,account_id,ready) values($1,false,$2,true)',[org,account]);
   await db.query('update actv_payments.events set organizer_id=$1,online_enabled=true where event_id=$2',[org,stripeRace]);

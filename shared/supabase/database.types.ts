@@ -746,6 +746,9 @@ isOneToOne: false
 "actv_quote_inbox":
 { Args: { "p_archived": boolean,"p_limit": number,"p_offset": number,"p_query": string }; Returns: Json
                            },
+"actv_race_owners":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "actv_read_mp_attempt_for_review":
 { Args: { "p_attempt": string,"p_operator": string,"p_order": string }; Returns: Json
                            },

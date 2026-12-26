@@ -6,6 +6,7 @@ import Link, { announceRouteNavigation } from '@/shared/ui/RouteLink';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent } from 'react';
 import { AccountEntry } from '@/shared/auth/account-entry';
+import RaceOwnerField from '@/features/event-operations/RaceOwnerField';
 import { supabase } from '@/shared/supabase/client';
 import { operationsStationPath } from '@/features/payments/actv-payment-paths';
 import { raceConfigurationError, raceDateBounds, racePriceLimits, raceSlug, raceSlugPattern } from '@/features/event-operations/race-configuration';
@@ -250,7 +251,7 @@ function OrganizerHome({ userId }: { userId: string }) {
     try {
       const { data, error } = await supabase.rpc('actv_create_race_draft_once', {
         p_event_id: createIdentity.current,
-        p_values: { name, date, slug, price, capacity, distance, package_name: values.package_name,
+        p_values: { organizer_id: String(form.get('organizer_id')), name, date, slug, price, capacity, distance, package_name: values.package_name,
           live_mode: mode === 'live', online_enabled: false, folio_start: 1 },
       });
       const eventId = (data as OrganizerEvent | null)?.event_id;
@@ -310,7 +311,6 @@ function OrganizerHome({ userId }: { userId: string }) {
             <div className={styles.listHeading}>
               <div>
                 <h2 id="organizer-events-title" className={styles.heading} data-editorial-enter>Carreras registradas</h2>
-                {profile.organizer_name && <p className={styles.muted}>{profile.organizer_name}</p>}
               </div>
               {profile.events.length > 0 && !savedDraft && <button type="button" data-actv-command={showCreate ? 'text' : 'primary'}
                 aria-expanded={showCreate} aria-controls="nueva-carrera" disabled={busy || loading} onClick={() => setCreateOpen(open => !open)}>
@@ -363,6 +363,7 @@ function OrganizerHome({ userId }: { userId: string }) {
               <h2 className={styles.heading}>{profile.events.length ? 'Nueva carrera' : 'Crea tu primera carrera'}</h2>
               <p className={styles.muted}>{pendingId ? 'Vuelve a introducir los datos del borrador pendiente para confirmar la misma carrera.' : 'Guarda el borrador antes de abrir las inscripciones.'}</p>
             </div>
+            <RaceOwnerField />
             <label>Nombre de la carrera
               <input ref={raceNameField} className={paymentInput} value={eventName} onChange={(event) => setEventName(event.target.value)}
                 minLength={3} maxLength={100} required disabled={busy || loading} />

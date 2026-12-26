@@ -95,6 +95,7 @@ FUNCTION actv_payments.registration_participant(p_source jsonb) RETURNS jsonb
 FUNCTION actv_payments.registration_policy(p_event uuid) RETURNS jsonb
 FUNCTION actv_payments.registration_record(p_registration uuid) RETURNS jsonb
 FUNCTION actv_payments.require_pending_quote_request() RETURNS trigger
+FUNCTION actv_payments.require_race_owner(p_owner uuid) RETURNS void
 FUNCTION actv_payments.role(p_user uuid) RETURNS text
 FUNCTION actv_payments.runner_achievement_visibility() RETURNS trigger
 FUNCTION actv_payments.runner_blocked(p_actor uuid, p_target uuid) RETURNS boolean
@@ -116,6 +117,7 @@ FUNCTION actv_payments.used(p_event uuid, p_exclude uuid DEFAULT NULL::uuid) RET
 FUNCTION actv_payments.validate_live_commission_price() RETURNS trigger
 FUNCTION actv_payments.validate_registration_participant(p_participant jsonb, p_required text[]) RETURNS void
 FUNCTION actv_payments.verified_email(p_user uuid) RETURNS text
+FUNCTION actv_payments.write_race(p_event_id uuid, p_values jsonb) RETURNS jsonb
 FUNCTION public.actv_accept_my_participant_invitation(p_request_id uuid) RETURNS jsonb
 FUNCTION public.actv_accept_participant_invitation(p_token text) RETURNS jsonb
 FUNCTION public.actv_admin_begin_refund(p_operator uuid, p_live_mode boolean, p_order uuid, p_reason text, p_refund_application_fee boolean) RETURNS jsonb
@@ -293,6 +295,7 @@ FUNCTION public.actv_quote_followup(p_quote_id uuid, p_offset integer DEFAULT 0,
 FUNCTION public.actv_quote_history(p_offset integer, p_limit integer, p_query text, p_sort text) RETURNS jsonb
 FUNCTION public.actv_quote_history(p_offset integer, p_limit integer, p_query text, p_sort text, p_state text) RETURNS jsonb
 FUNCTION public.actv_quote_inbox(p_offset integer, p_limit integer, p_query text, p_archived boolean) RETURNS jsonb
+FUNCTION public.actv_race_owners() RETURNS jsonb
 FUNCTION public.actv_read_mp_attempt_for_review(p_operator uuid, p_order uuid, p_attempt uuid) RETURNS jsonb
 FUNCTION public.actv_read_mp_payer_rejection(p_operator uuid, p_order uuid, p_attempt uuid) RETURNS jsonb
 FUNCTION public.actv_read_mp_refund_recovery(p_operator uuid, p_order uuid, p_request uuid, p_duplicate uuid) RETURNS jsonb

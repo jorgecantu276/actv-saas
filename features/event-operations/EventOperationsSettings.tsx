@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from '../../shared/ui/RouteLink';
 import { CalendarDays, CreditCard, FileText, Globe, Package, ShieldAlert } from 'lucide-react';
+import RaceOwnerField from './RaceOwnerField';
 import { supabase } from '@/shared/supabase/client';
 import type { OperationsEvent } from './staff-types';
 import styles from './EventOperations.module.css';
@@ -214,6 +215,7 @@ export default function EventOperationsSettings({ event, manager, onSaved, onDra
       }
       const { mode, ...configuration } = values;
       const p_values = {
+        ...(!eventId ? { organizer_id: String(form.get('organizer_id')) } : {}),
         ...(manager ? { reader_id: String(form.get('reader_id') ?? '').trim() } : {}),
         ...configuration,
         description: form.get('description'), image,
@@ -285,6 +287,7 @@ export default function EventOperationsSettings({ event, manager, onSaved, onDra
           const section = (validation.target as HTMLElement).closest('details');
           if (section) section.open = true;
         }}>
+        {!eventId && <RaceOwnerField />}
         <details className={group} open>
           <summary data-actv-disclosure className={sectionTitle}><CalendarDays size={19} aria-hidden="true" /><span data-console-setting-label><strong>Datos de la carrera</strong>{draftEvent && <small>{raceDate(draftEvent.fecha)} · {draftEvent.distancia} · {draftEvent.cupo_maximo} lugares</small>}</span></summary>
           <div className={grid}>

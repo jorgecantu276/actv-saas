@@ -162,6 +162,7 @@ export async function verifyOrganizerDraftRecovery({ page, appOrigin, apiUrl, db
   const endpoint = new URL('/rest/v1/rpc/actv_create_race_draft_once', apiUrl).href;
   const intercept = async route => {
     const body = route.request().postDataJSON();
+    assert.match(body.p_values.organizer_id, /^[0-9a-f-]{36}$/);
     const response = await route.fetch();
     assert(response.ok(), 'Owned organizer draft RPC must commit before simulating acknowledgment loss');
     const result = await response.json();
@@ -171,6 +172,9 @@ export async function verifyOrganizerDraftRecovery({ page, appOrigin, apiUrl, db
   await page.goto(appOrigin + '/organizadores');
   await page.getByRole('button', { name: 'Nueva carrera', exact: true }).click();
   const form = page.locator('#nueva-carrera');
+  const owner = form.getByRole('combobox', { name: /Organizador responsable/ });
+  await owner.locator('option').nth(1).waitFor({ state: 'attached' });
+  assert.match(await owner.inputValue(), /^[0-9a-f-]{36}$/, 'The sole race owner must be visible and selected');
   await form.getByLabel('Nombre de la carrera', { exact: true }).fill(raceName);
   const date = form.getByLabel('Fecha del evento', { exact: true });
   const earliest = new Date((await date.getAttribute('min')) + 'T00:00:00Z');
