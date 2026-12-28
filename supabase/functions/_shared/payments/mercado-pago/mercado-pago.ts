@@ -74,6 +74,41 @@ function requireHttps(value: unknown, code: string): URL {
   return url;
 }
 
+// Recovery workers persist this delay against their current lease. Never use
+// a lookup retry policy to replay a payment, refund or cancellation.
+export class MercadoPagoReadError extends HttpError {
+  constructor(code: string, readonly retryAfterSeconds: number | null, readonly providerRequestId: string | null) {
+    super(503, code);
+  }
+}
+
+export function mercadoPagoRequestId(headers: Headers): string | null {
+  const id = headers.get('x-request-id');
+  // Accept UUID-style or opaque trace IDs, never credentials or free text.
+  return id && /^[A-Za-z0-9_-]{1,128}$/.test(id) && !/^(?:APP_USR-|TEST-|Bearer|sk_live_|sk_test_)/i.test(id) ? id : null;
+}
+
+function retryAfterSeconds(value: string | null) {
+  if (!value) return 60;
+  const seconds = /^\d+$/.test(value) ? Number(value) : (Date.parse(value) - Date.now()) / 1000;
+  if (!Number.isFinite(seconds) || seconds <= 0) return 60;
+  return Math.min(3600, Math.ceil(seconds));
+}
+
+function classifyReadFailure(response: Response, providerRequestId: string | null) {
+  if (response.status === 401 || response.status === 403) {
+    return new MercadoPagoReadError('mercadopago_seller_authorization_required', 3600, providerRequestId);
+  }
+  if (response.status === 429) {
+    return new MercadoPagoReadError('mercadopago_rate_limited', retryAfterSeconds(response.headers.get('retry-after')), providerRequestId);
+  }
+  if (response.status === 404) return new MercadoPagoReadError('mercadopago_resource_pending', null, providerRequestId);
+  if (response.status >= 400 && response.status < 500 && response.status !== 408) {
+    return new MercadoPagoReadError('mercadopago_lookup_rejected', 3600, providerRequestId);
+  }
+  return new MercadoPagoReadError('mercadopago_provider_unavailable', null, providerRequestId);
+}
+
 export async function requestMercadoPago(accessToken: string, path: string, body?: Data, idempotencyKey?: string): Promise<Data> {
   const value = record(await mercadoPagoResponse(accessToken, path, body, idempotencyKey));
   if (!value) throw new HttpError(503, 'mercadopago_provider_unavailable');
@@ -151,6 +186,20 @@ async function mercadoPagoResponse(accessToken: string, path: string, body?: Dat
   }
   if (submissionObservation) submissionObservation.status = response.status;
   if (!response.ok) {
+    const providerRequestId = mercadoPagoRequestId(response.headers);
+    const requestReference = idempotencyKey && orderIdPattern.test(idempotencyKey) ? idempotencyKey : null;
+    const url = new URL(api + path);
+    const externalReference = url.searchParams.get('external_reference');
+    const attemptReference = externalReference && orderIdPattern.test(externalReference) ? externalReference : null;
+    const paymentReference = /^\/v1\/payments\/(\d{1,19})(?:\/|$)/.exec(url.pathname)?.[1] ?? null;
+    // Log allowlisted correlation metadata only. Payloads, arbitrary paths,
+    // OAuth tokens and provider error messages can contain customer data.
+    console.warn(JSON.stringify({ component: 'actv-mercadopago-api', method: method ?? (body ? 'POST' : 'GET'),
+      providerStatus: response.status, providerRequestId, requestReference, attemptReference, paymentReference }));
+    if (!body && !method) {
+      await response.body?.cancel();
+      throw classifyReadFailure(response, providerRequestId);
+    }
     const code = response.status === 404 ? 'mercadopago_resource_pending' : 'mercadopago_provider_unavailable';
     if (!diagnoseSandboxOperation) {
       await response.body?.cancel();

@@ -1,5 +1,5 @@
 import { field, HttpError, liveMode, rpc } from '../../http.ts';
-import { getMercadoPagoPayment, marketplaceFeeEvidence, providerId, requestMercadoPago, submitMercadoPagoSandboxPayment, toMinor, verifyMercadoPagoTestSeller } from './mercado-pago.ts';
+import { MercadoPagoReadError, getMercadoPagoPayment, marketplaceFeeEvidence, providerId, requestMercadoPago, submitMercadoPagoSandboxPayment, toMinor, verifyMercadoPagoTestSeller } from './mercado-pago.ts';
 import { checkoutReservationFailure, type Order } from '../../registration/orders.ts';
 import { connectedMercadoPago } from './mercado-pago-oauth.ts';
 
@@ -291,16 +291,23 @@ export async function getMercadoPagoDirectState(order: DirectOrder) {
 async function lookupAttempt(attempt: Attempt & { order: DirectOrder }) {
   let current: Awaited<ReturnType<typeof syncAttempt>>;
   let failure: string | null = null;
+  let retryAfterSeconds: number | null = null;
   try {
     current = await syncAttempt(attempt.order, attempt);
     if (current.unmatched) failure = 'mercadopago_payment_not_found';
   } catch (error) {
     if (!(error instanceof HttpError)) throw error;
     failure = error.code;
+    if (error instanceof MercadoPagoReadError) {
+      retryAfterSeconds = error.retryAfterSeconds;
+      console.warn(JSON.stringify({ component: 'actv-mercadopago-lookup', orderId: attempt.order.order_id,
+        attemptId: attempt.id, code: error.code, providerRequestId: error.providerRequestId }));
+    }
     current = { order: attempt.order, challenge: undefined };
   }
   if (attempt.checked_at) {
-    await rpc('actv_note_mp_direct_lookup', {
+    await rpc(retryAfterSeconds === null ? 'actv_note_mp_direct_lookup' : 'actv_defer_mp_direct_lookup', {
+      ...(retryAfterSeconds !== null && { p_wait: retryAfterSeconds }),
       p_attempt_id: attempt.id, p_checked_at: attempt.checked_at, p_notice_version: attempt.notice_version,
       p_failure: failure,
     });

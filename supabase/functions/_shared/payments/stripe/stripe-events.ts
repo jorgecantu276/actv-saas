@@ -23,14 +23,18 @@ export interface StoredEvent {
 
 export type EventRetry = StoredEvent & { lease: string };
 
-export function acknowledgeEvent(event: EventRetry, failure: string | null) {
-  return rpc<boolean>('actv_finish_stripe_event_retry', {
+export function acknowledgeEvent(event: EventRetry, failure: string | null, providerRequestId: string | null = null) {
+  const identity = {
     p_account_id: event.account_id,
     p_live_mode: event.live_mode,
     p_event_id: event.event_id,
     p_lease: event.lease,
     p_failure_code: failure,
-  });
+  };
+  if (providerRequestId) {
+    return rpc<boolean>('actv_finish_stripe_event_with_reference', { ...identity, p_provider_request_id: providerRequestId });
+  }
+  return rpc<boolean>('actv_finish_stripe_event_retry', identity);
 }
 
 export const eventTypes = new Set([
@@ -85,14 +89,22 @@ async function settlement(stripe: Stripe, account: string, id: string, includeLi
     p_amount: payout.amount,
     p_currency: payout.currency,
     p_state: payout.status,
+    p_automatic: payout.automatic,
+    p_final_count: null,
+    p_final_net: null,
   };
-  await rpc('actv_record_settlement', { ...args, p_lines: [] });
+  await rpc('actv_record_payout_import', { ...args, p_lines: [] });
   if (!includeLines || !payout.automatic || payout.reconciliation_status !== 'completed') return;
 
   const batch: Array<
     { id: string; source: string | null; amount: number; fee: number; net: number; currency: string }
   > = [];
+  let count = 0;
+  let net = 0;
   for await (const line of stripe.balanceTransactions.list({ payout: payout.id, limit: 100 }, options)) {
+    count++;
+    net += line.net;
+    if (!Number.isSafeInteger(net)) throw new HttpError(409, 'payout_total_out_of_range');
     batch.push({
       id: line.id,
       source: objectId(line.source),
@@ -102,11 +114,13 @@ async function settlement(stripe: Stripe, account: string, id: string, includeLi
       currency: line.currency,
     });
     if (batch.length >= 100) {
-      await rpc('actv_record_settlement', { ...args, p_lines: batch });
+      await rpc('actv_record_payout_import', { ...args, p_lines: batch });
       batch.length = 0;
     }
   }
-  if (batch.length) await rpc('actv_record_settlement', { ...args, p_lines: batch });
+  // A normal end to pagination is the provider's completion evidence. This
+  // final RPC also covers empty payouts and exact multiples of a page.
+  await rpc('actv_record_payout_import', { ...args, p_lines: batch, p_final_count: count, p_final_net: net });
 }
 
 export async function applyEvent(stripe: Stripe, record: StoredEvent) {

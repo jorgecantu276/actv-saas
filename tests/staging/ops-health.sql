@@ -114,6 +114,11 @@ insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data,raw_app_me
  ('a1800000-0000-4000-8000-000000000001','health-manager@example.invalid',now(),'{}','{}'),
  ('a1800000-0000-4000-8000-000000000002','health-runner@example.invalid',now(),'{}','{}');
 insert into actv_payments.staff(user_id,role) values('a1800000-0000-4000-8000-000000000001','manager');
+insert into actv_payments.provider_events
+  (account_id,live_mode,event_id,type,object_id,received_at,failure_code,last_provider_request_id)
+values
+  ('acct_Health',false,'evt_HealthRequest','account.updated','acct_Health',now()-interval '1 year','resource_missing','req_Sandbox'),
+  ('acct_Health',true,'evt_HealthRequest','account.updated','acct_Health',now()-interval '1 year','resource_missing','req_Live');
 create temp table expected_health_queue as select id as order_id,right(request_id::text,1)::int as scenario
  from actv_payments.orders where event_id='c1800000-0000-4000-8000-000000000001';
 grant select on expected_health_queue to authenticated;
@@ -122,6 +127,9 @@ select set_config('request.jwt.claim.role','authenticated',true);
 select set_config('request.jwt.claim.sub','a1800000-0000-4000-8000-000000000001',true);
 do $$ declare h jsonb; q jsonb; begin
   h:=public.actv_payment_health(false);
+  assert (select value->>'last_provider_request_id' from jsonb_array_elements(
+    public.actv_payment_incident_page(false,0,1)#>'{webhooks,examples}')
+    where value->>'event_id'='evt_HealthRequest')='req_Sandbox';
   q:=h->'backlog_queue'->'orders';
   assert public.actv_payment_incident_page(false,0,1)->'backlog_queue'->>'total'=h->'backlog_queue'->>'total';
   assert jsonb_array_length(public.actv_payment_incident_page(false,0,1)->'backlog_queue'->'orders')=1;

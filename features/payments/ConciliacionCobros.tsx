@@ -27,7 +27,9 @@ type Settlement = {
   currency: string;
   lines_total: number | null;
   variance: number | null;
-  unmatched_charge_lines: number;
+  unmatched_charge_lines: number | null;
+  detail_state?: 'complete' | 'manual' | 'incomplete' | 'unverified';
+  detail_line_count?: number;
   bank_reference: string | null;
   bank_amount: number | null;
   bank_variance: number | null;
@@ -42,6 +44,10 @@ type MatchIntent = { target: Target; reference: string; amount: number };
 const states: Record<string, string> = {
   pending: 'Pendiente', issued: 'Emitido', closed: 'Cerrado', open: 'Abierto', review: 'Por revisar',
   voided: 'Anulado', paid: 'Pagado', failed: 'Fallido', canceled: 'Cancelado', in_transit: 'En tránsito',
+};
+const detailStates = {
+  complete: 'Detalle completo', manual: 'Liquidación manual · consultar estado de cuenta',
+  incomplete: 'Detalle pendiente de completar', unverified: 'Detalle sin verificar',
 };
 const liveMode = (live: boolean) => live ? 'Producción' : 'Prueba';
 const amount = (value: number | null | undefined, currency = 'mxn') =>
@@ -237,8 +243,11 @@ export default function ConciliacionCobros({ from, to, live }: { from: string; t
           <Table title="Liquidaciones Stripe y depósitos" columns={['Liquidación', 'Importes de Stripe', 'Depósito bancario', 'Registro']} rows={(result.settlements ?? []).filter(row => row.live_mode === live).map(row => ({ id: row.payout_id, cells: [
             <Fragment key="identity"><strong>{states[row.state] ?? row.state} · {liveMode(row.live_mode)}</strong><code className={styles.reference}>{row.payout_id}</code></Fragment>,
             <Facts key="accounting" entries={[
-              ['Importe', amount(row.amount, row.currency)], ['Detalle', amount(row.lines_total, row.currency)],
-              ['Diferencia', amount(row.variance, row.currency)], ['Cargos sin orden', row.unmatched_charge_lines],
+              ['Importe', amount(row.amount, row.currency)], ['Estado del detalle', detailStates[row.detail_state ?? 'unverified']],
+              ['Movimientos importados', row.detail_line_count ?? '—'],
+              ['Detalle', amount(row.detail_state === 'complete' ? row.lines_total : null, row.currency)],
+              ['Diferencia', amount(row.detail_state === 'complete' ? row.variance : null, row.currency)],
+              ['Cargos sin orden', row.detail_state === 'complete' ? row.unmatched_charge_lines : '—'],
             ]} />,
             <Facts key="bank" entries={[
               ['Referencia', row.bank_reference ?? '—'], ['Depositado', amount(row.bank_amount, row.currency)],

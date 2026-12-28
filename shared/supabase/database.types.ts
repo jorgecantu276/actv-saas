@@ -423,6 +423,15 @@ isOneToOne: false
 "actv_create_staff_order":
 { Args: { "p_channel": string,"p_event_id": string,"p_items": Json,"p_relay"?: boolean,"p_request_id": string }; Returns: Json
                            },
+"actv_defer_mp_chargeback":
+{ Args: { "p_case": string,"p_error": string,"p_lease": string,"p_version": number,"p_wait": number }; Returns: undefined
+                           },
+"actv_defer_mp_direct_lookup":
+{ Args: { "p_attempt_id": string,"p_checked_at": string,"p_failure": string,"p_notice_version": number,"p_wait": number }; Returns: undefined
+                           },
+"actv_defer_mp_refund_lookup":
+{ Args: { "p_lease": string,"p_refund": string,"p_request": string,"p_wait": number }; Returns: undefined
+                           },
 "actv_delete_club":
 { Args: { "p_club_id": number }; Returns: boolean
                            },
@@ -467,6 +476,9 @@ isOneToOne: false
                            },
 "actv_finish_stripe_event_retry":
 { Args: { "p_account_id": string,"p_event_id": string,"p_failure_code"?: string,"p_lease": string,"p_live_mode": boolean }; Returns: boolean
+                           },
+"actv_finish_stripe_event_with_reference":
+{ Args: { "p_account_id": string,"p_event_id": string,"p_failure_code": string,"p_lease": string,"p_live_mode": boolean,"p_provider_request_id": string }; Returns: boolean
                            },
 "actv_guest_order_participants":
 { Args: { "p_order_id": string,"p_status_token": string }; Returns: Json
@@ -787,6 +799,9 @@ isOneToOne: false
                            },
 "actv_record_participant_refund":
 { Args: { "p_live_mode": boolean,"p_refund": string,"p_request": string,"p_status": string }; Returns: Json
+                           },
+"actv_record_payout_import":
+{ Args: { "p_account_id": string,"p_amount": number,"p_automatic": boolean,"p_currency": string,"p_final_count": number,"p_final_net": number,"p_lines": Json,"p_live_mode": boolean,"p_payout_id": string,"p_state": string }; Returns: undefined
                            },
 "actv_record_settlement":
 { Args: { "p_account_id": string,"p_amount": number,"p_currency": string,"p_lines"?: Json,"p_live_mode": boolean,"p_payout_id": string,"p_state": string }; Returns: undefined

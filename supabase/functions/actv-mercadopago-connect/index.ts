@@ -35,7 +35,7 @@ export const mercadoPagoConnectHandler = handler('actv-mercadopago-connect', asy
     if (!state) throw new HttpError(400, 'invalid_oauth_return');
     const verifier = await decryptOAuthSecret(state.verifier_ciphertext, config.key, state.organizer_id, false);
     const token = await exchangeOAuthToken({ grant_type: 'authorization_code', code: input.code,
-      code_verifier: verifier, redirect_uri: config.redirect });
+      code_verifier: verifier, redirect_uri: config.redirect }, undefined, state.organizer_id);
     const sealed = await sealTokens(token, state.organizer_id);
     await rpc('actv_mp_oauth_save', { p_operator: state.operator_id, p_event_id: state.event_id,
       p_organizer: state.organizer_id, p_live_mode: false, p_collector: token.collector,

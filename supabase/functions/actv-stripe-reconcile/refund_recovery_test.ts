@@ -39,7 +39,7 @@ async function execute(options: {
   providerRefundId?: string;
   hasMore?: boolean;
   secret?: string;
-  webhook?: { fail?: boolean; acknowledged: boolean; limit?: number };
+  webhook?: { fail?: boolean; acknowledged: boolean; limit?: number; providerRequestId?: string };
   dueOrder?: boolean;
 }) {
   const env = {
@@ -67,6 +67,12 @@ async function execute(options: {
       assertEquals(req.method, 'GET');
       assertEquals(req.headers.get('stripe-account'), request.account_id);
       stripeCalls.push(path);
+      if (path === '/v1/refunds/re_TestEventRefund' && options.webhook?.providerRequestId) {
+        return Response.json({ error: { type: 'invalid_request_error', code: 'resource_missing',
+          message: 'sensitive provider response' } }, {
+          status: 404, headers: { 'request-id': options.webhook.providerRequestId },
+        });
+      }
       if (path === '/v1/refunds') {
         assertEquals(url.searchParams.get('charge'), request.charge_id);
         assertEquals(url.searchParams.get('limit'), '100');
@@ -98,7 +104,9 @@ async function execute(options: {
       case 'actv_claim_stripe_event_retry':
         processingOrder.push('event');
         assertEquals(await req.json(), { p_live_mode: false });
-        return Response.json(claims++ === 0 && options.webhook ? storedEvent : null);
+        return Response.json(claims++ === 0 && options.webhook
+          ? { ...storedEvent, ...(options.webhook.providerRequestId && { event_type: 'refund.updated', object_id: 're_TestEventRefund' }) }
+          : null);
       case 'actv_refresh_account':
         assertEquals(await req.json(), {
           p_account_id: request.account_id,
@@ -109,6 +117,7 @@ async function execute(options: {
           ? Response.json({ code: '42501' }, { status: 403 })
           : Response.json(null);
       case 'actv_finish_stripe_event_retry':
+      case 'actv_finish_stripe_event_with_reference':
         eventFinishes.push(await req.json());
         return Response.json(options.webhook?.acknowledged);
       case 'actv_pending_participant_refunds':
@@ -231,6 +240,28 @@ Deno.test('webhook retries acknowledge the claimed lease and respect the per-run
     p_lease: storedEvent.lease,
     p_failure_code: null,
   }]);
+});
+
+Deno.test('provider failure keeps the outbound Stripe request ID tied to the original event and redacts the payload', async () => {
+  const original = console.error;
+  const logs: string[] = [];
+  console.error = (row) => logs.push(String(row));
+  try {
+    for (const reference of ['req_Valid123', 'malformed-reference']) {
+      const result = await execute({ found: canonical, webhook: { acknowledged: true, limit: 1, providerRequestId: reference } });
+      const safe = reference.startsWith('req_') ? reference : null;
+      assertEquals(result.eventFinishes, [{
+        p_account_id: request.account_id, p_live_mode: false, p_event_id: storedEvent.event_id,
+        p_lease: storedEvent.lease, p_failure_code: 'resource_missing', ...(safe && { p_provider_request_id: safe }),
+      }]);
+      assertEquals(JSON.parse(logs.pop()!), { component: 'actv-stripe-reconcile', category: 'events',
+        accountId: request.account_id, liveMode: false, eventId: storedEvent.event_id, orderId: null,
+        code: 'resource_missing', providerRequestId: safe });
+    }
+    assertEquals(logs, []);
+  } finally {
+    console.error = original;
+  }
 });
 
 Deno.test('webhook retries distinguish a failed lease from one completed by a foreground webhook', async () => {
