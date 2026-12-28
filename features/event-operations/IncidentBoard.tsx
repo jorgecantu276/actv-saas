@@ -1,5 +1,6 @@
 'use client';
 
+import { AlarmClock, CheckCircle2, CircleDot, Search, History, ArrowRight, BellRing, ChevronRight } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/shared/supabase/client';
 import { paymentPath } from '@/features/payments/actv-payment-paths';
@@ -47,6 +48,28 @@ function Timeline({id, live, revision}: {id:string;live:boolean;revision:number}
   </ol>;
 }
 
+function Deadline({item}: {item:Case}) {
+  const [now,tick]=useState(()=>Date.now());
+  useEffect(()=>{
+    const timer=setInterval(()=>tick(Date.now()),10000);
+    return ()=>clearInterval(timer);
+  },[]);
+  const minutes=(Date.parse(item.deadline)-now)/60000;
+  const duration=item.phase==='acknowledged'?60:15;
+  return <div className={styles.clock} data-late={minutes<=0}>
+    <span><AlarmClock size={16} aria-hidden="true"/>{minutes<=0?'Vencida hace ':'Quedan '}{Math.ceil(Math.abs(minutes))} min</span>
+    <progress max={duration} value={Math.max(0,Math.min(duration,minutes))} aria-label="Minutos restantes" />
+  </div>;
+}
+
+function Steps({phase}:{phase:Case['phase']}) {
+  const current=['assigned','acknowledged','submitted','verified'].indexOf(phase);
+  return <div className={styles.steps}>
+    {['Reconocer','Investigar','Verificar'].map((name,i)=><span key={name} data-done={current>i} aria-current={current===i?'step':undefined}>
+      {current>i?<CheckCircle2 size={15}/>:<CircleDot size={15}/>}{name}</span>)}
+  </div>;
+}
+
 export function IncidentBoard({live, observed, labels}:{live:boolean; observed:string; labels:Record<string,string>}) {
   const [closed,setClosed]=useState(false);
   const [offset,setOffset]=useState(0);
@@ -86,12 +109,11 @@ export function IncidentBoard({live, observed, labels}:{live:boolean; observed:s
     } catch { setFeedback('No se pudo confirmar el cambio. Actualiza y revisa la bitácora antes de repetirlo.'); }
     finally { setWorking(false); }
   }
-  return <section className={styles.queue} aria-label="Gestión de incidencias">
-    <h2>Incidencias {board && '· '+board.total}</h2>
-    <p>15 min para reconocer · 60 min para corregir · 15 min para verificar. Los vencimientos pasan al frente de la cola. Horarios de Matamoros.</p>
-    <p>El aviso externo depende del monitor y de las notificaciones configuradas. Si el monitoreo se detiene, consulta la sonda externa.</p>
-    <button type="button" disabled={working} onClick={()=>{setOffset(0);setClosed(!closed);setFeedback('');}}>
-      {closed?'Ver abiertas':'Ver verificadas'}</button>
+  return <section className={styles.desk} aria-label="Gestión de incidencias">
+    <header><h2>{closed?'Verificadas':'Por atender'} {board && <span>{board.total}</span>}</h2>
+      <button type="button" disabled={working} onClick={()=>{setOffset(0);setClosed(!closed);setFeedback('');}}>
+        <History size={17} aria-hidden="true"/>{closed?'Ver abiertas':'Ver verificadas'}</button>
+    </header>
     <div role="status">{feedback}</div>
     {!current ? <p>Consultando incidencias…</p> : !board ? <p role="alert">No se pudo comprobar la cola de incidencias.</p> :
       !board.total ? <p>Sin incidencias en esta vista.</p> : board.cases.map(item=>{
@@ -99,32 +121,38 @@ export function IncidentBoard({live, observed, labels}:{live:boolean; observed:s
         const owner=board.managers.find(m=>m.id===item.owner_id);
         const order=item.source.startsWith('order:')?item.source.slice(6):null;
         const title=order?'Pedido · '+order.slice(-8):labels[item.source.slice(7)] ?? item.source.slice(7);
-        return <article key={item.id} aria-label={title}>
-          <div><strong>{title}</strong>
-            <small>{phases[item.phase]} · {mine?'A mi cargo':owner?.email ?? 'Sin titular activo'}</small>
-            <small>Detección {date(item.opened_at)} · {closed?'Verificada':'Vence '+date(item.deadline)}</small>
-            {item.escalated_at && <b className={styles.caution}>Escalada · {date(item.escalated_at)}</b>}
-            {order && <Link href={paymentPath({orderId:order})}>Consultar pedido</Link>}
-            {item.phase==='submitted' && <p>Se cerrará cuando una muestra posterior y reciente confirme que la señal desapareció.</p>}
+        const step=!owner?'Tomar incidencia':item.phase==='submitted'?'Retomar investigación':'Solicitar verificación';
+        const hint=!owner?'¿Por qué tomas el caso?':item.phase==='submitted'?'¿Qué sigue fallando?':'¿Qué corregiste?';
+        return <article key={item.id} aria-label={title} data-urgent={!!item.escalated_at && !closed}>
+          <div>
+            <div className={styles.tags}>
+              {item.escalated_at && <b><BellRing size={14} aria-hidden="true"/>Escalada · {date(item.escalated_at)}</b>}
+              <small>{phases[item.phase]} · {mine?'A mi cargo':owner?.email ?? 'Sin titular activo'}</small>
+            </div>
+            <h3>{title}</h3>
+            <Steps phase={item.phase}/>
+            {order && <Link href={paymentPath({orderId:order})}>Consultar pedido <ChevronRight size={16}/></Link>}
+            {item.phase==='submitted' && <p>ACTV espera una muestra nueva sin esta alerta para cerrar el caso.</p>}
             <details onToggle={event=>{
               const open=event.currentTarget.open;
               setExpanded(ids=>open?[...new Set([...ids,item.id])]:ids.filter(id=>id!==item.id));
-            }}><summary>Bitácora completa</summary>
+            }}><summary>Bitácora completa</summary><small>Detectada · {date(item.opened_at)}</small>
               {expanded.includes(item.id) && <Timeline id={item.id} revision={item.revision} live={live} />}
             </details>
           </div>
-          {!closed && <div>
-            {mine && item.phase==='assigned' && <button disabled={working} onClick={()=>void change(item,'ack')}>Reconocer alerta</button>}
+          {!closed && <div className={styles.work}><Deadline item={item}/>
+            {mine && item.phase==='assigned' && <button disabled={working} onClick={()=>void change(item,'ack')}><BellRing size={17} aria-hidden="true"/>Reconocer alerta <ArrowRight size={17}/></button>}
             {(!owner || (mine && ['acknowledged','submitted'].includes(item.phase))) &&
               <form onSubmit={event=>{
                 event.preventDefault();
                 const note=String(new FormData(event.currentTarget).get('note')).trim();
-                if(note.length>=8) void change(item,!owner?'assign':item.phase==='submitted'?'reopen':'submit',note);
+                if(note.length<8) {setFeedback('Escribe al menos 8 caracteres sin contar espacios exteriores.');return;}
+                void change(item,!owner?'assign':item.phase==='submitted'?'reopen':'submit',note);
               }}>
-                <label>Referencia técnica o motivo
-                  <textarea name="note" required minLength={8} maxLength={500} placeholder="Sin datos personales ni claves" />
+                <label>{hint}
+                  <textarea name="note" required minLength={8} maxLength={500} placeholder="Mínimo 8 caracteres, sin claves ni datos personales" />
                 </label>
-                <button disabled={working}>{!owner?'Tomar incidencia':item.phase==='submitted'?'Retomar investigación':'Solicitar verificación'}</button>
+                <button disabled={working}>{item.phase==='submitted'?<Search size={16}/>:<CheckCircle2 size={16}/>}{step}</button>
               </form>}
           </div>}
         </article>;

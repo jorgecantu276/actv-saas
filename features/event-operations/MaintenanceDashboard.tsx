@@ -1,6 +1,6 @@
 'use client';
 
-import { Activity, ArrowLeft, ArrowUpRight, CreditCard, Server, Radio, RefreshCw, Timer, ShieldCheck, Ticket, TriangleAlert } from 'lucide-react';
+import { BellRing, ShoppingBag, Power, Activity, ArrowLeft, ArrowUpRight, CreditCard, Server, Radio, RefreshCw, Timer, ShieldCheck, Ticket, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { IncidentBoard } from './IncidentBoard';
 import { paymentPath } from '@/features/payments/actv-payment-paths';
@@ -135,14 +135,24 @@ function Details({ data }: { data: Overview }) {
     signalNames[key + '_failed'] = label + ' con ejecución fallida';
   }
   return <>
-    <div className={styles.band}>
-      <div><span>Estado operativo</span><strong>{health.signals.length ? health.signals.length + ' por revisar' :
-        sampleAge === null || sampleStale ? 'Muestra sin verificar' : 'Sin alertas del sistema'}</strong><small>Consulta · {time(health.observed_at)}</small></div>
-      <div><span>Entorno de pagos</span><strong>{health.mode === 'live' ? 'Producción' : 'Sandbox'}</strong></div>
-      <div><span>Control de ventas</span><strong>{sales ? sales.paused ? 'Pausadas' : 'Abierto' : 'Sin verificar'}</strong></div>
-
+    <div className={styles.summary}>
+      <a href="#senales"><BellRing aria-hidden="true"/><span>Señales</span>
+        <strong>{health.signals.length || (sampleStale || sampleAge===null?'—':0)}</strong><small>Ver alertas ↗</small></a>
+      <a href="#pedidos"><ShoppingBag aria-hidden="true"/><span>Órdenes en revisión</span>
+        <strong>{health.backlog.orders_require_review ?? '—'}</strong><small>Ir a pagos ↓</small></a>
+      <a href="#monitor"><Activity aria-hidden="true"/><span>Monitor externo</span>
+        <strong>{monitorLabels[state]}</strong><small>Revisar sonda ↓</small></a>
+      <a href="#ventas"><Power aria-hidden="true"/><span>Control de ventas</span>
+        <strong>{sales ? sales.paused ? 'Pausadas' : 'Abierto' : 'Sin verificar'}</strong>
+        <small>{health.mode === 'live' ? 'Producción' : 'Sandbox'} · Solo lectura</small></a>
     </div>
-    {health.signals.length > 0 && <details className={styles.signals} open>
+    <div className={styles.stamp}>Consulta · {time(health.observed_at)} · {sampleState}</div>
+    <IncidentBoard observed={health.observed_at} live={health.mode === 'live'} labels={signalNames} />
+    <div id="pedidos">
+    <IncidentDesk observed={health.observed_at} live={health.mode === 'live'} />
+    </div>
+    <div id="senales">
+    {health.signals.length > 0 && <details className={styles.signals}>
       <summary><TriangleAlert size={18} aria-hidden="true" />Alertas operativas</summary>
       <ul>{health.signals.map(s => <li key={s}>{signalNames[s] ?? s}</li>)}</ul>
     </details>}
@@ -151,8 +161,7 @@ function Details({ data }: { data: Overview }) {
       <p>{sampleAge === null || sampleStale ? 'Comprueba el muestreo de la base y la entrega de alertas. Los conteos históricos no confirman el estado actual.' : 'Verifica que la sonda corresponda al entorno y al commit desplegado.'}</p>
       <a href={monitor.run ?? workflows + 'ops-health.yml'}>Investigar la sonda externa <ArrowUpRight size={16} aria-hidden="true" /></a>
     </div>}
-    <IncidentBoard observed={health.observed_at} live={health.mode === 'live'} labels={signalNames} />
-    <IncidentDesk observed={health.observed_at} live={health.mode === 'live'} />
+    </div>
     <div className={styles.grid}>
       <section><h2><CreditCard size={21} aria-hidden="true" />Cola de pagos</h2><p>Una orden puede aparecer en varias filas.</p>
         <dl>{Object.entries(counts).map(([key,label]) => {
@@ -174,7 +183,7 @@ function Details({ data }: { data: Overview }) {
             sample.notifications_enabled ? 'Habilitadas' : 'Deshabilitadas' : 'Sin verificar'}</Evidence></dl>
 
       </section>
-      <section><h2><Radio size={21} aria-hidden="true" />Monitor externo</h2><dl>
+      <section id="monitor"><h2><Radio size={21} aria-hidden="true" />Monitor externo</h2><dl>
         <Evidence label="Sonda de GitHub Actions">{monitorLabels[state]}</Evidence>
         <Evidence label="Última comprobación observada">{time(monitor.observedAt)}</Evidence>
         {monitor.workflowSha && <Evidence label="Revisión del monitor"><code>{monitor.workflowSha}</code></Evidence>}
@@ -194,7 +203,7 @@ function Details({ data }: { data: Overview }) {
       </dl><a href={workflows + 'release.yml'}>Consultar entregas y comprobantes</a>
         {identity.sourceSha && <p><a href={'https://github.com/jorgecantu276/actv-saas/commit/' + identity.sourceSha + '/checks'}>Ver CI del commit</a></p>}
       </section>
-      <section><h2><ShieldCheck size={21} aria-hidden="true" />Autorización y recuperación</h2><dl>
+      <section id="ventas"><h2><ShieldCheck size={21} aria-hidden="true" />Autorización y recuperación</h2><dl>
         <Evidence label="Último cambio del control de ventas">{time(sales?.changed_at)}</Evidence>
 
         <Evidence label="Respaldo y prueba de restauración">Sin verificar</Evidence>
@@ -238,7 +247,7 @@ export default function MaintenanceDashboard() {
   const current = result?.token === token ? result : undefined;
   return <div className={actvDisplay.variable + ' ' + styles.shell}><ActvMasthead suite="Operaciones" href="/pdv/finanzas" skipTo="mantenimiento" />
     <main id="mantenimiento" className={styles.main}><header className={styles.header}><div>
-      <Link href="/pdv/finanzas"><ArrowLeft size={15} aria-hidden="true" /> Finanzas</Link><h1>Mantenimiento</h1><p>Gestión de incidencias · Ventas en solo lectura</p>
+      <Link href="/pdv/finanzas"><ArrowLeft size={15} aria-hidden="true" /> Finanzas</Link><h1>Mantenimiento</h1>
     </div>{auth && <button type="button" disabled={current?.revision !== refresh} onClick={() => setRefresh(n => n + 1)}>
       <RefreshCw size={16} aria-hidden="true" />{current?.revision === refresh ? 'Actualizar estado' : 'Actualizando…'}</button>}</header>
       {current?.data ? <Details data={current.data} /> : <div role="status" className={styles.notice}>

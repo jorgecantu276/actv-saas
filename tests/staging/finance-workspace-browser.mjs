@@ -82,6 +82,17 @@ export async function verifyFinanceWorkspaceBrowser({ db, page, appOrigin, race,
       await claim.click();
     }
     console.info('ACTV incident fixture: acknowledging');
+    await card.getByRole('button',{name:'Reconocer alerta'}).waitFor();
+    await page.evaluate(()=>window.scrollTo(0,0));
+    const acknowledge=card.getByRole('button',{name:'Reconocer alerta'});
+    await page.evaluate(()=>document.fonts.ready);
+    const bottom=await acknowledge.evaluate(el=>el.getBoundingClientRect().bottom);
+    console.info('ACTV first action at 320px: '+bottom);
+    await page.screenshot({path:'.verification/board-phone.png',animations:'disabled'});
+    assert(bottom<=680,'First acknowledgment below the 320px viewport: '+bottom);
+    await page.setViewportSize({width:1280,height:900});
+    await page.screenshot({path:'.verification/board-wide.png',animations:'disabled'});
+    await page.setViewportSize({width:320,height:680});
     await card.getByRole('button',{name:'Reconocer alerta'}).click();
     await card.locator('textarea').fill('Corrección de prueba #123');
     await card.getByRole('button',{name:'Solicitar verificación'}).click();
