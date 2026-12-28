@@ -57,6 +57,7 @@ export async function verifyFinanceWorkspaceBrowser({ page, appOrigin, race, cas
     assert.equal(await countRow.locator('span').textContent(), String(data.health.backlog.orders_require_review));
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     assert.equal((await page.request.get(appOrigin + '/api/maintenance')).status(), 401);
+    await page.screenshot({ path: '.verification/maintenance-mobile.png', animations: 'disabled' });
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.screenshot({ path: '.verification/maintenance-dashboard.png', fullPage: true });
     await page.getByRole('link', { name: 'Abrir incidencias de pagos' }).click();

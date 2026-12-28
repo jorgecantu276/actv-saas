@@ -1,5 +1,6 @@
 'use client';
 
+import { Activity, ArrowLeft, ArrowUpRight, CreditCard, Server, Radio, RefreshCw, Timer, ShieldCheck, Ticket, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/shared/supabase/client';
 import { ActvMasthead } from '@/shared/ui/actv-masthead';
@@ -64,44 +65,49 @@ function Details({ data }: { data: Overview }) {
   }
   return <>
     <div className={styles.band}>
+      <div><span>Estado operativo</span><strong>{health.signals.length ? health.signals.length + ' por revisar' :
+        sampleAge === null || sampleStale ? 'Muestra sin verificar' : 'Sin incidencias detectadas'}</strong><small>Consulta · {time(health.observed_at)}</small></div>
       <div><span>Entorno de pagos</span><strong>{health.mode === 'live' ? 'Producción' : 'Sandbox'}</strong></div>
       <div><span>Control de ventas</span><strong>{sales ? sales.paused ? 'Pausadas' : 'Abierto' : 'Sin verificar'}</strong></div>
-      <div><span>Señales del backend</span><strong>{health.signals.length ? health.signals.length + ' por revisar' :
-        sampleAge === null || sampleStale ? 'Muestra sin verificar' : 'Sin incidencias detectadas'}</strong></div>
+
     </div>
+    {health.signals.length > 0 && <details className={styles.signals} open>
+      <summary><TriangleAlert size={18} aria-hidden="true" />Alertas operativas</summary>
+      <ul>{health.signals.map(s => <li key={s}>{signalNames[s] ?? s}</li>)}</ul>
+    </details>}
     <div className={styles.grid}>
-      <section><h2>Salud operativa</h2>
-        <dl><Evidence label="Consulta a la base">{time(health.observed_at)}</Evidence>
-          <Evidence label="Última muestra del sistema">{sampleState}<small>{time(data.sample_at)}</small></Evidence>
-          <Evidence label="Notificaciones en esa muestra">{typeof sample.notifications_enabled === 'boolean' ?
-            sample.notifications_enabled ? 'Habilitadas' : 'Deshabilitadas' : 'Sin verificar'}</Evidence></dl>
-        {health.signals.length > 0 && <ul className={styles.signals}>{health.signals.map(s => <li key={s}>{signalNames[s] ?? s}</li>)}</ul>}
-      </section>
-      <section><h2>Monitor externo</h2><dl>
-        <Evidence label="Sonda de GitHub Actions">{monitorLabels[state]}</Evidence>
-        <Evidence label="Última comprobación observada">{time(monitor.observedAt)}</Evidence>
-        {monitor.workflowSha && <Evidence label="Revisión del monitor"><code>{monitor.workflowSha}</code></Evidence>}
-      </dl><a href={monitor.run ?? workflows + 'ops-health.yml'}>Ver ejecuciones de la sonda</a></section>
-      <section><h2>Cola de pagos</h2><p>Conteos al consultar. Una orden puede aparecer en varias filas.</p>
+      <section><h2><CreditCard size={21} aria-hidden="true" />Cola de pagos</h2><p>Una orden puede aparecer en varias filas.</p>
         <dl>{Object.entries(counts).map(([key,label]) => {
           const age = health.backlog[backlogAges[key]];
-          return <Evidence key={key} label={label}><span>{health.backlog[key] ?? 'Sin registro'}</span>
+          return <Evidence key={key} label={label}><span data-overdue={(health.backlog[key] ?? 0) > 0}>{health.backlog[key] ?? 'Sin registro'}</span>
             {typeof age === 'number' && <small>Mayor antigüedad · {Math.ceil(age / 60)} min</small>}</Evidence>;
         })}</dl>
-        <Link href="/pdv/finanzas#incidencias">Abrir incidencias de pagos</Link>
+        <Link href="/pdv/finanzas#incidencias">Abrir incidencias de pagos <ArrowUpRight size={16} aria-hidden="true" /></Link>
       </section>
-      <section><h2>Conciliación y folios</h2><p className={sampleAge === null || sampleStale ? styles.caution : undefined}>
+      <section><h2><Ticket size={21} aria-hidden="true" />Conciliación y folios</h2><p className={sampleAge === null || sampleStale ? styles.caution : undefined}>
         {sampleAge === null ? 'Sin muestra. Los conteos aún no están disponibles.' : sampleStale ?
           'Muestra vencida. Estos conteos son históricos.' : 'Conteos de la última muestra del sistema.'}</p>
         <dl>{Object.entries(sampledCounts).map(([key,label]) => <Evidence key={key} label={label}>{typeof sample[key] === 'number' ? sample[key] : 'Sin registro'}</Evidence>)}</dl>
       </section>
-      <section><h2>Procesos programados</h2><dl>{Object.entries(workers).map(([key,label]) => {
+      <section><h2><Activity size={21} aria-hidden="true" />Salud operativa</h2>
+        <dl><Evidence label="Consulta a la base">{time(health.observed_at)}</Evidence>
+          <Evidence label="Última muestra del sistema">{sampleState}<small>{time(data.sample_at)}</small></Evidence>
+          <Evidence label="Notificaciones en esa muestra">{typeof sample.notifications_enabled === 'boolean' ?
+            sample.notifications_enabled ? 'Habilitadas' : 'Deshabilitadas' : 'Sin verificar'}</Evidence></dl>
+
+      </section>
+      <section><h2><Radio size={21} aria-hidden="true" />Monitor externo</h2><dl>
+        <Evidence label="Sonda de GitHub Actions">{monitorLabels[state]}</Evidence>
+        <Evidence label="Última comprobación observada">{time(monitor.observedAt)}</Evidence>
+        {monitor.workflowSha && <Evidence label="Revisión del monitor"><code>{monitor.workflowSha}</code></Evidence>}
+      </dl><a href={monitor.run ?? workflows + 'ops-health.yml'}>Ver ejecuciones de la sonda</a></section>
+      <section><h2><Timer size={21} aria-hidden="true" />Procesos programados</h2><dl>{Object.entries(workers).map(([key,label]) => {
         const w = data.workers.find(row => row.worker === key);
         return <Evidence key={key} label={label}>{w?.enabled_at ? 'Habilitado' : 'Sin activación registrada'}
           <small>Última ejecución · {time(w?.last_finished_at)}{w?.last_run_healthy === false && ' · Fallida'}</small>
           <small>Último éxito · {time(w?.last_succeeded_at)}</small></Evidence>;
       })}</dl></section>
-      <section><h2>Despliegue</h2><dl><Evidence label="Entorno del build">{identity.environment}</Evidence>
+      <section><h2><Server size={21} aria-hidden="true" />Despliegue</h2><dl><Evidence label="Entorno del build">{identity.environment}</Evidence>
         <Evidence label="Versión del paquete">{identity.releaseId ?? 'Sin registro'}</Evidence>
         <Evidence label="Commit de origen"><code>{identity.sourceSha ?? 'Sin registro'}</code></Evidence>
         <Evidence label="Árbol fuente"><code>{identity.sourceTree ?? 'Sin registro'}</code></Evidence>
@@ -110,7 +116,7 @@ function Details({ data }: { data: Overview }) {
       </dl><a href={workflows + 'release.yml'}>Consultar entregas y comprobantes</a>
         {identity.sourceSha && <p><a href={'https://github.com/jorgecantu276/actv-saas/commit/' + identity.sourceSha + '/checks'}>Ver CI del commit</a></p>}
       </section>
-      <section><h2>Autorización y recuperación</h2><dl>
+      <section><h2><ShieldCheck size={21} aria-hidden="true" />Autorización y recuperación</h2><dl>
         <Evidence label="Último cambio del control de ventas">{time(sales?.changed_at)}</Evidence>
         <Evidence label="Autorización comercial vigente">Sin verificar</Evidence>
         <Evidence label="Guardia titular y suplente confirmada">Sin verificar</Evidence>
@@ -156,9 +162,9 @@ export default function MaintenanceDashboard() {
   const current = result?.token === token ? result : undefined;
   return <div className={styles.shell}><ActvMasthead suite="Operaciones" href="/pdv/finanzas" skipTo="mantenimiento" />
     <main id="mantenimiento" className={styles.main}><header className={styles.header}><div>
-      <Link href="/pdv/finanzas">← Finanzas</Link><h1>Mantenimiento</h1><p>Estado operativo de ACTV · Solo lectura</p>
+      <Link href="/pdv/finanzas"><ArrowLeft size={15} aria-hidden="true" /> Finanzas</Link><h1>Mantenimiento</h1><p>Estado de la plataforma · Solo lectura</p>
     </div>{auth && <button type="button" disabled={current?.revision !== refresh} onClick={() => setRefresh(n => n + 1)}>
-      {current?.revision === refresh ? 'Actualizar estado' : 'Actualizando…'}</button>}</header>
+      <RefreshCw size={16} aria-hidden="true" />{current?.revision === refresh ? 'Actualizar estado' : 'Actualizando…'}</button>}</header>
       {current?.data ? <Details data={current.data} /> : <div role="status" className={styles.notice}>
         {auth === null || current?.error === 'restricted' ? <>Se requiere una cuenta administradora. <Link href="/pdv/carreras?continuar=pagos">Acceder a finanzas</Link></> :
           current?.error ? 'No se pudo consultar el backend. Vuelve a actualizar el estado.' : 'Consultando acceso y estado del sistema…'}
