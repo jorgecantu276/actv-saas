@@ -492,6 +492,9 @@ isOneToOne: false
 "actv_guest_recovery_inbox":
 { Args: { "p_offset"?: number }; Returns: Json
                            },
+"actv_incident_board":
+{ Args: { "p_command": Json,"p_live_mode": boolean }; Returns: Json
+                           },
 "actv_is_payment_manager":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },

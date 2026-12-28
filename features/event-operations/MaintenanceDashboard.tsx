@@ -2,6 +2,7 @@
 
 import { Activity, ArrowLeft, ArrowUpRight, CreditCard, Server, Radio, RefreshCw, Timer, ShieldCheck, Ticket, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { IncidentBoard } from './IncidentBoard';
 import { paymentPath } from '@/features/payments/actv-payment-paths';
 import { supabase } from '@/shared/supabase/client';
 import { actvDisplay } from '@/shared/ui/public-type';
@@ -81,7 +82,7 @@ function IncidentDesk({ live, observed }: { live: boolean; observed: string }) {
     const url = new URL(paymentPath({orderId: order.order_id}), location.origin);
     try {
       await navigator.clipboard.writeText([live ? 'Producción' : 'Sandbox', 'Finanzas', time(order.created_at), instruction, url.href].join(' · '));
-      setNotice('Enlace privado e instrucciones copiados para Finanzas.');
+      setNotice('Enlace privado e instrucciones copiados.');
     } catch { setNotice('No se pudo copiar. Abre el pedido en Finanzas.'); }
   }
   return <section className={styles.queue} aria-label="Atención de pedidos">
@@ -100,7 +101,7 @@ function IncidentDesk({ live, observed }: { live: boolean; observed: string }) {
             {instruction}
           </div><div>
             <Link href={paymentPath({orderId:order.order_id})}>Revisar pedido <ArrowUpRight size={16} aria-hidden="true" /></Link>
-            <button type="button" onClick={() => void handoff(order,instruction)}>Copiar para guardia</button>
+            <button type="button" onClick={() => void handoff(order,instruction)}>Copiar para investigar</button>
           </div></article>;
         })}
         {page.total > limit && <footer>
@@ -146,10 +147,11 @@ function Details({ data }: { data: Overview }) {
       <ul>{health.signals.map(s => <li key={s}>{signalNames[s] ?? s}</li>)}</ul>
     </details>}
     {(state !== 'passed' || sampleAge === null || sampleStale) && <div className={styles.notice}>
-      <strong>Guardia técnica · {state === 'failed' ? 'Falló la comprobación externa' : 'Cobertura incompleta'}</strong>
+      <strong>Supervisión automática · {state === 'failed' ? 'Falló la comprobación externa' : 'Cobertura incompleta'}</strong>
       <p>{sampleAge === null || sampleStale ? 'Comprueba el muestreo de la base y la entrega de alertas. Los conteos históricos no confirman el estado actual.' : 'Verifica que la sonda corresponda al entorno y al commit desplegado.'}</p>
       <a href={monitor.run ?? workflows + 'ops-health.yml'}>Investigar la sonda externa <ArrowUpRight size={16} aria-hidden="true" /></a>
     </div>}
+    <IncidentBoard observed={health.observed_at} live={health.mode === 'live'} labels={signalNames} />
     <IncidentDesk observed={health.observed_at} live={health.mode === 'live'} />
     <div className={styles.grid}>
       <section><h2><CreditCard size={21} aria-hidden="true" />Cola de pagos</h2><p>Una orden puede aparecer en varias filas.</p>
@@ -195,8 +197,6 @@ function Details({ data }: { data: Overview }) {
       <section><h2><ShieldCheck size={21} aria-hidden="true" />Autorización y recuperación</h2><dl>
         <Evidence label="Último cambio del control de ventas">{time(sales?.changed_at)}</Evidence>
 
-        <Evidence label="Guardia titular y suplente confirmada">Sin verificar</Evidence>
-        <Evidence label="Última alerta reconocida">Sin registro</Evidence>
         <Evidence label="Respaldo y prueba de restauración">Sin verificar</Evidence>
       </dl></section>
     </div>
@@ -238,7 +238,7 @@ export default function MaintenanceDashboard() {
   const current = result?.token === token ? result : undefined;
   return <div className={actvDisplay.variable + ' ' + styles.shell}><ActvMasthead suite="Operaciones" href="/pdv/finanzas" skipTo="mantenimiento" />
     <main id="mantenimiento" className={styles.main}><header className={styles.header}><div>
-      <Link href="/pdv/finanzas"><ArrowLeft size={15} aria-hidden="true" /> Finanzas</Link><h1>Mantenimiento</h1><p>Estado de la plataforma · Solo lectura</p>
+      <Link href="/pdv/finanzas"><ArrowLeft size={15} aria-hidden="true" /> Finanzas</Link><h1>Mantenimiento</h1><p>Gestión de incidencias · Ventas en solo lectura</p>
     </div>{auth && <button type="button" disabled={current?.revision !== refresh} onClick={() => setRefresh(n => n + 1)}>
       <RefreshCw size={16} aria-hidden="true" />{current?.revision === refresh ? 'Actualizar estado' : 'Actualizando…'}</button>}</header>
       {current?.data ? <Details data={current.data} /> : <div role="status" className={styles.notice}>

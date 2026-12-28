@@ -159,8 +159,27 @@ do $$ declare h jsonb; q jsonb; begin
   assert not exists(select from jsonb_array_elements(public.actv_payment_health(true)->'backlog_queue'->'orders') x
     join expected_health_queue e on e.order_id=(x->>'order_id')::uuid);
 end $$;
+-- The sole operator cannot certify their own recovery, even with a forged command.
+do $$ declare board jsonb; item jsonb; begin
+ board:=public.actv_incident_board(false,'{"action":"list"}');
+ select value into strict item from jsonb_array_elements(board->'cases') where value->>'source'=
+  'order:'||(select order_id::text from expected_health_queue where scenario=3);
+ assert not exists(select from jsonb_array_elements(public.actv_incident_board(true,'{"action":"list"}')->'cases') x where x->>'id'=item->>'id');
+ if item->>'phase'='open' then
+  board:=public.actv_incident_board(false,jsonb_build_object('action','assign','id',item->>'id','revision',item->'revision','note','Atención del titular'));
+  select value into strict item from jsonb_array_elements(board->'cases') where value->>'source'=item->>'source';
+ end if;
+ assert item->>'phase'='assigned';
+ board:=public.actv_incident_board(false,jsonb_build_object('action','ack','id',item->>'id','revision',item->'revision'));
+ assert (public.actv_incident_board(false,jsonb_build_object('action','ack','id',item->>'id','revision',item->'revision'))->>'conflict')::boolean;
+ begin perform public.actv_incident_board(false,'{"action":"verify"}'); raise exception 'Manual closure'; exception when invalid_parameter_value then null; end;
+ begin perform public.actv_incident_board(false,jsonb_build_object('action','submit','id',item->>'id','revision',(item->>'revision')::int+1,'note','')); raise exception 'Missing note'; exception when invalid_parameter_value then null; end;
+ begin delete from actv_payments.ops_case_events; raise exception 'Deleted audit'; exception when insufficient_privilege then null; end;
+end $$;
 select set_config('request.jwt.claim.sub','a1800000-0000-4000-8000-000000000002',true);
 do $$ begin
+  begin perform public.actv_incident_board(false,'{"action":"list"}'); raise exception 'Ordinary incident access';
+  exception when insufficient_privilege then null; end;
   begin perform public.actv_payment_health(false); raise exception 'Ordinary account managed payment queue';
   exception when insufficient_privilege then null; end;
   begin perform public.actv_maintenance_overview(false); raise exception 'Ordinary account read maintenance evidence';

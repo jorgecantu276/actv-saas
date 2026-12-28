@@ -186,7 +186,8 @@
     "20261228021900_actv_stripe_request_reference.sql",
     "20261228022000_actv_maintenance_overview.sql",
     "20261228022100_actv_runner_pass.sql",
-    "20261228022200_actv_public_race_editions.sql"
+    "20261228022200_actv_public_race_editions.sql",
+    "20261228022300_actv_incident_board.sql"
   ],
   "functions": [
     "actv-checkout",

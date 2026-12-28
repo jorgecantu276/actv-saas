@@ -834,7 +834,7 @@ export async function verifyOperationsBrowser(context) {
       await financePage.getByRole('alert').first().waitFor();
       await financePage.getByRole('button', { name: 'Volver a consultar incidencias', exact: true }).click();
       await financePage.getByRole('button', { name: 'Actualizar', exact: true }).waitFor();
-      financeWorkspace = await verifyFinanceWorkspaceBrowser({ page: financePage, appOrigin, race, cashierContext: staffPage.context() });
+      financeWorkspace = await verifyFinanceWorkspaceBrowser({ db, page: financePage, appOrigin, race, cashierContext: staffPage.context() });
       financeWorkspace.initialFailureRecovery = true;
       check(financeRequests.has('find') && financeRequests.has('outflows'), 'Finance workspace used the authorized local database contracts');
       financeWorkspace.readOnlyEdgeBridge = true;
@@ -899,13 +899,13 @@ export async function verifyOperationsBrowser(context) {
       const actual = realpathSync(temporary), boundary = relative(temporaryRoot, actual);
       assert(boundary && boundary !== '..' && !boundary.startsWith('..' + sep) && !boundary.includes(sep));
       assert.equal(readFileSync(join(actual, '.owned'), 'utf8'), marker);
-      rmSync(actual, { recursive: true });
+      rmSync(actual, { recursive: true, maxRetries: 4, retryDelay: 250 });
     });
     await cleanup(() => {
       const actualBuild = realpathSync(browserBuildRoot);
       assert.equal(dirname(actualBuild), realpathSync(join(root, '.next')));
       assert.equal(readFileSync(join(actualBuild, '.owned'), 'utf8'), marker);
-      rmSync(actualBuild, { recursive: true });
+      rmSync(actualBuild, { recursive: true, maxRetries: 4, retryDelay: 250 });
     });
     assert.equal(cleanupFailures.length, 0, 'Browser staging must remove all owned resources');
   }
