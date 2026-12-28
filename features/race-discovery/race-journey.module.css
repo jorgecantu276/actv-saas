@@ -938,3 +938,8 @@
 @media (max-width: 760px) {
  .raceHeadingGrid[data-has-action]:not([data-has-photo]) { min-block-size: 355px; }
 }
+
+.editionActions [data-actv-command=primary] { background:#6d28d9; color:white; border-color:#6d28d9; }
+.editionActions [data-actv-command=primary]:hover { background:#5421aa; }
+.raceDetailBody section:has(#edition-details) { border-top:4px solid #6d28d9; border-radius:4px 18px 4px 4px; }
+.raceDetailBody section :is(h2#edition-details,h2#edition-coverage) { font:800 italic 2rem/1 var(--actv-editorial-display); text-transform:uppercase; letter-spacing:-.01em; }

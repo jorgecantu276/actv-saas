@@ -57,6 +57,12 @@ export async function verifyFinanceWorkspaceBrowser({ page, appOrigin, race, cas
     assert.equal(await countRow.locator('span').textContent(), String(data.health.backlog.orders_require_review));
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     assert.equal((await page.request.get(appOrigin + '/api/maintenance')).status(), 401);
+    const firstOrder = page.getByRole('link',{name:'Revisar pedido'}).first();
+    await firstOrder.waitFor();
+    const target = new URL(await firstOrder.getAttribute('href'),appOrigin);
+    assert.equal(target.pathname,'/pdv/finanzas');
+    assert.match(target.searchParams.get('orden'),/^[a-f0-9-]{36}$/);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.screenshot({ path: '.verification/maintenance-mobile.png', animations: 'disabled' });
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.screenshot({ path: '.verification/maintenance-dashboard.png', fullPage: true });

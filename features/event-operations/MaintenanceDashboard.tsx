@@ -2,6 +2,7 @@
 
 import { Activity, ArrowLeft, ArrowUpRight, CreditCard, Server, Radio, RefreshCw, Timer, ShieldCheck, Ticket, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { paymentPath } from '@/features/payments/actv-payment-paths';
 import { supabase } from '@/shared/supabase/client';
 import { actvDisplay } from '@/shared/ui/public-type';
 import { ActvMasthead } from '@/shared/ui/actv-masthead';
@@ -43,6 +44,74 @@ const workflows = 'https://github.com/jorgecantu276/actv-saas/actions/workflows/
 function Evidence({ label, children }: { label: string; children: React.ReactNode }) {
   return <div className={styles.row}><dt>{label}</dt><dd>{children}</dd></div>;
 }
+type Incident = {
+  order_id: string; event_name?: string; created_at: string; payment_provider: string;
+  amount: number; currency: string; expired: boolean; review: boolean; mp_unmatched: boolean; mp_pending: boolean;
+};
+type Queue = { total: number; orders: Incident[] };
+const limit = 5;
+
+function IncidentDesk({ live, observed }: { live: boolean; observed: string }) {
+  const [offset, setOffset] = useState(0);
+  const [result, setResult] = useState<{ offset: number; observed: string; page?: Queue }>();
+  const [notice, setNotice] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      const { data, error } = await supabase.rpc('actv_payment_incident_page',
+        { p_live_mode: live, p_offset: offset, p_limit: limit }).abortSignal(controller.signal);
+      if (controller.signal.aborted) return;
+      const queue = (data as {backlog_queue?: Queue} | null)?.backlog_queue;
+      if (error || !queue || !Array.isArray(queue.orders) || !Number.isSafeInteger(queue.total)) {
+        setResult({ offset, observed });
+        return;
+      }
+      if (offset && offset >= queue.total) {
+        setOffset(0);
+        return;
+      }
+      setResult({ offset, observed, page: queue });
+    }
+    void load();
+    return () => controller.abort();
+  }, [offset, live, observed]);
+  const current = result?.offset === offset && result.observed === observed ? result : undefined;
+  const page = current?.page;
+  async function handoff(order: Incident, instruction: string) {
+    const url = new URL(paymentPath({orderId: order.order_id}), location.origin);
+    try {
+      await navigator.clipboard.writeText([live ? 'Producción' : 'Sandbox', 'Finanzas', time(order.created_at), instruction, url.href].join(' · '));
+      setNotice('Enlace privado e instrucciones copiados para Finanzas.');
+    } catch { setNotice('No se pudo copiar. Abre el pedido en Finanzas.'); }
+  }
+  return <section className={styles.queue} aria-label="Atención de pedidos">
+    <h2>Pedidos por resolver {page && '· ' + page.total}</h2>
+    <p>Finanzas · Más antiguos primero. Confirma el cobro original antes de cobrar de nuevo o entregar un folio.</p>
+    {!current ? <p role="status">Buscando pedidos…</p> : !page ? <p role="alert">Cola sin verificar. Actualiza el estado o consulta Finanzas.</p> :
+      page.total === 0 ? <p>No hay pedidos pendientes en la cola de pagos.</p> : <>
+        {page.orders.map(order => {
+          const instruction = order.mp_unmatched ? 'Localiza el pago en Mercado Pago y coteja la referencia.' :
+            order.review ? 'Compara el cobro con los folios emitidos y el importe del pedido.' :
+            order.expired ? 'Verifica si el proveedor confirmó el pago después del vencimiento.' :
+            'Consulta el intento pendiente en Mercado Pago.';
+          return <article key={order.order_id}><div>
+            <strong>{order.event_name || 'Pedido'} · {order.order_id.slice(-8)}</strong>
+            <small>{order.payment_provider} · {new Intl.NumberFormat('es-MX',{style:'currency',currency:order.currency || 'MXN'}).format(order.amount / 100)} · {time(order.created_at)}</small>
+            {instruction}
+          </div><div>
+            <Link href={paymentPath({orderId:order.order_id})}>Revisar pedido <ArrowUpRight size={16} aria-hidden="true" /></Link>
+            <button type="button" onClick={() => void handoff(order,instruction)}>Copiar para guardia</button>
+          </div></article>;
+        })}
+        {page.total > limit && <footer>
+          <button disabled={!offset} onClick={() => setOffset(offset-limit)}>Anteriores</button>
+          <button disabled={offset+limit>=page.total} onClick={() => setOffset(offset+limit)}>Siguientes</button>
+        </footer>}
+      </>}
+    <div role="status">{notice}</div>
+  </section>;
+}
+
 function Details({ data }: { data: Overview }) {
   const { health, sales, identity, monitor, sample } = data;
   const [now, setNow] = useState(() => Date.now());
@@ -67,7 +136,7 @@ function Details({ data }: { data: Overview }) {
   return <>
     <div className={styles.band}>
       <div><span>Estado operativo</span><strong>{health.signals.length ? health.signals.length + ' por revisar' :
-        sampleAge === null || sampleStale ? 'Muestra sin verificar' : 'Sin incidencias detectadas'}</strong><small>Consulta · {time(health.observed_at)}</small></div>
+        sampleAge === null || sampleStale ? 'Muestra sin verificar' : 'Sin alertas del sistema'}</strong><small>Consulta · {time(health.observed_at)}</small></div>
       <div><span>Entorno de pagos</span><strong>{health.mode === 'live' ? 'Producción' : 'Sandbox'}</strong></div>
       <div><span>Control de ventas</span><strong>{sales ? sales.paused ? 'Pausadas' : 'Abierto' : 'Sin verificar'}</strong></div>
 
@@ -76,6 +145,12 @@ function Details({ data }: { data: Overview }) {
       <summary><TriangleAlert size={18} aria-hidden="true" />Alertas operativas</summary>
       <ul>{health.signals.map(s => <li key={s}>{signalNames[s] ?? s}</li>)}</ul>
     </details>}
+    {(state !== 'passed' || sampleAge === null || sampleStale) && <div className={styles.notice}>
+      <strong>Guardia técnica · {state === 'failed' ? 'Falló la comprobación externa' : 'Cobertura incompleta'}</strong>
+      <p>{sampleAge === null || sampleStale ? 'Comprueba el muestreo de la base y la entrega de alertas. Los conteos históricos no confirman el estado actual.' : 'Verifica que la sonda corresponda al entorno y al commit desplegado.'}</p>
+      <a href={monitor.run ?? workflows + 'ops-health.yml'}>Investigar la sonda externa <ArrowUpRight size={16} aria-hidden="true" /></a>
+    </div>}
+    <IncidentDesk observed={health.observed_at} live={health.mode === 'live'} />
     <div className={styles.grid}>
       <section><h2><CreditCard size={21} aria-hidden="true" />Cola de pagos</h2><p>Una orden puede aparecer en varias filas.</p>
         <dl>{Object.entries(counts).map(([key,label]) => {
@@ -119,7 +194,7 @@ function Details({ data }: { data: Overview }) {
       </section>
       <section><h2><ShieldCheck size={21} aria-hidden="true" />Autorización y recuperación</h2><dl>
         <Evidence label="Último cambio del control de ventas">{time(sales?.changed_at)}</Evidence>
-        <Evidence label="Autorización comercial vigente">Sin verificar</Evidence>
+
         <Evidence label="Guardia titular y suplente confirmada">Sin verificar</Evidence>
         <Evidence label="Última alerta reconocida">Sin registro</Evidence>
         <Evidence label="Respaldo y prueba de restauración">Sin verificar</Evidence>

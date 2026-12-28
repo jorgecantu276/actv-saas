@@ -5,7 +5,7 @@
  --actv-rule:#dedee0;
  --actv-focus:#5421aa;
  min-height:100vh; background:var(--actv-paper); color:var(--actv-ink); font-family:var(--font-geist-sans),Arial,sans-serif }
-.shell > header { background:#151516; color:white; border-bottom:1px solid #38383a; --actv-chrome-edge:#737376 }
+.shell > header { background:#18181a; color:white; border-bottom:1px solid #38383a; --actv-chrome-edge:#737376 }
 .shell > header img { filter:grayscale(1); width:48px; height:48px }
 .shell > header a:focus-visible { outline:2px solid white }
 .main { max-width:80rem; margin:auto; padding:1.6rem clamp(1rem,4vw,4rem) 5rem; font-variant-numeric:tabular-nums }
@@ -31,7 +31,7 @@
 .signals ul { columns:2; list-style:disc; padding:0 0 .5rem 1.25rem; font-size:.9rem }
 .signals li { break-inside:avoid; padding:.15rem 0 }
 .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; margin-top:1rem }
-.grid section,.notice { padding:clamp(1rem,2vw,1.65rem); background:#fff; border:1px solid var(--actv-rule); border-radius:var(--actv-radius); min-width:0 }
+.grid section,.notice { padding:clamp(1rem,2vw,1.65rem); background:#fff; border:1px solid var(--actv-rule); border-radius:4px 16px 4px 4px; min-width:0 }
 .grid h2 { font:800 italic 1.65rem/1 var(--actv-display),Arial,sans-serif; text-transform:uppercase; letter-spacing:-.01em; margin-bottom:.6rem }
 .grid dl { margin-top:1rem }
 .row { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:.3rem .75rem; border-top:1px solid var(--actv-rule); padding:.65rem 0; overflow-wrap:anywhere }
@@ -65,3 +65,15 @@
  .grid h2 { font-size:1.35rem; overflow-wrap:anywhere }
  .grid h2 svg { flex-shrink:0 }
 }
+
+.queue { background:white; border:1px solid var(--actv-rule); border-top:4px solid #6d28d9; padding:clamp(1rem,2vw,1.6rem); margin-top:1rem; border-radius:5px 14px 5px 5px }
+.queue h2 { font:800 italic 1.85rem/1 var(--actv-display),Arial,sans-serif; text-transform:uppercase; margin-bottom:.6rem }
+.queue article { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:.6rem; border-top:1px solid var(--actv-rule); padding:.9rem 0; overflow-wrap:anywhere }
+.queue article small { display:block; color:var(--actv-neutral); margin-block:.25rem }
+.queue article a { color:#5421aa; font-weight:750; text-decoration:underline; text-underline-offset:4px }
+.queue footer { display:flex; gap:.65rem; flex-wrap:wrap }
+.queue button:disabled { background:#eee; color:#555; cursor:default }
+.queue summary { cursor:pointer; font-weight:650; padding:.6rem 0 }
+@media(max-width:650px){ .queue article { grid-template-columns:minmax(0,1fr) } }
+.notice { margin-top:1rem; border-left:4px solid #992e13; padding:1rem; background:#fff4ed }
+.notice a { text-decoration:underline; text-underline-offset:4px }

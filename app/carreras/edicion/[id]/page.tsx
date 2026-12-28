@@ -54,7 +54,7 @@ export default async function RaceEditionPage({params}: EditionPageProps) {
     <RaceHeading title={race.name} eyebrow={'Edición ' + race.year}
       photo={photo ? {src:photo.image, alt:photo.alt} : undefined}
       meta={<>{race.date && <><time dateTime={race.date}>{raceDate(race.date)}</time> · </>}{race.status}</>}
-      action={<div className={layout.actions}>
+      action={<div className={layout.actions + " " + styles.editionActions}>
         {open.map(option => <Link key={option.eventId} href={option.purchaseUrl} data-actv-command="primary">
           {open.length === 1 && race.registrations?.length === 1 ? 'Comprar folio' : 'Comprar folio · ' + registrationOptionLabel(option)}
           <ArrowUpRight size={16} aria-hidden="true" />

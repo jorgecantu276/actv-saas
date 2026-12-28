@@ -600,7 +600,8 @@
   width: min(var(--actv-wide), 100% - 2 * var(--actv-gutter));
   margin: 1rem auto .5rem;
   color: var(--actv-night-ink);
-  font: 800 1.5rem/1.2 var(--actv-ui);
+  font: 800 italic clamp(2rem,4vw,3.45rem)/1 var(--actv-editorial-display);
+  text-transform: uppercase;
 }
 .site .runnerBanner .sectionNav { display: flex; flex-wrap: wrap; overflow: visible; gap: 0 1.25rem; }
 .secondarySections { width: min(var(--actv-wide), 100% - 2 * var(--actv-gutter)); margin: 0 auto; }
@@ -614,10 +615,12 @@
   margin-block: 1rem;
   padding: clamp(.85rem, 2vw, 1.4rem);
   border: 1px solid var(--actv-rule);
-  border-inline-start: 4px solid var(--actv-ink);
+  border-top: 4px solid #6d28d9;
+  border-radius: 4px 20px 4px 4px;
   background: var(--actv-surface);
 }
-.nextPass > h3 { font-size: .95rem; }
+.nextPass > h3 { font: 800 italic 1.75rem/1 var(--actv-editorial-display); text-transform: uppercase; }
+.site .nextPass [data-actv-command=primary] { background:#6d28d9; color:white; }
 .passFacts { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; margin-top: .7rem; }
 .passFacts dt { font-size: .8rem; color: var(--actv-neutral); }
 .passFacts dd { margin: 0; font-size: .95rem; overflow-wrap: anywhere; }
