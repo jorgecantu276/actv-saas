@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { paymentDecision } from './mercado-pago-decision.ts';
 import { marketplaceFeeEvidence } from './mercado-pago.ts';
 
 Deno.test('seller fee evidence distinguishes absent, zero, original amounts and competing observations', () => {
@@ -284,4 +285,31 @@ Deno.test('reconciliation fails closed when the webhook configuration is absent'
     globalThis.fetch = fetcher;
     for (const [name, value] of saved) value === undefined ? Deno.env.delete(name) : Deno.env.set(name, value);
   }
+});
+
+Deno.test('checkout and recovery require matching capture evidence for the same provider result', () => {
+  for (const [status, statusDetail, state] of [
+    ['pending', 'pending_challenge', 'action_required'],
+    ['rejected', null, 'rejected'],
+    ['cancelled', null, 'rejected'],
+  ]) {
+    const observation = { status, statusDetail, captured: false, refunded: 0 };
+    assert.deepEqual(paymentDecision(observation), { state, conflict: false });
+    for (const captured of [true, null, undefined, 'false']) {
+      assert(paymentDecision({ ...observation, captured }).conflict);
+    }
+    assert(paymentDecision({ ...observation, refunded: 1 }).conflict);
+  }
+  for (const [status, refunded, state] of [
+    ['approved', 0, 'captured'],
+    ['approved', 10, 'reversed'],
+    ['refunded', 100, 'reversed'],
+    ['charged_back', 0, 'disputed'],
+  ] as const) {
+    const observation = { status, statusDetail: 'accredited', captured: true, refunded };
+    assert.deepEqual(paymentDecision(observation), { state, conflict: false });
+    assert(paymentDecision({ ...observation, captured: false }).conflict);
+    assert(paymentDecision({ ...observation, captured: null }).conflict);
+  }
+  assert.equal(paymentDecision({status:'pending', statusDetail:null, captured:false, refunded:0}).state, 'processing');
 });

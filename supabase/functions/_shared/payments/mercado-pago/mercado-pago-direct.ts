@@ -1,3 +1,4 @@
+import { paymentDecision } from './mercado-pago-decision.ts';
 import { field, HttpError, liveMode, rpc } from '../../http.ts';
 import { getMercadoPagoPayment, marketplaceFeeEvidence, providerId, requestMercadoPago, submitMercadoPagoSandboxPayment, toMinor, verifyMercadoPagoTestSeller } from './mercado-pago.ts';
 import { checkoutReservationFailure, type Order } from '../../registration/orders.ts';
@@ -145,19 +146,10 @@ async function syncAttempt(order: DirectOrder, attempt: Attempt) {
   }
   const refunded = verifyDirectPaymentBinding(payment, { id: paymentId, collector: config.collectorId,
     attemptId: attempt.id, amount: order.amount, liveMode: order.live_mode });
-  // Only an explicit no-capture observation may release a rejected attempt
-  // or invite the buyer to perform another authentication step.
-  if ((['rejected', 'cancelled'].includes(String(payment.status)) ||
-    (payment.status === 'pending' && payment.status_detail === 'pending_challenge')) &&
-    (payment.captured !== false || refunded !== 0)) throw new HttpError(409, 'mercadopago_capture_mismatch');
-  const state = payment.status === 'charged_back' ? 'disputed'
-    : payment.status === 'refunded' || (payment.status === 'approved' && refunded > 0) ? 'reversed'
-    : payment.status === 'approved' && payment.status_detail === 'accredited' ? 'captured'
-    : payment.status === 'rejected' || payment.status === 'cancelled' ? 'rejected'
-    : payment.status === 'pending' && payment.status_detail === 'pending_challenge' ? 'action_required' : 'processing';
-  if (['disputed', 'reversed', 'captured'].includes(state) && payment.captured !== true) {
-    throw new HttpError(409, 'mercadopago_capture_mismatch');
-  }
+  const { state, conflict } = paymentDecision({
+    status: payment.status, statusDetail: payment.status_detail, captured: payment.captured, refunded,
+  });
+  if (conflict) throw new HttpError(409, 'mercadopago_capture_mismatch');
   const { fee, evidence } = marketplaceFeeEvidence(payment);
   // Fee evidence must never suppress a verified reversal or dispute hold.
   if (evidence === 'conflict' && !['reversed','disputed'].includes(state)) {

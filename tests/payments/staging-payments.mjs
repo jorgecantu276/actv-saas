@@ -760,6 +760,31 @@ try {
   assert.equal(lateRecovered.registrations.length,1);
   assert.deepEqual((await rpc('actv_apply_mp_direct',[terminalAttempt.id,'53338993','captured',0,0,0])).registrations,lateRecovered.registrations);
   console.log('[payment-recovery] Expired reservations close safely; ambiguous, notified, captured and fresh orders remain protected');
+  // A paid replacement takes the last spot before the first buyer's bank responds.
+  const finalSpot = await event(1);
+  await db.query('update actv_payments.events set mercadopago_enabled=true where event_id=$1', [finalSpot]);
+  async function reserveLastSpot(email) {
+    const order = await rpc('actv_reserve_mp_direct', [finalSpot, randomUUID(), JSON.stringify([buyer]), email, mpCollector, false]);
+    const attempt = await rpc('actv_prepare_mp_direct', [order.order_id]);
+    assert.equal(await rpc('actv_claim_mp_dispatch', [order.order_id, attempt.id, false]), true);
+    return { orderId: order.order_id, attemptId: attempt.id };
+  }
+  const original = await reserveLastSpot('late@example.invalid');
+  await db.query("update actv_payments.orders set expires_at=now()-interval '1 minute' where id=$1", [original.orderId]);
+  const replacement = await reserveLastSpot('replacement@example.invalid');
+  const winner = await rpc('actv_apply_mp_direct', [replacement.attemptId, '53338771', 'captured', 0, 0, 0]);
+  assert.equal(winner.state, 'issued');
+  assert.equal(winner.registrations.length, 1);
+  for (let delivery = 0; delivery < 2; delivery++) {
+    const latePayment = await rpc('actv_apply_mp_direct', [original.attemptId, '53338772', 'captured', 0, 0, 0]);
+    assert.equal(latePayment.state, 'review');
+    assert.deepEqual(latePayment.registrations, []);
+  }
+  const lateSettlement = await db.query(`select o.state, c.amount=o.amount as funded,
+    (select count(*)::int from inscripciones where evento_id=o.event_id) as participants
+    from actv_payments.orders o join actv_payments.captures c on c.order_id=o.id where o.id=$1`, [original.orderId]);
+  assert.deepEqual(lateSettlement.rows, [{ state:'review', funded:true, participants:1 }]);
+  console.log('[payment-recovery] Late payment retained for review with one occupied spot and no extra folio');
   const dispatchRace=await event(8);
   await db.query('update actv_payments.events set mercadopago_enabled=true where event_id=$1',[dispatchRace]);
   const reserveDispatch=suffix=>rpc('actv_reserve_mp_direct',[dispatchRace,randomUUID(),JSON.stringify([buyer]),`${suffix}@example.invalid`,mpCollector,false]);

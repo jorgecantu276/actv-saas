@@ -1,3 +1,4 @@
+import { paymentDecision } from './mercado-pago-decision.ts';
 import { HttpError, rpc } from '../../http.ts';
 import { searchMercadoPagoAttempt, verifyDirectPaymentBinding } from './mercado-pago-direct.ts';
 import { connectedMercadoPago } from './mercado-pago-oauth.ts';
@@ -56,28 +57,24 @@ async function observedPayment(row: ReviewAttempt, accessToken: string, paymentI
 
 type Observation = Awaited<ReturnType<typeof observedPayment>>;
 
-function captureConflict(observation: Observation) {
-  return (['rejected','cancelled'].includes(observation.status ?? '') ||
-    (observation.status === 'pending' && observation.statusDetail === 'pending_challenge')) &&
-    (observation.captured !== false || observation.refunded !== 0);
-}
-
 function canResolve(row: ReviewAttempt, observation: Observation) {
   if (row.resolution_status != null ||
     (row.order_state === 'closed' && row.state === 'rejected' && !row.resolution_requested)) return false;
+  const { state, conflict } = paymentDecision(observation);
   return row.payment_id === observation.paymentId && !row.notice_payment_id && !row.has_capture &&
     ['pending', 'closed'].includes(row.order_state) && ['processing', 'action_required', 'rejected'].includes(row.state) &&
-    Date.parse(row.expires_at) <= Date.now() && observation.captured === false && observation.refunded === 0 &&
-    (['cancelled', 'rejected'].includes(observation.status ?? '') ||
-      (observation.status === 'pending' && observation.statusDetail === 'pending_challenge'));
+    Date.parse(row.expires_at) <= Date.now() && !conflict &&
+    (state === 'rejected' || state === 'action_required');
 }
 
 export async function inspectMercadoPagoAttempt(actor: string, orderId: string, attemptId: string, originalPaymentId?: string) {
   const { row, seller, paymentId } = await readAttempt(actor, orderId, attemptId, originalPaymentId);
   const observation = paymentId ? await observedPayment(row, seller.accessToken, paymentId) : null;
+  const captureConflict = observation ? paymentDecision(observation).conflict : false;
   return { matched: Boolean(observation), attemptState: row.state, orderState: row.order_state,
-    expectedFee: row.expected_fee, observation, captureConflict: observation ? captureConflict(observation) : false, canResolve: observation ? canResolve(row, observation) : false,
-    canQueueReference: Boolean(originalPaymentId && observation && !captureConflict(observation) && !row.payment_id && !row.notice_payment_id &&
+    expectedFee: row.expected_fee, observation, captureConflict,
+    canResolve: observation ? canResolve(row, observation) : false,
+    canQueueReference: Boolean(originalPaymentId && observation && !captureConflict && !row.payment_id && !row.notice_payment_id &&
       (!row.reference_recovery_payment_id || row.reference_recovery_payment_id === originalPaymentId) && ['processing','action_required'].includes(row.state)),
     resolutionStatus: row.resolution_status, checkedAt: new Date().toISOString() };
 }
@@ -85,7 +82,7 @@ export async function inspectMercadoPagoAttempt(actor: string, orderId: string, 
 export async function queueVerifiedMercadoPagoReference(actor: string, orderId: string, attemptId: string, paymentId: string, reason: string) {
   const { row, seller } = await readAttempt(actor, orderId, attemptId, paymentId);
   const observed = await observedPayment(row, seller.accessToken, paymentId);
-  if (captureConflict(observed)) throw new HttpError(409, 'payment_needs_reconciliation');
+  if (paymentDecision(observed).conflict) throw new HttpError(409, 'payment_needs_reconciliation');
   if (!Number.isSafeInteger(row.notice_version) || row.notice_version < 0 || !await rpc<boolean>('actv_queue_mp_verified_reference', {
     p_operator: actor, p_order: orderId, p_attempt: attemptId, p_payment: paymentId,
     p_notice_version: row.notice_version, p_reason: reason,
@@ -103,7 +100,7 @@ export async function resolveExpiredMercadoPagoAttempt(actor: string, orderId: s
     if (!row.resolution_requested || row.order_state !== 'closed' || row.state !== 'rejected' ||
       row.payment_id !== paymentId || row.notice_payment_id || row.has_capture ||
       !['rejected','cancelled'].includes(row.resolution_status) || row.resolution_status !== observation.status ||
-      observation.captured !== false || observation.refunded !== 0) throw new HttpError(409, 'payment_needs_reconciliation');
+      paymentDecision(observation).conflict) throw new HttpError(409, 'payment_needs_reconciliation');
     return { status: 'closed', providerStatus: observation.status, paymentId };
   }
   if (!canResolve(row, observation)) throw new HttpError(409, 'payment_needs_reconciliation');
@@ -118,7 +115,7 @@ export async function resolveExpiredMercadoPagoAttempt(actor: string, orderId: s
     catch (error) { if (!(error instanceof HttpError)) throw error; }
     observation = await observedPayment(row, seller.accessToken, paymentId);
   }
-  if (!canResolve(row, observation) || !['cancelled', 'rejected'].includes(observation.status ?? '')) {
+  if (!canResolve(row, observation) || paymentDecision(observation).state !== 'rejected') {
     throw new HttpError(409, 'payment_needs_reconciliation');
   }
   if (!await rpc<boolean>('actv_finish_mp_expired_attempt_resolution', {

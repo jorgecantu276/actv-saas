@@ -27,6 +27,7 @@ const mpWorkerSecret = 'mercado-pago-reconciliation-worker-fixture';
 let mpAttempt: string | undefined;
 let mpPosts = 0;
 let mpCaptured = false;
+let claimBarrier: (() => Promise<void>) | undefined;
 let mpRefunded = false;
 let stripeIntentPosts = 0;
 
@@ -87,6 +88,7 @@ async function rpcResponse(path: string, request: Request) {
   const name = path.split('/').at(-1)!;
   assert(name in rpcArguments, name);
   const data = await request.json();
+  if (name === 'actv_claim_mp_direct' && claimBarrier) await claimBarrier();
   // The chargeback RPC takes a PostgreSQL text array. Other array inputs here are JSONB.
   const values = rpcArguments[name].map(key =>
     Array.isArray(data[key]) && !['p_payments','p_cause_codes'].includes(key) ? JSON.stringify(data[key]) : data[key] ?? null
@@ -358,9 +360,11 @@ async function verifyMercadoPagoPayment() {
 
   await db.query('update actv_payments.mercadopago_attempts set checked_at=null where id=$1', [mpAttempt]);
   const submitted = await checkout(paymentInput);
+  assert.equal(mpPosts, 2, 'Lost response must not trigger another payment POST');
+  assert.equal((await db.query('select payment_id from actv_payments.mercadopago_attempts where id=$1', [mpAttempt])).rows[0].payment_id, mpPaymentId);
+  console.log('[edge-postgres] Lost response recovered original payment ID without another POST');
   assert.deepEqual(submitted.folios, []);
   assert.equal(submitted.mercadoPago.challenge.url, 'https://bank.fixture.invalid/challenge');
-  assert.equal(mpPosts, 2);
   assert(mpAttempt);
   mpCaptured = true;
   const requestId = 'mp-staging-fixture-request';
@@ -384,7 +388,7 @@ async function verifyMercadoPagoPayment() {
   const unknown = (await db.query("select public.actv_queue_bound_mp_direct_notice('999999999999999999',false) as queued")).rows[0];
   assert.equal(unknown.queued, false);
   assert.deepEqual(await (await notify(signature)).json(), { received:true, queued:true });
-  const runWorker = async () => {
+  const runWorker = async (allowSkipped = false) => {
     // The preceding financial SQL suite leaves unrelated synthetic attempts in
     // this same disposable database. Keep them out of this worker run.
     await db.query('update actv_payments.mercadopago_attempts set checked_at=now() where order_id<>$1', [reserved.orderId]);
@@ -392,9 +396,26 @@ async function verifyMercadoPagoPayment() {
     const result = await reconcileMercadoPago(post('reconcile', {}, { 'x-actv-mp-reconcile-secret':mpWorkerSecret }));
     const value = await result.json();
     assert(result.ok, JSON.stringify(value));
-    assert.equal(value.attempted, 1);
+    if (allowSkipped) assert([0, 1].includes(value.attempted));
+    else assert.equal(value.attempted, 1);
+    assert.equal(value.failed, 0);
   };
-  await runWorker();
+  // Synchronize both handlers at the actual claim RPC. Either may win.
+  const gate = Promise.withResolvers<void>();
+  let arrivals = 0;
+  claimBarrier = async () => {
+    if (++arrivals === 2) gate.resolve();
+    await gate.promise;
+  };
+  const timeout = setTimeout(() => gate.reject(new Error('Claims did not overlap')), 5000);
+  try {
+    const [, browser] = await Promise.all([runWorker(true), checkout({ action:'open_mp', ...credentials })]);
+    assert(arrivals >= 2);
+    assert(browser.folios.length <= 1);
+  } finally {
+    clearTimeout(timeout);
+    claimBarrier = undefined;
+  }
   const issued = await checkout({ action:'open_mp', ...credentials });
   assert.equal(issued.status, 'issued');
   assert.equal(issued.folios.length, 1);
@@ -413,6 +434,9 @@ async function verifyMercadoPagoPayment() {
   assert.equal(count, 1);
   assert.equal(provider_payments, 1);
   assert.equal(fee, 1500);
+  const registrations = await db.query('select folio_asignado from inscripciones where evento_id=$1', [race]);
+  assert.deepEqual(registrations.rows, [{ folio_asignado: issued.folios[0] }]);
+  console.log('[edge-postgres] Concurrent browser return and reconciliation produced one registration and one capture');
   assert.equal(mpPosts, 2);
   console.log('[edge-postgres] Mercado Pago recovered from a definite rejection and a lost response without resubmitting the uncertain payment');
   const chargebackHash = Array.from(new Uint8Array(await crypto.subtle.sign('HMAC', hmacKey,
