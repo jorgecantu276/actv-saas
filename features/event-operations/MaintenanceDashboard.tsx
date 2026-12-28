@@ -3,6 +3,7 @@
 import { Activity, ArrowLeft, ArrowUpRight, CreditCard, Server, Radio, RefreshCw, Timer, ShieldCheck, Ticket, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/shared/supabase/client';
+import { actvDisplay } from '@/shared/ui/public-type';
 import { ActvMasthead } from '@/shared/ui/actv-masthead';
 import Link from '@/shared/ui/RouteLink';
 import type { Monitor } from './maintenance-monitor';
@@ -160,7 +161,7 @@ export default function MaintenanceDashboard() {
     return () => { controller.abort(); clearInterval(timer); document.removeEventListener('visibilitychange', update); };
   }, [token, refresh]);
   const current = result?.token === token ? result : undefined;
-  return <div className={styles.shell}><ActvMasthead suite="Operaciones" href="/pdv/finanzas" skipTo="mantenimiento" />
+  return <div className={actvDisplay.variable + ' ' + styles.shell}><ActvMasthead suite="Operaciones" href="/pdv/finanzas" skipTo="mantenimiento" />
     <main id="mantenimiento" className={styles.main}><header className={styles.header}><div>
       <Link href="/pdv/finanzas"><ArrowLeft size={15} aria-hidden="true" /> Finanzas</Link><h1>Mantenimiento</h1><p>Estado de la plataforma · Solo lectura</p>
     </div>{auth && <button type="button" disabled={current?.revision !== refresh} onClick={() => setRefresh(n => n + 1)}>

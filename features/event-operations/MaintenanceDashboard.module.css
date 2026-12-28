@@ -1,38 +1,47 @@
-.shell { min-height:100vh; background:var(--actv-paper); color:var(--actv-ink); font-family:var(--font-geist-sans),Arial,sans-serif }
+.shell {
+ --actv-paper:#fafafa;
+ --actv-ink:#19191a;
+ --actv-neutral:#555558;
+ --actv-rule:#dedee0;
+ --actv-focus:#5421aa;
+ min-height:100vh; background:var(--actv-paper); color:var(--actv-ink); font-family:var(--font-geist-sans),Arial,sans-serif }
+.shell > header { background:#151516; color:white; border-bottom:1px solid #38383a; --actv-chrome-edge:#737376 }
+.shell > header img { filter:grayscale(1); width:48px; height:48px }
+.shell > header a:focus-visible { outline:2px solid white }
 .main { max-width:80rem; margin:auto; padding:1.6rem clamp(1rem,4vw,4rem) 5rem; font-variant-numeric:tabular-nums }
 .header { display:flex; flex-wrap:wrap; gap:1rem; align-items:end; justify-content:space-between; margin-bottom:1.5rem }
-.main h1 { margin:.6rem 0 .3rem; font-size:clamp(1.9rem,5vw,4rem); line-height:1; font-weight:800; letter-spacing:-.055em; text-transform:uppercase }
+.main h1 { margin:.6rem 0 .3rem; font:800 italic clamp(2.35rem,5vw,4.5rem)/.94 var(--actv-display),Arial,sans-serif; letter-spacing:-.015em; text-transform:uppercase }
 .main p,.row dt { color:var(--actv-neutral); font-size:.9rem }
 .main a,.main button,.signals summary,.grid h2 { display:flex; align-items:center; gap:.55rem; width:fit-content; font-weight:650 }
 .main a,.main button { font-size:.9rem; min-height:44px }
-.main button,.grid section:first-child a { background:var(--actv-orange); color:var(--actv-ink); padding:.7rem 1rem; border-radius:var(--actv-radius); cursor:pointer }
-.main button:hover,.grid section:first-child a:hover { background:#ff805d }
+.main button,.grid section:first-child a { background:#6d28d9; color:white; padding:.7rem 1rem; border-radius:var(--actv-radius); cursor:pointer }
+.main button:hover,.grid section:first-child a:hover { background:#5421aa }
 .main a:hover { text-decoration:underline }
 .main :is(button,a,summary):focus-visible { outline:3px solid var(--actv-focus); outline-offset:4px }
 .band { background:linear-gradient(90deg,#161616 0%,#161616 51%,#161616e6 68%,#16161640),url('/historico/roadrunners-salida.jpg') right 40% / 54% auto no-repeat,var(--actv-ink); color:white; display:grid; grid-template-columns:2fr 1fr 1.6fr; padding:clamp(1.2rem,3vw,2.35rem); align-items:center; border-radius:var(--actv-radius); gap:1.4rem }
 .band span,.band strong,.band small { display:block }
 .band span { font-size:.74rem; font-weight:650; letter-spacing:.09em; text-transform:uppercase }
 .band strong { font-size:1.45rem; line-height:1.12; margin-top:.4rem; letter-spacing:-.035em }
-.band div:first-child strong { color:var(--actv-orange); font-size:clamp(1.6rem,3.4vw,3rem); font-weight:750 }
+.band div:first-child strong { color:white; font-size:clamp(1.6rem,3.4vw,3rem); font-weight:750 }
 .band small { margin-top:.65rem; color:#ddd }
-.signals { margin:1rem 0; background:#ffebe0; border-left:4px solid var(--actv-orange); padding:.7rem 1.2rem; color:#632814 }
+.signals { margin:1rem 0; background:#f2edff; border-left:4px solid #6d28d9; padding:.7rem 1.2rem; color:#331765 }
 .signals summary { width:100%; cursor:pointer; min-height:40px }
 .signals summary::after { content:'+'; margin-left:auto; font-size:1.3rem }
 .signals[open] summary::after { content:'−' }
 .signals ul { columns:2; list-style:disc; padding:0 0 .5rem 1.25rem; font-size:.9rem }
 .signals li { break-inside:avoid; padding:.15rem 0 }
 .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; margin-top:1rem }
-.grid section,.notice { padding:clamp(1rem,2vw,1.65rem); background:var(--actv-control-paper); border:1px solid var(--actv-rule); border-radius:var(--actv-radius); min-width:0 }
-.grid h2 { font-size:1.34rem; letter-spacing:-.035em; margin-bottom:.6rem }
+.grid section,.notice { padding:clamp(1rem,2vw,1.65rem); background:#fff; border:1px solid var(--actv-rule); border-radius:var(--actv-radius); min-width:0 }
+.grid h2 { font:800 italic 1.65rem/1 var(--actv-display),Arial,sans-serif; text-transform:uppercase; letter-spacing:-.01em; margin-bottom:.6rem }
 .grid dl { margin-top:1rem }
 .row { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:.3rem .75rem; border-top:1px solid var(--actv-rule); padding:.65rem 0; overflow-wrap:anywhere }
 .row dd { font-size:.9rem; font-weight:600; max-width:100% }
 .row small { display:block; font-weight:400; color:var(--actv-neutral) }
 .row code { font-size:.8rem }
 .row span[data-overdue] { display:block; text-align:right; font-size:1.1rem }
-.row span[data-overdue=true],.main .caution { color:var(--actv-focus); font-weight:700 }
+.row span[data-overdue=true],.main .caution { color:#992e13; font-weight:700 }
 .grid section:first-child a { margin-top:1rem; justify-content:space-between; width:100%; background:var(--actv-ink); color:white }
-.grid section:first-child a:hover { background:var(--actv-forest) }
+.grid section:first-child a:hover { background:#5421aa }
 .grid section:last-child { grid-column:1/-1 }
 @media(max-width:800px) {
  .grid { grid-template-columns:minmax(0,1fr) }
@@ -48,4 +57,11 @@
  .band div:last-child { background:none; padding:0 }
  .band span { font-size:.68rem }
  .header button { justify-content:center; width:100% }
+}
+.header > div,.band > div { min-width:0; overflow-wrap:anywhere }
+@media(max-width:380px) {
+ .main h1 { font-size:9.3vw }
+ .band { padding:1rem; grid-template-columns:repeat(2,minmax(0,1fr)) }
+ .grid h2 { font-size:1.35rem; overflow-wrap:anywhere }
+ .grid h2 svg { flex-shrink:0 }
 }
