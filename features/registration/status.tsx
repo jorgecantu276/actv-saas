@@ -1,5 +1,7 @@
 'use client';
 
+import { PassRecovery } from '../runner-account/pass-recovery';
+
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from '@/shared/ui/RouteLink';
 import { ArrowLeft, ArrowUpRight, Check, Clipboard } from 'lucide-react';
@@ -226,7 +228,7 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
           <div className={styles.statePanel}>
             {!order && error && <p role="alert" className={styles.error}>{error}</p>}
             {!order && !error && <p role="status">Consultando el estado del pedido…</p>}
-            {needsRecovery && <p>Usa el enlace privado original. Si vinculaste el pedido a Mi ACTV, allí podrás consultar su estado. Si perdiste el enlace, puedes registrar una solicitud de revisión con tu cuenta confirmada.</p>}
+            {needsRecovery && <PassRecovery />}
             {order && !eventCanceled && (
               <p>
                 {order.status === 'pending'
@@ -250,11 +252,9 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
             )}
             <div className={styles.inlineActions}>
               {race?.slug && <Link data-actv-nav-item="tabs" href={racePath} className={styles.textButton}>Ver carrera</Link>}
-              <Link data-actv-command={needsRecovery ? 'primary' : undefined} data-actv-nav-item={needsRecovery ? undefined : 'tabs'}
-                href="/mi-actv?pedidos=1#pedidos" className={needsRecovery ? styles.action : styles.textButton}>
-                {needsRecovery ? 'Ver mis pedidos vinculados' : 'Mis pedidos en Mi ACTV'} <ArrowUpRight size={16} aria-hidden="true" />
-              </Link>
-              {needsRecovery && <Link data-actv-command="secondary" className={styles.outline} href="/mi-actv?pedidos=1&asistencia=1#recuperar-pedido">Compré sin cuenta y perdí mi enlace</Link>}
+              {!needsRecovery && <Link data-actv-nav-item="tabs" href="/mi-actv?pedidos=1#pedidos" className={styles.textButton}>
+                Mis pedidos en Mi ACTV <ArrowUpRight size={16} aria-hidden="true" />
+              </Link>}
             </div>
           </div>
         )}

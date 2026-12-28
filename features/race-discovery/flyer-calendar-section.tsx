@@ -1,3 +1,5 @@
+import Link from '@/shared/ui/RouteLink';
+import { editionHref, flyerEditionId } from './edition-paths';
 import { ChevronDown } from 'lucide-react';
 import styles from './calendar.module.css';
 import { flyerCalendar2027 } from './flyer-calendar';
@@ -26,7 +28,7 @@ export function FlyerCalendar({ terms = [] }: { terms?: string[] }) {
                 <li className={styles.publishedRace + ' ' + styles.flyerRace} key={day + title}>
                   <time dateTime={'2027-' + String(index + 1).padStart(2, '0') + '-' + day}
                     aria-label={day + ' de ' + month.toLowerCase() + ' de 2027'}>{day}</time>
-                  <h3>{title}</h3>
+                  <h3><Link href={editionHref(flyerEditionId('2027-' + String(index + 1).padStart(2, '0') + '-' + day, title))}>{title}</Link></h3>
                 </li>
               ))}
             </ul>

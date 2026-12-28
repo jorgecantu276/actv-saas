@@ -5,15 +5,8 @@ import layout from '../../shared/ui/public-site.module.css';
 import styles from './calendar.module.css';
 import { loadPublishedCalendar } from './published-calendar';
 import { calendarMatches } from './calendar-search';
-import { legacyStoryPaths, storyHref } from '@/features/race-discovery/legacy-story-paths.mjs';
-
-const archivedStories: Record<string, string> = {
-  'Carrera-5k-Bennigans.jpg': legacyStoryPaths.bennigans,
-  'RoadRunners-10k.jpg': legacyStoryPaths.roadrunners,
-  'Carrera-5K-Rigo-Es-Amor.jpg': legacyStoryPaths.rigo,
-  'Atleta-Playero-5k-Matamoros.jpg': legacyStoryPaths.atletaPlayero,
-  'Carrera-5K-CTS-.jpg': legacyStoryPaths.norteno,
-};
+import { archivedEditions, editionHref } from './edition-paths';
+import { storyHref } from '@/features/race-discovery/legacy-story-paths.mjs';
 
 export async function PublishedCalendar({ terms = [] }: { terms?: string[] }) {
   const calendar = await loadPublishedCalendar();
@@ -41,7 +34,8 @@ export async function PublishedCalendar({ terms = [] }: { terms?: string[] }) {
               {month.races.length ? (
                 <ul>
                   {month.races.map((race, row) => {
-                    const story = race.poster ? archivedStories[race.poster.split('/').at(-1) ?? ''] : null;
+                    const edition = archivedEditions.find(entry => entry.poster === race.poster);
+                    const story = edition?.story;
                     return (
                       <li className={styles.publishedRace + ' ' + styles.archivedRace} key={race.name + row}>
                         {race.poster && (
@@ -53,7 +47,7 @@ export async function PublishedCalendar({ terms = [] }: { terms?: string[] }) {
                           </a>
                         )}
                         <div className={styles.raceDetails}>
-                          <h3>{race.name}</h3>
+                          <h3>{edition ? <a href={editionHref(edition.id)}>{race.name}</a> : race.name}</h3>
                           {race.lines.map((line, i) => <p key={i}>{line}</p>)}
                           {story && <a className={layout.textLink + ' ' + styles.archiveStoryLink} href={storyHref(story)}>Leer crónica <ArrowUpRight size={14} aria-hidden="true" /></a>}
                         </div>

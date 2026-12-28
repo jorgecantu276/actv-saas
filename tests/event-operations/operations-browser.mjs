@@ -254,7 +254,7 @@ export async function verifyOperationsBrowser(context) {
       equal(await warmPage.evaluate(() => document.documentElement.scrollWidth), 320,
         'Mi ACTV at 320px must have no horizontal document overflow');
       mark('public discovery');
-      publicDiscovery = await verifyDiscoveryBrowser({ page: warmPage, appOrigin });
+      publicDiscovery = await verifyDiscoveryBrowser({ page: warmPage, appOrigin, db });
       mark('client navigation preserves current page on delayed destination');
       routeProgress = await verifyRouteProgress({ page: warmPage, appOrigin });
     } finally { await warming.unrouteAll({ behavior: 'wait' }); await warming.close(); }
@@ -834,7 +834,7 @@ export async function verifyOperationsBrowser(context) {
       await financePage.getByRole('alert').first().waitFor();
       await financePage.getByRole('button', { name: 'Volver a consultar incidencias', exact: true }).click();
       await financePage.getByRole('button', { name: 'Actualizar', exact: true }).waitFor();
-      financeWorkspace = await verifyFinanceWorkspaceBrowser({ page: financePage, appOrigin, race });
+      financeWorkspace = await verifyFinanceWorkspaceBrowser({ page: financePage, appOrigin, race, cashierContext: staffPage.context() });
       financeWorkspace.initialFailureRecovery = true;
       check(financeRequests.has('find') && financeRequests.has('outflows'), 'Finance workspace used the authorized local database contracts');
       financeWorkspace.readOnlyEdgeBridge = true;

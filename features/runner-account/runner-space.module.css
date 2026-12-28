@@ -560,23 +560,9 @@
 .chartTrack { height: 62px; width: 100%; display: flex; align-items: end; background: #f1f1f1; border-radius: 3px; overflow: hidden; }
 .chartTrack i { display: block; width: 100%; background: #28282a; border-radius: 3px; transform-origin: bottom; }
 .yearActivity small { font-size: .7rem; color: #48484a; text-transform: uppercase; }
-.mobileDock { display: none; }
-@media(max-width: 600px) {
-  .mobileDock { position: sticky; bottom: 0; z-index: 20; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); background: #fff; border-block: 1px solid #dedee0; padding: .3rem var(--actv-gutter) calc(.3rem + env(safe-area-inset-bottom)); }
-  .mobileDock a { display: grid; place-items: center; align-content: center; gap: .25rem; min-height: 50px; color: #555; font-size: .72rem; font-weight: 650; border-radius: 4px; }
-  .mobileDock a[aria-current] { background: #ecebea; color: #202022; font-weight: 800; }
-  .mobileDock a svg { flex: none; }
-  .history { padding-bottom: calc(var(--actv-section-gap) + env(safe-area-inset-bottom)); }
-}
 @media(prefers-reduced-motion:no-preference) {
   .chartTrack i { animation: chart-rise 520ms cubic-bezier(.2,.75,.25,1) both; }
   @keyframes chart-rise { from { scale: 1 .1; } to { scale: 1 1; } }
-}
-.mobileDock { position: fixed; }
-@media(max-width: 600px) {
-  .mobileDock { inset: auto 0 0; box-shadow: 0 -4px 18px #20202212; }
-  .history { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
-  .site :is(a,button,input,summary,select):focus-visible { scroll-margin-block-end: 90px; }
 }
 .socialMain[id="actividad"], .personalBests { scroll-margin-block-start: calc(var(--actv-compact-masthead, 0px) + 1rem); }
 .personalBests { min-width: 0; display: grid; gap: .8rem; padding: clamp(1rem,2vw,1.5rem); border: 1px solid #dedee0; background: white; border-radius: 4px; }
@@ -609,3 +595,40 @@
   .runnerBanner .identityBio { font-size: .86rem; }
   .runnerBanner .sectionNav { padding-block: .15rem; }
 }
+
+.privateHeading {
+  width: min(var(--actv-wide), 100% - 2 * var(--actv-gutter));
+  margin: 1rem auto .5rem;
+  color: var(--actv-night-ink);
+  font: 800 1.5rem/1.2 var(--actv-ui);
+}
+.site .runnerBanner .sectionNav { display: flex; flex-wrap: wrap; overflow: visible; gap: 0 1.25rem; }
+.secondarySections { width: min(var(--actv-wide), 100% - 2 * var(--actv-gutter)); margin: 0 auto; }
+.secondarySections summary { min-height: 44px; align-content: center; cursor: pointer; font-size: .9rem; }
+.site .runnerBanner .secondarySections .sectionNav { width: 100%; }
+@media (max-width: 600px) {
+  .site .runnerBanner .sectionNav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .5rem; }
+  .site .runnerBanner .sectionNav a { min-width: 0; white-space: normal; }
+}
+.nextPass {
+  margin-block: 1rem;
+  padding: clamp(.85rem, 2vw, 1.4rem);
+  border: 1px solid var(--actv-rule);
+  border-inline-start: 4px solid var(--actv-ink);
+  background: var(--actv-surface);
+}
+.nextPass > h3 { font-size: .95rem; }
+.passFacts { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; margin-top: .7rem; }
+.passFacts dt { font-size: .8rem; color: var(--actv-neutral); }
+.passFacts dd { margin: 0; font-size: .95rem; overflow-wrap: anywhere; }
+.passQr { max-width: 100%; }
+.passQr summary { min-height: 44px; align-content: center; font-weight: 700; cursor: pointer; }
+.passQr div { width: fit-content; padding: 12px; background: white; }
+.passQr svg { display: block; max-width: 100%; height: auto; }
+.passRecovery { margin-block: 1.25rem; padding-block: 1rem; border-top: 1px solid var(--actv-rule); }
+.passRecovery h3 { font-size: 1.15rem; }
+.passRecovery dl { display: grid; gap: .9rem 1.4rem; margin: .85rem 0; }
+.passRecovery dt { font-weight: 700; }
+.passRecovery dd { margin: .25rem 0 0; line-height: 1.5; }
+.passRecovery a { text-decoration: underline; text-underline-offset: .2em; }
+@media (min-width: 768px) { .passRecovery dl { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

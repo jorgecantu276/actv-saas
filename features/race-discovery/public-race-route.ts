@@ -5,6 +5,32 @@ export type PublicRaceMetadata = {slug:string;name:string;date?:string;distance?
 type PublicRaceLookup = {kind:'missing'} | {kind:'unavailable'} | {kind:'found';race:PublicRaceMetadata | null};
 export const publicRaceHeader = 'x-actv-public-race-metadata';
 
+export async function publicEditionStatus(key: string, env: CatalogEnvironment = process.env, request: typeof fetch = fetch) {
+  const match = /^(comunidad|evento)-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(key);
+  if (!match) return 'missing';
+  const [, kind, id] = match;
+  const origin = env.NEXT_PUBLIC_SUPABASE_URL;
+  const apiKey = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!origin || !apiKey) return 'unavailable';
+  const community = kind === 'comunidad';
+  const rpc = community ? 'actv_public_community_edition_exists' : 'actv_public_event_edition';
+  try {
+    const res = await request(new URL('/rest/v1/rpc/' + rpc, origin), {
+      method: 'POST', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(3000),
+      headers: { apikey: apiKey, authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
+      body: JSON.stringify(community ? { p_id: id } : { p_event_id: id, p_live_mode: env.ACTV_PUBLIC_RACE_MODE === 'live' }),
+    });
+    if (!res.ok) return 'unavailable';
+    const value = await res.json();
+    if (community) {
+      if (typeof value !== 'boolean') return 'unavailable';
+      return value ? 'found' : 'missing';
+    }
+    if (value === null) return 'missing';
+    return value.event_id === id && typeof value.name === 'string' ? 'found' : 'unavailable';
+  } catch { return 'unavailable'; }
+}
+
 export async function publicRaceLookup(slug: string, env: CatalogEnvironment = process.env, request: typeof fetch = fetch): Promise<PublicRaceLookup> {
   const origin = env.NEXT_PUBLIC_SUPABASE_URL;
   const key = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;

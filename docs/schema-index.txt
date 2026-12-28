@@ -91,6 +91,7 @@ FUNCTION actv_payments.race_information(p_event_id uuid) RETURNS jsonb
 FUNCTION actv_payments.race_logistics_display(p_event_id uuid) RETURNS jsonb
 FUNCTION actv_payments.record_mp_capture_time() RETURNS trigger
 FUNCTION actv_payments.record_mp_duplicate_refund_time() RETURNS trigger
+FUNCTION actv_payments.record_publishable_editions(p_event uuid, p_organizer uuid, p_mode boolean) RETURNS void
 FUNCTION actv_payments.refresh_eligibility(p_order uuid) RETURNS boolean
 FUNCTION actv_payments.refresh_financial_eligibility(p_order uuid) RETURNS boolean
 FUNCTION actv_payments.registration_can_read(p_actor uuid, p_event uuid) RETURNS boolean
@@ -117,6 +118,7 @@ FUNCTION actv_payments.staff_athlete_contact_key(p_value text) RETURNS text
 FUNCTION actv_payments.staff_athlete_name_key(p_value text) RETURNS text
 FUNCTION actv_payments.sync_athlete_club() RETURNS trigger
 FUNCTION actv_payments.sync_participant_refund() RETURNS trigger
+FUNCTION actv_payments.sync_public_edition() RETURNS trigger
 FUNCTION actv_payments.used(p_event uuid, p_exclude uuid DEFAULT NULL::uuid) RETURNS bigint
 FUNCTION actv_payments.validate_live_commission_price() RETURNS trigger
 FUNCTION actv_payments.validate_registration_participant(p_participant jsonb, p_required text[]) RETURNS void
@@ -222,6 +224,7 @@ FUNCTION public.actv_legacy_financial_summary(p_query text DEFAULT ''::text, p_o
 FUNCTION public.actv_list_admin_outflows(p_operator uuid, p_live_mode boolean, p_from date, p_to date, p_offset integer) RETURNS jsonb
 FUNCTION public.actv_list_admin_payments(p_operator uuid, p_live_mode boolean, p_from date, p_to date, p_channel text, p_state text, p_search text, p_offset integer) RETURNS jsonb
 FUNCTION public.actv_list_staff() RETURNS jsonb
+FUNCTION public.actv_maintenance_overview(p_live_mode boolean) RETURNS jsonb
 FUNCTION public.actv_manager_correct_participant_owner(p_registration_id uuid, p_recipient_email text, p_reason text) RETURNS boolean
 FUNCTION public.actv_manager_link_online_order(p_order_id uuid, p_recipient_email text, p_proof text, p_reason text) RETURNS boolean
 FUNCTION public.actv_mark_closed(p_order_id uuid, p_account_id text, p_live_mode boolean, p_session_id text DEFAULT NULL::text, p_payment_id text DEFAULT NULL::text) RETURNS jsonb
@@ -290,6 +293,8 @@ FUNCTION public.actv_preview_organizer_payment_provider(p_event_id uuid, p_provi
 FUNCTION public.actv_public_achievement(p_slug text) RETURNS jsonb
 FUNCTION public.actv_public_capture_status() RETURNS jsonb
 FUNCTION public.actv_public_community_calendar(p_live_mode boolean DEFAULT false) RETURNS jsonb
+FUNCTION public.actv_public_community_edition_exists(p_id uuid) RETURNS boolean
+FUNCTION public.actv_public_event_edition(p_event_id uuid, p_live_mode boolean DEFAULT false) RETURNS jsonb
 FUNCTION public.actv_public_privacy_policy() RETURNS jsonb
 FUNCTION public.actv_public_race_info(p_slug text, p_live_mode boolean DEFAULT false) RETURNS jsonb
 FUNCTION public.actv_public_race_schedule(p_live_mode boolean DEFAULT false) RETURNS jsonb
@@ -424,6 +429,7 @@ TABLE actv_payments.provider_attempts (order_id uuid, kind text, attempt text, a
 TABLE actv_payments.provider_events (account_id text, live_mode boolean, event_id text, type text, object_id text, order_id uuid, received_at timestamp with time zone, retry_after timestamp with time zone, attempts integer, failure_code text, processed_at timestamp with time zone, retry_lease uuid, retry_lease_until timestamp with time zone, last_provider_request_id text)
 TABLE actv_payments.public_admission_tokens (token_digest text, consumed_at timestamp with time zone)
 TABLE actv_payments.public_capture_configuration (singleton boolean, sandbox_enabled boolean)
+TABLE actv_payments.public_edition_history (event_id uuid, live_mode boolean)
 TABLE actv_payments.quote_followups (request_id uuid, quote_id uuid, revision integer, actor uuid, previous_state text, recorded_state text, note text, recorded_at timestamp with time zone)
 TABLE actv_payments.quote_requests (id uuid, name text, company text, email text, phone text, event_name text, event_date date, attendees integer, details text, created_at timestamp with time zone, archived_at timestamp with time zone, archived_by uuid, archive_reason text)
 TABLE actv_payments.race_logistics (event_id uuid, venue text, start_time time without time zone, pickup_details text)

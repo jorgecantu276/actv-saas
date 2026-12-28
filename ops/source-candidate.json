@@ -183,7 +183,10 @@
     "20261226021600_actv_stripe_lease_acknowledgement.sql",
     "20261228021700_actv_mp_lookup_backoff.sql",
     "20261228021800_actv_payout_detail_import.sql",
-    "20261228021900_actv_stripe_request_reference.sql"
+    "20261228021900_actv_stripe_request_reference.sql",
+    "20261228022000_actv_maintenance_overview.sql",
+    "20261228022100_actv_runner_pass.sql",
+    "20261228022200_actv_public_race_editions.sql"
   ],
   "functions": [
     "actv-checkout",

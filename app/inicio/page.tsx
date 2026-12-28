@@ -1,4 +1,5 @@
 import Image from 'next/image';
+import { editionHref } from '@/features/race-discovery/edition-paths';
 import Link from '@/shared/ui/RouteLink';
 import type { Metadata } from 'next';
 import { editorialMetadata } from '@/features/race-discovery/public-discovery';
@@ -35,7 +36,7 @@ async function ScheduleBoard() {
               </time>
               <div className={styles.scheduleRace}>
                 <p className={styles.scheduleStatus} data-open={purchases.length > 0 || undefined}>{purchases.length > 0 ? 'Inscripciones abiertas' : event.tentative ? 'Fecha por confirmar' : 'Calendario comunitario'}</p>
-                <h3>{event.name}</h3>
+                <h3>{purchases.length ? <Link href={editionHref(event.id)}>{event.name}</Link> : event.name}</h3>
                 {(event.details || event.tentative || event.reference) && <p>{[event.details, event.reference && 'Cartel 2027', event.tentative && 'Fecha por confirmar'].filter(Boolean).join(' · ')}</p>}
               </div>
               {purchases.length > 0 ? <div className={styles.registrationOptions}>
@@ -43,7 +44,7 @@ async function ScheduleBoard() {
                   aria-label={'Comprar folio para ' + (multiple ? registrationOptionLabel(option) + ' · ' + event.name : event.name)}>
                   {multiple ? 'Comprar folio · ' + registrationOptionLabel(option) : 'Comprar folio'} <ArrowUpRight size={16} aria-hidden="true" />
                 </Link>)}
-              </div> : <Link href={'/carreras?q=' + encodeURIComponent(event.name) + '#calendar-filters'} className={styles.eventDetailsLink} aria-label={'Ver calendario para ' + event.name}>Ver calendario <ArrowUpRight size={16} aria-hidden="true" /></Link>}
+              </div> : <Link href={editionHref(event.id)} className={styles.eventDetailsLink} aria-label={'Ver edición de ' + event.name}>Ver edición <ArrowUpRight size={16} aria-hidden="true" /></Link>}
             </li>;
           })}
         </ul>

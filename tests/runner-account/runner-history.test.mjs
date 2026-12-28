@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runnerHistory } from '../../features/runner-account/runner-history.ts';
+import { runnerSectionFromHash } from '../../features/runner-account/runner-sections.ts';
 
 const registration = (values) => ({event_id: 'race-1', event_name: 'Carrera ACTV', event_date: '2026-11-15', folio: '001', attended: false, personal: false, achievement_slug: null, ...values});
 
@@ -40,9 +41,20 @@ test('cancellation and refunds preserve earned attendance without advertising an
     registration({personal: true, attended: true, entry_allowed: false, event_status: 'cancelled'}),
     registration({event_id: 'cancelled-future', event_date: '2027-01-01', event_status: 'cancelled', entry_allowed: false}),
     registration({event_id: 'refunded-future', event_date: '2027-01-02', entry_allowed: false}),
+    registration({event_id: 'postponed', event_date: '2027-01-03', event_status: 'postponed'}),
     registration({event_id: 'active-future', event_date: '2027-01-03', entry_allowed: true}),
   ], '2026-11-26');
   assert.equal(history.count, 1);
   assert.deepEqual(history.upcoming.map(race => race.event_id), ['active-future']);
-  assert.deepEqual(new Set(history.otherPast.map(race => race.event_id)), new Set(['cancelled-future', 'refunded-future']));
+  assert.deepEqual(new Set(history.otherPast.map(race => race.event_id)), new Set(['cancelled-future', 'refunded-future', 'postponed']));
+});
+
+test('private pass is the landing page and explicit recovery and profile routes keep their destination', () => {
+  assert.equal(runnerSectionFromHash('', false), 'inscripciones');
+  assert.equal(runnerSectionFromHash('', true), 'pedidos');
+  assert.equal(runnerSectionFromHash('', false, true), 'invitaciones');
+  assert.equal(runnerSectionFromHash('#vincular=private', true), 'invitaciones');
+  assert.equal(runnerSectionFromHash('#pedido=private', false), 'pedidos');
+  assert.equal(runnerSectionFromHash('#recuperar-pedido', false), 'pedidos');
+  assert.equal(runnerSectionFromHash('#perfil', false), 'comunidad');
 });

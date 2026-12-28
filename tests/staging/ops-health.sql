@@ -127,6 +127,13 @@ select set_config('request.jwt.claim.role','authenticated',true);
 select set_config('request.jwt.claim.sub','a1800000-0000-4000-8000-000000000001',true);
 do $$ declare h jsonb; q jsonb; begin
   h:=public.actv_payment_health(false);
+  assert public.actv_maintenance_overview(false)#>>'{health,mode}'='sandbox';
+  assert public.actv_maintenance_overview(true)#>>'{health,mode}'='live';
+  assert (public.actv_maintenance_overview(false)#>>'{health,backlog,orders_require_review}')::int>=1;
+  assert (public.actv_maintenance_overview(false)#>>'{sales,paused}')::boolean=false;
+  assert public.actv_maintenance_overview(false)->>'sample_at' is not null;
+  assert public.actv_maintenance_overview(true)->>'sample_at' is null;
+  assert not (public.actv_maintenance_overview(false)->'sales' ? 'changed_by');
   assert (select value->>'last_provider_request_id' from jsonb_array_elements(
     public.actv_payment_incident_page(false,0,1)#>'{webhooks,examples}')
     where value->>'event_id'='evt_HealthRequest')='req_Sandbox';
@@ -155,6 +162,8 @@ end $$;
 select set_config('request.jwt.claim.sub','a1800000-0000-4000-8000-000000000002',true);
 do $$ begin
   begin perform public.actv_payment_health(false); raise exception 'Ordinary account managed payment queue';
+  exception when insufficient_privilege then null; end;
+  begin perform public.actv_maintenance_overview(false); raise exception 'Ordinary account read maintenance evidence';
   exception when insufficient_privilege then null; end;
   begin perform public.actv_payment_incident_page(false,0,20); raise exception 'Ordinary account managed paginated payment queue';
   exception when insufficient_privilege then null; end;
@@ -192,6 +201,8 @@ end $$;
 set local role anon;
 do $$ begin
   begin perform public.actv_operational_health(false); raise exception 'Anonymous health access';
+  exception when insufficient_privilege then null; end;
+  begin perform public.actv_maintenance_overview(false); raise exception 'Anonymous maintenance access';
   exception when insufficient_privilege then null; end;
 end $$;
 reset role;

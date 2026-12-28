@@ -48,6 +48,9 @@ export async function verifyLifecycleContracts(context) {
  const regs=(await db.query('select r.id,r.folio_asignado,r.actv_order_item_id from public.inscripciones r join actv_payments.items i on i.id=r.actv_order_item_id where i.order_id=$1 order by i.number',[order.order_id])).rows;
  const token=randomBytes(32).toString('hex');await rpc(manager.client,'actv_create_participant_invitation',{p_registration_id:regs[0].id,p_recipient_email:runner.email,p_request_id:randomUUID(),p_token:token,p_reason:'Synthetic in-person identity check completed',p_verification_method:'in_person'});
  await rpc(runner.client,'actv_accept_participant_invitation',{p_token:token});
+ const personalPass=(await rpc(runner.client,'actv_runner_dashboard')).registrations.find(entry=>entry.event_id===race).pass;
+ equal(personalPass.qr,'ACTV1|'+race+'|'+regs[0].id);
+ equal(personalPass.pickup_details,logistics.p_pickup_details);
  await rpc(cashier.client,'actv_record_attendance',{p_event_id:race,p_registration_id:regs[0].id});
  const original=(await db.query('select * from actv_payments.attendance where registration_id=$1',[regs[0].id])).rows[0];
  const slug=await rpc(runner.client,'actv_publish_achievement',{p_event_id:race,p_folio:regs[0].folio_asignado});
@@ -90,6 +93,7 @@ export async function verifyLifecycleContracts(context) {
  await denied(admin,'actv_authorize_provider_attempt',newAttempt,'23514');
  equal((await rpc(runner.client,'actv_runner_dashboard')).registrations[0].event_date,today);
  await rpc(manager.client,'actv_correct_attendance',{...correction,p_request_id:randomUUID(),p_expected_revision:2,p_present:false});
+ equal((await rpc(runner.client,'actv_runner_dashboard')).registrations[0].pass,undefined);
  await rpc(manager.client,'actv_correct_attendance',{...correction,p_request_id:randomUUID(),p_expected_revision:3,p_present:true});
  equal((await rpc(runner.client,'actv_runner_dashboard')).registrations[0].event_date,today);
  equal(await rpc(admin,'actv_catalog',{p_event_id:race}),null);

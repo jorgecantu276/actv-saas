@@ -17,8 +17,16 @@ test('canonical editorial allowlist excludes transactional and account routes', 
   for (const path of ['/inicio', '/carreras', '/eventos', '/clubs', '/nosotros', '/cronicas/5k-10a-contas', '/icon-public.png']) {
     assert(isIndexablePath(path), path);
   }
-  for (const path of ['/pdv', '/pdv/folios', '/pdv/finanzas', '/operaciones', '/mi-actv', '/organizadores', '/pagos', '/registro/estado', '/carreras/race', '/cronicas/5k-10a-contas/fotos', '/recuperar', '/ajustes', '/api/version', '/privacidad']) {
+  for (const path of ['/pdv', '/pdv/folios', '/pdv/finanzas', '/operaciones', '/operaciones/mantenimiento', '/mi-actv', '/organizadores', '/pagos', '/registro/estado', '/carreras/race', '/cronicas/5k-10a-contas/fotos', '/recuperar', '/ajustes', '/api/version', '/privacidad']) {
     assert(!isIndexablePath(path), path);
+    assert(!isIndexablePath(path, true), path);
     assert(!editorialPaths.includes(path), path);
   }
+});
+
+test('an edition is indexable only after its public identity is confirmed', () => {
+  const path = '/carreras/edicion/cartel-2027-01-03-primer-reto';
+  assert.equal(isIndexablePath(path), false);
+  assert.equal(isIndexablePath(path, true), true);
+  assert.equal(isIndexablePath(path + '/privado', true), false);
 });

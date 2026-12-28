@@ -1,7 +1,51 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
 import { parse } from 'node-html-parser';
 
-export async function verifyDiscoveryBrowser({ page, appOrigin }) {
+export async function verifyRaceEditionBrowser({ page, appOrigin, db }) {
+  const prior = randomUUID();
+  const next = randomUUID();
+  const name = 'Circuito de prueba por edición';
+  const urlFor = id => appOrigin + '/carreras/edicion/comunidad-' + id;
+  await db.query(`insert into public.actv_community_events(id,name,event_date,published,status,venue) values
+    ($1,$3,'2026-02-01',true,'scheduled','Salida Parque Norte'),($2,$3,'2027-02-07',true,'postponed','Salida Parque Sur')`, [prior,next,name]);
+  try {
+    await page.goto(appOrigin + '/carreras?q=' + encodeURIComponent(name));
+    for (const [id, year, venue] of [[prior, '2026', 'Salida Parque Norte'], [next, '2027','Salida Parque Sur']]) {
+      await page.locator('a[href="/carreras/edicion/comunidad-' + id + '"]').click();
+      await page.waitForURL(urlFor(id));
+      await page.getByRole('heading', {name, exact:true}).waitFor();
+      assert(await page.getByText('Edición ' + year, {exact:true}).isVisible());
+      assert(await page.getByText(venue, {exact:true}).isVisible());
+      assert.equal(await page.getByRole('link', {name:/Comprar folio/}).count(), 0);
+      if (id === next) assert(await page.getByText('Aplazada', {exact:false}).first().isVisible());
+      await page.goBack();
+    }
+    await db.query('update public.actv_community_events set published=false where id=$1', [next]);
+    const withdrawn = await fetch(urlFor(next));
+    assert.equal(withdrawn.status, 404);
+    assert.match(withdrawn.headers.get('x-robots-tag') || '', /noindex/);
+
+    const archive = '/carreras/edicion/archivo-2026-carrera-5k-bennigans';
+    await page.setViewportSize({width:390,height:844});
+    await page.goto(appOrigin + '/carreras?q=Bennigans&year=2026');
+    await page.locator('a[href="' + archive + '"]').click();
+    await page.waitForURL(appOrigin + archive);
+    await page.getByRole('heading', {name:/Bennigans/}).waitFor();
+    assert.match(await page.getByRole('link', {name:'Consultar resultados oficiales'}).getAttribute('href'), /EvId=389/);
+    assert.equal(await page.getByRole('link',{name:'Ver fotos de esta edición'}).getAttribute('href'), '/cronicas/carrera-bennigans-5k/fotos');
+    assert.equal(await page.getByRole('link', {name:/Comprar folio/}).count(), 0);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await mkdir('.verification', { recursive:true });
+    await page.screenshot({path:'.verification/race-edition.png',fullPage:true,animations:'disabled'});
+    return { sameNameEditions:2, withdrawnStatus:withdrawn.status, archiveResultsAndPhotos:true };
+  } finally {
+    await db.query('delete from public.actv_community_events where id=any($1::uuid[])', [[prior,next]]);
+  }
+}
+
+export async function verifyDiscoveryBrowser({ page, appOrigin, db }) {
   const paths = ['/inicio', '/carreras', '/eventos', '/clubs', '/nosotros', '/cronicas/5k-10a-contas'];
   for (const path of paths) {
     const response = await fetch(appOrigin + path, { headers: { 'User-Agent': 'Googlebot' } });
@@ -92,5 +136,6 @@ export async function verifyDiscoveryBrowser({ page, appOrigin }) {
       }
     }
   }
-  return { publicServerHtml: paths.length, nonIndexablePrivateRoutes: 6, staffStationRoutes: stations.length, widths, robots: true, emptySitemap: true };
+  const editions = await verifyRaceEditionBrowser({page, appOrigin, db});
+  return { editions, publicServerHtml: paths.length, nonIndexablePrivateRoutes: 6, staffStationRoutes: stations.length, widths, robots: true, emptySitemap: true };
 }

@@ -1,4 +1,5 @@
 name: ACTV read-only health monitor
+run-name: ACTV health / ${{ inputs.target || vars.ACTV_MONITOR_TARGET }} / ${{ inputs.expected_sha || vars.ACTV_MONITOR_EXPECTED_SHA }}
 on:
   workflow_dispatch:
     inputs:

@@ -1,5 +1,6 @@
 import Image from 'next/image';
 import { Suspense } from 'react';
+import { communityEditionId, editionHref } from './edition-paths';
 import Link from '@/shared/ui/RouteLink';
 import { ArrowUpRight, ChevronDown } from 'lucide-react';
 import { calendarStatuses } from '@/features/race-discovery/community-calendar';
@@ -79,7 +80,7 @@ export function CommunityCalendar({ entries, terms = [], checks, flyers }: {
               return <li data-multiple-registrations={multiple || undefined} className={styles.publishedRace + ' ' + styles.communityRace} key={race.id} id={'community-race-' + race.id}>
                 <time dateTime={race.event_date} aria-label={raceDate(race.event_date)}>{race.event_date.slice(-2)}</time>
                 <div className={styles.raceDetails}>
-                  <h3>{race.name}</h3>
+                  <h3><Link href={editionHref(communityEditionId(race.id))}>{race.name}</Link></h3>
                   {logistics && <p>{logistics}</p>}
                   {race.status !== 'scheduled' && <p className={styles.communityStatus}>{calendarStatuses[race.status]}</p>}
                   {notices.length > 0 && <div className={styles.communityStatus}><p>Fecha del calendario por verificar. Consulta la información actualizada.</p>{notices.map((notice,index)=><p key={index}>{notice}</p>)}</div>}

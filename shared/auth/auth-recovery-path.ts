@@ -9,6 +9,9 @@ export function accountReturnPath(value: string | undefined): string {
     allowed.set('pedidos', '1');
     if (url.searchParams.get('asistencia') === '1') allowed.set('asistencia', '1');
   }
+  if (url.pathname === '/mi-actv' && !allowed.has('pedidos') && url.searchParams.get('invitaciones') === '1') {
+    allowed.set('invitaciones', '1');
+  }
   if (url.pathname === '/organizadores') {
     const event = url.searchParams.get('evento');
     if (event && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(event)) allowed.set('evento', event);

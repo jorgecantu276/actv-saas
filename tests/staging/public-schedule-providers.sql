@@ -140,4 +140,20 @@ do $$ begin
   assert not public.actv_public_races(true) @> '[{"event_id":"c1770000-0000-4000-8000-000000000012"}]'::jsonb;
 end $$;
 reset role;
+-- A public edition persists after its registration deadline and payment closure.
+do $$ declare race uuid := 'c1770000-0000-4000-8000-000000000002'; rec jsonb; begin
+  assert not has_table_privilege('anon','actv_payments.public_edition_history','SELECT,INSERT,UPDATE,DELETE');
+  assert public.actv_public_event_edition(race,false)->>'event_id'=race::text;
+  assert public.actv_public_event_edition(race,true) is null;
+  assert public.actv_public_event_edition('c1770000-0000-4000-8000-000000000011',false) is null;
+  update public.eventos set fecha=current_date-1 where id=race;
+  update actv_payments.events set online_enabled=false where event_id=race;
+  insert into actv_payments.race_logistics(event_id,venue,pickup_details) values(race,'Circuito sur','Mesa del estadio')
+    on conflict(event_id) do update set venue=excluded.venue,pickup_details=excluded.pickup_details;
+  rec:=public.actv_public_event_edition(race,false);
+  assert rec->>'venue'='Circuito sur' and rec->>'pickup_details'='Mesa del estadio';
+  assert not (rec ?| array['available','slug','price','organizer_id','registrations']);
+  update public.eventos set activo=false where id=race;
+  assert public.actv_public_event_edition(race,false) is null;
+end $$;
 rollback;

@@ -1,0 +1,167 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { supabase } from '@/shared/supabase/client';
+import { ActvMasthead } from '@/shared/ui/actv-masthead';
+import Link from '@/shared/ui/RouteLink';
+import type { Monitor } from './maintenance-monitor';
+import styles from './MaintenanceDashboard.module.css';
+
+type Worker = { worker: string; enabled_at: string | null; last_succeeded_at: string | null;
+  last_finished_at: string | null; last_run_healthy: boolean | null };
+type Overview = {
+  health: { mode: 'live' | 'sandbox'; signals: string[]; observed_at: string; sample_age_seconds: number | null;
+    status: string; backlog: Record<string, number | null> };
+  sample_at: string | null; sample: Record<string, number | boolean | null>; workers: Worker[];
+  sales: { paused: boolean; changed_at: string } | null; monitor: Monitor;
+  identity: { environment: string; sourceSha: string | null; sourceTree: string | null; releaseId: string | null; targetSha256: string | null };
+};
+const format = new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium', timeStyle: 'long', timeZone: 'America/Monterrey' });
+function time(value?: string | null) {
+  return value && Number.isFinite(Date.parse(value)) ? format.format(new Date(value)) : 'Sin registro';
+}
+const counts = {
+  provider_orders_overdue: 'Órdenes vencidas con proveedor',
+  expired_orders_without_provider_reference: 'Órdenes vencidas sin referencia',
+  orders_require_review: 'Órdenes en revisión',
+  mercadopago_attempts_overdue: 'Intentos vencidos de Mercado Pago',
+  mercadopago_lookup_unmatched_overdue: 'Búsquedas de Mercado Pago sin conciliar',
+};
+const sampledCounts = { webhooks_overdue: 'Webhooks vencidos', captured_without_eligible_folios: 'Cobros sin folios elegibles',
+  refund_recovery_failed: 'Reembolsos con recuperación fallida', failed_payouts_last_24h: 'Depósitos fallidos en 24 h' };
+const backlogAges: Record<string, string> = { provider_orders_overdue: 'oldest_provider_order_age_seconds',
+  expired_orders_without_provider_reference: 'oldest_expired_without_provider_reference_seconds',
+  orders_require_review: 'oldest_review_order_age_seconds' };
+const workers = { stripe_reconciliation: 'Conciliación de Stripe', mercadopago_reconciliation: 'Conciliación de Mercado Pago',
+  kit_evidence_cleanup: 'Limpieza de evidencias de kits' };
+const monitorLabels = { unknown: 'Sin verificar', pending: 'En curso', skipped: 'Omitida', passed: 'Verificación correcta',
+  failed: 'Sonda fallida', stale: 'Verificación vencida' };
+const workflows = 'https://github.com/jorgecantu276/actv-saas/actions/workflows/';
+
+function Evidence({ label, children }: { label: string; children: React.ReactNode }) {
+  return <div className={styles.row}><dt>{label}</dt><dd>{children}</dd></div>;
+}
+function Details({ data }: { data: Overview }) {
+  const { health, sales, identity, monitor, sample } = data;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 10000);
+    return () => clearInterval(timer);
+  }, []);
+  const sampleAge = data.sample_at ? (now - Date.parse(data.sample_at)) / 1000 : null;
+  const sampleStale = sampleAge !== null && (sampleAge > 180 || sampleAge < -60 || health.signals.includes('health_sampler_stale'));
+  const sampleState = sampleAge === null ? 'Sin muestra' : sampleStale ? 'Muestra vencida' : 'Muestra reciente';
+  const state = monitor.observedAt && ['passed','failed'].includes(monitor.state) &&
+    now - Date.parse(monitor.observedAt) > 30 * 60000 ? 'stale' : monitor.state;
+  const signalNames: Record<string, string> = { ...counts, ...sampledCounts,
+    health_sampler_stale: 'Muestra de salud vencida', health_sampler_missing: 'Falta la primera muestra de salud',
+    incident_delivery_failed: 'Falló la entrega de una alerta', incident_delivery_delayed: 'Entrega de alerta retrasada',
+    kit_evidence_cleanup_attention: 'Evidencia de kits pendiente de limpieza', refund_recovery_attention: 'Revisar recuperación de reembolsos' };
+  for (const [key, label] of Object.entries(workers)) {
+    signalNames[key + '_not_enabled'] = label + ' sin activar';
+    signalNames[key + '_stale'] = label + ' sin confirmación reciente';
+    signalNames[key + '_failed'] = label + ' con ejecución fallida';
+  }
+  return <>
+    <div className={styles.band}>
+      <div><span>Entorno de pagos</span><strong>{health.mode === 'live' ? 'Producción' : 'Sandbox'}</strong></div>
+      <div><span>Control de ventas</span><strong>{sales ? sales.paused ? 'Pausadas' : 'Abierto' : 'Sin verificar'}</strong></div>
+      <div><span>Señales del backend</span><strong>{health.signals.length ? health.signals.length + ' por revisar' :
+        sampleAge === null || sampleStale ? 'Muestra sin verificar' : 'Sin incidencias detectadas'}</strong></div>
+    </div>
+    <div className={styles.grid}>
+      <section><h2>Salud operativa</h2>
+        <dl><Evidence label="Consulta a la base">{time(health.observed_at)}</Evidence>
+          <Evidence label="Última muestra del sistema">{sampleState}<small>{time(data.sample_at)}</small></Evidence>
+          <Evidence label="Notificaciones en esa muestra">{typeof sample.notifications_enabled === 'boolean' ?
+            sample.notifications_enabled ? 'Habilitadas' : 'Deshabilitadas' : 'Sin verificar'}</Evidence></dl>
+        {health.signals.length > 0 && <ul className={styles.signals}>{health.signals.map(s => <li key={s}>{signalNames[s] ?? s}</li>)}</ul>}
+      </section>
+      <section><h2>Monitor externo</h2><dl>
+        <Evidence label="Sonda de GitHub Actions">{monitorLabels[state]}</Evidence>
+        <Evidence label="Última comprobación observada">{time(monitor.observedAt)}</Evidence>
+        {monitor.workflowSha && <Evidence label="Revisión del monitor"><code>{monitor.workflowSha}</code></Evidence>}
+      </dl><a href={monitor.run ?? workflows + 'ops-health.yml'}>Ver ejecuciones de la sonda</a></section>
+      <section><h2>Cola de pagos</h2><p>Conteos al consultar. Una orden puede aparecer en varias filas.</p>
+        <dl>{Object.entries(counts).map(([key,label]) => {
+          const age = health.backlog[backlogAges[key]];
+          return <Evidence key={key} label={label}><span>{health.backlog[key] ?? 'Sin registro'}</span>
+            {typeof age === 'number' && <small>Mayor antigüedad · {Math.ceil(age / 60)} min</small>}</Evidence>;
+        })}</dl>
+        <Link href="/pdv/finanzas#incidencias">Abrir incidencias de pagos</Link>
+      </section>
+      <section><h2>Conciliación y folios</h2><p className={sampleAge === null || sampleStale ? styles.caution : undefined}>
+        {sampleAge === null ? 'Sin muestra. Los conteos aún no están disponibles.' : sampleStale ?
+          'Muestra vencida. Estos conteos son históricos.' : 'Conteos de la última muestra del sistema.'}</p>
+        <dl>{Object.entries(sampledCounts).map(([key,label]) => <Evidence key={key} label={label}>{typeof sample[key] === 'number' ? sample[key] : 'Sin registro'}</Evidence>)}</dl>
+      </section>
+      <section><h2>Procesos programados</h2><dl>{Object.entries(workers).map(([key,label]) => {
+        const w = data.workers.find(row => row.worker === key);
+        return <Evidence key={key} label={label}>{w?.enabled_at ? 'Habilitado' : 'Sin activación registrada'}
+          <small>Última ejecución · {time(w?.last_finished_at)}{w?.last_run_healthy === false && ' · Fallida'}</small>
+          <small>Último éxito · {time(w?.last_succeeded_at)}</small></Evidence>;
+      })}</dl></section>
+      <section><h2>Despliegue</h2><dl><Evidence label="Entorno del build">{identity.environment}</Evidence>
+        <Evidence label="Versión del paquete">{identity.releaseId ?? 'Sin registro'}</Evidence>
+        <Evidence label="Commit de origen"><code>{identity.sourceSha ?? 'Sin registro'}</code></Evidence>
+        <Evidence label="Árbol fuente"><code>{identity.sourceTree ?? 'Sin registro'}</code></Evidence>
+        <Evidence label="Huella del destino"><code>{identity.targetSha256 ?? 'Sin registro'}</code></Evidence>
+        <Evidence label="Build de Hostinger observado">Sin verificar</Evidence>
+      </dl><a href={workflows + 'release.yml'}>Consultar entregas y comprobantes</a>
+        {identity.sourceSha && <p><a href={'https://github.com/jorgecantu276/actv-saas/commit/' + identity.sourceSha + '/checks'}>Ver CI del commit</a></p>}
+      </section>
+      <section><h2>Autorización y recuperación</h2><dl>
+        <Evidence label="Último cambio del control de ventas">{time(sales?.changed_at)}</Evidence>
+        <Evidence label="Autorización comercial vigente">Sin verificar</Evidence>
+        <Evidence label="Guardia titular y suplente confirmada">Sin verificar</Evidence>
+        <Evidence label="Última alerta reconocida">Sin registro</Evidence>
+        <Evidence label="Respaldo y prueba de restauración">Sin verificar</Evidence>
+      </dl></section>
+    </div>
+  </>;
+}
+
+export default function MaintenanceDashboard() {
+  const [auth, setAuth] = useState<string | null>();
+  const [result, setResult] = useState<{ token: string; revision: number; data?: Overview; error?: string }>();
+  const [refresh, setRefresh] = useState(0);
+  useEffect(() => {
+    const subscription = supabase.auth.onAuthStateChange((_event, session) => {
+      setAuth(session?.access_token ?? null);
+    }).data.subscription;
+    return () => subscription.unsubscribe();
+  }, []);
+  const token = auth;
+  useEffect(() => {
+    if (!token) return;
+    const controller = new AbortController();
+    async function read() {
+      if (!token) return;
+      let data: Overview | undefined;
+      let error: string | undefined;
+      try {
+        const response = await fetch('/api/maintenance', { headers: { Authorization: 'Bearer ' + token },
+          cache: 'no-store', signal: controller.signal });
+        if (response.ok) data = await response.json();
+        else error = response.status === 401 || response.status === 403 ? 'restricted' : 'unavailable';
+      } catch { error = 'unavailable'; }
+      if (!controller.signal.aborted) setResult({ token, revision: refresh, data, error });
+    }
+    void read();
+    const update = () => { if (document.visibilityState === 'visible') setRefresh(n => n + 1); };
+    const timer = setInterval(update, 60000);
+    document.addEventListener('visibilitychange', update);
+    return () => { controller.abort(); clearInterval(timer); document.removeEventListener('visibilitychange', update); };
+  }, [token, refresh]);
+  const current = result?.token === token ? result : undefined;
+  return <div className={styles.shell}><ActvMasthead suite="Operaciones" href="/pdv/finanzas" skipTo="mantenimiento" />
+    <main id="mantenimiento" className={styles.main}><header className={styles.header}><div>
+      <Link href="/pdv/finanzas">← Finanzas</Link><h1>Mantenimiento</h1><p>Estado operativo de ACTV · Solo lectura</p>
+    </div>{auth && <button type="button" disabled={current?.revision !== refresh} onClick={() => setRefresh(n => n + 1)}>
+      {current?.revision === refresh ? 'Actualizar estado' : 'Actualizando…'}</button>}</header>
+      {current?.data ? <Details data={current.data} /> : <div role="status" className={styles.notice}>
+        {auth === null || current?.error === 'restricted' ? <>Se requiere una cuenta administradora. <Link href="/pdv/carreras?continuar=pagos">Acceder a finanzas</Link></> :
+          current?.error ? 'No se pudo consultar el backend. Vuelve a actualizar el estado.' : 'Consultando acceso y estado del sistema…'}
+      </div>}
+    </main></div>;
+}

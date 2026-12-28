@@ -101,9 +101,10 @@ try {
   assert.equal(bought.attended_count, 0);
   assert.equal(bought.registrations.every(entry => !entry.personal && !entry.attended), true);
   assert.equal(bought.registrations.every(entry => !('registration_id' in entry)), true);
+  assert.equal(bought.registrations.every(entry => !('pass' in entry)), true);
   assert.deepEqual((await rpc('actv_runner_dashboard', [], outsider)).registrations, []);
   assert.deepEqual((await rpc('actv_runner_dashboard', [], unverified)).registrations, []);
-  assertions += 6;
+  assertions += 7;
 
   const folio = bought.registrations[0].folio;
   await denied('actv_claim_runner_folio', [race.event_id, folio], unverified);
@@ -121,8 +122,13 @@ try {
   assertions += 2;
   await denied('actv_record_attendance', [race.event_id, registration], outsider);
   await denied('actv_record_attendance', [race.event_id, registration], owner, 'P0002');
-  assert.equal((await rpc('actv_runner_dashboard', [], runner)).attended_count, 0);
-  assertions++;
+  const linked = await rpc('actv_runner_dashboard', [], runner);
+  assert.equal(linked.attended_count, 0);
+  const personal = linked.registrations.find(entry => entry.personal);
+  assert.equal(personal.pass.qr, 'ACTV1|' + race.event_id + '|' + registration);
+  assert.equal(personal.pass.shirt_size, 'M');
+  assert.equal(linked.registrations.filter(entry => entry.pass).length, 1);
+  assertions += 4;
 
   // Simulate the actual event day without changing the machine clock.
   await db.query("update public.eventos set fecha=(now() at time zone 'America/Matamoros')::date where id=$1", [race.event_id]);
@@ -131,9 +137,10 @@ try {
   const attended = await rpc('actv_runner_dashboard', [], runner);
   assert.equal(attended.attended_count, 1);
   assert.equal(attended.registrations.filter(entry => entry.personal && entry.attended).length, 1);
+  assert.equal(attended.registrations.every(entry => !('pass' in entry)), true);
   assert.equal((await db.query('select count(*)::int as count from actv_payments.attendance where registration_id=$1', [registration])).rows[0].count, 1);
   assert.deepEqual((await rpc('actv_runner_dashboard', [], outsider)).registrations, []);
-  assertions += 6;
+  assertions += 7;
 
   // Real candidate RPCs use the same verified personal attendance and hide
   // companion folios, private profile data and unauthorized reactions.

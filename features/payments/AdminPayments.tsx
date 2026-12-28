@@ -564,6 +564,9 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
           onClick={() => { if (!isLegacy) void changeView('legacy'); }}>
           <History size={20} aria-hidden="true" /> Histórico
         </button>
+        <Link href="/operaciones/mantenimiento" data-actv-nav-item>
+          <ShieldAlert size={20} aria-hidden="true" /> Mantenimiento
+        </Link>
       </nav>
       </aside>
       <div data-console-content>

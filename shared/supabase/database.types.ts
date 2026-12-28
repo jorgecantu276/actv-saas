@@ -516,6 +516,9 @@ isOneToOne: false
 "actv_list_staff":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
+"actv_maintenance_overview":
+{ Args: { "p_live_mode": boolean }; Returns: Json
+                           },
 "actv_manager_correct_participant_owner":
 { Args: { "p_reason": string,"p_recipient_email": string,"p_registration_id": string }; Returns: boolean
                            },
@@ -719,6 +722,12 @@ isOneToOne: false
                            },
 "actv_public_community_calendar":
 { Args: { "p_live_mode"?: boolean }; Returns: Json
+                           },
+"actv_public_community_edition_exists":
+{ Args: { "p_id": string }; Returns: boolean
+                           },
+"actv_public_event_edition":
+{ Args: { "p_event_id": string,"p_live_mode"?: boolean }; Returns: Json
                            },
 "actv_public_privacy_policy":
 { Args: Record<PropertyKey, never>; Returns: Json

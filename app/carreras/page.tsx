@@ -1,4 +1,5 @@
 import Link from '@/shared/ui/RouteLink';
+import { editionHref, eventEditionId } from '@/features/race-discovery/edition-paths';
 import RouteSearchForm from '@/shared/ui/RouteSearchForm';
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
@@ -91,7 +92,7 @@ async function RaceRegistrationAction({ race }: { race: Promise<Registration> })
       Comprar folio <ArrowUpRight size={16} aria-hidden="true" />
     </Link>
   ) : (
-    <Link className={layout.textLink} href={'/carreras/' + encodeURIComponent(verified.slug)}>
+    <Link className={layout.textLink} href={editionHref(eventEditionId(verified.event_id))}>
       Ver carrera<span className="sr-only"> {verified.name}</span> <ArrowUpRight size={16} aria-hidden="true" />
     </Link>
   );
@@ -115,14 +116,14 @@ function RegistrationRows({ races, checks }: { races: PublicRace[]; checks: Map<
                     <small aria-hidden="true">{shortMonth.format(new Date(race.date + 'T12:00:00Z'))}</small>
                   </time>
                   <div className={styles.raceDetails}>
-                    <h4>{race.name}</h4>
+                    <h4><Link href={editionHref(eventEditionId(race.event_id))}>{race.name}</Link></h4>
                     {logistics && <p>{logistics}</p>}
                     <Suspense fallback={<p className={styles.availability} role="status">Comprobando inscripción…</p>}>
                       <RaceAvailability race={checks.get(race.event_id)!} />
                     </Suspense>
                   </div>
                   <div className={styles.raceAction}>
-                    <Suspense fallback={<Link className={layout.textLink} href={'/carreras/' + encodeURIComponent(race.slug)}>Ver carrera<span className="sr-only"> {race.name}</span> <ArrowUpRight size={16} aria-hidden="true" /></Link>}>
+                    <Suspense fallback={<Link className={layout.textLink} href={editionHref(eventEditionId(race.event_id))}>Ver carrera<span className="sr-only"> {race.name}</span> <ArrowUpRight size={16} aria-hidden="true" /></Link>}>
                       <RaceRegistrationAction race={checks.get(race.event_id)!} />
                     </Suspense>
                   </div>
