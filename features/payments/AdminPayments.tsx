@@ -1313,6 +1313,8 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh, stale 
             {attempt.submission_provider_error && <> Código <code>{attempt.submission_provider_error}</code>.</>}
             {!!attempt.submission_cause_codes?.length && <> Causas <code>{attempt.submission_cause_codes.join(', ')}</code>.</>}
           </small>}
+          {attempt.submission_http_status === 400 && attempt.submission_cause_codes?.join(',') === '10107' &&
+            <small>Mercado Pago devolvió 10107. Busca la referencia del intento en la cuenta de prueba del vendedor antes de autorizar otro pago.</small>}
           {attempt.last_lookup_error && attempt.submission_outcome !== 'card_input_rejected' && <small>
             {mercadoPagoLookupMessages[attempt.last_lookup_error] ?? 'La consulta posterior presentó un error.'} Conserva la referencia del intento hasta verificar su resultado.
           </small>}

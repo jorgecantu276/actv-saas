@@ -535,7 +535,10 @@ export default function Checkout({ slug, initialRecovery = false }: { slug: stri
       } else if (mercadoPago?.retryAllowed) {
         setError('El intento anterior terminó sin pago. Puedes usar otra tarjeta.');
       }
-    } catch {
+    } catch (cause) {
+      if (cause instanceof PaymentsError && cause.code === 'mercadopago_sandbox_10107') {
+        setError('Mercado Pago no confirmó el pago de prueba (10107). Conserva tu pedido y evita pagar de nuevo mientras verificamos el resultado.');
+      }
       setMercadoPago(undefined);
       setChecking(true);
     }

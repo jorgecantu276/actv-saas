@@ -164,9 +164,19 @@ async function mercadoPagoResponse(accessToken: string, path: string, body?: Dat
     const causes = Array.isArray(problem?.cause) ? problem.cause.slice(0, 5).map(record) : [];
     const providerCauseCodes = causes.map(item => String(item?.code ?? '')).filter(value => /^\d{1,10}$/.test(value));
     if (submissionObservation?.operation === 'payment' && response.status === 400 && problem?.id == null && providerError === 'bad_request' &&
-      Array.isArray(problem?.cause) && problem.cause.length === 1 && providerCauseCodes.length === 1 &&
-      invalidCardInputCauses.has(providerCauseCodes[0])) {
-      throw new HttpError(422, 'mercadopago_card_input_rejected', { providerStatus: 400, providerError, providerCauseCodes });
+      Array.isArray(problem?.cause) && problem.cause.length === 1 && providerCauseCodes.length === 1) {
+      const diagnostic = { providerStatus: 400, providerError, providerCauseCodes };
+      if (invalidCardInputCauses.has(providerCauseCodes[0])) {
+        throw new HttpError(422, 'mercadopago_card_input_rejected', diagnostic);
+      }
+      // Keep the original attempt for reconciliation. A pricing error is not
+      // evidence of bad card input and must never authorize another POST.
+      if (providerCauseCodes[0] === '10107') {
+        const pricing = [problem.message, causes[0]?.description].includes('error_pricing');
+        throw new HttpError(503, 'mercadopago_sandbox_10107', {
+          ...diagnostic, providerFields: pricing ? ['error_pricing'] : [],
+        });
+      }
     }
     if (submissionObservation?.operation === 'refund') {
       throw new HttpError(503, code, { providerStatus: response.status, providerError, providerCauseCodes });
