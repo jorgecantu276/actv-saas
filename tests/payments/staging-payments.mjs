@@ -1,3 +1,4 @@
+import { simultaneousRaces } from './simultaneous-races.mjs';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
@@ -23,8 +24,10 @@ const buyer = {
   talla_playera: 'M',
   package: 1,
 };
-async function rpc(name, params, identity = 'service_role') {
-  const client = await db.connect();
+async function rpc(name, params, identity = 'service_role', pool = db, waitTimes) {
+  const start = performance.now();
+  const client = await pool.connect();
+  waitTimes?.push(performance.now() - start);
   try {
     await client.query('begin');
     if (identity === 'service_role') {
@@ -1172,6 +1175,18 @@ try {
     throw error;
   } finally {
     transaction.release();
+  }
+  const large = process.argv.includes('--scale');
+  const isolate = large && process.argv.includes('--isolate-scans');
+  const buyers = isolate ? new pg.Pool({connectionString: dbAddress.href, max:28}) : db;
+  const staff = isolate ? new pg.Pool({connectionString: dbAddress.href, max:4}) : db;
+  try {
+    const checkout = (name, args) => rpc(name, args, 'service_role', buyers);
+    await simultaneousRaces({db,event,buyer,id,rpc:checkout,percentile,large,
+      scan: (args, actor, waits) => rpc('actv_operations_roster_scan', args, actor, staff, waits),
+      poolMode: isolate ? '28+4' : '32 shared'});
+  } finally {
+    if (isolate) await Promise.all([buyers.end(),staff.end()]);
   }
   console.log(JSON.stringify({ profile:'Local PostgreSQL staging with synthetic provider proof',
     buyers:1500,submissionsInParallel:28,duplicateDeliveries:300,lastPlaceConcurrentAttempts:20,

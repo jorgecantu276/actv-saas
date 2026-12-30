@@ -1,3 +1,4 @@
+import { approvedOrganizer } from '../portals/approved-organizer.mjs';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
@@ -13,7 +14,7 @@ export async function verifyOperationsContracts(context,retained) {
   async function identity(label,role){const email=`ops-${label}-${randomUUID()}@example.invalid`,password='Synthetic-only-Aa1!-'+randomUUID();const {data,error}=await admin.auth.admin.createUser({email,password,email_confirm:true});assert.equal(error,null);const id=data.user.id;owned.push(id);if(role)await db.query('insert into actv_payments.staff(user_id,role,all_events) values($1,$2,$3)',[id,role,role==='manager']);const client=factory();equal((await client.auth.signInWithPassword({email,password})).error,null);return{id,client};}
   try {
     const manager=await identity('manager','manager'),cashier=await identity('cashier','cashier'),other=await identity('other','cashier'),organizer=await identity('organizer');
-    const profile=await rpc(organizer.client,'actv_organizer_signup',{p_name:'Synthetic operations organizer'});
+    const profile=await approvedOrganizer(organizer.client, manager.client, 'Synthetic operations organizer');
     await db.query('insert into actv_payments.staff_events(user_id,event_id) values($1,$2)',[cashier.id,retained.race]);
     equal((await rpc(cashier.client,'actv_operations_context')).manager,false);
     equal((await rpc(organizer.client,'actv_operations_context')).staff,false);

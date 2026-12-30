@@ -33,7 +33,7 @@ const filesIn = path => readdirSync(join(root, path), { withFileTypes: true }).f
 });
 const inputDigests = () => [
   'scripts/native-workflow-rehearsal.mjs','scripts/releases/staging-backend.mjs','ops/source-candidate.json','package.json','package-lock.json',
-  'tests/payments/staging-base.sql','tests/payments/staging-payments.mjs','tests/portals/portal-contracts.mjs','tests/payments/staging-edge.ts',
+  'tests/payments/simultaneous-races.mjs','tests/payments/staging-base.sql','tests/payments/staging-payments.mjs','tests/portals/portal-contracts.mjs','tests/payments/staging-edge.ts',
   ...filesIn('supabase/migrations'), ...filesIn('supabase/functions'), ...filesIn('tests/staging'),
   ...filesIn('ops/legacy-containment'),
 ].sort().map(fileDigest);
@@ -86,7 +86,7 @@ try {
 
   createDatabase('actv_payment_staging');
   const stagingEnv = { ACTV_STAGING_DB: databaseUrl };
-  run('financial-sql', process.execPath, ['tests/payments/staging-payments.mjs'], { extraEnvironment: stagingEnv, timeout: 240000 });
+  run('financial-sql', process.execPath, ['tests/payments/staging-payments.mjs', ...process.argv.slice(2).filter(x=>['--scale','--isolate-scans'].includes(x))], { extraEnvironment: stagingEnv, timeout: process.argv.includes('--scale') ? 900000 : 240000 });
   run('portal-contracts', process.execPath, ['tests/portals/portal-contracts.mjs'], { extraEnvironment: stagingEnv });
   run('edge-postgres', process.execPath, ['node_modules/deno/bin.cjs','run','--allow-env',`--allow-net=127.0.0.1:${port}`,
     '--config','supabase/functions/deno.json','tests/payments/staging-edge.ts'], { extraEnvironment: stagingEnv, timeout: 240000 });

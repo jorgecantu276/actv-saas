@@ -1,6 +1,6 @@
 import { FunctionsHttpError, type FunctionInvokeOptions } from '@supabase/supabase-js';
 import { supabase } from '@/shared/supabase/client';
-import type { RegistrationPolicy } from '@/features/registration/registration-contract';
+import type { RegistrationPolicy } from '@/shared/registration-policy';
 
 export type PackageNumber = 1 | 2;
 export type OnlineProvider = 'stripe' | 'mercadopago';

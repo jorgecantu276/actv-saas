@@ -1,3 +1,4 @@
+import { approvedOrganizer } from '../portals/approved-organizer.mjs';
 import assert from 'node:assert/strict';
 import { randomUUID, randomBytes, createHash } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
@@ -83,7 +84,7 @@ export async function verifyLinkingContracts(context, retained) {
     const race = randomUUID();
     await db.query(`insert into public.eventos(id,nombre_carrera,fecha,organizador,distancia,precio_1,nombre_precio_1,cupo_maximo,folio_inicial)
       values($1,'Synthetic linking race',current_date+7,'ACTV','5K',500,'Package',100,1)`, [race]);
-    const organizer = await rpc(buyer.client, 'actv_organizer_signup', { p_name: 'Synthetic linking organizer' });
+    const organizer = await approvedOrganizer(buyer.client, manager.client, 'Synthetic linking organizer');
     const account = 'acct_link' + randomUUID().replaceAll('-', '');
     await db.query('insert into actv_payments.events(event_id,organizer_id,online_enabled) values($1,$2,true)', [race, organizer.organizer_id]);
     await db.query('insert into actv_payments.accounts(organizer_id,live_mode,account_id,ready) values($1,false,$2,true)', [organizer.organizer_id, account]);

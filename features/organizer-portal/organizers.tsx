@@ -39,8 +39,8 @@ type ProviderChange = {
   previous: PaymentProvider | null;
   affected: { id: string; name: string; date: string; live_mode: boolean }[];
 };
-type MercadoPagoStatus = { provider: PaymentProvider | null; ready: boolean;
-  online_enabled: boolean; collector_id: string | null; live_mode: boolean };
+type OrganizerPaymentStatus = { provider: PaymentProvider | null; ready: boolean;
+  online_enabled: boolean; live_mode: boolean };
 function subscribeOrganizerPane(update: () => void) {
   window.addEventListener('hashchange', update);
   window.addEventListener('popstate', update);
@@ -94,6 +94,7 @@ type EventDetail = {
   relay_configuration_locked?: boolean;
 };
 type OrganizerHomeData = {
+  application?: { name: string; status: 'pending' | 'declined' } | null;
   organizer_id: string | null;
   organizer_name: string | null;
   events: OrganizerEvent[];
@@ -244,7 +245,7 @@ function OrganizerHome({ userId }: { userId: string }) {
         else setError('No se pudo guardar el perfil de organizador.');
         return;
       }
-      setNotice('Tu perfil de organizador está listo.');
+      setNotice('');
       reload();
     } catch {
       setError('No se pudo guardar el perfil de organizador.');
@@ -312,19 +313,26 @@ function OrganizerHome({ userId }: { userId: string }) {
         </>
       )}
       {notice && <p role="status" className={styles.notice}>{notice}</p>}
-      {profile && !profile.organizer_id && (
+      {profile && !profile.organizer_id && profile.application?.status === 'pending' && (
+        <section className={styles.signup} aria-labelledby="application-title">
+          <h2 id="application-title" className={styles.heading}>Solicitud en revisión</h2>
+          <p className={styles.muted}>ACTV revisará el acceso para {profile.application.name}. Podrás crear carreras cuando se apruebe.</p>
+          <button data-actv-command="secondary" type="button" disabled={loading} onClick={reload}>Consultar estado</button>
+        </section>
+      )}
+      {profile && !profile.organizer_id && profile.application?.status !== 'pending' && (
         <section className={styles.signup} data-editorial-reveal aria-labelledby="organizer-profile-title">
           <form onSubmit={signup} className={styles.fields}>
             <div>
-              <h2 id="organizer-profile-title" className={styles.heading} data-editorial-enter>Configura tu perfil</h2>
-              <p className={styles.muted}>Este nombre aparecerá en las carreras que organices.</p>
+              <h2 id="organizer-profile-title" className={styles.heading} data-editorial-enter>Solicita acceso de organizador</h2>
+              <p className={styles.muted}>{profile.application?.status === 'declined' ? 'ACTV no aprobó la solicitud anterior. Revisa los datos antes de volver a enviarla.' : 'ACTV revisará la solicitud antes de habilitar tus carreras y cobros.'}</p>
             </div>
             <label>Nombre del equipo, club u organizador
               <input className={paymentInput} autoComplete="organization" value={organizerName} minLength={3} maxLength={100}
                 onChange={(event) => setOrganizerName(event.target.value)} required disabled={busy || loading} />
             </label>
             <button data-actv-command="primary" type="submit" disabled={busy || loading}>
-              {busy ? 'Guardando…' : 'Crear perfil y continuar'} <ArrowRight size={16} aria-hidden="true" />
+              {busy ? 'Guardando…' : 'Enviar solicitud a ACTV'} <ArrowRight size={16} aria-hidden="true" />
             </button>
           </form>
         </section>
@@ -475,7 +483,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
   const eventId = initialEventId;
   const [slug, setSlug] = useState('');
   const [connection, setConnection] = useState<ConnectionState | null>(null);
-  const [mpStatus, setMpStatus] = useState<MercadoPagoStatus | null>(null);
+  const [paymentStatus, setPaymentStatus] = useState<OrganizerPaymentStatus | null>(null);
   const [providerDraft, setProviderDraft] = useState<PaymentProvider | null>(null);
   const [providerChange, setProviderChange] = useState<ProviderChange | null>(null);
   const [providerLoading, setProviderLoading] = useState(true);
@@ -530,7 +538,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
         activeUser.current = nextUser;
         setDetail(null);
         setConnection(null);
-        setMpStatus(null);
+        setPaymentStatus(null);
         setProviderDraft(null);
         setProviderChange(null);
         setDetailError('');
@@ -557,14 +565,14 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
     async function load() {
       try {
         // Both reads enforce event access. Only publish provider data after the detail confirms publishing rights.
-        const provider = Promise.resolve(supabase.rpc('actv_mp_organizer_status', { p_event_id: initialEventId })
+        const provider = Promise.resolve(supabase.rpc('actv_organizer_payment_status', { p_event_id: initialEventId })
           .abortSignal(controller.signal)).catch(() => null);
         const { data, error } = await supabase.rpc('actv_organizer_event_detail', { p_event_id: initialEventId }).abortSignal(controller.signal);
         if (controller.signal.aborted) return;
         if (error || !data) {
           setDetail(null);
           setConnection(null);
-          setMpStatus(null);
+          setPaymentStatus(null);
           setProviderLoading(false);
           setDetailError(error?.code === '42501' ? 'Tu cuenta no tiene acceso a esta carrera.' : 'No se pudo cargar esta carrera.');
           if (error?.code === '42501' || (!data && !error)) {
@@ -597,7 +605,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
           setProviderChange(null);
           setRegistrationChange(null);
           setEditingAddress(false);
-          setMpStatus(null);
+          setPaymentStatus(null);
           setProviderLoading(false);
           setProviderError(false);
           setDetailError('');
@@ -609,19 +617,19 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
         });
         setDetailError('');
         try {
-          const mp = await provider;
+          const resultProvider = await provider;
           if (controller.signal.aborted) return;
-          const status = mp?.data as MercadoPagoStatus | null;
-          const valid = mp && !mp.error && status && [null, 'stripe', 'mercadopago'].includes(status.provider)
+          const status = resultProvider?.data as OrganizerPaymentStatus | null;
+          const valid = resultProvider && !resultProvider.error && status && [null, 'stripe', 'mercadopago'].includes(status.provider)
             && typeof status.ready === 'boolean' && typeof status.online_enabled === 'boolean'
             && status.live_mode === result.live_mode;
-          setMpStatus(valid ? status : null);
+          setPaymentStatus(valid ? status : null);
           setProviderDraft(valid ? status.provider : null);
           setProviderChange(null);
           setProviderError(!valid);
         } catch {
           if (controller.signal.aborted) return;
-          setMpStatus(null);
+          setPaymentStatus(null);
           setProviderError(true);
         } finally {
           if (!controller.signal.aborted) setProviderLoading(false);
@@ -630,7 +638,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
         if (controller.signal.aborted) return;
         setDetail(null);
         setConnection(null);
-        setMpStatus(null);
+        setPaymentStatus(null);
         setProviderLoading(false);
         setDetailError('No se pudo cargar esta carrera.');
       }
@@ -659,7 +667,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
       if (error) throw error;
       setSession(null);
       setConnection(null);
-      setMpStatus(null);
+      setPaymentStatus(null);
       setProviderLoading(true);
       setProviderError(false);
       setDetail(null);
@@ -756,7 +764,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
       if (usesMercadoPago && onlineEnabled !== null) {
         const { data, error } = await supabase.rpc('actv_mp_configure_event', { p_event_id: eventId, p_enabled: onlineEnabled });
         if (error || !data) throw error ?? new Error('Missing registration status');
-        setMpStatus(data as MercadoPagoStatus);
+        setPaymentStatus(data as OrganizerPaymentStatus);
         setFeedback({ target: 'registration', text: onlineEnabled ? 'Se abrieron las inscripciones de prueba.' : 'Se cerraron las inscripciones en línea.' });
         setRegistrationChange(null);
         reloadProvider();
@@ -868,12 +876,12 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
     }
   }
 
-  const usesMercadoPago = mpStatus?.provider === 'mercadopago';
-  const providerVerified = detail?.can_publish === true && !providerLoading && !providerError && mpStatus !== null;
+  const usesMercadoPago = paymentStatus?.provider === 'mercadopago';
+  const providerVerified = detail?.can_publish === true && !providerLoading && !providerError && paymentStatus !== null;
   const providerName = usesMercadoPago ? 'Mercado Pago' : 'Stripe';
-  const ready = providerVerified && (usesMercadoPago ? Boolean(mpStatus.ready) : connection?.ready ?? Boolean(connection?.chargesEnabled && connection.payoutsEnabled));
+  const ready = providerVerified && (usesMercadoPago ? Boolean(paymentStatus.ready) : connection?.ready ?? Boolean(connection?.chargesEnabled && connection.payoutsEnabled));
   const publicDetails = detail?.public_details;
-  const listed = providerVerified && Boolean(usesMercadoPago ? mpStatus.online_enabled : connection?.onlineEnabled);
+  const listed = providerVerified && Boolean(usesMercadoPago ? paymentStatus.online_enabled : connection?.onlineEnabled);
   const paused = Boolean(publicDetails?.sales_paused);
   const postponed = publicDetails?.phase === 'postponed';
   const cancelled = publicDetails?.phase === 'cancelled';
@@ -921,7 +929,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
   function reloadProvider() {
     setProviderLoading(true);
     setProviderError(false);
-    setMpStatus(null);
+    setPaymentStatus(null);
     setDetailRefresh(value => value + 1);
   }
 
@@ -1114,16 +1122,16 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                     <div id="organizer-pane-stripe" role="tabpanel" aria-labelledby="organizer-tab-stripe" tabIndex={0} className={styles.paneSlot} data-actv-pane hidden={activePane !== 'stripe'}>
                   {providerReadNotice()}
                   {providerVerified && <>
-                  {mercadoPagoReturn === 'conectado' && mpStatus && <p className={styles.savedFeedback} role="status">
-                    {mpStatus.ready ? 'Cuenta de Mercado Pago vinculada y verificada.' : 'La cuenta de Mercado Pago todavía no está lista para cobrar.'}
+                  {mercadoPagoReturn === 'conectado' && paymentStatus && <p className={styles.savedFeedback} role="status">
+                    {paymentStatus.ready ? 'Cuenta de Mercado Pago vinculada y verificada.' : 'La cuenta de Mercado Pago todavía no está lista para cobrar.'}
                   </p>}
-                  {mpStatus && <section className={styles.fields} aria-label="Proveedor de pago">
+                  {paymentStatus && <section className={styles.fields} aria-label="Proveedor de pago">
                     <h3>Proveedor de pago del organizador</h3>
                     <p className={styles.muted}>La selección aplica a todas tus carreras. Los pedidos existentes conservan su proveedor.</p>
-                    <form className={styles.fields} onSubmit={event => { event.preventDefault(); if (providerDraft && providerDraft !== mpStatus.provider) void chooseProvider(providerDraft, providerChange ?? undefined); }}>
+                    <form className={styles.fields} onSubmit={event => { event.preventDefault(); if (providerDraft && providerDraft !== paymentStatus.provider) void chooseProvider(providerDraft, providerChange ?? undefined); }}>
                       <fieldset data-console-radio-group aria-label="Elegir proveedor de pago" disabled={busy || signingOut}>
                         <label><input type="radio" name="payment-provider" value="stripe" checked={providerDraft === 'stripe'} onChange={() => { setProviderDraft('stripe'); setProviderChange(null); }} /> Stripe</label>
-                        <label><input type="radio" name="payment-provider" value="mercadopago" checked={providerDraft === 'mercadopago'} disabled={mpStatus.live_mode} onChange={() => { setProviderDraft('mercadopago'); setProviderChange(null); }} /> Mercado Pago de prueba</label>
+                        <label><input type="radio" name="payment-provider" value="mercadopago" checked={providerDraft === 'mercadopago'} disabled={paymentStatus.live_mode} onChange={() => { setProviderDraft('mercadopago'); setProviderChange(null); }} /> Mercado Pago de prueba</label>
                       </fieldset>
                       {providerChange && providerChange.eventId === eventId && providerChange.selected === providerDraft && (
                         <section className={styles.fields} aria-live="polite">
@@ -1136,24 +1144,24 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                           </ul>
                         </section>
                       )}
-                      {providerDraft !== mpStatus.provider && <div className={styles.actions}>
+                      {providerDraft !== paymentStatus.provider && <div className={styles.actions}>
                         <button data-actv-command="primary" type="submit" disabled={!providerDraft || busy || signingOut}>
                           {providerChange?.affected.length ? 'Confirmar cambio para todas las carreras' : 'Revisar cambio'}
                         </button>
-                        <button data-actv-command="text" type="button" onClick={() => { setProviderDraft(mpStatus.provider); setProviderChange(null); }} disabled={busy || signingOut}>Cancelar cambio</button>
+                        <button data-actv-command="text" type="button" onClick={() => { setProviderDraft(paymentStatus.provider); setProviderChange(null); }} disabled={busy || signingOut}>Cancelar cambio</button>
                       </div>}
                     </form>
                   </section>}
                   {showFeedback('provider')}
-                  {providerDraft === mpStatus?.provider && (usesMercadoPago ? <section className={styles.fields} aria-labelledby="mercado-pago-title">
+                  {providerDraft === paymentStatus?.provider && (usesMercadoPago ? <section className={styles.fields} aria-labelledby="mercado-pago-title">
                      <h2 id="mercado-pago-title">Cobros con Mercado Pago de prueba</h2>
-                     {mpStatus?.ready ? <p className={styles.muted}>Cuenta vinculada.</p>
+                     {paymentStatus?.ready ? <p className={styles.muted}>Cuenta vinculada.</p>
                        : <p className={styles.muted}>Inicia sesión con el vendedor de prueba antes de autorizar la conexión.</p>}
                      <a data-actv-command="secondary" href="https://www.mercadopago.com.mx/developers/panel/app" target="_blank" rel="noopener noreferrer">
                        Abrir Mercado Pago <ArrowUpRight size={16} aria-hidden="true" />
                      </a>
                      <button data-actv-command="primary" type="button" disabled={busy || signingOut} onClick={connectMercadoPago}>
-                       {mpStatus?.ready ? 'Volver a vincular' : 'Conectar Mercado Pago'} <ArrowUpRight size={16} aria-hidden="true" />
+                       {paymentStatus?.ready ? 'Volver a vincular' : 'Conectar Mercado Pago'} <ArrowUpRight size={16} aria-hidden="true" />
                      </button>
                    </section> : <section className={styles.fields} aria-labelledby="stripe-title">
                     <h2 id="stripe-title">Cobros con Stripe</h2>

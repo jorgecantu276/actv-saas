@@ -1,6 +1,8 @@
 import { buyerEmail, HttpError, liveMode, rpc, uuid } from '../../http.ts';
-import { checkoutReservationFailure, getOrder, parseItems, providerContext, type Order } from '../../registration/orders.ts';
-import { createElementsIntent, elementsPublishableKey, stripeClient, syncElementsIntent } from './stripe.ts';
+import { checkoutReservationFailure, createOrder, getOrder, requireOnlineProvider, parseItems, providerContext, type Order } from '../../registration/orders.ts';
+import { checkoutSummary, onlineStatus as projectStatus } from '../../registration/online-status.ts';
+import { attachProvider, createCheckoutSession, objectId, type Stripe, stripeOptions, stripeRedirect, syncCheckout,
+  createElementsIntent, elementsPublishableKey, stripeClient, syncElementsIntent } from './stripe.ts';
 
 type OnlineStatus = (order: Order, checkoutUrl?: string) => Promise<Record<string, unknown>>;
 
@@ -14,6 +16,7 @@ export async function handleStripeElements(input: Record<string, unknown>, onlin
       })
       : await reserveElements(input, eventId, requestId);
     if (!order) throw new HttpError(404, 'record_not_found');
+    requireOnlineProvider(order, 'stripe');
     return { ...await onlineStatus(order), orderToken: order.status_token };
   }
   if (input.action === 'open_elements' || input.action === 'cancel_elements') {
@@ -21,6 +24,7 @@ export async function handleStripeElements(input: Record<string, unknown>, onlin
     if (!order.stripe_elements || order.channel !== 'online' || order.live_mode !== liveMode()) {
       throw new HttpError(404, 'record_not_found');
     }
+    requireOnlineProvider(order, 'stripe');
     if (order.state !== 'pending') return onlineStatus(order);
     const account = providerContext(order, 'online');
     const stripe = stripeClient();
@@ -50,4 +54,64 @@ function reserveElements(input: Record<string, unknown>, eventId: string, reques
     p_buyer_email: buyerEmail(input.buyerEmail).toLowerCase(),
     p_items: parseItems(input.participants, false),
   }, checkoutReservationFailure);
+}
+
+async function createBoundCheckout(stripe: Stripe, order: Order, account: string) {
+  const session = await createCheckoutSession(stripe, order, account);
+  // Stripe may return the initial idempotent response for a session that has since completed.
+  // Persist its identity, then read its current status before returning any Checkout URL.
+  await attachProvider(order, account, session.id, objectId(session.payment_intent));
+  return session.id;
+}
+
+async function refreshCheckout(stripe: Stripe, order: Order, account: string, sessionId: string) {
+  const session = await stripe.checkout.sessions.retrieve(sessionId, {}, stripeOptions(account));
+  if (session.id !== sessionId) throw new HttpError(409, 'provider_checkout_mismatch');
+  if (session.status === 'open' && session.url && session.livemode === order.live_mode) {
+    return { order, checkoutUrl: stripeRedirect(session.url, 'checkout.stripe.com') };
+  }
+  const updated = await syncCheckout(stripe, account, sessionId, order.order_id);
+  return { order: updated ?? order };
+}
+
+export async function resumeStripe(order: Order, resume: boolean) {
+  if (order.stripe_elements) {
+    if (order.state === 'pending' && (order.provider_payment_id || Date.parse(order.expires_at) <= Date.now()) &&
+      await rpc<boolean>('actv_claim_stripe_elements_check', { p_order_id: order.order_id })) {
+      const account = providerContext(order, 'online');
+      const current = await syncElementsIntent(stripeClient(), account, order);
+      const stripeRetryAllowed = current.order.state === 'pending' &&
+        current.intent?.status === 'requires_payment_method' && !!current.intent.last_payment_error;
+      return { ...await projectStatus(current.order, undefined, true), stripeRetryAllowed };
+    }
+    return projectStatus(order, undefined, true);
+  }
+  if (resume && order.state === 'pending') {
+    const account = providerContext(order, 'online');
+    const stripe = stripeClient();
+    const sessionId = order.provider_session_id ?? await createBoundCheckout(stripe, order, account);
+    const current = await refreshCheckout(stripe, order, account, sessionId);
+    return projectStatus(current.order, current.checkoutUrl, true);
+  }
+  return projectStatus(order, undefined, true);
+}
+
+export async function startStripeCheckout(input: Record<string, unknown>, email: string) {
+  if (elementsPublishableKey()) throw new HttpError(409, 'embedded_payment_required');
+  const stripe = stripeClient();
+  const order = await createOrder({
+    eventId: uuid(input.eventId),
+    requestId: uuid(input.idempotencyKey),
+    channel: 'online',
+    items: parseItems(input.participants, false),
+    operator: null,
+    relay: false,
+    email: email.toLowerCase(),
+  });
+  const account = providerContext(order, 'online');
+  if (order.state !== 'pending') return { ...checkoutSummary(order), orderToken: order.status_token };
+
+  const sessionId = order.provider_session_id ?? await createBoundCheckout(stripe, order, account);
+  const current = await refreshCheckout(stripe, order, account, sessionId);
+  return { ...checkoutSummary(current.order), orderToken: order.status_token, checkoutUrl: current.checkoutUrl };
 }

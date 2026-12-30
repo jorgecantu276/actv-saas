@@ -1,6 +1,7 @@
 'use client';
 
 
+import { OrganizerApplications } from './OrganizerApplications';
 import { OperationsConfirm } from '../../shared/ui/OperationsDialog';
 import { useClientReady } from '../../shared/ui/use-client-ready';
 import type { StaffProfile, StaffScreenProps } from '../event-operations/staff-types';
@@ -244,6 +245,7 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
 
   return (
     <section className="actv-reveal relative" data-console-staff-directory>
+      <OrganizerApplications />
       <div>
         <div className="flex justify-between items-center pb-3">
           <div>

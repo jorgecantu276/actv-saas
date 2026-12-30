@@ -1,3 +1,6 @@
+import type { RegistrationPolicy } from '../../shared/registration-policy';
+export type { RegistrationPolicy } from '../../shared/registration-policy';
+
 export const participantFields = [
   ['nombre', 'Nombre', 'text', 100], ['apellido', 'Apellido', 'text', 100],
   ['telefono', 'Teléfono', 'tel', 30], ['telefono_emergencia', 'Teléfono de emergencia', 'tel', 30],
@@ -10,9 +13,6 @@ export type ParticipantField = typeof participantFields[number][0];
 export type ParticipantData = Partial<Record<ParticipantField, string | null>>;
 export type RegistrationConsent = { policy_revision?: number; notice_version?: string; notice_accepted?: boolean;
   waiver_version?: string; waiver_accepted?: boolean };
-export type RegistrationPolicy = { required_fields: string[]; revision: number;
-  notice_version: string | null; notice_text: string | null;
-  waiver_version: string | null; waiver_text: string | null };
 export type RegistrationSnapshot = { participant: ParticipantData;
   package?: { number?: number | null; name?: string | null; amount_minor?: number | null };
   event?: { id?: string; name?: string | null; date?: string | null; distance?: string | null };

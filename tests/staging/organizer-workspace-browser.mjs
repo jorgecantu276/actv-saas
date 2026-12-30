@@ -14,7 +14,7 @@ export async function verifyOrganizerWorkspaceBrowser({ page, appOrigin, race, r
   assert.equal(team,'race-team-' + race);
   assert((await raceLink.locator('small').innerText()).replace('·','').trim().length > 0, 'Each race names its own organizer');
   assert.equal(await raceLink.getAttribute('href'), eventPath);
-  const providerEndpoint = '**/rest/v1/rpc/actv_mp_organizer_status';
+  const providerEndpoint = '**/rest/v1/rpc/actv_organizer_payment_status';
   const detailEndpoint = '**/rest/v1/rpc/actv_organizer_event_detail';
   const rpcFailure = (status,code) => route => route.fulfill({status,contentType:'application/json',headers:{'access-control-allow-origin':appOrigin},json:{code,message:'Synthetic organizer read failure'}});
   await page.route(providerEndpoint, rpcFailure(503,'XX000'), {times:1});

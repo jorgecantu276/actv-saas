@@ -1,3 +1,4 @@
+import { approvedOrganizer } from '../portals/approved-organizer.mjs';
 // Actual browser + app + owned local Supabase. Never use a retained browser
 // profile, hosted credentials, traces, stored sessions, or real providers.
 import assert from 'node:assert/strict';
@@ -114,7 +115,7 @@ export async function verifyOperationsBrowser(context) {
   let server, browser;
   try {
     const manager = await identity('manager'), cashier = await identity('cashier'), organizer = await identity(), recipient = await identity();
-    const organization = await rpc(organizer.client, 'actv_organizer_signup', { p_name: 'Synthetic browser organizer' });
+    const organization = await approvedOrganizer(organizer.client, manager.client, 'Synthetic browser organizer');
     const race = randomUUID(), athlete = randomUUID();
     const raceName = 'Synthetic browser operations ' + race.slice(0, 8);
     await db.query(`insert into public.eventos(id,nombre_carrera,fecha,organizador,distancia,precio_1,nombre_precio_1,cupo_maximo,folio_inicial)
@@ -302,6 +303,24 @@ export async function verifyOperationsBrowser(context) {
       await page.getByRole('list', { name: 'Inscripciones encontradas' }).getByRole('listitem').filter({ hasText: expectedName }).waitFor();
       return page;
     };
+    mark('new organizer requires an independent ACTV decision');
+    const applicant = await identity();
+    const title = 'Organizador de prueba ' + randomUUID().slice(0,8);
+    const pending = await rpc(applicant.client,'actv_organizer_signup',{p_name:title});
+    equal(pending.status,'pending');
+    const reviewPage = await open(manager,{width:1440,height:1080});
+    await reviewPage.locator('summary').filter({hasText:'Administración ACTV'}).click();
+    await reviewPage.getByRole('button',{name:'Usuarios y asignaciones',exact:true}).click();
+    await reviewPage.locator('summary').filter({hasText:'Solicitudes de organizadores'}).click();
+    const applicationRow = reviewPage.locator('[data-console-staff-directory] details section').filter({hasText:title});
+    await applicationRow.getByRole('button',{name:'Aprobar',exact:true}).click();
+    equal((await rpc(applicant.client,'actv_organizer_events')).organizer_id,null);
+    await applicationRow.getByRole('button',{name:'Confirmar aprobación',exact:true}).click();
+    await reviewPage.getByText('Se aprobó el acceso de organizador.',{exact:true}).waitFor();
+    equal((await rpc(applicant.client,'actv_organizer_events')).organizer_name,title);
+    equal((await rpc(applicant.client,'actv_operations_context')).staff,false);
+    await reviewPage.context().close();
+
     mark('manager authentication and responsive navigation');
     const managerPage = await open(manager, { width: 1440, height: 1080 });
     equal(await managerPage.locator('[data-console-identity] strong').textContent(), 'Administrador');

@@ -287,10 +287,12 @@ FUNCTION public.actv_operations_save_event(p_event_id uuid, p_values jsonb) RETU
 FUNCTION public.actv_operations_save_event_guarded(p_event_id uuid, p_expected_revision text, p_values jsonb) RETURNS jsonb
 FUNCTION public.actv_order_status(p_order_id uuid, p_status_token uuid DEFAULT NULL::uuid, p_operator uuid DEFAULT NULL::uuid) RETURNS jsonb
 FUNCTION public.actv_organizer(p_operator uuid, p_event_id uuid, p_live_mode boolean DEFAULT NULL::boolean) RETURNS jsonb
+FUNCTION public.actv_organizer_applications(p_offset integer) RETURNS jsonb
 FUNCTION public.actv_organizer_attendance(p_event_id uuid) RETURNS jsonb
 FUNCTION public.actv_organizer_event_detail(p_event_id uuid) RETURNS jsonb
 FUNCTION public.actv_organizer_events() RETURNS jsonb
 FUNCTION public.actv_organizer_payment_provider(p_event_id uuid) RETURNS jsonb
+FUNCTION public.actv_organizer_payment_status(p_event_id uuid) RETURNS jsonb
 FUNCTION public.actv_organizer_signup(p_name text) RETURNS jsonb
 FUNCTION public.actv_participant_link_status(p_registration_id uuid) RETURNS jsonb
 FUNCTION public.actv_participant_refund_detail(p_order_id uuid DEFAULT NULL::uuid, p_registration_id uuid DEFAULT NULL::uuid) RETURNS jsonb
@@ -358,6 +360,7 @@ FUNCTION public.actv_resolve_cash_tender_checked(p_order_id uuid, p_resolution t
 FUNCTION public.actv_resolve_mp_payer_rejection(p_operator uuid, p_order uuid, p_attempt uuid, p_reason text) RETURNS boolean
 FUNCTION public.actv_resolve_prepared_cash_refund(p_request uuid, p_disbursed boolean, p_reason text) RETURNS jsonb
 FUNCTION public.actv_review_commission(p_event_id uuid, p_expected_revision text, p_enabled boolean, p_reason text) RETURNS jsonb
+FUNCTION public.actv_review_organizer(p_request uuid, p_approve boolean, p_email text) RETURNS jsonb
 FUNCTION public.actv_revoke_participant_invitation(p_request_id uuid, p_reason text) RETURNS jsonb
 FUNCTION public.actv_runner_block(p_slug text, p_block boolean) RETURNS jsonb
 FUNCTION public.actv_runner_club_feed(p_club text) RETURNS jsonb
@@ -439,6 +442,7 @@ TABLE actv_payments.operational_export_audit (id bigint, actor_id uuid, kind tex
 TABLE actv_payments.ops_case_events (case_id uuid, revision integer, occurred_at timestamp with time zone, actor uuid, action text, memo text, snapshot jsonb)
 TABLE actv_payments.ops_cases (id uuid, live_mode boolean, source text, opened_at timestamp with time zone, owner_id uuid, phase text, deadline timestamp with time zone, escalated_at timestamp with time zone, submitted_at timestamp with time zone, revision integer)
 TABLE actv_payments.orders (id uuid, status_token uuid, event_id uuid, organizer_id uuid, request_id uuid, channel text, state text, operator uuid, buyer_email text, relay boolean, item_count integer, original_items jsonb, amount bigint, currency text, account_id text, live_mode boolean, reader_id text, provider_session_id text, provider_payment_id text, created_at timestamp with time zone, checked_at timestamp with time zone, expires_at timestamp with time zone, application_fee_amount bigint, payment_provider text, mercadopago_collector_id text, mercadopago_preference_id text, mercadopago_claim_id uuid, mercadopago_payment_id text, mercadopago_refunded bigint, mercadopago_disputed boolean, acceptance_context jsonb, stripe_elements boolean, mercadopago_direct boolean)
+TABLE actv_payments.organizer_applications (id uuid, applicant uuid, name text, submitted_at timestamp with time zone, decision text, reviewed_at timestamp with time zone, reviewer uuid, organization uuid)
 TABLE actv_payments.organizer_provider_change_audit (id bigint, organizer_id uuid, event_id uuid, actor uuid, previous_provider text, selected_provider text, affected_races jsonb, changed_at timestamp with time zone)
 TABLE actv_payments.organizers (id uuid, name text, payment_provider_preference text, mercadopago_oauth_generation uuid)
 TABLE actv_payments.participant_invitations (id uuid, registration_id uuid, recipient_email text, token_digest text, created_by uuid, verification_method text, reason text, created_at timestamp with time zone, expires_at timestamp with time zone, revoked_at timestamp with time zone, revoked_by uuid, revoked_reason text, redeemed_at timestamp with time zone, redeemed_by uuid)

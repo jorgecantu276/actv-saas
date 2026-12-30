@@ -49,6 +49,17 @@ export function orderResult(order: Order) {
   };
 }
 
+// Never choose a provider from a return URL or substitute another seller on recovery.
+export function requireOnlineProvider(order: Order, expected?: 'stripe' | 'mercadopago') {
+  const provider = order.provider;
+  if (order.channel !== 'online' || order.live_mode !== liveMode() ||
+    (provider !== 'stripe' && provider !== 'mercadopago') || (expected && provider !== expected) ||
+    (order.stripe_elements && provider !== 'stripe') || (order.mercadopago_direct && provider !== 'mercadopago')) {
+    throw new HttpError(404, 'record_not_found');
+  }
+  return provider;
+}
+
 export function providerContext(order: Order, channel: 'online' | 'terminal'): string {
   if (
     order.channel !== channel || order.live_mode !== liveMode() ||

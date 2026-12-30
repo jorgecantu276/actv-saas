@@ -675,6 +675,9 @@ isOneToOne: false
 "actv_organizer":
 { Args: { "p_event_id": string,"p_live_mode"?: boolean,"p_operator": string }; Returns: Json
                            },
+"actv_organizer_applications":
+{ Args: { "p_offset": number }; Returns: Json
+                           },
 "actv_organizer_attendance":
 { Args: { "p_event_id": string }; Returns: Json
                            },
@@ -685,6 +688,9 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
 "actv_organizer_payment_provider":
+{ Args: { "p_event_id": string }; Returns: Json
+                           },
+"actv_organizer_payment_status":
 { Args: { "p_event_id": string }; Returns: Json
                            },
 "actv_organizer_signup":
@@ -886,6 +892,9 @@ isOneToOne: false
                            },
 "actv_review_commission":
 { Args: { "p_enabled": boolean,"p_event_id": string,"p_expected_revision": string,"p_reason": string }; Returns: Json
+                           },
+"actv_review_organizer":
+{ Args: { "p_approve": boolean,"p_email": string,"p_request": string }; Returns: Json
                            },
 "actv_revoke_participant_invitation":
 { Args: { "p_reason": string,"p_request_id": string }; Returns: Json

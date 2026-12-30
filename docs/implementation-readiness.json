@@ -77,6 +77,12 @@
   ],
   "evidence_catalog": [
     {
+      "id": "ARCH-20261230-BASELINE",
+      "scope": "local_synthetic",
+      "reference": "docs/arquitectura-fase-0.md. Base c01deb84c0526318a3f1e08f5e058e11188beccd. Disposable PostgreSQL 18, native run d7b9b943-23cd-4462-9cab-c6e50f8304cc, financial-sql and portal-contracts only.",
+      "supports": "Local working tree, isolated financial and access phases only. 10,000 simulated orders, 30 races, 10 organizers, 50 cashiers and 2,000 repeated confirmations. New independent manager decision before membership. No bank, physical, hosted or production acceptance."
+    },
+    {
       "id": "PDV-20261230-COUNTER",
       "scope": "local_synthetic",
       "reference": "Local working tree on 4da8a06, brand reference /inicio 1ad16cb. npm run verify, .verification/full-staging.json, caja-{390,1440}-{importe,billete,pagado}.png.",

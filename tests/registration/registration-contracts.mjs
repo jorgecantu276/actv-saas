@@ -1,3 +1,4 @@
+import { approvedOrganizer } from '../portals/approved-organizer.mjs';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
@@ -41,7 +42,7 @@ export async function verifyRegistrationContracts(context, retained) {
     const race = randomUUID();
     await db.query(`insert into public.eventos(id,nombre_carrera,fecha,organizador,distancia,precio_1,nombre_precio_1,cupo_maximo,folio_inicial)
       values($1,'Synthetic accepted edition',current_date+7,'ACTV','5K',500,'Accepted package',100,1)`, [race]);
-    const organizerRecord = await rpc(organizer.client, 'actv_organizer_signup', { p_name: 'Synthetic snapshot organizer' });
+    const organizerRecord = await approvedOrganizer(organizer.client, manager.client, 'Synthetic snapshot organizer');
     const account = 'acct_snapshot' + randomUUID().replaceAll('-', '');
     await db.query('insert into actv_payments.events(event_id,organizer_id,online_enabled,reader_id) values($1,$2,true,$3)',
       [race, organizerRecord.organizer_id, 'tmr_snapshot']);
