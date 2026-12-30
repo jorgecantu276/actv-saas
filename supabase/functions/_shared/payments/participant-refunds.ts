@@ -1,6 +1,7 @@
 import { HttpError, rpc } from '../http.ts';
 import { objectId, type Stripe, stripeOptions } from './stripe/stripe.ts';
 import { verifyAdminRefund } from './stripe/refund-recovery.ts';
+import { reportStripeFailure } from './stripe/provider-failure.ts';
 
 export type ParticipantRefund = {
   id: string; order_id: string; item_ids: string[]; amount: number; captured: number;
@@ -60,7 +61,13 @@ export async function recoverParticipantRefunds(stripe: Stripe, mode: boolean, l
   for (const row of rows) {
     if (Date.now() >= deadline) break;
     attempted++;
-    try { await executeParticipantRefund(stripe, row, mode, true); } catch { failed++; }
+    try {
+      await executeParticipantRefund(stripe, row, mode, true);
+    } catch (error) {
+      failed++;
+      reportStripeFailure(error, { component: 'actv-stripe-reconcile', category: 'participant_refunds',
+        accountId: row.account_id, liveMode: mode, orderId: row.order_id, refundRequestId: row.id });
+    }
   }
   return { attempted, failed };
 }

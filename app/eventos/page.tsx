@@ -1,13 +1,15 @@
+import { RaceActions } from './race-actions';
 import Link from '@/shared/ui/RouteLink';
 import type { Metadata } from 'next';
 import { editorialMetadata } from '@/features/race-discovery/public-discovery';
 import { Suspense } from 'react';
 import { ArrowDown, ArrowRight, ArrowUpRight } from 'lucide-react';
+import { EditorialArticle } from '../../shared/ui/editorial-scroll';
 import { EditorialClose } from '../../shared/ui/editorial-passage';
 import { PublicSite } from '../../shared/ui/public-site';
 import { PublishedPhoto } from '../../shared/ui/published-photo';
 import layout from '../../shared/ui/public-site.module.css';
-import { wordpressPaths, wordpressSite } from '../../features/race-discovery/wordpress-content';
+import { additionalRaceArticles, raceArchive, storyHref, wordpressPaths, wordpressSite } from '../../features/race-discovery/wordpress-content';
 import { loadPublishedEvents } from './published-events';
 import styles from './events.module.css';
 import { ResultsDirectory } from './results-directory';
@@ -18,7 +20,7 @@ type PublishedEvent = Awaited<ReturnType<typeof loadPublishedEvents>>[number];
 
 function EventStory({ event, featured = false, showPhoto = true }: { event: PublishedEvent; featured?: boolean; showPhoto?: boolean }) {
   return (
-    <article className={styles.story} data-editorial-reveal>
+    <EditorialArticle className={styles.story}>
       {showPhoto && event.image && (
         <Link className={styles.storyPhoto} href={event.href} aria-label={event.title}>
           <PublishedPhoto src={event.image} srcSet={event.imageSet} sizes={featured ? "(max-width: 700px) 92vw, (max-width: 1450px) 52vw, 740px" : "(max-width: 700px) 92vw, (max-width: 1450px) 30vw, 400px"} alt={event.alt} width={featured ? 768 : 480} height={featured ? 512 : 320} />
@@ -26,7 +28,7 @@ function EventStory({ event, featured = false, showPhoto = true }: { event: Publ
       )}
       <div className={styles.storyCopy} data-editorial-enter>
         <header className={styles.storyHeading}>
-          <p className={styles.meta}>{[event.category && !/^(uncategorized|sin categor[ií]a)$/i.test(event.category) ? event.category : null, event.date, event.comments && !/^(no hay comentarios|no comments)$/i.test(event.comments) ? event.comments : null].filter(Boolean).join(' · ')}</p>
+          <p className={styles.meta}><span className={styles.fullMeta}>{[event.category && !/^(uncategorized|sin categor[ií]a)$/i.test(event.category) ? event.category : null, event.date, event.comments && !/^(no hay comentarios|no comments)$/i.test(event.comments) ? event.comments : null].filter(Boolean).join(' · ')}</span><span className={styles.shortMeta}>{event.date}</span></p>
           <h3><Link href={event.href}>{event.title}</Link></h3>
         </header>
         {event.excerpt && <p className={styles.excerpt}>{event.excerpt}</p>}
@@ -34,23 +36,32 @@ function EventStory({ event, featured = false, showPhoto = true }: { event: Publ
           <Link href={event.href} className={styles.readMore} aria-label={(event.readMore || 'Leer crónica') + ' ' + event.title}>
             {event.readMore || 'Leer crónica'} <ArrowRight size={16} aria-hidden="true" />
           </Link>
-          {event.galleryHref && <Link href={event.galleryHref} aria-label={'Fotos: ' + event.title}>Fotos</Link>}
-          {event.resultsHref && <Link href={event.resultsHref} aria-label={'Resultados: ' + event.title}>Resultados</Link>}
+          {(event.galleryHref || event.resultsHref) && <RaceActions title={event.title}
+            resultsHref={event.resultsHref ?? undefined} galleryHref={event.galleryHref ?? undefined} />}
         </div>
       </div>
-    </article>
+    </EditorialArticle>
   );
 }
 
 async function EventsContent() {
-  const [latest, ...archive] = await loadPublishedEvents();
+  const events = await loadPublishedEvents();
+  const [latest, ...archive] = events;
+  const stories = new Map([...raceArchive, ...additionalRaceArticles].map(story => [storyHref(story.path), story]));
+  const directory = events.flatMap(event => {
+    if (!event?.resultsHref) return [];
+    const story = stories.get(event.href);
+    return [{
+      href: event.href, title: story?.title ?? event.title, date: story?.date ?? event.date,
+      resultsHref: event.resultsHref, galleryHref: event.galleryHref ?? undefined,
+    }];
+  });
   return (<>
       <section id="resultados" className={layout.wrap + ' ' + styles.resultDirectory} aria-labelledby="event-results-title">
         <div><h2 id="event-results-title">Resultados y fotos</h2>
-          <p>Busca tu carrera en el archivo o consulta los tiempos oficiales de nuestro proveedor.</p>
+          <p>Elige tu carrera y consulta los resultados en Mi Tiempo Chip.</p>
         </div>
-        <a data-actv-command="secondary" href="https://www.mitiempochip.com/">Mi Tiempo Chip <ArrowUpRight size={17} aria-hidden="true" /></a>
-        <ResultsDirectory events={[latest, ...archive].filter(event => event && (event.resultsHref || event.galleryHref)).map(event => ({ href: event.href, title: event.title, date: event.date, resultsHref: event.resultsHref ?? undefined, galleryHref: event.galleryHref ?? undefined }))} />
+        <ResultsDirectory events={directory} />
       </section>
       <div className={styles.featureBand}>
         <div className={layout.wrap}>

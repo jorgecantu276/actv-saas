@@ -114,6 +114,11 @@ insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data,raw_app_me
  ('a1800000-0000-4000-8000-000000000001','health-manager@example.invalid',now(),'{}','{}'),
  ('a1800000-0000-4000-8000-000000000002','health-runner@example.invalid',now(),'{}','{}');
 insert into actv_payments.staff(user_id,role) values('a1800000-0000-4000-8000-000000000001','manager');
+insert into actv_payments.provider_events
+  (account_id,live_mode,event_id,type,object_id,received_at,failure_code,last_provider_request_id)
+values
+  ('acct_Health',false,'evt_HealthRequest','account.updated','acct_Health',now()-interval '1 year','resource_missing','req_Sandbox'),
+  ('acct_Health',true,'evt_HealthRequest','account.updated','acct_Health',now()-interval '1 year','resource_missing','req_Live');
 create temp table expected_health_queue as select id as order_id,right(request_id::text,1)::int as scenario
  from actv_payments.orders where event_id='c1800000-0000-4000-8000-000000000001';
 grant select on expected_health_queue to authenticated;
@@ -122,6 +127,16 @@ select set_config('request.jwt.claim.role','authenticated',true);
 select set_config('request.jwt.claim.sub','a1800000-0000-4000-8000-000000000001',true);
 do $$ declare h jsonb; q jsonb; begin
   h:=public.actv_payment_health(false);
+  assert public.actv_maintenance_overview(false)#>>'{health,mode}'='sandbox';
+  assert public.actv_maintenance_overview(true)#>>'{health,mode}'='live';
+  assert (public.actv_maintenance_overview(false)#>>'{health,backlog,orders_require_review}')::int>=1;
+  assert (public.actv_maintenance_overview(false)#>>'{sales,paused}')::boolean=false;
+  assert public.actv_maintenance_overview(false)->>'sample_at' is not null;
+  assert public.actv_maintenance_overview(true)->>'sample_at' is null;
+  assert not (public.actv_maintenance_overview(false)->'sales' ? 'changed_by');
+  assert (select value->>'last_provider_request_id' from jsonb_array_elements(
+    public.actv_payment_incident_page(false,0,1)#>'{webhooks,examples}')
+    where value->>'event_id'='evt_HealthRequest')='req_Sandbox';
   q:=h->'backlog_queue'->'orders';
   assert public.actv_payment_incident_page(false,0,1)->'backlog_queue'->>'total'=h->'backlog_queue'->>'total';
   assert jsonb_array_length(public.actv_payment_incident_page(false,0,1)->'backlog_queue'->'orders')=1;
@@ -144,9 +159,48 @@ do $$ declare h jsonb; q jsonb; begin
   assert not exists(select from jsonb_array_elements(public.actv_payment_health(true)->'backlog_queue'->'orders') x
     join expected_health_queue e on e.order_id=(x->>'order_id')::uuid);
 end $$;
+-- The sole operator cannot certify their own recovery, even with a forged command.
+-- Other browser fixtures can leave more than a page of open cases.
+-- The board returns ten per request, ordered by escalation, deadline and UUID.
+create function pg_temp.health_case(mode boolean, target_source text) returns jsonb
+language plpgsql security invoker as $$
+declare
+  board jsonb;
+  page_start int := 0;
+  item jsonb;
+begin
+  loop
+    board := public.actv_incident_board(mode,jsonb_build_object('action','list','offset',page_start));
+    select value into item from jsonb_array_elements(board->'cases') where value->>'source'=target_source;
+    if found then return item; end if;
+    exit when jsonb_array_length(board->'cases')=0;
+    page_start := page_start + jsonb_array_length(board->'cases');
+    exit when page_start >= (board->>'total')::int;
+  end loop;
+  raise exception 'Missing synthetic incident for %', target_source;
+end $$;
+
+do $$ declare board jsonb; item jsonb; begin
+ item:=pg_temp.health_case(false,'order:'||(select order_id::text from expected_health_queue where scenario=3));
+ assert not exists(select from jsonb_array_elements(public.actv_incident_board(true,'{"action":"list"}')->'cases') x where x->>'id'=item->>'id');
+ if item->>'phase'='open' then
+  board:=public.actv_incident_board(false,jsonb_build_object('action','assign','id',item->>'id','revision',item->'revision','note','Atención del titular'));
+  item:=pg_temp.health_case(false,item->>'source');
+ end if;
+ assert item->>'phase'='assigned';
+ board:=public.actv_incident_board(false,jsonb_build_object('action','ack','id',item->>'id','revision',item->'revision'));
+ assert (public.actv_incident_board(false,jsonb_build_object('action','ack','id',item->>'id','revision',item->'revision'))->>'conflict')::boolean;
+ begin perform public.actv_incident_board(false,'{"action":"verify"}'); raise exception 'Manual closure'; exception when invalid_parameter_value then null; end;
+ begin perform public.actv_incident_board(false,jsonb_build_object('action','submit','id',item->>'id','revision',(item->>'revision')::int+1,'note','')); raise exception 'Missing note'; exception when invalid_parameter_value then null; end;
+ begin delete from actv_payments.ops_case_events; raise exception 'Deleted audit'; exception when insufficient_privilege then null; end;
+end $$;
 select set_config('request.jwt.claim.sub','a1800000-0000-4000-8000-000000000002',true);
 do $$ begin
+  begin perform public.actv_incident_board(false,'{"action":"list"}'); raise exception 'Ordinary incident access';
+  exception when insufficient_privilege then null; end;
   begin perform public.actv_payment_health(false); raise exception 'Ordinary account managed payment queue';
+  exception when insufficient_privilege then null; end;
+  begin perform public.actv_maintenance_overview(false); raise exception 'Ordinary account read maintenance evidence';
   exception when insufficient_privilege then null; end;
   begin perform public.actv_payment_incident_page(false,0,20); raise exception 'Ordinary account managed paginated payment queue';
   exception when insufficient_privilege then null; end;
@@ -184,6 +238,8 @@ end $$;
 set local role anon;
 do $$ begin
   begin perform public.actv_operational_health(false); raise exception 'Anonymous health access';
+  exception when insufficient_privilege then null; end;
+  begin perform public.actv_maintenance_overview(false); raise exception 'Anonymous maintenance access';
   exception when insufficient_privilege then null; end;
 end $$;
 reset role;

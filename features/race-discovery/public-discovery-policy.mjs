@@ -7,6 +7,7 @@ export function isPublicHost(host, environment) {
   return environment === 'production' && host?.toLowerCase() === 'actv.mx';
 }
 
-export function isIndexablePath(path) {
-  return editorialPaths.includes(path) || path === '/icon-public.png';
+export function isIndexablePath(path, confirmedEdition = false) {
+  return editorialPaths.includes(path) || path === '/icon-public.png' ||
+    (confirmedEdition && /^\/carreras\/edicion\/[a-z0-9-]+$/.test(path));
 }

@@ -64,7 +64,8 @@ type Health = {
     expired: boolean; review: boolean; mp_pending: boolean; mp_unmatched: boolean }[] };
   webhooks: {
     pending: number; overdue: number; failed: number;
-    examples: { event_id: string; order_id?: string | null; type: string; received_at: string; attempts: number; failure_code: string | null }[];
+    examples: { event_id: string; order_id?: string | null; type: string; received_at: string; attempts: number; failure_code: string | null;
+      last_provider_request_id?: string }[];
   };
   refund_recovery: {
     pending: number; failed: number;
@@ -136,6 +137,11 @@ const refundStates: Record<string, string> = {
   paid: 'Pagado', in_transit: 'En tránsito',
 };
 const mercadoPagoLookupMessages: Record<string, string> = {
+  mercadopago_seller_authorization_required: 'Mercado Pago denegó el acceso. Verifica la autorización del vendedor.',
+  mercadopago_rate_limited: 'Mercado Pago limitó las consultas. El sistema reintentará después de la espera.',
+  mercadopago_resource_pending: 'El recurso todavía no está disponible en Mercado Pago.',
+  mercadopago_lookup_rejected: 'Mercado Pago rechazó la consulta. Revisa el intento con soporte.',
+  mercadopago_provider_unavailable: 'Mercado Pago no respondió a la consulta. El sistema volverá a consultar.',
   mercadopago_multiple_payments: 'La búsqueda encontró más de un pago para el mismo intento.',
   mercadopago_search_invalid: 'La búsqueda devolvió información incompleta o contradictoria.',
   mercadopago_attempt_date_invalid: 'No se pudo establecer la fecha del intento original.',
@@ -558,6 +564,9 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
           onClick={() => { if (!isLegacy) void changeView('legacy'); }}>
           <History size={20} aria-hidden="true" /> Histórico
         </button>
+        <Link href="/operaciones/mantenimiento" data-actv-nav-item>
+          <ShieldAlert size={20} aria-hidden="true" /> Mantenimiento
+        </Link>
       </nav>
       </aside>
       <div data-console-content>
@@ -595,6 +604,14 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
         {scopedEventId && <p className={styles.filterHint}>La referencia exacta busca en todas las carreras.</p>}
       </form>}
 
+      {isList && scopedEventId && <div className={styles.raceQueue} role="group" aria-label="Pagos de esta carrera">
+        {([['', 'Todos'], ['review', 'En revisión'], ['pending', 'Pendientes'], ['issued', 'Pagados'], ['voided', 'Reembolsados']] as const).map(([state, label]) =>
+          <button key={state} type="button" aria-pressed={eventResults && appliedEventState === state} disabled={loading}
+            onClick={() => {
+              setEventState(state);
+              filterEventPayments(scopedEventId, state);
+            }}>{label}</button>)}
+      </div>}
       <details className={styles.filterDisclosure} key={view}>
         <summary data-actv-disclosure>
           <Filter size={19} aria-hidden="true" /><span data-console-disclosure-copy><strong>{isList && scopedEventId ? 'Filtros de la carrera' : 'Filtros por periodo'}</strong>{(!isList || !lookup) && <span>{periodSummary}</span>}</span><ChevronDown size={17} data-actv-chevron aria-hidden="true" />
@@ -850,7 +867,8 @@ function HealthPanel({ liveMode, disabled, onInspect }: {
       guidance: 'Si el aviso sigue pendiente, comparte la referencia con soporte.',
       rows: health.webhooks.examples.map((row) => ({
         id: row.event_id, orderId: row.order_id, label: row.failure_code ? 'En reintento' : 'En espera de confirmación',
-        detail: `${row.type} · ${row.attempts} intentos${row.failure_code ? ` · ${row.failure_code}` : ''}`,
+        detail: [row.type, `${row.attempts} intentos`, row.failure_code,
+          row.last_provider_request_id && `Última referencia de Stripe: ${row.last_provider_request_id}`].filter(Boolean).join(' · '),
         date: row.received_at,
       })),
     },

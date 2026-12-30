@@ -1,5 +1,6 @@
 import { body, field, handler, HttpError, liveMode, operator, rpc, uuid } from '../_shared/http.ts';
 import { verifyAdminRefund } from '../_shared/payments/stripe/refund-recovery.ts';
+import { reportStripeFailure } from '../_shared/payments/stripe/provider-failure.ts';
 import { executeParticipantRefund, type ParticipantRefund } from '../_shared/payments/participant-refunds.ts';
 import { getMercadoPagoPayment, listMercadoPagoRefunds, providerId, submitMercadoPagoSandboxRefund, toMinor } from '../_shared/payments/mercado-pago/mercado-pago.ts';
 import { connectedMercadoPago } from '../_shared/payments/mercado-pago/mercado-pago-oauth.ts';
@@ -361,7 +362,15 @@ export const adminPaymentsHandler = handler('actv-admin-payments', async (reques
       p_items: input.itemIds.map((id) => uuid(id)), p_reason: field(input.reason, 500),
       p_refund_application_fee: input.refundCommission, p_participant_scoped: input.participantScoped,
     });
-    return await executeParticipantRefund(stripeClient(), row, mode);
+    try {
+      return await executeParticipantRefund(stripeClient(), row, mode);
+    } catch (error) {
+      if (error instanceof Stripe.errors.StripeError) reportStripeFailure(error, {
+        component: 'actv-admin-payments', category: 'participant_refunds', liveMode: mode,
+        accountId: row.account_id, orderId: row.order_id, refundRequestId: row.id,
+      });
+      throw error;
+    }
   }
   if (input.action === 'list' || input.action === 'outflows') {
     const from = field(input.from, 10);
@@ -399,7 +408,15 @@ export const adminPaymentsHandler = handler('actv-admin-payments', async (reques
     if (payment.provider === 'mercadopago') {
       return await refundMercadoPago(actor, mode, payment, input.reason, input.refundCommission);
     }
-    return await refund(actor, mode, payment, input.reason, input.refundCommission);
+    try {
+      return await refund(actor, mode, payment, input.reason, input.refundCommission);
+    } catch (error) {
+      if (error instanceof Stripe.errors.StripeError) reportStripeFailure(error, {
+        component: 'actv-admin-payments', category: 'refunds', liveMode: mode,
+        accountId: payment.account_id, orderId: payment.id,
+      });
+      throw error;
+    }
   }
   let provider: Awaited<ReturnType<typeof providerDetails>> = null;
   let providerUnavailable = false;
@@ -410,7 +427,12 @@ export const adminPaymentsHandler = handler('actv-admin-payments', async (reques
     provider = await providerDetails(payment, mode);
   } catch (failure) {
     providerUnavailable = true;
-    console.error(JSON.stringify({ component: 'actv-admin-payments-detail', code: failure instanceof HttpError ? failure.code : 'provider_unavailable' }));
+    if (failure instanceof Stripe.errors.StripeError) {
+      reportStripeFailure(failure, { component: 'actv-admin-payments', category: 'orders',
+        accountId: payment.account_id, liveMode: mode, orderId: payment.id });
+    } else {
+      console.error(JSON.stringify({ component: 'actv-admin-payments-detail', code: failure instanceof HttpError ? failure.code : 'provider_unavailable' }));
+    }
   }
   return {
     channel: payment.channel,
@@ -430,4 +452,5 @@ function validDate(value: string) {
   return !Number.isNaN(parsed.valueOf()) && parsed.toISOString().startsWith(value + 'T');
 }
 
-export default { fetch: adminPaymentsHandler };
+const server = { fetch: adminPaymentsHandler };
+export default server;

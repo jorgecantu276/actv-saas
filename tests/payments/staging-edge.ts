@@ -30,6 +30,11 @@ let mpCaptured = false;
 let claimBarrier: (() => Promise<void>) | undefined;
 let mpRefunded = false;
 let stripeIntentPosts = 0;
+const payoutId = 'po_detail201';
+let interruptPayout = true;
+const payoutLines = Array.from({ length: 201 }, (_, i) => ({
+  id: 'txn_detail_' + i, source: null, amount: 100, fee: 3, net: 97, currency: 'mxn',
+}));
 
 const rpcArguments: Record<string, string[]> = {
   actv_guest_order_participants: ['p_order_id','p_status_token'],
@@ -55,6 +60,9 @@ const rpcArguments: Record<string, string[]> = {
   actv_record_mp_dispatch_result: ['p_request','p_attempt','p_refund','p_status'],
   actv_bind_mp_reviewed_refund: ['p_operator','p_order','p_request','p_attempt','p_payment','p_refund','p_amount','p_items','p_created','p_case','p_status'],
   actv_claim_mp_known_refund: [],
+  actv_defer_mp_direct_lookup: ['p_attempt_id','p_checked_at','p_notice_version','p_failure','p_wait'],
+  actv_defer_mp_chargeback: ['p_case','p_version','p_lease','p_error','p_wait'],
+  actv_defer_mp_refund_lookup: ['p_request','p_refund','p_lease','p_wait'],
   actv_note_mp_chargeback: ['p_case','p_version','p_lease','p_error'],
   actv_apply_mp_chargeback: ['p_case','p_version','p_lease','p_collector','p_payments','p_coverage'],
   actv_claim_mp_direct: ['p_order_id','p_live_mode'],
@@ -70,6 +78,7 @@ const rpcArguments: Record<string, string[]> = {
   actv_attach_stripe_elements: ['p_order_id','p_account_id','p_live_mode','p_payment_id'],
   actv_claim_stripe_elements_check: ['p_order_id'],
   actv_order_status: ['p_order_id','p_status_token','p_operator'],
+  actv_record_payout_import: ['p_account_id','p_live_mode','p_payout_id','p_amount','p_currency','p_state','p_lines','p_automatic','p_final_count','p_final_net'],
   actv_attach_provider: ['p_order_id','p_account_id','p_live_mode','p_session_id','p_payment_id'],
   actv_record_stripe_event: ['p_account_id','p_live_mode','p_event_id','p_type','p_object_id','p_order_id'],
   actv_read_order: ['p_order_id'],
@@ -154,6 +163,21 @@ globalThis.fetch = async (input, init) => {
   }
   assert.equal(url.hostname,'api.stripe.com');
   assert.equal(request.headers.get('stripe-account'),account);
+  if (url.pathname === '/v1/payouts/' + payoutId) {
+    return Response.json({ id: payoutId, amount: 201 * 97, currency: 'mxn', status: 'paid',
+      automatic: true, reconciliation_status: 'completed', livemode: false });
+  }
+  if (url.pathname === '/v1/balance_transactions') {
+    assert.equal(url.searchParams.get('payout'), payoutId);
+    const cursor = url.searchParams.get('starting_after');
+    const offset = cursor ? payoutLines.findIndex(line => line.id === cursor) + 1 : 0;
+    if (cursor) assert(offset > 0);
+    if (interruptPayout && offset === 100) {
+      return Response.json({ error: { type: 'invalid_request_error', message: 'Synthetic interrupted page' } }, { status: 400 });
+    }
+    const data = payoutLines.slice(offset, offset + 100);
+    return Response.json({ object: 'list', url: '/v1/balance_transactions', data, has_more: offset + data.length < payoutLines.length });
+  }
   if (url.pathname === '/v1/payment_intents' && request.method === 'POST') {
     stripeIntentPosts++;
     const form = new URLSearchParams(await request.text());
@@ -232,6 +256,40 @@ async function delivery(orderId: string) {
   const event = { id:`evt_${orderId.replaceAll('-','')}`, account, type:'checkout.session.completed',
     livemode:false, data:{ object:{ id,metadata } } };
   return sendEvent(event);
+}
+
+async function verifyPayoutImport() {
+  const event = { id: 'evt_detail201', account, type: 'payout.reconciliation_completed',
+    livemode: false, data: { object: { id: payoutId } } };
+  const client = await db.connect();
+  const report = async () => {
+    const { rows } = await client.query(`select s->>'state' as state,s->>'detail_state' as detail,
+      (s->>'detail_line_count')::int as lines,(s->>'lines_total')::int as net,(s->>'variance')::int as variance
+      from jsonb_array_elements(public.actv_reconciliation(current_date-1,current_date+1)->'settlements') s
+      where s->>'payout_id'=$1`, [payoutId]);
+    assert.equal(rows.length, 1);
+    return rows[0];
+  };
+  try {
+    await client.query("select set_config('request.jwt.claim.sub',(select id::text from perfiles where email='cashier@example.invalid'),false)");
+    await assert.rejects(sendEvent(event), /webhook_processing_pending/);
+    assert.deepEqual(await report(), { state: 'paid', detail: 'incomplete', lines: 100, net: null, variance: null });
+    interruptPayout = false;
+    await db.query('update actv_payments.provider_events set retry_after=now() where account_id=$1 and not live_mode and event_id=$2', [account,event.id]);
+    await sendEvent(event);
+    assert.deepEqual(await report(), { state: 'paid', detail: 'complete', lines: 201, net: 201 * 97, variance: 0 });
+    assert.equal((await sendEvent(event)).duplicate, true);
+    assert.equal((await report()).lines, 201);
+    // A retained sender correcting a previously verified line must invalidate the old proof.
+    const corrected = { ...payoutLines[0], fee: 5, net: 95 };
+    await client.query("select public.actv_record_settlement($1,false,$2,$3,'mxn','paid',$4::jsonb)",
+      [account,payoutId,201 * 97,JSON.stringify([corrected])]);
+    assert.deepEqual(await report(), { state: 'paid', detail: 'incomplete', lines: 201, net: null, variance: null });
+    console.log('Stripe payout import: interruption at 100, complete replay at 201, duplicate safe, stale detail invalidated.');
+  } finally {
+    await client.query('reset request.jwt.claim.sub');
+    client.release();
+  }
 }
 
 async function verifyIntegratedPayment() {
@@ -478,6 +536,7 @@ try {
   } finally {
     Deno.env.delete('ACTV_STRIPE_PUBLISHABLE_KEY');
   }
+  await verifyPayoutImport();
   await verifyMercadoPagoPayment();
   await db.query(`insert into eventos(id,nombre_carrera,fecha,organizador,distancia,nombre_precio_1,precio_1,
     folio_inicial,cupo_maximo) values($1,'Carrera de prueba Edge',current_date+7,'ACTV','5k','Individual',350,1,1500)`,[eventId]);

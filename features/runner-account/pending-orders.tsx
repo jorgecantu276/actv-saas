@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from '@/shared/ui/RouteLink';
 import { paymentRouteId } from '@/features/payments/actv-payment-paths';
 import { supabase } from '@/shared/supabase/client';
+import { PurchaseActions } from './pass-recovery';
 import { GuestRecoveryRequest } from '../registration/guest-recovery-request';
 import { clearPendingClaim, readPendingClaim } from '../registration/pending-order-claim';
 import styles from './runner-space.module.css';
@@ -101,9 +102,9 @@ export function PendingOrders({ liveMode, refresh, onLinked }: {
 
   return <section id="pedidos" className={styles.historyPanel} aria-labelledby="pending-orders-title" data-editorial-reveal>
     <div className={styles.sectionHeader}>
-      <h2 id="pending-orders-title">Mis pedidos en línea</h2>
+      <h2 id="pending-orders-title">Mis pedidos</h2>
     </div>
-    <p className={styles.sectionIntro}>Consulta el estado de pago y los comprobantes de los pedidos que vinculaste a esta cuenta, incluidos los de acompañantes.</p>
+    <PurchaseActions showOrders={false} />
     <details className={styles.inboxDetails} open={privateLink !== '' || undefined}>
       <summary>Vincular un pedido</summary>
       <form onSubmit={event => { event.preventDefault(); void linkOrder(); }}>
@@ -127,7 +128,7 @@ export function PendingOrders({ liveMode, refresh, onLinked }: {
             <h3>{order.event_name}</h3>
             <p>{{ review: 'Pedido en revisión', pending: 'Confirmación pendiente', issued: 'Pedido confirmado', voided: 'Pedido anulado' }[order.status]} · <time dateTime={order.created_at}>{orderDate.format(new Date(order.created_at))}</time></p>
           </div>
-          <Link data-actv-nav-item="tabs" href={order.status_path} prefetch={false} className={styles.secondary}>Consultar pedido</Link>
+          <Link data-actv-nav-item="tabs" href={order.status_path} prefetch={false} className={styles.secondary}>{order.status === 'issued' ? 'Ver comprobante' : order.status === 'pending' ? 'Consultar pago' : 'Ver detalle'}</Link>
         </div>
       </li>)}
     </ul> : !error && <p role="status" className={styles.loading}>{

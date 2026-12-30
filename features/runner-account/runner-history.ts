@@ -9,6 +9,15 @@ export type Registration = {
   attended: boolean;
   personal: boolean;
   achievement_slug: string | null;
+  pass?: {
+    qr: string;
+    package?: string;
+    shirt_size?: string;
+    kit_delivered?: boolean;
+    venue?: string;
+    start_time?: string;
+    pickup_details?: string;
+  };
 };
 
 export const attendanceMilestones = [
@@ -22,9 +31,10 @@ export function runnerHistory(registrations: Registration[], today: string) {
   const confirmed = registrations.filter((race) => race.personal && race.attended)
     .sort((a, b) => b.event_date.localeCompare(a.event_date));
   const attended = [...new Map(confirmed.map((race) => [race.event_id, race])).values()];
-  const upcoming = registrations.filter((race) => race.event_date >= today && race.entry_allowed !== false && race.event_status !== 'cancelled' && !(race.personal && race.attended))
+  const changed = (race: Registration) => race.entry_allowed === false || race.event_status === 'cancelled' || race.event_status === 'postponed';
+  const upcoming = registrations.filter((race) => race.event_date >= today && !changed(race) && !(race.personal && race.attended))
     .sort((a, b) => a.event_date.localeCompare(b.event_date) || Number(b.personal) - Number(a.personal));
-  const otherPast = registrations.filter((race) => (race.event_date < today || race.entry_allowed === false || race.event_status === 'cancelled') && !(race.personal && race.attended))
+  const otherPast = registrations.filter((race) => (race.event_date < today || changed(race)) && !(race.personal && race.attended))
     .sort((a, b) => b.event_date.localeCompare(a.event_date) || Number(b.personal) - Number(a.personal));
   return {
     attended,

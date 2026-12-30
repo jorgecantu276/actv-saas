@@ -339,7 +339,7 @@ test('bounded smoke records actual running identity; never calls mutation routes
   });
   assert.equal(receipt.status, 'observed');
   assert.equal(receipt.health.transactionalHealth, 'not_measured');
-  assert.deepEqual(visited.map(url => new URL(url).pathname), ['/api/version', '/inicio', '/carreras', '/eventos', '/clubs', '/nosotros', '/privacidad',
+  assert.deepEqual(visited.map(url => new URL(url).pathname), ['/api/version', '/inicio', '/carreras', '/carreras/edicion/cartel-2027-01-03-primer-reto', '/eventos', '/clubs', '/nosotros', '/privacidad', '/operaciones/mantenimiento',
     '/mi-actv', '/recuperar', '/registro/estado', '/organizadores', '/pdv', '/pdv/carreras', '/pdv/folios', '/pdv/caja', '/pdv/kits', '/pdv/finanzas', '/pdv/reportes', '/pdv/atletas', '/pdv/calendario', '/pdv/cotizaciones', '/pdv/ajustes']);
   await assert.rejects(() => observeDeployment(manifest, backend, async () => Response.json({ ...identityFor(manifest), sourceSha: 'd'.repeat(40) })), /identity/);
   await assert.rejects(() => observeDeployment(manifest, { ...backend, supabaseProjectRef: production.supabaseProjectRef }), /backend/);

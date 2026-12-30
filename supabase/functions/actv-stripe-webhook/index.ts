@@ -8,6 +8,7 @@ import {
   type StoredEvent,
 } from '../_shared/payments/stripe/stripe-events.ts';
 import { providerOrderId, Stripe, stripeClient, stripeErrorCode } from '../_shared/payments/stripe/stripe.ts';
+import { reportStripeFailure } from '../_shared/payments/stripe/provider-failure.ts';
 
 type BackgroundGlobal = typeof globalThis & { EdgeRuntime?: { waitUntil: (work: Promise<void>) => void } };
 
@@ -19,13 +20,14 @@ async function processReceivedEvent(stripe: Stripe, notice: StoredEvent) {
   };
   const claimed = await rpc<EventRetry | null>('actv_claim_received_stripe_event', identity);
   if (!claimed) return;
-  let failure: string | null = null;
+  let failure: ReturnType<typeof reportStripeFailure> | undefined;
   try {
     await applyEvent(stripe, claimed);
   } catch (error) {
-    failure = stripeErrorCode(error);
+    failure = reportStripeFailure(error, { component: 'actv-stripe-webhook', category: 'events',
+      accountId: claimed.account_id, liveMode: claimed.live_mode, eventId: claimed.event_id, orderId: claimed.order_id });
   }
-  const acknowledged = await acknowledgeEvent(claimed, failure);
+  const acknowledged = await acknowledgeEvent(claimed, failure?.code ?? null, failure?.providerRequestId);
   if (acknowledged && failure) throw new HttpError(503, 'webhook_processing_pending');
 }
 
@@ -94,4 +96,5 @@ export const webhookHandler = handler('actv-stripe-webhook', async (request) => 
   return { received: true };
 });
 
-export default { fetch: webhookHandler };
+const server = { fetch: webhookHandler };
+export default server;

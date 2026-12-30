@@ -77,7 +77,7 @@ for (const fee of [0, 1500]) Deno.test(`integrated Mercado Pago reconciles a los
         if (url.pathname === '/v1/payments/search') {
           assert.equal(url.searchParams.get('external_reference'), attemptId);
           assert.equal(url.searchParams.get('begin_date'), new Date(Date.parse(attempt.created_at) - 86_400_000).toISOString());
-          if (throttleLookup) return new Response(null, { status: 429 });
+          if (throttleLookup) return new Response(null, { status: 429, headers: { 'Retry-After': '120', 'x-request-id': 'mp_fixture_1' } });
           return Response.json(searchBody);
         }
         assert.equal(url.pathname, '/v1/payments/52222222');
@@ -102,11 +102,13 @@ for (const fee of [0, 1500]) Deno.test(`integrated Mercado Pago reconciles a los
           submissions.push(await request.json());
           return Response.json(true);
         }
+        case 'actv_defer_mp_direct_lookup':
         case 'actv_note_mp_direct_lookup': {
           const args = await request.json();
           assert.equal(args.p_attempt_id, attempt.id);
           assert.equal(args.p_checked_at, attempt.checked_at);
           assert.equal(args.p_notice_version, attempt.notice_version);
+          if (args.p_failure === 'mercadopago_rate_limited') assert.equal(args.p_wait, 120);
           lookupFailures.push(args.p_failure);
           return Response.json(null);
         }
@@ -142,7 +144,7 @@ for (const fee of [0, 1500]) Deno.test(`integrated Mercado Pago reconciles a los
     assert.deepEqual(throttled.folios, []);
     assert.equal(throttled.mercadoPago.retryAllowed, false);
     assert.equal(throttled.mercadoPago.challenge, undefined);
-    assert.equal(lookupFailures.at(-1), 'mercadopago_provider_unavailable');
+    assert.equal(lookupFailures.at(-1), 'mercadopago_rate_limited');
     throttleLookup = false;
     if (fee === 0) {
       for (const [payload, error] of [
@@ -283,7 +285,10 @@ Deno.test('reconciliation fails closed when the webhook configuration is absent'
     await assert.rejects(reconcileMercadoPagoDirect(), /mercadopago_webhook_configuration/);
   } finally {
     globalThis.fetch = fetcher;
-    for (const [name, value] of saved) value === undefined ? Deno.env.delete(name) : Deno.env.set(name, value);
+    for (const [name, value] of saved) {
+      if (value === undefined) Deno.env.delete(name);
+      else Deno.env.set(name, value);
+    }
   }
 });
 

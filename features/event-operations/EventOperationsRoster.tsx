@@ -14,6 +14,34 @@ import { kitEvidenceStatus } from '@/features/kit-handover/kit-evidence';
 import type { Registration } from '@/features/event-operations/staff-types';
 import styles from './EventOperations.module.css';
 
+type CounterReview = { registration_id: string; folio: string; email: string };
+
+function CounterReviews({ eventId, onReview }: { eventId: string; onReview: (review: CounterReview) => void }) {
+  const [reviews, setReviews] = useState<CounterReview[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [version, setVersion] = useState(0);
+
+  useEffect(() => {
+    const request = new AbortController();
+    void supabase.rpc('actv_counter_reviews', { p_event_id: eventId }).abortSignal(request.signal).then(({ data, error }) => {
+      if (request.signal.aborted) return;
+      setFailed(Boolean(error) || !Array.isArray(data));
+      setReviews(Array.isArray(data) ? data as CounterReview[] : null);
+    });
+    return () => request.abort();
+  }, [eventId, version]);
+
+  if (failed) return <button type="button" data-actv-command="text" onClick={() => setVersion(v => v + 1)}>Reintentar consulta de solicitudes de caja</button>;
+  if (!reviews?.length) return null;
+  return <details data-actv-task>
+    <summary data-actv-disclosure>Solicitudes de caja · {reviews.length}</summary>
+    {reviews.map(review => <button type="button" key={review.registration_id + ':' + review.email}
+      data-actv-command="secondary" className={styles.rosterAction} onClick={() => onReview(review)}>
+      Revisar folio {review.folio} · {review.email}
+    </button>)}
+  </details>;
+}
+
 type Roster = {
   rows: (Registration & { attended: boolean; provenance?: string; can_mark_attendance?: boolean })[];
   total: number;
@@ -33,15 +61,16 @@ const recordSections = [
 ] as const;
 type RecordSection = (typeof recordSections)[number][0];
 
-export default function EventOperationsRoster({ eventId, eventDate, initialFolio, onReviewKit, manager }: {
+export default function EventOperationsRoster({ eventId, eventDate, initialFolio, initialFilter, onReviewKit, manager }: {
   eventId: string;
   eventDate?: string;
   initialFolio?: string;
+  initialFilter?: 'all' | 'present' | 'unrecorded' | 'delivered';
   onReviewKit?: (folio: string, delivered: boolean) => void;
   manager: boolean;
 }) {
   const [query, setQuery] = useState(initialFolio ?? '');
-  const [filter, setFilter] = useState('all');
+  const [filter, setFilter] = useState<string>(initialFilter ?? 'all');
   const [offset, setOffset] = useState(0);
   const [revision, setRevision] = useState(0);
   const [data, setData] = useState<Roster | null>(null);
@@ -50,7 +79,8 @@ export default function EventOperationsRoster({ eventId, eventDate, initialFolio
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [registration, setRegistration] = useState<Roster['rows'][number] | null>(null);
+  const [registration, setRegistration] = useState<Pick<Registration, 'id' | 'folio_asignado'> & Partial<Pick<Registration, 'atletas'>> | null>(null);
+  const [review, setReview] = useState<CounterReview | null>(null);
   const [recordSection, setRecordSection] = useState<RecordSection>('data');
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -95,6 +125,7 @@ export default function EventOperationsRoster({ eventId, eventDate, initialFolio
 
   function updateQuery(value: string) {
     setLoading(true);
+    if (value.trim().startsWith('ACTV1|')) setFilter('all');
     setQuery(value);
     setSelectedId(null);
     setOffset(0);
@@ -113,7 +144,7 @@ export default function EventOperationsRoster({ eventId, eventDate, initialFolio
 
   const selected = data?.rows.find(row => row.id === selectedId);
   const canCheckIn = selected && data?.can_record && (data.can_sell ? selected.entry_allowed : selected.can_mark_attendance) && !selected.attended;
-  const nameOf = (row: Roster['rows'][number]) => [row.atletas?.nombre, row.atletas?.apellido].filter(Boolean).join(' ') || 'Nombre no registrado';
+  const nameOf = (row: Partial<Pick<Registration, 'atletas'>>) => [row.atletas?.nombre, row.atletas?.apellido].filter(Boolean).join(' ') || 'Nombre no registrado';
   function selectRow(row: Roster['rows'][number]) {
     setSelectedId(row.id);
     requestAnimationFrame(() => selectedHeading.current?.focus({
@@ -127,6 +158,7 @@ export default function EventOperationsRoster({ eventId, eventDate, initialFolio
   }
 
   function openRecord(row: Roster['rows'][number]) {
+    setReview(null);
     setRecordSection('data');
     setRegistration(row);
   }
@@ -181,9 +213,14 @@ export default function EventOperationsRoster({ eventId, eventDate, initialFolio
           <RefreshCw size={16} aria-hidden="true" /> {error && !data ? 'Reintentar' : 'Actualizar'}
         </button>
       </div>
+      {data?.can_sell && <CounterReviews key={eventId + ':' + revision} eventId={eventId} onReview={request => {
+        setReview(request);
+        setRecordSection('link');
+        setRegistration({ id: request.registration_id, folio_asignado: request.folio });
+      }} />}
       <div className={styles.rosterSearch} data-query={Boolean(query)}>
         <Search className={styles.searchIcon} size={22} aria-hidden="true" />
-        <input ref={search} id="actv-roster-search" className="actv-control" type="search" value={query} maxLength={120} placeholder={data?.can_sell ? "Escanea QR o busca por folio, nombre o teléfono" : "Escanea QR o busca por folio o nombre"}
+        <input ref={search} id="actv-roster-search" className="actv-control" type="search" value={query} maxLength={120} placeholder={data?.can_sell ? "QR, folio, nombre o teléfono" : "QR, folio o nombre"}
           onChange={event => updateQuery(event.target.value)} />
         {query && <button data-actv-command="icon" type="button" className={styles.clearRosterSearch} aria-label="Limpiar búsqueda"
           onClick={() => { updateQuery(''); search.current?.focus(); }}><X size={19} aria-hidden="true" /></button>}
@@ -193,13 +230,11 @@ export default function EventOperationsRoster({ eventId, eventDate, initialFolio
       {data && !data.can_record && <p className={styles.rosterSchedule}><Clock3 size={16} aria-hidden="true" />
         {futureEvent && eventDate ? `Asistencia a partir del ${raceDate(eventDate)}` : 'Asistencia no disponible'}</p>}
       <div className={styles.rosterResults}>
-        <label className={styles.deskFilter}>
-          <span>Estado</span>
-          <select className="actv-control" aria-label="Filtrar inscripciones" value={filter}
-            onChange={event => changeFilter(event.target.value)}>
-            {rosterFilters.filter(([value]) => data?.can_sell || (value !== 'pending' && value !== 'delivered')).map(([value, label]) => <option value={value} key={value}>{value === 'all' ? 'Todos los estados' : label}</option>)}
-          </select>
-        </label>
+        <div className={styles.queue} role="group" aria-label="Filtrar inscripciones">
+          {rosterFilters.filter(([key]) => data?.can_sell || !['pending','delivered'].includes(key)).map(([value,label]) =>
+            <button type="button" key={value} disabled={busy} aria-pressed={filter === value}
+              onClick={() => { if (filter !== value) changeFilter(value); }}>{label}</button>)}
+        </div>
         <p className={styles.rosterCount} role="status">{loading ? 'Consultando…' : countText}</p>
       </div>
       {data && <>
@@ -261,13 +296,13 @@ export default function EventOperationsRoster({ eventId, eventDate, initialFolio
               <PackageCheck size={17} aria-hidden="true" /> {selected.kit_entregado ? "Ver entrega de kit" : "Ir a entrega de kit"}
             </button>}
           </div>
-        </div> : <div className={styles.deskEmpty}><h2>Inscripción</h2><p>{data?.can_sell ? 'Selecciona un resultado para ver el acceso, la asistencia y el kit.' : 'Selecciona un resultado para ver los datos del participante y registrar su asistencia.'}</p></div>}
+        </div> : <div className={styles.deskEmpty}><h2>Inscripción</h2><p>{data?.can_sell ? 'Elige un participante para continuar.' : 'Elige un participante para registrar asistencia.'}</p></div>}
       </section>
       {registration && data?.can_sell && <dialog data-console-dialog="record" data-console-record ref={dialog} className={styles.recordDialog} aria-labelledby="registration-detail-title" onClose={() => setRegistration(null)}>
         <header className={styles.recordChrome}>
           <div className={styles.recordHeader}>
-            <div><h2 id="registration-detail-title">Folio {registration.folio_asignado}</h2><p>{nameOf(registration)}</p></div>
-            <button data-actv-command="secondary" aria-label="Cerrar detalle" type="button" onClick={() => dialog.current?.close()}><X size={18} aria-hidden="true" /> Cerrar detalle</button>
+            <div><h2 id="registration-detail-title">Folio {registration.folio_asignado}</h2><p>{review ? 'Verifica la identidad antes de invitar.' : nameOf(registration)}</p></div>
+            <button data-actv-command="secondary" aria-label="Volver al folio" type="button" onClick={() => dialog.current?.close()}><ArrowLeft size={18} aria-hidden="true" /> Volver al folio</button>
           </div>
           <nav className={styles.recordNav} aria-label="Secciones del folio">
             {recordSections.filter(([key])=>key!=='refund' || manager).map(([key, label, Icon]) => (
@@ -287,7 +322,7 @@ export default function EventOperationsRoster({ eventId, eventDate, initialFolio
         </div>
         {data?.can_sell && <>
           <div id="record-link" className={styles.recordPane} data-actv-pane hidden={recordSection !== 'link'}>
-            <ParticipantLinking registrationId={registration.id}/>
+            <ParticipantLinking registrationId={registration.id} reviewEmail={review?.email} onInvited={reload}/>
           </div>
           {manager&&<div id="record-refund" className={styles.recordPane} data-actv-pane hidden={recordSection !== 'refund'}>
             <ParticipantRefunds registrationId={registration.id} onChanged={reload}/>

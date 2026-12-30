@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_on": "2026-12-25",
+  "updated_on": "2026-12-30",
   "purpose": "Single current record for discovery decisions, known defects and required acceptance. Dated research is supporting evidence, not a competing task list.",
   "readiness": "NOT_QUALIFIED",
   "capability_inventory_complete": false,
@@ -76,6 +76,18 @@
     }
   ],
   "evidence_catalog": [
+    {
+      "id": "PDV-20261230-COUNTER",
+      "scope": "local_synthetic",
+      "reference": "Local working tree on 4da8a06, brand reference /inicio 1ad16cb. npm run verify, .verification/full-staging.json, caja-{390,1440}-{importe,billete,pagado}.png.",
+      "supports": "Local demo staff, organizer and runner at 390x844 and 1440x900. One-event cashier without kit grant: synthetic 500 MXN sales, initial 1000 MXN corrected to 600 MXN before collection, 100 MXN change retained after one capture and one folio each. Staff and runner counter review in disposable local Supabase; no automatic assignment. No hosted migrations, physical hardware, real payments or deployment."
+    },
+    {
+      "id": "PDV-20261230",
+      "scope": "local_synthetic",
+      "reference": "Local dirty HEAD 4da8a06, staging reference /inicio 1ad16cb. npm run verify, .verification/full-staging.json, cashier-change-390.png and cashier-change-1440.png.",
+      "supports": "Demo staff, organizer and runner at 390x844 and 1440x900. Cash-only synthetic sales with sales enabled, single assigned race, no kit permission. Two 500 MXN sales with 1000 MXN tendered, 500 MXN change, one capture and matching receipt per registration. No production, hardware or hosted payment qualification."
+    },
     {
       "id": "E1",
       "scope": "historical_local_sandbox",

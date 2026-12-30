@@ -5,7 +5,7 @@ import type { Session } from '@supabase/supabase-js';
 import Link from '@/shared/ui/RouteLink';
 import {
   ArrowRight, ArrowUpRight, Check, CheckCircle2, Clipboard,
-  Flag, LogOut, RefreshCw, Share2, Home, UsersRound, Ticket, UserRound,
+  Flag, LogOut, RefreshCw, Share2,
 } from 'lucide-react';
 import { PublicSite } from '@/shared/ui/public-site';
 import { AccountEntry } from '@/shared/auth/account-entry';
@@ -20,10 +20,12 @@ import { PendingOrders } from './pending-orders';
 import { RunnerIdentity } from './runner-identity';
 import { RunnerCommunity, type NetworkCounts, type CommunityView } from './runner-network';
 import Image from 'next/image';
+import QRCode from 'react-qr-code';
+import { PassRecovery, PurchaseActions } from './pass-recovery';
 import { runnerCovers, type CoverTheme } from './profile-cover';
 import { DownloadAchievement } from './share-achievement';
 import { RunnerPersonalBests } from './runner-personal-bests';
-import { runnerNavigationEvent, runnerSectionFromHash, runnerSections, type RunnerSection } from './runner-sections';
+import { mainRunnerSections, secondaryRunnerSections, runnerNavigationEvent, runnerSectionFromHash, runnerSections, type RunnerSection } from './runner-sections';
 
 type RunnerDashboard = { registrations: Registration[] };
 type PublishedRace = { eventId: string; slug: string };
@@ -38,8 +40,8 @@ function achievementPath(slug: string) {
   return /^[a-f0-9]{32}$/.test(slug) ? '/logros/' + encodeURIComponent(slug) : null;
 }
 
-export default function RunnerSpace({ liveMode, recoverOrders, supportRecovery = false }: {
-  liveMode: boolean; recoverOrders: boolean; supportRecovery?: boolean;
+export default function RunnerSpace({ liveMode, recoverOrders, supportRecovery = false, recoverInvitations = false }: {
+  liveMode: boolean; recoverOrders: boolean; supportRecovery?: boolean; recoverInvitations?: boolean;
 }) {
   const [session, setSession] = useState<Session | null>();
   const [linkFailed, setLinkFailed] = useState(false);
@@ -73,7 +75,7 @@ export default function RunnerSpace({ liveMode, recoverOrders, supportRecovery =
     }
   }
 
-  if (session === null) return <AccountEntry audience="runner" returnPath={supportRecovery ? '/mi-actv?pedidos=1&asistencia=1' : recoverOrders ? '/mi-actv?pedidos=1' : '/mi-actv'} linkFailed={linkFailed} />;
+  if (session === null) return <AccountEntry audience="runner" returnPath={supportRecovery ? '/mi-actv?pedidos=1&asistencia=1' : recoverOrders ? '/mi-actv?pedidos=1' : recoverInvitations ? '/mi-actv?invitaciones=1' : '/mi-actv'} linkFailed={linkFailed} />;
 
   return <PublicSite editorial compact runner task active={recoverOrders ? '/mi-actv?pedidos=1' : '/mi-actv'}
     actions={session ? <button data-actv-command="text" type="button" className={styles.signOut} disabled={signingOut} onClick={() => void signOut()}>
@@ -85,7 +87,7 @@ export default function RunnerSpace({ liveMode, recoverOrders, supportRecovery =
         ? <div className={styles.history} aria-busy="true"><header className={styles.runnerBanner}><div className={styles.runnerBannerCopy}><h1 className={styles.runnerTitle}>Mi ACTV</h1></div></header>
     <div className={styles.runnerRecords} id="actividad"><p role="status" className={styles.loading}>Cargando Mi ACTV…</p></div></div>
         : <RunnerHistory key={session.user.id + ':' + (session.user.email ?? '')} userId={session.user.id} email={session.user.email} liveMode={liveMode}
-            recoverOrders={recoverOrders} />}
+            recoverOrders={recoverOrders} recoverInvitations={recoverInvitations} />}
     </div>
   </PublicSite>;
 }
@@ -108,13 +110,22 @@ function navigateRunnerHash(hash: string) {
   }
 }
 
-function RunnerTabPanel({ section, current, children }: { section: RunnerSection; current: RunnerSection; children: ReactNode }) {
-  return <div role="tabpanel" id={'runner-panel-' + section} aria-labelledby={'runner-tab-' + section}
-    hidden={current !== section} tabIndex={0} className={styles.tabPanel}>{children}</div>;
+function focusRunnerTab(id: RunnerSection) {
+  const tab = document.getElementById('runner-tab-' + id);
+  const menu = tab?.closest('details');
+  if (menu) menu.open = true;
+  tab?.focus();
 }
 
-function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
-  userId: string; email?: string; liveMode: boolean; recoverOrders: boolean;
+function RunnerTabPanel({ section, current, children }: { section: RunnerSection; current: RunnerSection; children: ReactNode }) {
+  const [visited, setVisited] = useState(section === current);
+  if (!visited && section === current) setVisited(true);
+  return <div role="tabpanel" id={'runner-panel-' + section} aria-labelledby={'runner-tab-' + section}
+    hidden={current !== section} tabIndex={0} className={styles.tabPanel}>{(visited || section === current) && children}</div>;
+}
+
+function RunnerHistory({ userId, email, liveMode, recoverOrders, recoverInvitations }: {
+  userId: string; email?: string; liveMode: boolean; recoverOrders: boolean; recoverInvitations: boolean;
 }) {
   const [dashboard, setDashboard] = useState<RunnerDashboard>();
   const [publishedRaces, setPublishedRaces] = useState<PublishedRace[]>([]);
@@ -126,7 +137,6 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
   const [communityView, setCommunityView] = useState<CommunityView>('feed');
   const [networkCounts, setNetworkCounts] = useState<NetworkCounts>({followers: 0, following: 0});
   const [historyFilter, setHistoryFilter] = useState('');
-  const tabList = useRef<HTMLElement>(null);
 
   const today = localDay.format(new Date());
 
@@ -174,8 +184,13 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
     setRefresh((value) => value + 1);
   };
   const section = useSyncExternalStore(subscribeToSection, () => window.location.hash, () => '');
-  const currentSection = runnerSectionFromHash(section, recoverOrders);
+  const currentSection = runnerSectionFromHash(section, recoverOrders, recoverInvitations);
+  const secondaryMenu = useRef<HTMLDetailsElement>(null);
+  const secondarySection = secondaryRunnerSections.find(item => item.id === currentSection);
   const dashboardLoaded = dashboard !== undefined;
+  useEffect(() => {
+    if (secondaryMenu.current) secondaryMenu.current.open = Boolean(secondarySection);
+  }, [currentSection, secondarySection]);
   useEffect(() => {
     // Only genuine in-panel links target a particular item. Tab URLs select
     // a panel without scrolling past the shared profile header.
@@ -190,15 +205,6 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
       document.getElementById(section.slice(1))?.scrollIntoView({ block: 'start' });
     }
   }, [section, dashboardLoaded]);
-  useEffect(() => {
-    const nav = tabList.current;
-    const active = document.getElementById('runner-tab-' + currentSection);
-    if (!nav || !active) return;
-    const viewport = nav.getBoundingClientRect();
-    const tab = active.getBoundingClientRect();
-    if (tab.left < viewport.left) nav.scrollLeft += tab.left - viewport.left;
-    if (tab.right > viewport.right) nav.scrollLeft += tab.right - viewport.right;
-  }, [currentSection]);
 
   useEffect(() => {
     // The persistent public footer can link to a section on this same route.
@@ -215,7 +221,7 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
       if (!destination) return;
       event.preventDefault();
       navigateRunnerHash(url.hash);
-      document.getElementById('runner-tab-' + destination.id)?.focus();
+      focusRunnerTab(destination.id);
     };
     document.addEventListener('click', followSamePageTab, true);
     return () => document.removeEventListener('click', followSamePageTab, true);
@@ -230,22 +236,30 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
     if (!isTab && !hash.startsWith('#logro-') && hash !== '#recuperar-pedido') return;
     event.preventDefault();
     navigateRunnerHash(hash);
-    if (isTab && !tabList.current?.contains(anchor)) {
-      const nextTab = document.getElementById('runner-tab-' + runnerSectionFromHash(hash, recoverOrders));
-      nextTab?.focus();
+    if (isTab && !anchor.closest('[role="tablist"]')) {
+      focusRunnerTab(runnerSectionFromHash(hash, recoverOrders));
     }
   }
 
-  function tabKey(event: KeyboardEvent<HTMLAnchorElement>, index: number) {
-    const count = runnerSections.length;
+  function tabKey(event: KeyboardEvent<HTMLAnchorElement>, index: number, group: readonly (typeof runnerSections)[number][]) {
+    const count = group.length;
     const next = event.key === 'ArrowRight' ? (index + 1) % count
       : event.key === 'ArrowLeft' ? (index + count - 1) % count
         : event.key === 'Home' ? 0 : event.key === 'End' ? count - 1 : event.key === ' ' ? index : null;
     if (next === null) return;
     event.preventDefault();
-    const id = runnerSections[next].id;
+    const id = group[next].id;
     navigateRunnerHash('#' + id);
     document.getElementById('runner-tab-' + id)?.focus();
+  }
+  function tabs(group: readonly (typeof runnerSections)[number][], label: string) {
+    const groupActive = group.some(item => item.id === currentSection);
+    return <nav role="tablist" className={styles.sectionNav} aria-label={label}>
+      {group.map(({id, label}, index) => <a key={id} id={'runner-tab-' + id} role="tab" href={'#' + id}
+        data-actv-nav-item="tabs" data-active={currentSection === id} aria-selected={currentSection === id}
+        aria-controls={'runner-panel-' + id} tabIndex={currentSection === id || (!groupActive && index === 0) ? 0 : -1}
+        onKeyDown={event => tabKey(event, index, group)}>{label}</a>)}
+    </nav>;
   }
   const registrations = dashboard?.registrations ?? [];
 
@@ -257,12 +271,14 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
   }));
   const largestMonth = Math.max(1, ...yearlyAttendance.map(item => item.count));
   const yearTotal = yearlyAttendance.reduce((total, month) => total + month.count, 0);
-  const changed = otherPast.filter(race => race.event_date >= today && (race.event_status === 'cancelled' || race.entry_allowed === false));
+  const changed = otherPast.filter(race => race.event_date >= today);
   const previous = otherPast.filter(race => !changed.includes(race));
+  const nextPersonal = upcoming.find(race => race.personal);
+  const remaining = upcoming.filter(race => race !== nextPersonal);
 
   function rows(items: Registration[]) {
     return <ul className={`${styles.raceList} actv-reveal`}>
-      {items.map((item) => <RaceRow key={item.event_id + ':' + item.folio} race={item} today={today} publishedSlug={publishedRaces.find(race => race.eventId === item.event_id)?.slug}
+      {items.map((item) => <RaceRow key={item.event_id + ':' + item.folio} race={item} today={today} published={publishedRaces.some(race => race.eventId === item.event_id)} fresh={!error && !dashboardRefreshing}
         onShareChange={(slug) => {
           setDashboard((current) => current && ({
             ...current,
@@ -275,23 +291,16 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
 
   return <div className={styles.history} data-runner-history onClick={followSection}>
     <header className={styles.runnerBanner} id="perfil">
-      <div className={styles.runnerCover} aria-hidden="true"><Image src={runnerCovers[coverTheme].photo.src} alt="" fill sizes="100vw" priority /></div>
+      {currentSection === 'comunidad' ? <><div className={styles.runnerCover} aria-hidden="true"><Image src={runnerCovers[coverTheme].photo.src} alt="" fill sizes="100vw" priority /></div>
       <div className={styles.runnerBannerCopy}>
         <RunnerIdentity userId={userId} email={email} counts={networkCounts} onConnections={() => setCommunityView('connections')} onCover={setCoverTheme} onSaved={() => setNetworkRefresh(n => n + 1)} />
-      </div>
-    <nav ref={tabList} role="tablist" className={styles.sectionNav} aria-label="Secciones de Mi ACTV">
-      {runnerSections.map(({ id, label }, index) => <a key={id} id={'runner-tab-' + id} role="tab" href={'#' + id}
-        data-actv-nav-item="tabs" data-active={currentSection === id} aria-selected={currentSection === id}
-        aria-controls={'runner-panel-' + id} tabIndex={currentSection === id ? 0 : -1}
-        onKeyDown={event => tabKey(event, index)}>{label}</a>)}
-    </nav>
+      </div></> : <h1 className={styles.privateHeading}>Mi ACTV</h1>}
+    {tabs(mainRunnerSections, 'Secciones de Mi ACTV')}
+    <details ref={secondaryMenu} className={styles.secondarySections}>
+      <summary>Más{secondarySection && ' · ' + secondarySection.label}</summary>
+      {tabs(secondaryRunnerSections, 'Más secciones')}
+    </details>
     </header>
-    <nav className={styles.mobileDock} aria-label="Navegación rápida de Mi ACTV">
-      <a href="#comunidad" aria-current={currentSection === 'comunidad' && section !== '#perfil' ? 'location' : undefined}><UsersRound size={21} aria-hidden="true"/>Comunidad</a>
-      <a href="#actividad" aria-current={['actividad','marcas','pasaporte','folios-anteriores'].includes(currentSection) ? 'location' : undefined}><Home size={21} aria-hidden="true"/>Actividad</a>
-      <a href="#inscripciones" aria-current={['inscripciones','pedidos','invitaciones'].includes(currentSection) ? 'location' : undefined}><Ticket size={21} aria-hidden="true"/>Folios</a>
-      <a href="#perfil" aria-current={section === '#perfil' ? 'location' : undefined}><UserRound size={21} aria-hidden="true"/>Perfil</a>
-    </nav>
     <div className={styles.runnerRecords}>
     {dashboard && ['actividad','inscripciones','pasaporte','folios-anteriores'].includes(currentSection) && (error || dashboardRefreshing) && <div className={styles.stale}>
       {dashboardRefreshing ? <p role="status">Actualizando tus inscripciones y asistencias…</p>
@@ -355,13 +364,8 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
     <section id="inscripciones" className={`${styles.historyPanel} ${styles.ticketPanel}`} aria-labelledby="runner-history-title" data-editorial-reveal>
       <div className={styles.sectionHeader}>
         <h2 id="runner-history-title">Mis próximos folios</h2>
-        <a className={styles.raceDayLink} href="#pedidos">Recuperar un pedido <ArrowRight size={16} aria-hidden="true" /></a>
       </div>
-      <p className={styles.sectionIntro}>Tu información de inscripción y pago es privada.</p>
-      {changed.length > 0 && <div className={styles.changedRaces}>
-        <h3>Cambios en tus inscripciones</h3>
-        {rows(changed)}
-      </div>}
+      <PurchaseActions />
       {!dashboard && (error
         ? <div className={styles.empty}>
           <p role="alert">No pudimos cargar tus folios.</p>
@@ -369,13 +373,17 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
         </div>
         : <p role="status" className={styles.loading}>Cargando tus folios…</p>)}
       {dashboard && (upcoming.length > 0
-        ? rows(upcoming)
+        ? <>{nextPersonal && <div className={styles.nextPass}><h3>Mi próximo pase</h3>{rows([nextPersonal])}</div>}
+          {remaining.length > 0 && <div><h3>{nextPersonal ? 'Otros folios próximos' : 'Folios de mi compra'}</h3>{rows(remaining)}</div>}</>
         : <div className={styles.empty}>
-          <p>No tienes inscripciones próximas vinculadas.</p>
+          <p>Sin folios próximos.</p>
           <Link data-actv-nav-item="tabs" href="/carreras" className={styles.textButton}>Encontrar una carrera <ArrowRight size={17} aria-hidden="true" /></Link>
         </div>)}
+      {changed.length > 0 && <div className={styles.changedRaces}>
+        <h3>Cambios en tus inscripciones</h3>{rows(changed)}
+      </div>}
+      <PassRecovery inAccount />
       {dashboard && <div className={styles.recoveryHelp}>
-        <p><strong>¿Falta un folio?</strong> Consulta tus <a href="#pedidos">pedidos en línea</a> vinculados o revisa tus <a href="#invitaciones">invitaciones</a> si alguien se inscribió por ti.</p>
         <button data-actv-command="text" type="button" className={styles.textButton} disabled={dashboardRefreshing} onClick={retry}>Actualizar mis folios <RefreshCw size={16} aria-hidden="true" /></button>
       </div>}
     </section>
@@ -449,10 +457,11 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders }: {
   </div>;
 }
 
-function RaceRow({ race, today, publishedSlug, onShareChange }: {
+function RaceRow({ race, today, published, fresh, onShareChange }: {
   race: Registration;
   today: string;
-  publishedSlug?: string;
+  published: boolean;
+  fresh: boolean;
   onShareChange: (slug: string | null) => void;
 }) {
   const [action, setAction] = useState<'publish' | 'revoke' | null>(null);
@@ -462,6 +471,7 @@ function RaceRow({ race, today, publishedSlug, onShareChange }: {
   const path = race.achievement_slug ? achievementPath(race.achievement_slug) : null;
   const upcoming = race.event_date >= today;
   const validUpcoming = upcoming && race.entry_allowed !== false && race.event_status !== 'cancelled' && race.event_status !== 'postponed';
+  const pass = fresh && validUpcoming && race.personal && !race.attended && race.entry_allowed === true && race.event_status === 'scheduled' ? race.pass : undefined;
 
   async function copyFolio() {
     try {
@@ -519,14 +529,26 @@ function RaceRow({ race, today, publishedSlug, onShareChange }: {
           <span className={styles.ownFolio}>{race.personal ? 'Mi folio' : 'Sin vínculo personal'}</span>
         </p>
         {race.event_notice && <p>{race.event_notice}</p>}
+        {pass && <dl className={styles.passFacts}>
+          {pass.start_time && <div><dt>Salida</dt><dd>{pass.start_time} h</dd></div>}
+          {pass.venue && <div><dt>Sede</dt><dd>{pass.venue}</dd></div>}
+          {pass.package && <div><dt>Paquete</dt><dd>{pass.package}</dd></div>}
+          {pass.shirt_size && <div><dt>Talla</dt><dd>{pass.shirt_size}</dd></div>}
+          {pass.kit_delivered != null && <div><dt>Kit</dt><dd>{pass.kit_delivered ? 'Entregado' : 'Sin entrega registrada'}</dd></div>}
+          {pass.pickup_details && <div><dt>Entrega de kit</dt><dd>{pass.pickup_details}</dd></div>}
+        </dl>}
         {copyMessage && <p role="status">{copyMessage}</p>}
       </div>
       <p className={styles.raceFolio}>Folio <strong className={styles.folio}>{race.folio}</strong></p>
       {validUpcoming && <div className={styles.folioActions}>
-        <button data-actv-command="primary" type="button" className={styles.secondary} onClick={() => void copyFolio()}>
+        <button data-actv-command={pass?.qr ? "secondary" : "primary"} type="button" className={styles.secondary} onClick={() => void copyFolio()}>
           <Clipboard size={16} aria-hidden="true" /> Copiar folio
         </button>
-        {publishedSlug && <Link className={styles.textButton} href={'/carreras/' + encodeURIComponent(publishedSlug) + '#informacion-carrera'}>
+        {pass?.qr && <details className={styles.passQr}>
+          <summary data-actv-command="primary"><span>Mostrar QR de mi pase</span></summary>
+          <div role="img" aria-label={'QR de mi pase para el folio ' + race.folio}><QRCode value={pass.qr} size={220} /></div>
+        </details>}
+        {published && <Link className={styles.textButton} href={'/carreras/edicion/evento-' + encodeURIComponent(race.event_id)}>
           Salida y entrega de kit <ArrowUpRight size={15} aria-hidden="true" />
         </Link>}
       </div>}

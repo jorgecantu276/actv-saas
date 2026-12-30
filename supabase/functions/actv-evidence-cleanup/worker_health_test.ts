@@ -23,6 +23,9 @@ Deno.test('cleanup claim failure writes a negative worker heartbeat and rejects 
     assert.deepEqual(calls,[{p_live_mode:false,p_worker:'kit_evidence_cleanup',p_healthy:false}]);
   } finally {
     globalThis.fetch=fetcher;
-    for (const [key,value] of saved) value===undefined?Deno.env.delete(key):Deno.env.set(key,value);
+    for (const [key, value] of saved) {
+      if (value === undefined) Deno.env.delete(key);
+      else Deno.env.set(key, value);
+    }
   }
 });

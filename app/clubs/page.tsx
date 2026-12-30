@@ -1,3 +1,4 @@
+import { resultsLabel } from '@/features/race-discovery/race-results';
 import { Suspense } from 'react';
 import Image from 'next/image';
 import Link from '@/shared/ui/RouteLink';
@@ -41,7 +42,7 @@ function RaceStory({ race, featured = false, showPhoto = true }: { race: Publish
         <div className={styles.storyLinks}>
           <Link href={race.href} className={layout.textLink} aria-label={'Leer crónica de ' + race.title}>Leer crónica <ArrowRight size={16} aria-hidden="true" /></Link>
           {race.galleryHref && <Link href={race.galleryHref} className={layout.textLink} aria-label={'Ver fotos de ' + race.title}>Ver fotos <ArrowUpRight size={15} aria-hidden="true" /></Link>}
-          {race.resultsHref && <Link href={race.resultsHref} className={layout.textLink} aria-label={'Resultados: ' + race.title}>Resultados <ArrowUpRight size={14} aria-hidden="true" /></Link>}
+          {race.resultsHref && <a href={race.resultsHref} aria-label={resultsLabel(race.resultsHref) + ': ' + race.title}>{resultsLabel(race.resultsHref)} <ArrowUpRight size={14} aria-hidden="true" /></a>}
         </div>
       </div>
     </article>

@@ -2,9 +2,9 @@ import { editorialMetadata } from '@/features/race-discovery/public-discovery';
 import { Suspense } from 'react';
 import Image from 'next/image';
 import Link from '@/shared/ui/RouteLink';
-import { legacyStoryPaths } from '@/features/race-discovery/legacy-story-paths.mjs';
+import { raceResults, resultsLabel } from '@/features/race-discovery/race-results';
 import { notFound } from 'next/navigation';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUpRight } from 'lucide-react';
 import { PublicSite, raceDate } from '../../../shared/ui/public-site';
 import { PublishedCopy } from '../../../shared/ui/published-copy';
 import { EditorialClose, PassagePhoto } from '../../../shared/ui/editorial-passage';
@@ -14,13 +14,6 @@ import { StoryMasthead } from '../story-masthead';
 import { publishedStoryMedia, storyPhoto } from '../story-media';
 import layout from '../../../shared/ui/public-site.module.css';
 import styles from '../story.module.css';
-
-const resultsIndex = { href: 'https://www.mitiempochip.com/', label: 'Consultar en Mi Tiempo Chip' };
-const roadrunnersResults = {
-  href: 'https://www.mitiempochip.com/index.php?catid=2&id=32%3Aroadrunners-03-23-26&view=article',
-  label: 'Ver resultados 10K y punto medio',
-};
-
 
 type Story = (typeof raceArchive | typeof additionalRaceArticles)[number];
 
@@ -39,9 +32,8 @@ async function RaceStoryContent({ story, article: articlePromise }: { story: Sto
   const article = await articlePromise;
   const original = wordpressSite + story.path;
   const publishedResults = article?.results ?? [];
-  const results = publishedResults.length > 0
-    ? publishedResults
-    : [story.path === legacyStoryPaths.roadrunners ? roadrunnersResults : resultsIndex];
+  const href = raceResults(story.path);
+  const results = [{ href, label: resultsLabel(href) }, ...publishedResults.filter(result => result.href !== href)];
   const media = publishedStoryMedia(article?.body || '', story.title);
   const photo = storyPhoto(story.path);
 
@@ -61,7 +53,7 @@ async function RaceStoryContent({ story, article: articlePromise }: { story: Sto
             <nav className={styles.storyIndex}>
               <h2>En esta crónica</h2>
               {media.galleryLinks.map((href, index) => <Link key={href} href={href}>{media.galleryLinks.length === 1 ? 'Ver fotos' : 'Galería ' + (index + 1)} <ArrowRight size={16} aria-hidden="true" /></Link>)}
-              <a href="#resultados">Resultados <ArrowDown size={16} aria-hidden="true" /></a>
+              <a href={raceResults(story.path)}>{resultsLabel(raceResults(story.path))} <ArrowUpRight size={16} aria-hidden="true" /></a>
               <Link href="/eventos#cronicas">Más crónicas <ArrowRight size={16} aria-hidden="true" /></Link>
               <Link href="/carreras">Calendario <ArrowRight size={16} aria-hidden="true" /></Link>
             </nav>
@@ -99,7 +91,7 @@ export default async function RaceStoryPage({ params }: { params: Promise<{ slug
       <StoryMasthead title={<Suspense fallback={story.title}><StoryTitle article={article} title={story.title} /></Suspense>} date={<time dateTime={story.date}>{raceDate(story.date)}</time>}>
         <Link className={layout.textLink} href="/eventos#cronicas"><ArrowLeft size={16} aria-hidden="true" /> Archivo de eventos</Link>
         <Suspense fallback={null}><StoryGalleryLink article={article} title={story.title} /></Suspense>
-        <a className={layout.textLink} href="#resultados">Resultados <ArrowDown size={15} aria-hidden="true" /></a>
+        <a className={layout.textLink} href={raceResults(story.path)}>{resultsLabel(raceResults(story.path))} <ArrowUpRight size={15} aria-hidden="true" /></a>
       </StoryMasthead>
       <PassagePhoto><Image src={photo.src} alt={photo.alt} fill sizes="(max-width: 1450px) 92vw, 1340px" /></PassagePhoto>
       <Suspense fallback={<div id="resultados" className={layout.wrap}><p role="status" className={layout.note}>Consultando crónica…</p></div>}>

@@ -1,5 +1,5 @@
 import { appOrigin, env, HttpError, liveMode, rpc } from '../../http.ts';
-import { providerId, verifyMercadoPagoTestSeller } from './mercado-pago.ts';
+import { mercadoPagoRequestId, providerId, verifyMercadoPagoTestSeller } from './mercado-pago.ts';
 import { decryptOAuthSecret, encryptOAuthSecret, oauthKey } from './mercado-pago-oauth-crypto.ts';
 
 type Credential = { organizer_id: string; collector_id: string; live_mode: boolean; public_key: string;
@@ -19,7 +19,7 @@ export function oauthConfig() {
   return { clientId, clientSecret, redirect: redirect.href, key };
 }
 
-export async function exchangeOAuthToken(input: Record<string, unknown>, priorPublicKey?: string): Promise<Token> {
+export async function exchangeOAuthToken(input: Record<string, unknown>, priorPublicKey?: string, organizerId?: string): Promise<Token> {
   const c = oauthConfig();
   let response: Response;
   try {
@@ -31,7 +31,8 @@ export async function exchangeOAuthToken(input: Record<string, unknown>, priorPu
   } catch { throw new HttpError(503, 'mercadopago_oauth_unavailable'); }
   if (!response.ok) {
     await response.body?.cancel();
-    console.warn(JSON.stringify({ component: 'actv-mercadopago-oauth', providerStatus: response.status }));
+    console.warn(JSON.stringify({ component: 'actv-mercadopago-oauth', organizerId, providerStatus: response.status,
+      providerRequestId: mercadoPagoRequestId(response.headers) }));
     throw new HttpError(503, 'mercadopago_oauth_unavailable');
   }
   const t = await response.json().catch(() => null);
@@ -70,7 +71,7 @@ export async function connectedMercadoPago(eventId: string | null, orderId: stri
     if (!c) throw new HttpError(503, 'mercadopago_refresh_pending');
     if (c.refresh_claim) {
       const refresh = await decryptOAuthSecret(c.refresh_ciphertext, oauthConfig().key, c.organizer_id, false);
-      const t = await exchangeOAuthToken({ grant_type: 'refresh_token', refresh_token: refresh }, c.public_key);
+      const t = await exchangeOAuthToken({ grant_type: 'refresh_token', refresh_token: refresh }, c.public_key, c.organizer_id);
       if (t.collector !== c.collector_id) throw new HttpError(409, 'mercadopago_seller_mismatch');
       const sealed = await sealTokens(t, c.organizer_id);
       const saved = await rpc<boolean>('actv_mp_oauth_finish_refresh', {

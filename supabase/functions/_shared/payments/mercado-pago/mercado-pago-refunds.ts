@@ -1,6 +1,6 @@
 import { HttpError, rpc } from '../../http.ts';
 import { connectedMercadoPago } from './mercado-pago-oauth.ts';
-import { getMercadoPagoPayment, listMercadoPagoRefunds, providerId, requestMercadoPago, submitMercadoPagoSandboxRefund, toMinor } from './mercado-pago.ts';
+import { MercadoPagoReadError, getMercadoPagoPayment, listMercadoPagoRefunds, providerId, requestMercadoPago, submitMercadoPagoSandboxRefund, toMinor } from './mercado-pago.ts';
 
 export type MercadoPagoRefund = {
   id: string;
@@ -16,6 +16,7 @@ export type MercadoPagoRefund = {
   provider_refund_id: string | null;
   item_ids?: string[];
   known_refunds?: Record<string, number>;
+  recovery_after?: string;
   mp_dispatch_claimed_at?: string | null;
 };
 
@@ -223,7 +224,12 @@ export async function reconcileMercadoPagoKnownRefund() {
     await executeMercadoPagoRefund(row, row.provider_refund_id);
     return {failed: false};
   } catch (failure) {
+    if (failure instanceof MercadoPagoReadError && failure.retryAfterSeconds !== null && row.recovery_after) {
+      await rpc('actv_defer_mp_refund_lookup', { p_request: row.id, p_refund: row.provider_refund_id,
+        p_lease: row.recovery_after, p_wait: failure.retryAfterSeconds });
+    }
     console.error(JSON.stringify({component: 'actv-mercadopago-refund-reconcile',
+      providerRequestId: failure instanceof MercadoPagoReadError ? failure.providerRequestId : null,
       code: failure instanceof HttpError ? failure.code : 'refund_lookup_unavailable', requestId: row.id}));
     return {failed: true};
   }

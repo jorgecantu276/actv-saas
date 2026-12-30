@@ -1,9 +1,12 @@
 'use client';
 
+import Image from 'next/image';
 import { Phone, Mail, Calendar, Users } from 'lucide-react';
 import type { Quote } from '../event-operations/staff-types';
 import { describeQuoteDiscount } from './quote-display';
 import { wordpressOrigin } from '../legacy-store/wordpress-origin.mjs';
+
+const printLogo = wordpressOrigin + '/wp-content/uploads/2026/02/Logo-ACTV-2026-min.png';
 
 export default function QuotePrintView({ quote, format }: { quote: Quote; format: 'carta' | 'ticket' | null }) {
   return (
@@ -12,7 +15,7 @@ export default function QuotePrintView({ quote, format }: { quote: Quote; format
         <div id="print-carta" className="bg-white text-slate-900 p-10 font-sans z-[9999]">
           <div className="flex justify-between items-start border-b-4 border-slate-900 pb-6 mb-10">
             <div>
-              <img src={wordpressOrigin + '/wp-content/uploads/2026/02/Logo-ACTV-2026-min.png'} alt="ACTV Logo" className="h-16 mb-4" />
+              <Image src={printLogo} unoptimized loading="eager" width={128} height={64} alt="ACTV" className="h-16 w-auto mb-4" />
               <p className="text-xs font-bold uppercase text-slate-500">Tu Carrera Comienza Aquí</p>
             </div>
             <div className="text-right">
@@ -95,7 +98,7 @@ export default function QuotePrintView({ quote, format }: { quote: Quote; format
       {format === 'ticket' && (
         <div id="print-ticket">
           <div style={{ textAlign: 'center', marginBottom: '5px' }}>
-            <img src={wordpressOrigin + '/wp-content/uploads/2026/02/Logo-ACTV-2026-min.png'} alt="logo actv" style={{ width: '30mm', height: 'auto', margin: '0 auto 5px auto', display: 'block', filter: 'grayscale(100%) contrast(1.5)' }} />
+            <Image src={printLogo} unoptimized loading="eager" width={128} height={64} alt="ACTV" style={{ width: '30mm', height: 'auto', margin: '0 auto 5px auto', display: 'block', filter: 'grayscale(100%) contrast(1.5)' }} />
             <h2 style={{ fontSize: '13pt', margin: 0, fontWeight: '900' }}>COTIZACION</h2>
             <p style={{ fontSize: '10pt', margin: 0 }}>COT-{String(quote.folio).padStart(4, '0')}</p>
             <p style={{ fontSize: '8pt', margin: 0 }}>{new Date(quote.created_at).toLocaleDateString('es-MX')}</p>

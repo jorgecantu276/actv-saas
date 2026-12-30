@@ -2,6 +2,7 @@
   "name": "actv-saas",
   "version": "0.2.0-rc.5",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "next dev",
     "build": "next build --webpack",

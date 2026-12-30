@@ -1,8 +1,24 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { missingPublicRaceResponse, publicRaceIsMissing } from '../../features/race-discovery/public-race-route.ts';
+import { missingPublicRaceResponse, publicEditionStatus, publicRaceIsMissing } from '../../features/race-discovery/public-race-route.ts';
 
 const env = { NEXT_PUBLIC_SUPABASE_URL: 'https://test.example.invalid', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'synthetic', ACTV_PUBLIC_RACE_MODE: 'test' };
+
+test('edition middleware distinguishes withdrawn, published, and unavailable in the requested mode', async () => {
+  const id = '12345678-abcd-4321-9876-123456789012';
+  for (const [kind, payload, status, expected] of [
+    ['comunidad', false, 200, 'missing'], ['comunidad', true, 200, 'found'], ['comunidad', null, 200, 'unavailable'],
+    ['evento', { event_id: id, name: 'Carrera' }, 200, 'found'], ['evento', null, 200, 'missing'],
+    ['evento', { event_id: 'different', name: 'Otra' }, 200, 'unavailable'], ['evento', null, 503, 'unavailable'],
+  ]) {
+    assert.equal(await publicEditionStatus(kind + '-' + id, env, async (url, init) => {
+      assert.equal(url.pathname, '/rest/v1/rpc/' + (kind === 'comunidad' ? 'actv_public_community_edition_exists' : 'actv_public_event_edition'));
+      assert.deepEqual(JSON.parse(init.body), kind === 'comunidad' ? { p_id: id } : { p_event_id: id, p_live_mode: false });
+      return Response.json(payload, { status });
+    }), expected);
+  }
+  assert.equal(await publicEditionStatus('evento-invalid', env, () => { assert.fail('unexpected request'); }), 'missing');
+});
 
 test('only an explicit null public projection is missing', async () => {
   const replies = [

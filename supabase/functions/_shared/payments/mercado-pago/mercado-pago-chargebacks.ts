@@ -1,5 +1,5 @@
 import { HttpError, liveMode, rpc } from '../../http.ts';
-import { getMercadoPagoChargeback } from './mercado-pago.ts';
+import { MercadoPagoReadError, getMercadoPagoChargeback } from './mercado-pago.ts';
 import { connectedMercadoPago } from './mercado-pago-oauth.ts';
 
 type Job = { case_id: string; version: number; lease: string; order_id: string | null };
@@ -17,7 +17,9 @@ export async function reconcileMercadoPagoChargeback(readCase = getMercadoPagoCh
       ...identity, p_collector: seller.collectorId, p_payments: result.payments, p_coverage: result.coverage,
     });
   } catch (failure) {
-    await rpc('actv_note_mp_chargeback', { ...identity,
+    const wait = failure instanceof MercadoPagoReadError ? failure.retryAfterSeconds : null;
+    await rpc(wait === null ? 'actv_note_mp_chargeback' : 'actv_defer_mp_chargeback', { ...identity,
+      ...(wait !== null && { p_wait: wait }),
       p_error: failure instanceof HttpError ? failure.code : 'mercadopago_chargeback_lookup_unavailable',
     });
     return { failed: true };

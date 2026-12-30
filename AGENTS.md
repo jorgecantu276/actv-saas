@@ -26,3 +26,7 @@ ACTV is one Next.js race, runner, organizer and POS application with a Supabase 
 - Use npm run check for quick feedback, npm run test:feature -- registration (or another listed feature) for focused unit tests, and npm run verify for release-candidate verification. Use npm run schema -- <name> to locate current database contracts.
 - Use synthetic data; keep credentials outside source and logs. Preserve local work and the integrated candidate. A production or staging deployment needs explicit target authorization; release preparation is read-only.
 - Record operational acceptance in docs/implementation-readiness.json. A passing test or prior deployment does not accept a new release.
+
+## ACTV design identity
+
+- For any UI work, start with [the staged identity and comparison procedure](docs/visual-identity.md). Record the reference route and running revision before choosing styles.

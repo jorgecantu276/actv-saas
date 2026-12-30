@@ -1,5 +1,6 @@
 'use client';
 
+import QRCode from 'react-qr-code';
 import type { Session } from '@supabase/supabase-js';
 import { ArrowLeft, ArrowRight, ArrowUpRight, CalendarDays, ChevronDown, ClipboardList, Globe, LayoutDashboard, LogOut, Menu, Plus, RefreshCw, Search, Settings, UserRound, WalletCards } from 'lucide-react';
 import Link, { announceRouteNavigation } from '@/shared/ui/RouteLink';
@@ -111,6 +112,30 @@ function pendingRaceIdentity(key: string) {
   } catch { return null; }
 }
 
+function RegistrationLink({ slug }: { slug: string }) {
+  const [message, setMessage] = useState('');
+  const [address, setAddress] = useState('');
+  return <details className={styles.registrationLink} onToggle={e => {
+    if (e.currentTarget.open) setAddress(new URL('/carreras/' + encodeURIComponent(slug) + '#registration-options', window.location.origin).href);
+    setMessage('');
+  }}>
+    <summary>QR de inscripción</summary>
+    {address && <>
+      <div role="img" aria-label="QR de inscripción pública"><QRCode size={172} value={address} /></div>
+      <a href={address} target="_blank" rel="noopener noreferrer">Abrir inscripción ↗</a>
+      <button data-actv-command="secondary" type="button" onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(address);
+          setMessage('Enlace copiado.');
+        } catch {
+          setMessage('No se pudo copiar. Abre la inscripción para copiar la dirección.');
+        }
+      }}>Copiar enlace</button>
+      <span role="status">{message}</span>
+    </>}
+  </details>;
+}
+
 function OrganizerHome({ userId }: { userId: string }) {
   const router = useRouter();
   const attemptKey = `actv-organizer-draft:${userId}`;
@@ -151,7 +176,7 @@ function OrganizerHome({ userId }: { userId: string }) {
   }
   const dateGroups = [
     { label: 'Próximas carreras', groups: [...raceGroups].filter(([date]) => date >= earliestRaceDate) },
-    { label: 'Carreras anteriores', groups: [...raceGroups].filter(([date]) => date < earliestRaceDate) },
+    { label: 'Carreras anteriores', archive: true, groups: [...raceGroups].filter(([date]) => date < earliestRaceDate) },
   ];
 
   useEffect(() => {
@@ -337,9 +362,9 @@ function OrganizerHome({ userId }: { userId: string }) {
                     value={raceQuery} onChange={event => setRaceQuery(event.target.value)} maxLength={120} />
                 </label>}
                 {races.length === 0 && <p className={styles.empty}>No encontramos carreras con esa búsqueda.</p>}
-                {dateGroups.filter(period => period.groups.length > 0).map(period => (
-                  <section className={styles.racePeriod} key={period.label} aria-label={period.label}>
-                    <h3>{period.label} <span>{period.groups.reduce((total, [, entries]) => total + entries.length, 0)}</span></h3>
+                {dateGroups.filter(period => period.groups.length > 0).map(period => {
+                  const count = period.groups.reduce((total, [, entries]) => total + entries.length, 0);
+                  const content = <>
                     {period.groups.map(([date, entries]) => (
                       <div className={styles.raceDateGroup} key={date}>
                         <div className={styles.raceDateHeading}>
@@ -360,8 +385,19 @@ function OrganizerHome({ userId }: { userId: string }) {
                         </ul>
                       </div>
                     ))}
-                  </section>
-                ))}
+                  </>;
+                  return period.archive ? (
+                    <details key={search} className={styles.racePeriod} open={Boolean(search)}>
+                      <summary>{period.label} <span>{count}</span></summary>
+                      {content}
+                    </details>
+                  ) : (
+                    <section className={styles.racePeriod} key={period.label} aria-label={period.label}>
+                      <h3>{period.label} <span>{count}</span></h3>
+                      {content}
+                    </section>
+                  );
+                })}
               </>
             )}
           </section>
@@ -839,8 +875,9 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
   const postponed = publicDetails?.phase === 'postponed';
   const cancelled = publicDetails?.phase === 'cancelled';
   const logisticsReady = Boolean(publicDetails?.venue && publicDetails.start_time && publicDetails.pickup_details);
-  const [publicCheck, setPublicCheck] = useState<{key:string; open:boolean; blocker:string}>();
-  const checkKey = JSON.stringify([eventId,detail?.slug,detail?.date,detail?.online_relay_size,listed,ready,paused,postponed,cancelled,detailRefresh]);
+  const [availabilityRefresh, setAvailabilityRefresh] = useState(0);
+  const [publicCheck, setPublicCheck] = useState<{key:string; open:boolean; blocker:string; remaining?:number}>();
+  const checkKey = JSON.stringify([eventId,detail?.slug,detail?.date,detail?.online_relay_size,listed,ready,paused,postponed,cancelled,detailRefresh,availabilityRefresh]);
   useEffect(() => {
     if (!listed || !ready || paused || postponed || cancelled || !detail?.slug || !detail.date) return;
     const controller = new AbortController();
@@ -851,7 +888,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
       const blocker = checked.verificationUnavailable ? 'Disponibilidad sin verificar'
         : event.available !== null && event.available < (event.onlineRelaySize ?? 1) ? 'No hay lugares suficientes para la modalidad'
         : 'Inscripción no disponible';
-      setPublicCheck({key:checkKey,open:Boolean(checked.purchaseUrl),blocker});
+      setPublicCheck({key:checkKey,open:Boolean(checked.purchaseUrl),blocker,remaining:checked.verificationUnavailable ? undefined : event.available ?? undefined});
     }).catch(() => {
       if (!controller.signal.aborted) setPublicCheck({key:checkKey,open:false,blocker:'Disponibilidad sin verificar'});
     });
@@ -962,8 +999,8 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                 {!viewingEvent && <Link href="/pdv" data-actv-nav-item="rail"><LayoutDashboard size={20} aria-hidden="true" />Operaciones</Link>}
               </nav>
               {viewingEvent && detail && <nav className={styles.publicationRail} data-console-nav data-console-stations aria-label="Configuración de la inscripción">
-                  <h2 title={detail.event_name}>{detail.event_name}</h2>
-                  <p className={styles.muted}>{detail.organizer_name}</p>
+                  <h2 data-console-mobile-extra>Gestión de carrera</h2>
+                  <p data-console-mobile-extra className={styles.muted}>{detail.organizer_name}</p>
                   <div className={styles.paneTabs} role="tablist" aria-label="Secciones de la carrera" aria-orientation={horizontalPaneLayout ? 'horizontal' : 'vertical'}>
                   {panes.map(({ id, title, status, tone, icon: Icon }, index) => (
                     <button key={id} id={'organizer-tab-' + id} ref={node => { paneButtons.current[id] = node; }} type="button" data-actv-nav-item="rail" role="tab"
@@ -1030,7 +1067,13 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                     <div data-organizer-operation>
                       <div>
                         <h2 className={styles.operationTitle}><ClipboardList aria-hidden="true" size={21} /> Inscripciones y folios</h2>
-                        <p>Participantes, folios, paquetes, tallas y asistencia.</p>
+                        {listed && ready && !paused && !postponed && !cancelled && detail.slug && detail.date && <div className={styles.liveCapacity}>
+                          <p role="status">{!verification ? 'Consultando cupo…' : verification.remaining == null ? 'Cupo disponible sin confirmar'
+                            : <><strong>{verification.remaining.toLocaleString('es-MX')}</strong> {verification.remaining === 1 ? 'lugar disponible' : 'lugares disponibles'}</>}</p>
+                          <button type="button" data-actv-command="text" disabled={!verification}
+                            onClick={() => setAvailabilityRefresh(value => value + 1)}>Actualizar cupo</button>
+                        </div>}
+                        {available && detail.live_mode && detail.slug && <RegistrationLink key={detail.slug} slug={detail.slug}/>}
                       </div>
                       <Link data-actv-command="primary" href={operationsStationPath(eventId)}><ClipboardList size={18} aria-hidden="true" /> Consultar folios <ArrowRight size={17} aria-hidden="true" /></Link>
                     </div>

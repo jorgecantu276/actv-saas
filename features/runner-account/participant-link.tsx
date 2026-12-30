@@ -93,6 +93,45 @@ export default function ParticipantLinkRedeemer({ onLinked }: { onLinked?: () =>
   </section>;
 }
 
+function CounterReview() {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    setBusy(true);
+    setMessage('');
+    try {
+      const { error } = await supabase.rpc('actv_request_counter_review', {
+        p_receipt: String(fields.get('receipt')).trim(), p_folio: String(fields.get('folio')).trim(),
+      });
+      if (error) {
+        setMessage(error.code === '23514' ? 'Alcanzaste el límite de hoy. Vuelve a intentar mañana.'
+          : 'Revisa el número de recibo y el folio e inténtalo de nuevo.');
+        return;
+      }
+      form.reset();
+      setMessage('Datos enviados. Si coinciden, el personal verificará tu identidad antes de invitarte. Vuelve aquí para aceptar la invitación.');
+    } catch {
+      setMessage('No se pudo confirmar el envío. Puedes reintentar con el mismo comprobante.');
+    } finally { setBusy(false); }
+  }
+
+  return <details className={styles.inboxDetails}>
+    <summary>Solicitar revisión de compra en caja</summary>
+    <form onSubmit={submit}>
+      <label>Recibo<input required className="actv-control" name="receipt" maxLength={36} autoComplete="off" placeholder="Código al final del ticket" /></label>
+      <label>Folio del participante<input required className="actv-control" name="folio" maxLength={64} autoComplete="off" placeholder="Ej. 001" /></label>
+      <p>El personal autorizado verá tu correo para verificar la compra. Conserva tu comprobante.</p>
+      <button data-actv-command="primary" type="submit" disabled={busy}>{busy ? 'Enviando…' : 'Solicitar revisión de folio'}</button>
+      {message && <p role="status">{message}</p>}
+    </form>
+  </details>;
+}
+
 export function ParticipantInvitationInbox({ onLinked }: { onLinked?: () => void }) {
   const [inventory, setInventory] = useState<Inventory | null>(null);
   const [offset, setOffset] = useState(0);
@@ -163,6 +202,7 @@ export function ParticipantInvitationInbox({ onLinked }: { onLinked?: () => void
         <button data-actv-command="primary" type="button" className={styles.primary} disabled={busy} onClick={() => void accept(invitation.id)}>Vincular a mi historial</button>
       </article>)}
     </div>}
+    <CounterReview />
     {inventory?.registrations.length ? <div className={styles.inbox}>
       <h3>Folios de mis compras</h3>
       {inventory.registrations.map(registration => <article key={registration.registration_id} className={styles.inboxRow}>
@@ -175,7 +215,7 @@ export function ParticipantInvitationInbox({ onLinked }: { onLinked?: () => void
         </details>}
       </article>)}
     </div> : null}
-    {inventory && !inventory.incoming_total && !inventory.total && <p className={styles.loading}>Todavía no tienes invitaciones ni folios para compartir.</p>}
+    {inventory && !inventory.incoming_total && !inventory.total && <p className={styles.loading}>Aún no hay invitaciones para aceptar.</p>}
     {inventory && (offset > 0 || Math.max(inventory.total, inventory.incoming_total) > 10) && <div className={styles.inbox}>
       <button data-actv-command="text" type="button" className={styles.secondary} disabled={!offset || busy} onClick={() => setOffset(value => Math.max(0, value - 10))}>Anterior</button>
       {' '}<button data-actv-command="text" type="button" className={styles.secondary} disabled={busy || offset + 10 >= Math.max(inventory.total, inventory.incoming_total)} onClick={() => setOffset(value => value + 10)}>Siguiente</button>

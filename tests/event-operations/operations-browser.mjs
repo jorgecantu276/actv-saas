@@ -254,7 +254,7 @@ export async function verifyOperationsBrowser(context) {
       equal(await warmPage.evaluate(() => document.documentElement.scrollWidth), 320,
         'Mi ACTV at 320px must have no horizontal document overflow');
       mark('public discovery');
-      publicDiscovery = await verifyDiscoveryBrowser({ page: warmPage, appOrigin });
+      publicDiscovery = await verifyDiscoveryBrowser({ page: warmPage, appOrigin, db });
       mark('client navigation preserves current page on delayed destination');
       routeProgress = await verifyRouteProgress({ page: warmPage, appOrigin });
     } finally { await warming.unrouteAll({ behavior: 'wait' }); await warming.close(); }
@@ -445,14 +445,20 @@ export async function verifyOperationsBrowser(context) {
     equal((await db.query('select original from actv_payments.registration_snapshots where registration_id=$1', [registration.id])).rows[0].original.participant.nombre, 'Browser Original');
     equal((await db.query('select effective from actv_payments.registration_snapshots where registration_id=$1', [registration.id])).rows[0].effective.participant.nombre, 'Browser Corrected');
     mark('original manager correction detail close');
-    await managerPage.getByRole('button', { name: 'Cerrar detalle', exact: true }).click().catch(() => {
+    await managerPage.getByRole('button', { name: 'Volver al folio', exact: true }).click().catch(() => {
       throw new Error('ACTV operations browser phase failed: original manager correction detail close');
     });
     const row = managerPage.getByRole('list', { name: 'Inscripciones encontradas' }).getByRole('listitem').filter({ hasText: 'Browser Corrected Participant' });
     await row.waitFor(); await row.getByRole('button').click();
     await managerPage.getByRole('region', { name: 'Inscripción seleccionada', exact: true }).getByRole('button', { name: 'Recibo', exact: true }).click();
     const receipt = managerPage.getByRole('dialog', { name: 'Recibo de inscripción', exact: true });
-    await receipt.getByText('Browser Corrected Participant', { exact: false }).waitFor();
+    const thermalCopies = receipt.getByRole('article');
+    await thermalCopies.nth(1).waitFor();
+    equal(await thermalCopies.count(), 2, 'Buyer and organizer each receive a ticket');
+    for (const copy of await thermalCopies.all()) {
+      await copy.getByText('Browser Corrected Participant', { exact: false }).waitFor();
+      check((await copy.innerText()).includes(registration.folio_asignado), 'Both copies have the issued folio');
+    }
     check((await receipt.innerText()).includes(registration.folio_asignado));
     check((await receipt.innerText()).includes('500.00'));
     // Opening/reopening the same receipt never invokes print or another payment.
@@ -616,7 +622,7 @@ export async function verifyOperationsBrowser(context) {
     await staffDetail.getByText('Revisión 1 · Datos conservados al aceptar la orden', { exact: true }).waitFor();
     equal(await staffDetail.getByRole('button', { name: 'Corregir datos con motivo', exact: true }).count(), 0);
     mark('original cashier detail close');
-    await staffPage.getByRole('button', { name: 'Cerrar detalle', exact: true }).click().catch(() => {
+    await staffPage.getByRole('button', { name: 'Volver al folio', exact: true }).click().catch(() => {
       throw new Error('ACTV operations browser phase failed: original cashier detail close');
     });
     async function chooseStaffStation(name) {
@@ -662,17 +668,131 @@ export async function verifyOperationsBrowser(context) {
     await quickDialog.waitFor({ state: 'hidden' });
     await quickEntry.click();
     equal(await quickName.inputValue(), 'Synthetic retained entry');
+    await staffPage.setViewportSize({ width: 390, height: 844 });
+    await quickDialog.getByText('Falta: apellido', { exact: true }).waitFor();
+    const addAthlete = quickDialog.getByRole('button', { name: 'Guardar y agregar a la orden', exact: true });
+    check(await addAthlete.isDisabled(), 'Registration still requires explicit agreement');
+    const club = quickDialog.locator('details').filter({ hasText: 'Club o equipo (opcional)' });
+    check(!(await club.evaluate(node => node.open)), 'Optional club starts collapsed');
+    await quickDialog.getByLabel('Teléfono de emergencia', { exact: true }).focus();
+    check(await addAthlete.evaluate(button => {
+      const rect = button.getBoundingClientRect();
+      return rect.top >= 0 && rect.bottom <= innerHeight && button.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+    }), 'Cashier keeps the quick registration action on screen');
+    await staffPage.setViewportSize({ width: 800, height: 1280 });
     await quickDialog.getByRole('button', { name: 'Cerrar registro rápido' }).click();
+    mark('quick entry separates the previous draft from the next athlete');
+    await cashierSearch.fill('Bruno Prueba');
+    await quickEntry.click();
+    await quickDialog.getByRole('button', { name: 'Retomar', exact: true }).waitFor();
+    await quickDialog.getByRole('button', { name: 'Empezar de cero', exact: true }).click();
+    equal(await quickName.inputValue(), 'Bruno');
+    equal(await quickDialog.getByLabel('Apellido', { exact: true }).inputValue(), 'Prueba');
+    await quickDialog.getByRole('button', { name: 'Cerrar registro rápido' }).click();
+    await db.query(`insert into public.atletas(id,nombre,apellido,telefono,telefono_emergencia,talla_playera)
+      values($1,'Synthetic Cart','Participant','8685550177','8685550178','M')`, [randomUUID()]);
+    await cashierSearch.fill('Synthetic Cart');
+    await cashierStation.getByRole('list', { name: 'Resultados de participantes' }).getByRole('button', {name:/Synthetic Cart Participant/}).click();
+    await staffPage.setViewportSize({ width: 390, height: 844 });
+    await cashierStation.getByRole('button', { name: /^Ticket · 1/ }).click();
+    await cashierSearch.waitFor({ state: 'hidden' });
     const terminal = cashierStation.getByRole('radio', { name: 'Tarjeta · terminal', exact: true });
     await terminal.press('Space');
     check(await terminal.isChecked(), 'Keyboard selection must enable terminal payment method');
-    await cashierStation.getByRole('button', { name: 'Recuperar orden', exact: true }).click();
-    await cashierStation.getByLabel('Identificador de orden a recuperar', { exact: true }).fill(order.order_id);
-    await cashierStation.getByRole('button', { name: 'Recuperar por identificador', exact: true }).click();
+    const removeParticipant = cashierStation.getByRole('button', { name: /^Quitar a Synthetic Cart/i });
+    await removeParticipant.click();
+    await cashierSearch.waitFor();
+    equal((await db.query('select paused from actv_payments.sales_control')).rows[0].paused, false);
+    const sellerPermissions = await rpc(cashier.client, 'actv_operations_roster', { p_event_id: race });
+    equal([sellerPermissions.can_sell, sellerPermissions.can_issue_kit], [true, false]);
     const activeCheckout = cashierStation.getByRole('region', { name: 'Cobro y emisión de folios', exact: true });
+    const recoveredReceipt = staffPage.getByRole('dialog', { name: 'Recibo de inscripción', exact: true });
+    for (const [width, height, name, phone] of [[390, 844, 'Synthetic Mobile', '8685550181'], [1440, 900, 'Synthetic Desktop', '8685550182']]) {
+      mark(`assigned cashier cash sale and change at ${width}px`);
+      await staffPage.setViewportSize({ width, height });
+      const participant = randomUUID();
+      await db.query(`insert into public.atletas(id,nombre,apellido,telefono,telefono_emergencia,talla_playera)
+        values($1,$2,'Participant',$3,'8685550183','M')`, [participant, name, phone]);
+      await cashierSearch.fill(name);
+      await cashierStation.getByRole('list', { name: 'Resultados de participantes' })
+        .getByRole('button', { name: new RegExp(name + ' Participant') }).click();
+      if (width === 390) await cashierStation.getByRole('button', { name: /^Ticket · 1/ }).click();
+      await activeCheckout.getByRole('radio', { name: 'Efectivo' }).check();
+      await activeCheckout.getByRole('button', { name: 'Cobrar en efectivo', exact: true }).click();
+      await activeCheckout.getByRole('region', { name: 'Datos aceptados de la orden' }).getByText(name + ' Participant').waitFor();
+      const payment = activeCheckout.getByLabel('Efectivo a recibir (MXN)', { exact: true });
+      const prepareCash = activeCheckout.getByRole('button', { name: /^Confirmar datos y preparar/ });
+      await payment.fill('450');
+      await activeCheckout.getByText(/Faltan.*50\.00/).waitFor();
+      check(await prepareCash.isDisabled(), 'Short payment cannot be prepared');
+      await activeCheckout.getByRole('button', { name: 'Pago exacto', exact: true }).click();
+      equal(await payment.inputValue(), '500.00');
+      await payment.fill('600');
+      await activeCheckout.getByText(/Cambio a entregar.*100\.00/).waitFor();
+      await payment.fill('1000');
+      const change = activeCheckout.getByText(/Cambio a entregar.*500\.00/);
+      await change.waitFor();
+      const bounds = await prepareCash.boundingBox();
+      check(bounds && bounds.y >= 0 && bounds.y + bounds.height <= height, 'Change must leave the entire action on screen');
+      await staffPage.screenshot({ path: join(root, '.verification/caja-' + width + '-importe.png') });
+      await prepareCash.click();
+      const confirmCash = activeCheckout.getByRole('button', { name: 'Confirmar efectivo recibido', exact: true });
+      await confirmCash.waitFor();
+      check(await change.isVisible(), 'Prepared collection preserves the change');
+      await staffPage.screenshot({ path: join(root, '.verification/cashier-change-' + width + '.png'), fullPage: true });
+      mark('bill exchange before receiving cash ' + width);
+      await activeCheckout.getByRole('button',{name:'Cambiar billete',exact:true}).click();
+      await payment.fill('600');
+      const updateBill = activeCheckout.getByRole('button',{name:'Actualizar importe',exact:true});
+      check(await updateBill.isDisabled(), 'Require staff to attest no money has been received');
+      await activeCheckout.getByRole('checkbox',{name:/Aún no recibí/}).check();
+      await payment.fill('450');
+      check(await updateBill.isDisabled(), 'Short replacement blocked');
+      await payment.fill('600');
+      await updateBill.click();
+      await confirmCash.waitFor();
+      await activeCheckout.getByText(/Cambio a entregar.*100\.00/).waitFor();
+      await staffPage.screenshot({ path: join(root, '.verification/caja-' + width + '-billete.png') });
+      await confirmCash.click();
+      await activeCheckout.getByText('Pago confirmado · folios emitidos', { exact: true }).waitFor();
+      await activeCheckout.getByText(/Cambio a entregar.*100\.00/).waitFor();
+      equal(await activeCheckout.getByRole('button',{name:'Cambiar billete'}).count(),0);
+      await staffPage.screenshot({ path: join(root, '.verification/caja-' + width + '-pagado.png') });
+      const sold = await db.query(`select c.amount::int, c.tendered::int, c.live_mode, r.folio_asignado
+        from actv_payments.captures c join actv_payments.items i on i.order_id=c.order_id
+        join public.inscripciones r on r.actv_order_item_id=i.id
+        where c.shift_id=$1 and r.evento_id=$2 and r.atleta_id=$3`, [shift.id, race, participant]);
+      equal(sold.rowCount, 1);
+      const sale = sold.rows[0];
+      equal([sale.amount, sale.tendered, sale.live_mode], [50000, 60000, false]);
+      check(sale.folio_asignado, 'Cash sale issued a folio');
+      await activeCheckout.getByRole('button', { name: 'Ver recibo', exact: true }).click();
+      await recoveredReceipt.waitFor();
+      check((await recoveredReceipt.innerText()).includes(sale.folio_asignado), 'Cash receipt matches the paid folio');
+      await recoveredReceipt.getByRole('button', { name: 'Cerrar', exact: true }).click();
+      await activeCheckout.getByRole('button',{name:'Nueva venta',exact:true}).click();
+      await cashierSearch.waitFor();
+      mark(`cashier sale lookup at ${width}px`);
+      const lookupToggle = cashierStation.getByRole('button', { name: 'Buscar venta', exact: true });
+      await lookupToggle.click();
+      const query = cashierStation.getByLabel('Folio, orden, nombre o teléfono', { exact: true });
+      const hits = cashierStation.getByRole('list', { name: 'Ventas por folio' });
+      for (const term of [name, phone, sale.folio_asignado]) {
+        await query.fill(term);
+        await cashierStation.getByRole('button', { name: 'Buscar', exact: true }).click();
+        await hits.getByText(name + ' Participant', { exact: true }).waitFor();
+      }
+      await hits.getByRole('button', { name: 'Ver pago y reimprimir' }).click();
+      await recoveredReceipt.waitFor();
+      check((await recoveredReceipt.innerText()).includes(sale.folio_asignado), 'Lookup found the same receipt');
+      await recoveredReceipt.getByRole('button', { name: 'Cerrar', exact: true }).click();
+      await lookupToggle.click();
+    }
+    await cashierStation.getByRole('button', { name: 'Buscar venta', exact: true }).click();
+    await cashierStation.getByLabel('Folio, orden, nombre o teléfono', { exact: true }).fill(order.order_id);
+    await cashierStation.getByRole('button', { name: 'Recuperar por identificador', exact: true }).click();
     await activeCheckout.getByText('Pago confirmado · folios emitidos', { exact: true }).waitFor();
     await activeCheckout.getByRole('button', { name: 'Ver recibo', exact: true }).click();
-    const recoveredReceipt = staffPage.getByRole('dialog', { name: 'Recibo de inscripción', exact: true });
     check((await recoveredReceipt.innerText()).includes(registration.folio_asignado));
     mark('receipt portal releases the pointer and hides protected receipt data on failed race refresh');
     await interruptAccess(staffPage, 'actv_operations_event', recheckSession);
@@ -716,7 +836,6 @@ export async function verifyOperationsBrowser(context) {
     check(await raceFolios.isEnabled(), 'Returning to the active Carreras section must not get stuck loading');
     await raceFolios.click();
     await staffPage.getByRole('searchbox', { name: 'Folio o participante' }).waitFor();
-    await staffPage.locator('summary').filter({ hasText: 'Administrar carrera' }).click();
     await staffPage.getByRole('button', { name: 'Reportes', exact: true }).click();
     const report = staffPage.getByRole('region', { name: 'Reporte de inscripciones' });
     await report.getByRole('table', { name: 'Resultados del reporte de inscripciones' }).waitFor();
@@ -737,6 +856,7 @@ export async function verifyOperationsBrowser(context) {
     await managerPage.goto(appOrigin + '/pdv/reportes?evento=' + race);
     const managerReport = managerPage.getByRole('region', { name: 'Reporte de inscripciones' });
     await managerReport.getByRole('button', { name: 'Browser Corrected Participant', exact: true }).waitFor();
+    await managerReport.locator('summary').filter({ hasText: 'Descargar' }).click();
     const exportDownload = managerPage.waitForEvent('download');
     await managerReport.getByRole('button', { name: 'Exportar CSV', exact: true }).click();
     const downloadedReport = await exportDownload;
@@ -749,6 +869,19 @@ export async function verifyOperationsBrowser(context) {
     await managerPage.goto(appOrigin + '/pdv/kits?evento=' + race);
     const pendingKit = managerPage.getByRole('button', { name: 'Lista de kits pendientes', exact: true });
     await pendingKit.waitFor();
+    const exceptions = managerPage.getByRole('button', { name: 'Entrega excepcional', exact: true });
+    await managerPage.getByRole('button', { name: 'Entregar Kit', exact: true }).first().waitFor();
+    equal(await exceptions.count(), 0, 'Exceptional delivery stays out of normal kit handover');
+    const moreKit = managerPage.getByRole('button', {name: 'Entregar Kit', exact: true}).first()
+      .locator('..').locator('details > summary').filter({ hasText: 'Más opciones' });
+    await moreKit.click();
+    await exceptions.waitFor();
+    await moreKit.click();
+    await exceptions.waitFor({ state: 'hidden' });
+    await managerPage.getByRole('button', { name: 'Preparar por talla' }).click();
+    const sizes = managerPage.getByRole('dialog', { name: 'Kits pendientes por talla' });
+    await sizes.getByRole('row').filter({ has: managerPage.getByRole('cell', { name: /^(M|XL)$/ }) }).first().waitFor();
+    await sizes.getByRole('button', { name: 'Cerrar conteo' }).click();
     const kitDownload = managerPage.waitForEvent('download');
     await pendingKit.click();
     const downloadedKit = await kitDownload;
@@ -834,7 +967,7 @@ export async function verifyOperationsBrowser(context) {
       await financePage.getByRole('alert').first().waitFor();
       await financePage.getByRole('button', { name: 'Volver a consultar incidencias', exact: true }).click();
       await financePage.getByRole('button', { name: 'Actualizar', exact: true }).waitFor();
-      financeWorkspace = await verifyFinanceWorkspaceBrowser({ page: financePage, appOrigin, race });
+      financeWorkspace = await verifyFinanceWorkspaceBrowser({ db, page: financePage, appOrigin, race, cashierContext: staffPage.context() });
       financeWorkspace.initialFailureRecovery = true;
       check(financeRequests.has('find') && financeRequests.has('outflows'), 'Finance workspace used the authorized local database contracts');
       financeWorkspace.readOnlyEdgeBridge = true;
@@ -882,7 +1015,7 @@ export async function verifyOperationsBrowser(context) {
     return { assertions, linking, checkoutReconnect, authRecovery, organizerDraftRecovery, financeWorkspace, routeProgress, publicDiscovery, browserVersion, browserAccessibility, actualBrowserAuthAndPostgrest: true, isolatedTemporaryBrowserContexts: true, publicRoutesWarmedAnonymously: true,
       managerCorrectionAndReceipt: true, staffAndOrganizerBoundaries: true, activeRevocation: true,
       externalRequests: blockedExternal, externalProviderRequests, fontMode: 'synthetic_local_system_fallback',
-      screenshots: ['operations-desktop.png', 'operations-tablet.png'].map(path => ({ path,
+      screenshots: ['operations-desktop.png', 'operations-tablet.png', 'cashier-change-390.png', 'cashier-change-1440.png'].map(path => ({ path,
         sha256: createHash('sha256').update(readFileSync(join(root, '.verification', path))).digest('hex') })),
       productionBuildPreserved: productionBuild === null ? null : true,
       rootTypeScriptConfigPreserved: true,
@@ -899,13 +1032,13 @@ export async function verifyOperationsBrowser(context) {
       const actual = realpathSync(temporary), boundary = relative(temporaryRoot, actual);
       assert(boundary && boundary !== '..' && !boundary.startsWith('..' + sep) && !boundary.includes(sep));
       assert.equal(readFileSync(join(actual, '.owned'), 'utf8'), marker);
-      rmSync(actual, { recursive: true });
+      rmSync(actual, { recursive: true, maxRetries: 4, retryDelay: 250 });
     });
     await cleanup(() => {
       const actualBuild = realpathSync(browserBuildRoot);
       assert.equal(dirname(actualBuild), realpathSync(join(root, '.next')));
       assert.equal(readFileSync(join(actualBuild, '.owned'), 'utf8'), marker);
-      rmSync(actualBuild, { recursive: true });
+      rmSync(actualBuild, { recursive: true, maxRetries: 4, retryDelay: 250 });
     });
     assert.equal(cleanupFailures.length, 0, 'Browser staging must remove all owned resources');
   }

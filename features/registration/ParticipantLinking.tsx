@@ -7,13 +7,15 @@ import styles from '../event-operations/EventOperations.module.css';
 type Invitation = { id: string; recipient_email: string | null; expires_at: string; state: string; can_revoke?: boolean };
 type Status = { linked: boolean; personal: boolean; can_invite: boolean; staff_verification: boolean; can_correct_owner?: boolean; payment_known: boolean; invitation: Invitation | null };
 
-export default function ParticipantLinking({ registrationId }: { registrationId: string }) {
-  return <ParticipantLinkingForm key={registrationId} registrationId={registrationId} />;
+type LinkingOptions = { registrationId: string; reviewEmail?: string; onInvited?: () => void };
+
+export default function ParticipantLinking(props: LinkingOptions) {
+  return <ParticipantLinkingForm key={props.registrationId} {...props} />;
 }
 
-function ParticipantLinkingForm({ registrationId }: { registrationId: string }) {
+function ParticipantLinkingForm({ registrationId, reviewEmail, onInvited }: LinkingOptions) {
   const [status, setStatus] = useState<Status | null>(null);
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(reviewEmail ?? '');
   const [reason, setReason] = useState('');
   const [correctEmail, setCorrectEmail] = useState('');
   const [correctReason, setCorrectReason] = useState('');
@@ -54,6 +56,7 @@ function ParticipantLinkingForm({ registrationId }: { registrationId: string }) 
     if (error) { setMessage('No pudimos crear la invitación. Revisa el correo, la verificación y el estado del folio. Puedes reintentar.'); return; }
     setStatus(previous => previous && ({ ...previous, invitation: data }));
     if (data.state === 'pending') {
+      onInvited?.();
       setLink(window.location.origin + '/mi-actv#vincular=' + request.token);
       setMessage('Invitación creada. Comparte el enlace en privado con la persona verificada. También aparecerá al iniciar sesión con ese correo.');
     } else setMessage('Esta solicitud ya fue procesada. Consulta su estado antes de crear otra invitación.');

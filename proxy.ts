@@ -1,7 +1,8 @@
 import { isPublicHost, isIndexablePath } from './features/race-discovery/public-discovery';
 import { NextResponse, type NextRequest } from 'next/server';
 import { legacyRacePages } from './features/race-discovery/legacy-race-pages';
-import { missingPublicRaceResponse, publicRaceLookup, publicRaceHeader, encodePublicRaceMetadata } from './features/race-discovery/public-race-route';
+import { staticEditionIds } from './features/race-discovery/edition-paths';
+import { missingPublicRaceResponse, publicEditionStatus, publicRaceLookup, publicRaceHeader, encodePublicRaceMetadata } from './features/race-discovery/public-race-route';
 
 async function raceResponse(request: NextRequest) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return NextResponse.next();
@@ -26,9 +27,16 @@ async function raceResponse(request: NextRequest) {
 }
 
 export async function proxy(request: NextRequest) {
-  const response = await raceResponse(request);
   const path = request.nextUrl.pathname;
-  if (!isPublicHost(request.headers.get('host')) || !isIndexablePath(path) || request.nextUrl.searchParams.has('pago')) {
+  let confirmedEdition = false;
+  const edition = /^\/carreras\/edicion\/([^/]+)\/?$/.exec(path)?.[1];
+  if (edition && (request.method === 'GET' || request.method === 'HEAD')) {
+    const status = staticEditionIds.includes(edition) ? 'found' : await publicEditionStatus(edition);
+    if (status === 'missing') return missingPublicRaceResponse(request.method);
+    confirmedEdition = status === 'found';
+  }
+  const response = await raceResponse(request);
+  if (!isPublicHost(request.headers.get('host')) || !isIndexablePath(path, confirmedEdition) || request.nextUrl.searchParams.has('pago')) {
     response.headers.set('X-Robots-Tag', 'noindex, nofollow');
   }
   return response;
