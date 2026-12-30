@@ -106,6 +106,8 @@ select set_config('request.jwt.claim.sub','a1770000-0000-4000-8000-000000000001'
 do $$ declare revision integer; begin
   revision:=coalesce((public.actv_admin_privacy_policy()->'latest'->>'revision')::integer,0);
   perform public.actv_save_privacy_policy(revision,'publish','Synthetic controller','Synthetic address','schedule@example.invalid','Synthetic notice for this fixture only','Synthetic source');
+  perform public.actv_review_commission('c1770000-0000-4000-8000-000000000012',
+    public.actv_operations_event('c1770000-0000-4000-8000-000000000012')->>'edit_revision',true,'Synthetic scheduled edition');
 end $$;
 reset role;
 update actv_payments.events set online_enabled=true where event_id='c1770000-0000-4000-8000-000000000012';

@@ -248,7 +248,7 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos, onAddA
                     </button>
                   </td>
                   <td role="cell" className="px-6 py-4"><span data-record-label aria-hidden="true">Contacto</span>
-                    {a.telefono ? <a href={`tel:${a.telefono.replace(/[^+\d]/g, '')}`} className="font-medium underline underline-offset-2">{a.telefono}</a> : <span>Sin teléfono</span>}
+                    {a.telefono?.startsWith('•') ? <span>{a.telefono}</span> : a.telefono ? <a href={`tel:${a.telefono.replace(/[^+\d]/g, '')}`} className="font-medium underline underline-offset-2">{a.telefono}</a> : <span>Sin teléfono</span>}
                     {a.email && <p className="mt-1 text-xs text-slate-600 break-all">{a.email}</p>}
                   </td>
                   <td role="cell" className="px-6 py-4"><span data-record-label aria-hidden="true">Club y ciudad</span>
@@ -260,9 +260,9 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos, onAddA
                   </td>
                   <td data-record-cell="actions" role="cell" className="px-6 py-4 text-right">
                     <div className="flex justify-end gap-2">
-                      <button data-actv-command="text" aria-label="Editar atleta" onClick={event => { event.currentTarget.focus({ preventScroll: true }); abrirEdicion(a); }}>
+                      {(manager || a.telefono_emergencia) && <button data-actv-command="text" aria-label="Editar atleta" onClick={event => { event.currentTarget.focus({ preventScroll: true }); abrirEdicion(a); }}>
                         <Edit className="w-4 h-4" /> Editar
-                      </button>
+                      </button>}
                       {manager && <button data-actv-command="danger" data-actv-icon title="Eliminar atleta" aria-label="Eliminar atleta" onClick={() => setDeleteAthlete({id: a.id, nombre: a.nombre})}>
                         <Trash2 className="w-4 h-4" />
                       </button>}

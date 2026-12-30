@@ -379,7 +379,7 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
             <button data-actv-command="text" type="button" disabled={cargando} onClick={() => void cargarDatos()}>
               <RefreshCw size={17} aria-hidden="true" /> Actualizar
             </button>
-            {vistaActual === 'pendientes' && (userRole === 'Administrador' || userRole === 'Moderador') && (
+            {vistaActual === 'pendientes' && userRole === 'Administrador' && (
               <div className="flex flex-wrap gap-2">
                 <button data-actv-command="secondary" type="button" disabled={exporting || cargando || Boolean(loadError)}
                   onClick={() => void exportDeliveries('packing')}><Package size={16} aria-hidden="true"/> Preparar por talla</button>
@@ -388,7 +388,7 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
                 </button>
               </div>
             )}
-            {vistaActual === 'entregados' && (userRole === 'Administrador' || userRole === 'Moderador') && (
+            {vistaActual === 'entregados' && userRole === 'Administrador' && (
               <div className="flex flex-wrap gap-2">
                 <button data-actv-command="secondary" type="button" disabled={exporting || cargando || Boolean(loadError)} onClick={() => void exportDeliveries('csv')}>
                   <Download size={16} aria-hidden="true"/> Exportar CSV

@@ -881,6 +881,9 @@ isOneToOne: false
 "actv_resolve_prepared_cash_refund":
 { Args: { "p_disbursed": boolean,"p_reason": string,"p_request": string }; Returns: Json
                            },
+"actv_review_commission":
+{ Args: { "p_enabled": boolean,"p_event_id": string,"p_expected_revision": string,"p_reason": string }; Returns: Json
+                           },
 "actv_revoke_participant_invitation":
 { Args: { "p_reason": string,"p_request_id": string }; Returns: Json
                            },

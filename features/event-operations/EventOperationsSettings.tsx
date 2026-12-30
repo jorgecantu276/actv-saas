@@ -253,6 +253,35 @@ export default function EventOperationsSettings({ event, manager, onSaved, onDra
     }
   }
 
+  async function reviewCommission(submission: FormEvent<HTMLFormElement>) {
+    submission.preventDefault();
+    if (!manager || !eventId || !draftEvent?.edit_revision || eventDirty || saving.current || reloadRequired) return;
+    const form = new FormData(submission.currentTarget);
+    if (!['fee', 'waiver'].includes(String(form.get('decision')))) return;
+    saving.current = true;
+    setBusy('event');
+    setEventError('');
+    setEventNotice('');
+    try {
+      const { data, error } = await supabase.rpc('actv_review_commission', {
+        p_event_id: eventId, p_expected_revision: draftEvent.edit_revision,
+        p_enabled: form.get('decision') === 'fee', p_reason: String(form.get('reason') ?? '').trim(),
+      });
+      if (error) throw error;
+      if (!data?.commission_reviewed || !data?.edit_revision) throw new Error('Recarga para verificar la decisión.');
+      setDraftEvent(data as OperationsEvent);
+      setFormRevision(value => value + 1);
+      setEventNotice('Comisión confirmada para nuevos pedidos. Las ventas siguen cerradas.');
+      onSaved(eventId);
+    } catch (failure) {
+      setReloadRequired(true);
+      setEventError((failure as {message?:string}).message || 'No se pudo confirmar la comisión. Recarga y verifica.');
+    } finally {
+      saving.current = false;
+      setBusy(null);
+    }
+  }
+
   async function savePolicy(submission: FormEvent<HTMLFormElement>) {
     submission.preventDefault();
     if (!eventId || saving.current) return;
@@ -319,7 +348,7 @@ export default function EventOperationsSettings({ event, manager, onSaved, onDra
                 <label className="actv-choice"><input type="radio" name="mode" value="test" required defaultChecked={draftEvent?.live_mode === false}/><span>Pruebas</span></label>
                 <label className="actv-choice"><input type="radio" name="mode" value="live" required defaultChecked={draftEvent?.live_mode === true}/><span>Real</span></label>
               </div>
-              <p className="mt-2 text-sm text-slate-600">La inscripción en línea requiere una cuenta de cobro verificada en el entorno elegido.</p>
+              <p className="mt-2 text-sm text-slate-600">Para cobros reales guarda primero la carrera con Stripe desactivado y sin terminal. Verifica la cuenta y confirma la comisión antes de habilitar el cobro.</p>
             </fieldset>
             {manager && <label className={controlLabel}>Terminal de este entorno (opcional)
               <input className="actv-control" name="reader_id" defaultValue={draftEvent?.reader_id ?? ''} pattern="tmr_[A-Za-z0-9]+"/>
@@ -349,6 +378,27 @@ export default function EventOperationsSettings({ event, manager, onSaved, onDra
         <p role="status" className={eventNotice ? styles.success + ' actv-feedback' : 'sr-only'}>{eventNotice}</p>
         <button data-actv-command="primary" className={styles.button} disabled={Boolean(busy) || reloading || reloadRequired}>{busy === 'event' ? 'Guardando…' : 'Guardar carrera'}</button>
       </form>
+      {draftEvent?.live_mode && canPublish && <section className={group + ' mt-4'} aria-label="Comisión de ACTV">
+        <h3 className="text-base font-bold">Comisión de ACTV · {draftEvent.nombre_carrera}</h3>
+        <p className="mt-1 text-sm">{draftEvent.organizador} {draftEvent.destination_tail && <>· Stripe terminado en {draftEvent.destination_tail}</>}</p>
+        <p className="mt-1 text-sm">{draftEvent.commission_reviewed
+          ? draftEvent.fee_enabled ? '$15 MXN por inscripción digital o de terminal. Dos inscripciones suman $30 MXN.' : 'Exención aprobada · $0 MXN.'
+          : 'Administración debe verificar la cuenta y confirmar la comisión antes de abrir cobros digitales.'}</p>
+        {manager && (!draftEvent.ready ? <p className="mt-2 text-sm">Primero vincula y verifica la cuenta del organizador.</p>
+          : draftEvent.online_enabled || draftEvent.reader_id ? <p className="mt-2 text-sm">Para cambiar la decisión, deshabilita Stripe y retira la terminal primero.</p>
+          : <form key={draftEvent.edit_revision} onSubmit={reviewCommission} className="mt-3 space-y-3">
+            <fieldset disabled={Boolean(busy) || eventDirty || reloadRequired} className="space-y-2">
+              <legend className="text-sm font-semibold">Decisión para futuros cobros de esta carrera</legend>
+              <label className="actv-choice"><input type="radio" name="decision" value="fee" required/>Cobrar $15 MXN por inscripción</label>
+              <label className="actv-choice"><input type="radio" name="decision" value="waiver" required/>Autorizar $0 MXN sin comisión</label>
+              <label className={controlLabel}>Motivo o referencia del acuerdo
+                <input className="actv-control" name="reason" minLength={10} maxLength={300} required/>
+              </label>
+              <button type="submit" data-actv-command="secondary">Confirmar cuenta y comisión</button>
+            </fieldset>
+            {eventDirty && <p className="text-sm">Guarda los cambios de carrera antes de confirmar.</p>}
+          </form>)}
+      </section>}
       {event?.can_edit_logistics && <div className="mt-5"><EventRaceLogistics embedded event={event} onSaved={()=>onSaved(event.id)} onDraftPending={setLogisticsPending}/></div>}
       {event && <details data-actv-task>
         <summary data-actv-disclosure><ShieldAlert size={19} aria-hidden="true" /> Estado y cancelación de la carrera</summary>

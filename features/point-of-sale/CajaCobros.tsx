@@ -56,6 +56,7 @@ type Draft = {
 };
 
 type Shift = {
+  by_race?: {event_id:string; name:string; distance:string; date:string; received:number; refunded:number; net:number}[];
   id: string;
   opened_at?: string;
   opening: number;
@@ -625,6 +626,16 @@ function CajaBody({ eventId, userId, cart, participantNames, ticket, ticketOpen,
         {openedShift && shift && <>Turno abierto con {formatMoney(shift.opening)} de fondo.</>}
         {closedShift && <>Cierre registrado. Esperado {formatMoney(closedShift.expected)} · contado {formatMoney(closedShift.counted ?? 0)} · diferencia {formatMoney(closedShift.variance ?? 0)}.</>}
       </p>
+      {Boolean((closedShift ?? (shiftKnown ? shift : null))?.by_race?.length) && (
+        <details className="my-2 rounded-lg border border-slate-200 p-3 text-sm">
+          <summary className="cursor-pointer font-semibold">Efectivo por carrera · {closedShift ? 'corte' : 'turno actual'}</summary>
+          <p className="mt-1 text-slate-600">El fondo se cuenta una sola vez. El total del turno incluye todas las carreras. Aquí se detallan las que tienes asignadas.</p>
+          {(closedShift ?? shift)?.by_race?.map(row => <div key={row.event_id} className="mt-2 border-t border-slate-200 pt-2">
+            <strong>{row.name} · {row.distance} · {row.date}</strong>
+            <p className="tabular-nums">Cobros {formatMoney(row.received)} · Devoluciones {formatMoney(row.refunded)} · Neto {formatMoney(row.net)}</p>
+          </div>)}
+        </details>
+      )}
       {shiftOpen && <CashCounter key={shift?.id ?? 'opening'} shift={shift} blocked={shiftBlocked || !ready}
         message={message} loading={loading} onSave={changeShift}
         onDismiss={() => { if (!loading) { setTool(null); setMessage(''); } }}

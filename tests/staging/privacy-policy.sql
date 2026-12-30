@@ -78,6 +78,11 @@ begin
   exception when invalid_parameter_value then null; end;
   items:=jsonb_build_array(jsonb_build_object('athlete_id',a,'package',1,'consent',
     jsonb_build_object('policy_revision',p->'revision','notice_version',p->'notice_version','notice_accepted',true)));
+  begin perform public.actv_configure_event(e,true,p_slug=>'synthetic-privacy-community');
+    raise exception 'Unreviewed live checkout opened'; exception when check_violation then null; end;
+  begin perform public.actv_review_commission(e,'outdated',true,'Synthetic stale decision');
+    raise exception 'Stale commission accepted'; exception when sqlstate 'PT409' then null; end;
+  perform public.actv_review_commission(e,public.actv_operations_event(e)->>'edit_revision',false,'Synthetic fee exemption');
   perform public.actv_configure_event(e,true,p_slug=>'synthetic-privacy-community');
   perform public.actv_save_community_event(null,null,'Synthetic privacy community',current_date+3,'ACTV',null,'5K','scheduled',true,null,array[e]);
   assert public.actv_public_community_calendar(true) @> '[{"name":"Synthetic privacy community","registration_options":[{"checkout_slug":"synthetic-privacy-community"}]}]'::jsonb;

@@ -351,7 +351,7 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
         }
       });
       if (error && !reviewIntercepted) {
-        setQuickRegistrationError(error);
+        setQuickRegistrationError(error.includes('atleta ya existe') ? error + ' Si la ficha no aparece, pide a administración que valide la inscripción.' : error);
         if (error.includes('atleta ya existe')) {
           try { setQuickReview(await reviewStaffAthlete(quickIdentity)); }
           catch { /* The server rejection remains visible. */ }

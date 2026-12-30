@@ -219,17 +219,25 @@ try {
   await rpc('actv_save_privacy_policy',[0,'publish','Responsable sintético','Domicilio sintético','privacy@example.invalid','Texto sintético para comprobación financiera local.','Fixture de pruebas aisladas'],cashier);
   livePolicyRace = liveRace;
   await db.query("insert into actv_payments.accounts values('00000000-0000-4000-8000-000000000ac7',true,'acct_livefixture',true)");
-  await db.query('update actv_payments.events set live_mode=true where event_id=$1', [liveRace]);
+  await db.query('update actv_payments.events set live_mode=true,online_enabled=false,reader_id=null where event_id=$1', [liveRace]);
   await db.query('update eventos set precio_1=350, precio_2=15 where id=$1', [liveRace]);
   const effective = await rpc('actv_registration_policy',[liveRace],cashier);
   liveConsent = {policy_revision:effective.revision,notice_version:effective.notice_version,notice_accepted:true};
+  const reviewFee = async enabled => {
+    await db.query('update actv_payments.events set online_enabled=false,reader_id=null where event_id=$1',[liveRace]);
+    const {edit_revision} = await rpc('actv_operations_event',[liveRace],cashier);
+    await rpc('actv_review_commission',[liveRace,edit_revision,enabled,'Synthetic fee review'],cashier);
+    await db.query("update actv_payments.events set online_enabled=true,reader_id='tmr_staging' where event_id=$1",[liveRace]);
+  };
+  await assert.rejects(db.query('update actv_payments.events set online_enabled=true where event_id=$1',[liveRace]), /comisión/);
+  await reviewFee(false);
   const beforeCommissionRequest = randomUUID();
   const beforeCommission = await online(liveRace, beforeCommissionRequest);
   assert.equal(beforeCommission.application_fee_amount, 0);
   await assert.rejects(db.query('update actv_payments.events set live_commission_enabled=true where event_id=$1',
     [smallerRace]), /actv_live_commission_requires_live_event/);
 
-  await db.query('update actv_payments.events set live_commission_enabled=true where event_id=$1', [liveRace]);
+  await reviewFee(true);
   assert.equal((await online(liveRace, beforeCommissionRequest)).application_fee_amount, 0);
   const liveSingleRequest = randomUUID();
   const liveSingle = await online(liveRace, liveSingleRequest);
@@ -251,7 +259,7 @@ try {
   assert.equal(liveCash.application_fee_amount, 0);
   await assert.rejects(db.query('update actv_payments.orders set application_fee_amount=-1 where id=$1', [liveSingle.order_id]),
     /actv_order_application_fee_valid/);
-  await db.query('update actv_payments.events set live_commission_enabled=false where event_id=$1', [liveRace]);
+  await reviewFee(false);
   assert.equal((await online(liveRace, liveSingleRequest)).application_fee_amount, 1500);
   assert.equal((await online(liveRace)).application_fee_amount, 0);
 

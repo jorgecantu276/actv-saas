@@ -85,7 +85,13 @@ export async function verifyOperationsContracts(context,retained) {
     equal((await rpc(cashier.client,'actv_operations_athletes_page',{p_query:'Ops participant',p_club:clubName+' extra'})).rows.map(row=>row.id),[athletes[2]]);
     await deny(other.client,'actv_operations_athletes_page',directoryFilters);
     await db.query('insert into actv_payments.staff_events(user_id,event_id) values($1,$2)',[other.id,retained.otherRace]);
-    equal((await rpc(other.client,'actv_operations_athletes_page',directoryFilters)).total,2);
+    equal((await rpc(other.client,'actv_operations_athletes_page',directoryFilters)).total,0);
+    equal((await rpc(other.client,'actv_operations_athletes',{p_query:'Ops participant'})).rows.filter(x=>athletes.includes(x.id)),[]);
+    const restricted=await other.client.from('atletas').select('id').in('id',athletes);
+    equal(restricted.error,null);
+    equal(restricted.data,[]);
+    equal((await other.client.from('atletas').update({talla_playera:'XL'}).in('id',athletes).select('id')).data,[]);
+    equal(directory.rows.some(row=>'telefono_emergencia' in row || 'fecha_nacimiento' in row || 'email' in row),false);
     const tied=[randomUUID(),randomUUID()].sort();
     for(let n=0;n<tied.length;n++) await db.query("insert into public.atletas(id,nombre,apellido,telefono,telefono_emergencia,club,talla_playera,created_at) values($1,'Directory tied','Synthetic',$2,'8685550101',$3,'M','2026-11-01T00:00:00Z')",[tied[n],`868555020${n}`,clubName]);
     const tieFilters={p_query:'Directory tied Synthetic',p_club:clubName,p_limit:1};

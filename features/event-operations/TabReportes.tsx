@@ -213,7 +213,7 @@ export default function TabReportes({ eventos, userRole, onReviewFolio, onReview
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {userRole === 'Administrador' && event && <Link href={paymentPath({ eventId: event.id }, true)} data-actv-command="secondary" className="text-sm">Ver pagos de esta carrera <span aria-hidden="true">↗</span></Link>}
-            {(userRole === 'Administrador' || userRole === 'Moderador') && <details className={styles.exportOptions}>
+            {userRole === 'Administrador' && <details className={styles.exportOptions}>
               <summary><Download size={16} aria-hidden="true" /> Descargar</summary>
               <div>
               <p className="mt-1 text-sm text-slate-600">CSV y Excel respetan la búsqueda. La lista de salida incluye todos los accesos vigentes.</p>

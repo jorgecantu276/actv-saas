@@ -28,7 +28,7 @@ create table public.perfiles(id uuid primary key, email text not null, rol text,
 create table public.atletas(
   id uuid primary key default gen_random_uuid(), nombre text not null, apellido text not null,
   telefono text not null, telefono_emergencia text not null, talla_playera text not null, email text unique,
-  club text, created_at timestamptz default now()
+  club text, created_at timestamptz default now(), usuario_id uuid
 );
 create table public.eventos(
   id uuid primary key default gen_random_uuid(), nombre_carrera text not null, fecha date not null,
