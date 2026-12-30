@@ -491,6 +491,16 @@ try {
   assert.equal((await rpc('actv_claim_mp_direct',[secondOrder.order_id,false])).notice_payment_id,'53338222');
   await rpc('actv_mp_discard_foreign_notice',[foreignAttempt.id,'53338222',2]);
   assert.equal((await rpc('actv_claim_mp_direct',[secondOrder.order_id,false])).notice_payment_id,null);
+  const feeHealth = async () => (await db.query('select actv_payments.payment_health(false) health')).rows[0].health;
+  const beforeZero = (await feeHealth()).counts.mp_fee_unobserved_zero;
+  assert.equal(secondOrder.application_fee_amount,0);
+  await rpc('actv_apply_mp_direct',[foreignAttempt.id,'53338223','captured',0,null,0]);
+  const afterZero = await feeHealth();
+  assert.equal(afterZero.counts.mp_fee_unobserved_zero,beforeZero+1);
+  assert.ok(!afterZero.mp_fee_attention.some(row=>row.order_id===secondOrder.order_id));
+  await db.query('update actv_payments.mercadopago_attempts set fee_observed=1 where id=$1',[foreignAttempt.id]);
+  assert.ok((await feeHealth()).mp_fee_attention.some(row=>row.order_id===secondOrder.order_id && row.expected===0 && row.observed===1));
+  await db.query('update actv_payments.mercadopago_attempts set fee_observed=null where id=$1',[foreignAttempt.id]);
   const directRequest = randomUUID();
   const direct = await rpc('actv_reserve_mp_direct', [directRace,directRequest,JSON.stringify([buyer]),
     'buyer@example.invalid',mpCollector,false]);
@@ -929,10 +939,63 @@ try {
   assert.equal(await rpc('actv_queue_mp_verified_reference',referenceArgs),true);
   assert.equal((await db.query('select count(*)::int n from actv_payments.mp_reference_recovery where attempt_id=$1',[originalReferenceAttempt.id])).rows[0].n,1);
   console.log('[payment-recovery] Verified foreign notice sequences and audited original provider reference preserve exactly one attempt and fulfillment');
+  const sellerB = 'acct_stagingsecond';
+  await db.query('insert into actv_payments.accounts(organizer_id,live_mode,account_id,ready) values($1,false,$2,true)',[secondOrganizer,sellerB]);
+  const pausedRace = await event(150);
+  await db.query('update actv_payments.events set mercadopago_enabled=true where event_id=$1',[pausedRace]);
+  const blockedArgs = n=>[pausedRace,randomUUID(),JSON.stringify([buyer]),`pricing-${n}@example.invalid`,mpCollector,false];
+  const firstArgs=blockedArgs(0);
+  let firstBlocked;
+  for(let i=0;i<3;i++){
+    const order=await rpc('actv_reserve_mp_direct',i===0?firstArgs:blockedArgs(i));
+    firstBlocked??=order.order_id;
+    const attempt=await rpc('actv_prepare_mp_direct',[order.order_id]);
+    assert.equal(await rpc('actv_claim_mp_dispatch',[order.order_id,attempt.id,false]),true);
+    assert.equal(await rpc('actv_note_mp_submission_outcome',[attempt.id,false,'provider_response_error',400,'bad_request',['10107']]),true);
+    assert.equal(await rpc('actv_claim_mp_dispatch',[order.order_id,attempt.id,false]),false);
+  }
+  assert.equal((await rpc('actv_reserve_mp_direct',firstArgs)).order_id,firstBlocked);
+  await assert.rejects(rpc('actv_reserve_mp_direct',blockedArgs(3)),{code:'PT429',message:'mp_sandbox_10107_cooldown'});
+  assert.equal((await db.query('select count(*)::int n from actv_payments.orders where event_id=$1',[pausedRace])).rows[0].n,3);
+  await db.query("update actv_payments.mercadopago_attempts set submission_observed_at=now()-interval '11 minutes' where order_id=$1",[firstBlocked]);
+  assert.ok((await rpc('actv_reserve_mp_direct',blockedArgs(4))).order_id);
+
+  // Two independent sellers, two simultaneous races, both gateways in flight.
+  const dualRaces = await Promise.all([event(40),event(40,secondOrganizer)]);
+  await db.query('update actv_payments.events set mercadopago_enabled=true,sandbox_fee_per_folio=1500 where event_id=any($1::uuid[])',[dualRaces]);
+  const outcomes=await Promise.all(Array.from({length:8},async (_,n)=>{
+    const index=n%2,race=dualRaces[index],account=index?sellerB:stripeAccount,collector=index?secondCollector:mpCollector;
+    const email=`overlap-${n}@example.invalid`;
+    if(n%4<2){
+      const order=await rpc('actv_reserve_stripe_elements',[race,randomUUID(),JSON.stringify([buyer]),email,false]);
+      assert.equal(order.account_id,account);
+      const suffix='overlap'+n;
+      await rpc('actv_attach_stripe_elements',[order.order_id,account,false,id('pi',suffix)]);
+      const issued=await capture(order.order_id,suffix,{account,session:null});
+      assert.deepEqual(await capture(order.order_id,suffix,{account,session:null}),issued);
+      return issued;
+    }
+    const order=await rpc('actv_reserve_mp_direct',[race,randomUUID(),JSON.stringify([buyer]),email,collector,false]);
+    assert.equal(order.mercadopago_collector_id,collector);
+    const attempt=await rpc('actv_prepare_mp_direct',[order.order_id]);
+    assert.equal(await rpc('actv_claim_mp_dispatch',[order.order_id,attempt.id,false]),true);
+    const args=[attempt.id,String(900099000+n),'captured',0,1500,0];
+    const issued=await rpc('actv_apply_mp_direct',args);
+    assert.deepEqual(await rpc('actv_apply_mp_direct',args),issued);
+    return issued;
+  }));
+  assert.ok(outcomes.every(o=>o.state==='issued'&&o.registrations.length===1));
+  const split=(await db.query(`select count(distinct organizer_id)::int sellers,count(distinct payment_provider)::int providers,
+    count(distinct (o.event_id,r.folio_asignado))::int folios,sum(o.application_fee_amount)::int fees
+    from actv_payments.orders o join actv_payments.captures c on c.order_id=o.id and c.amount=o.amount
+    join actv_payments.items i on i.order_id=o.id join public.inscripciones r on r.actv_order_item_id=i.id
+    where o.event_id=any($1::uuid[]) and not o.live_mode`,[dualRaces])).rows[0];
+  assert.deepEqual(split,{sellers:2,providers:2,folios:8,fees:12000});
+  console.log('[payment-isolation]',JSON.stringify(split));
   // Stress both integrated payment contracts with overlapping races and staff scans.
   for (const provider of ['stripe_elements', 'mercadopago_direct']) {
     const hotRace = await event(1200);
-    const secondaryRace = await event(300);
+    const secondaryRace = await event(300,secondOrganizer);
     await db.query('update actv_payments.events set mercadopago_enabled=true,sandbox_fee_per_folio=1500 where event_id=any($1::uuid[])', [[hotRace,secondaryRace]]);
     const workflowTimes = { hot: [], secondary: [] };
     const lookupTimes = { hot: [], secondary: [] };
@@ -943,18 +1006,19 @@ try {
         const number = ++nextBuyer;
         const bucket = number % 25 < 5 ? 'secondary' : 'hot';
         const stressRace = bucket === 'hot' ? hotRace : secondaryRace;
+        const account=bucket==='hot'?stripeAccount:sellerB,collector=bucket==='hot'?mpCollector:secondCollector;
         const workflowStart = performance.now();
         const request = randomUUID();
         let issued;
         if (provider === 'stripe_elements') {
           const order = await rpc('actv_reserve_stripe_elements', [stressRace,request,JSON.stringify([buyer]),`stress-${number}@example.invalid`,false]);
           const suffix = 'stress' + number;
-          await rpc('actv_attach_stripe_elements', [order.order_id,stripeAccount,false,id('pi',suffix)]);
-          issued = await capture(order.order_id,suffix,{ session:null });
+          await rpc('actv_attach_stripe_elements', [order.order_id,account,false,id('pi',suffix)]);
+          issued = await capture(order.order_id,suffix,{ account,session:null });
           assert.equal(issued.state,'issued');
-          if (number % 5 === 0) assert.deepEqual(await capture(order.order_id,suffix,{ session:null }),issued);
+          if (number % 5 === 0) assert.deepEqual(await capture(order.order_id,suffix,{ account,session:null }),issued);
         } else {
-          const order = await rpc('actv_reserve_mp_direct', [stressRace,request,JSON.stringify([buyer]),`stress-${number}@example.invalid`,mpCollector,false]);
+          const order = await rpc('actv_reserve_mp_direct', [stressRace,request,JSON.stringify([buyer]),`stress-${number}@example.invalid`,collector,false]);
           const attempt = await rpc('actv_begin_mp_direct',[order.order_id]);
           assert.equal(attempt.send,true);
           const paymentId = String(700000000 + number);

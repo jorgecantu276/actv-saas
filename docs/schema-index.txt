@@ -178,6 +178,7 @@ FUNCTION public.actv_claim_mp_dispatch(p_order_id uuid, p_attempt_id uuid, p_liv
 FUNCTION public.actv_claim_mp_known_refund() RETURNS jsonb
 FUNCTION public.actv_claim_mp_refund_dispatch(p_request uuid, p_attempt uuid) RETURNS boolean
 FUNCTION public.actv_claim_online_order(p_order_id uuid, p_status_token uuid) RETURNS boolean
+FUNCTION public.actv_claim_payment_case(p_order_id uuid, p_live_mode boolean, p_assign boolean) RETURNS boolean
 FUNCTION public.actv_claim_received_stripe_event(p_live_mode boolean, p_account_id text, p_event_id text) RETURNS jsonb
 FUNCTION public.actv_claim_refund_recovery(p_live_mode boolean, p_limit integer) RETURNS jsonb
 FUNCTION public.actv_claim_runner_folio(p_event_id uuid, p_folio text) RETURNS boolean
@@ -443,6 +444,7 @@ TABLE actv_payments.organizers (id uuid, name text, payment_provider_preference 
 TABLE actv_payments.participant_invitations (id uuid, registration_id uuid, recipient_email text, token_digest text, created_by uuid, verification_method text, reason text, created_at timestamp with time zone, expires_at timestamp with time zone, revoked_at timestamp with time zone, revoked_by uuid, revoked_reason text, redeemed_at timestamp with time zone, redeemed_by uuid)
 TABLE actv_payments.participant_link_audit (id bigint, invitation_id uuid, registration_id uuid, actor uuid, happened_at timestamp with time zone, action text, reason text, details jsonb)
 TABLE actv_payments.participant_refund_requests (id uuid, order_id uuid, item_ids uuid[], amount bigint, requested_by uuid, requested_at timestamp with time zone, reason text, refund_application_fee boolean, participant_scoped boolean, provider_refund_id text, status text, observed_at timestamp with time zone, recovery_after timestamp with time zone, recovery_attempts integer, mp_dispatch_claimed_at timestamp with time zone, mp_cancel_reason text, mp_cancelled_by uuid)
+TABLE actv_payments.payment_case_history (id bigint, order_id uuid, actor uuid, assigned boolean, recorded_at timestamp with time zone)
 TABLE actv_payments.pilot_online_gate (singleton boolean, enabled boolean, event_ids uuid[], revision integer, reason text, changed_at timestamp with time zone, changed_by uuid)
 TABLE actv_payments.pilot_online_gate_history (revision integer, enabled boolean, event_ids uuid[], reason text, actor uuid, changed_at timestamp with time zone)
 TABLE actv_payments.privacy_policy_revisions (revision integer, action text, controller_name text, domicile text, arco_email text, notice_text text, source_reference text, actor uuid, recorded_at timestamp with time zone)

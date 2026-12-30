@@ -1,5 +1,6 @@
 -- Synthetic role and freshness checks. No external receiver is contacted.
 begin;
+do $$ begin assert not has_table_privilege('authenticated','actv_payments.payment_case_history','SELECT,INSERT,UPDATE,DELETE'); end $$;
 truncate actv_payments.health_samples,actv_payments.worker_health,actv_payments.health_incidents;
 set local role service_role;
 do $$ declare h jsonb; begin
@@ -146,6 +147,17 @@ do $$ declare h jsonb; q jsonb; begin
     perform public.actv_payment_incident_page(false,0,101); raise exception 'Unbounded incident page';
   exception when invalid_parameter_value then null; end;
   assert jsonb_array_length(q)<=20;
+  assert h->'providers' ?& array['stripe','mercadopago'];
+  assert (h#>>'{providers,mercadopago,unresolved}')::integer>0;
+  assert public.actv_claim_payment_case((q->0->>'order_id')::uuid,false,true);
+  assert public.actv_claim_payment_case((q->0->>'order_id')::uuid,false,true);
+  assert (public.actv_payment_incident_page(false,0,1)#>>'{backlog_queue,orders,0,assigned_to_me}')::boolean;
+  begin
+    perform public.actv_claim_payment_case((q->0->>'order_id')::uuid,true,true);
+    raise exception 'Manager crossed payment mode';
+  exception when invalid_parameter_value then null; end;
+  assert public.actv_claim_payment_case((q->0->>'order_id')::uuid,false,false);
+  assert not (public.actv_payment_incident_page(false,0,1)#>>'{backlog_queue,orders,0,assigned_to_me}')::boolean;
   assert (select count(*) from jsonb_array_elements(q) x join expected_health_queue e on e.order_id=(x->>'order_id')::uuid)=3;
   assert (select count(*) from jsonb_array_elements(q) x join expected_health_queue e on e.order_id=(x->>'order_id')::uuid
     where e.scenario=1 and (x->>'expired')::boolean and (x->>'mp_unmatched')::boolean)=1;
@@ -153,7 +165,11 @@ do $$ declare h jsonb; q jsonb; begin
     where e.scenario=3 and (x->>'review')::boolean)=1;
   assert (select count(*) from jsonb_array_elements(q) x join expected_health_queue e on e.order_id=(x->>'order_id')::uuid
     where e.scenario=5 and (x->>'mp_pending')::boolean and not (x->>'expired')::boolean)=1;
-  assert not exists(select from jsonb_array_elements(q) x where (select count(*) from jsonb_object_keys(x))<>10);
+  assert not exists(select from jsonb_array_elements(q) x where
+    (select count(*) from jsonb_object_keys(x))<>20 or x - array[
+      'order_id','expired','review','mp_pending','mp_unmatched','created_at','payment_provider','event_name','amount','currency',
+      'refund_pending','fee_pending','refund_needs_reference','mp_10107','mp_conflict','age_minutes','organizer_name',
+      'event_date','responsible','assigned_to_me']::text[] <> '{}'::jsonb);
   assert (select count(*) from jsonb_array_elements(q) x join expected_health_queue e on e.order_id=(x->>'order_id')::uuid
     where x->>'event_name'='Health backlog fixture' and (x->>'amount')::bigint=10000 and x->>'currency'='mxn')=3;
   assert not exists(select from jsonb_array_elements(public.actv_payment_health(true)->'backlog_queue'->'orders') x
@@ -201,6 +217,8 @@ do $$ begin
   begin perform public.actv_payment_health(false); raise exception 'Ordinary account managed payment queue';
   exception when insufficient_privilege then null; end;
   begin perform public.actv_maintenance_overview(false); raise exception 'Ordinary account read maintenance evidence';
+  exception when insufficient_privilege then null; end;
+  begin perform public.actv_claim_payment_case(gen_random_uuid(),false,true); raise exception 'Runner assigned a case';
   exception when insufficient_privilege then null; end;
   begin perform public.actv_payment_incident_page(false,0,20); raise exception 'Ordinary account managed paginated payment queue';
   exception when insufficient_privilege then null; end;

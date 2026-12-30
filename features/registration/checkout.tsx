@@ -470,9 +470,10 @@ export default function Checkout({ slug, initialRecovery = false, initialName }:
     } catch (cause) {
       const code = cause instanceof PaymentsError ? cause.code : undefined;
       const reservationChanged = code === 'checkout_reservation_changed';
+      const providerPaused = code === 'mercadopago_sandbox_cooldown';
       const holdBudget = code === 'checkout_hold_budget';
       const invalidRegistration = code === 'checkout_registration_invalid' || code === 'invalid_participants' || code === 'invalid_email';
-      if (reservationChanged || invalidRegistration || holdBudget) {
+      if (reservationChanged || invalidRegistration || holdBudget || providerPaused) {
         clearCheckoutDraft(storageKey);
         requestIdentity.current = null;
         setRequestEventId(null);
@@ -483,10 +484,10 @@ export default function Checkout({ slug, initialRecovery = false, initialName }:
         window.history.replaceState(window.history.state, '', url);
         setReviewing(false);
         setReviewEdit(code === 'invalid_email' ? 'contact' : undefined);
-        setNeedsRefresh(reservationChanged || holdBudget);
+        setNeedsRefresh(reservationChanged || holdBudget || providerPaused);
       }
       const challengeFailed = code === 'challenge_required' || code === 'challenge_unavailable' || (cause instanceof Error && cause.message === 'Security verification unavailable');
-      const message = challengeFailed ? 'No pudimos completar la verificación de seguridad. Intenta nuevamente.' : holdBudget ? 'Hay lugares temporalmente reservados por compras pendientes. Si ya empezaste un pedido, continúa o cancélalo desde su enlace privado. Si no, actualiza la disponibilidad y vuelve a intentarlo más tarde.'
+      const message = providerPaused ? 'Mercado Pago está temporalmente pausado para esta carrera. No se creó otro pedido. Revisa tus compras anteriores y vuelve a consultar en 10 minutos.' : challengeFailed ? 'No pudimos completar la verificación de seguridad. Intenta nuevamente.' : holdBudget ? 'Hay lugares temporalmente reservados por compras pendientes. Si ya empezaste un pedido, continúa o cancélalo desde su enlace privado. Si no, actualiza la disponibilidad y vuelve a intentarlo más tarde.'
         : reservationChanged ? 'La carrera cambió antes de reservar. Actualiza la disponibilidad para revisar tus opciones.'
         : invalidRegistration ? 'Revisa el correo, los datos y los documentos de cada participante. Puedes actualizarlos y volver a revisar.'
           : 'No pudimos confirmar que se abriera el pago. Reintenta este mismo pedido para recuperar el intento original.';

@@ -54,13 +54,17 @@ type EventLookup = { eventId: string; state?: string };
 type LookupQuery = { reference: string } | { orderId: string } | EventLookup;
 type Health = {
   observed_at: string;
-  counts: { captured_without_eligible_folios: number; refunded_without_eligible_folios?: number; failed_payouts: number; mp_fee_attention?: number };
+  counts: { captured_without_eligible_folios: number; refunded_without_eligible_folios?: number; failed_payouts: number; mp_fee_unobserved_zero?: number; mp_fee_attention?: number };
+  providers?: Record<'stripe'|'mercadopago',{running:boolean;last_success:string|null;unresolved:number}>;
   settled_partial_refunds?: number;
   monitor?: { notifications_enabled: boolean | null; last_delivery_state: string | null };
   backlog?: { provider_orders_overdue: number; orders_require_review: number; mercadopago_lookup_unmatched_overdue: number };
   cash_custody?: { pending_tenders: number; prepared_refunds: number };
   backlog_queue?: { total: number; offset?: number; limit?: number; orders: { order_id: string; created_at: string; payment_provider: string;
     event_name?: string; amount?: number; currency?: string;
+    assigned_to_me?: boolean; responsible?: string | null; age_minutes?: number;
+    organizer_name?: string; event_date?: string; refund_pending?:boolean; fee_pending?:boolean;
+    mp_10107?:boolean; mp_conflict?:boolean; refund_needs_reference?:boolean;
     expired: boolean; review: boolean; mp_pending: boolean; mp_unmatched: boolean }[] };
   webhooks: {
     pending: number; overdue: number; failed: number;
@@ -825,6 +829,22 @@ function HealthPanel({ liveMode, disabled, onInspect }: {
   liveMode: boolean; disabled: boolean; onInspect: (orderId: string, trigger: HTMLButtonElement) => void;
 }) {
   const [health, setHealth] = useState<Health | null>(null);
+  const [assigning,setAssigning] = useState(false);
+  const [assignmentError,setAssignmentError] = useState('');
+  async function assignCase(id:string,assign:boolean) {
+    if (assigning || disabled || error || pagePending) return;
+    setAssigning(true);
+    setAssignmentError('');
+    try {
+      const result = await supabase.rpc('actv_claim_payment_case',{p_order_id:id,p_live_mode:liveMode,p_assign:assign});
+      if (result.error || result.data!==true) throw new Error();
+    } catch {
+      setAssignmentError('No se confirmó la asignación. Comprueba si otro administrador tomó el pedido.');
+    } finally {
+      setRefresh(v=>v+1);
+      setAssigning(false);
+    }
+  }
   const [error, setError] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [offset, setOffset] = useState(0);
@@ -919,6 +939,20 @@ function HealthPanel({ liveMode, disabled, onInspect }: {
     {error && <p className={styles.error} role="alert">No pudimos actualizar las incidencias.{health ? ' Mostramos la última consulta disponible.' : ''}</p>}
     {!health && !error && <p className={styles.empty} role="status">Consultando incidencias…</p>}
     {health && <>
+      {assignmentError && <p role="alert" className={styles.error}>{assignmentError}</p>}
+      {health.providers && <section className={styles.register} aria-label="Estado por proveedor">
+        <h2 className={styles.tableTitle}>Conciliación por proveedor</h2>
+        {(['stripe','mercadopago'] as const).map(key=>{
+          const provider=health.providers?.[key];
+          if (!provider) return null;
+          return <p className={styles.guidance} key={key}>
+            <strong>{key==='stripe'?'Stripe':'Mercado Pago'}</strong> · {provider.running?'Proceso activo':'Sin ejecución reciente confirmada'}
+            {provider.last_success && <> · Último éxito {formatDate(provider.last_success,time)}</>}
+            <br/>{provider.unresolved} pedidos por resolver en la cola
+          </p>;
+        })}
+      </section>}
+      {!!health.counts.mp_fee_unobserved_zero && <p className={styles.guidance}>{health.counts.mp_fee_unobserved_zero} cobros con comisión prevista de $0 y sin dato del proveedor. Se muestran por separado hasta comprobar el estado de cuenta.</p>}
       {health.monitor?.notifications_enabled !== true && <p className={styles.audit} role="status">Avisos automáticos sin confirmar. Un responsable debe revisar esta bandeja durante la operación.</p>}
       {(health.settled_partial_refunds ?? 0)>0 && <p className={styles.guidance}>{health.settled_partial_refunds} pedidos con devolución parcial conciliada. El comprobante y sus folios permanecen en el historial de pagos.</p>}
       {(health.counts.refunded_without_eligible_folios ?? 0)>0 && <p className={styles.guidance}>{health.counts.refunded_without_eligible_folios} cobros sin folios vigentes con devolución completa registrada.</p>}
@@ -936,15 +970,26 @@ function HealthPanel({ liveMode, disabled, onInspect }: {
             <div className={styles.incidentIdentity}>
               <strong id={`incident-order-${order.order_id}`}>{order.event_name || 'Pedido ' + order.order_id.slice(-8)}</strong>
               <span>{order.payment_provider === 'mercadopago' ? 'Mercado Pago' : order.payment_provider === 'stripe' ? 'Stripe' : 'Efectivo'} · Pedido <code>{order.order_id.slice(-8)}</code></span>
+              <span>{order.organizer_name} · {order.event_date}</span>
+              {order.age_minutes!==undefined && <span>Antigüedad del pedido · {order.age_minutes<60 ? order.age_minutes+' min' : order.age_minutes<1440 ? Math.floor(order.age_minutes/60)+' h' : Math.floor(order.age_minutes/1440)+' d'}</span>}
               <time dateTime={order.created_at}>{formatDate(order.created_at, time)}</time>
             </div>
             <div className={styles.incidentStatus}>
-              {[order.review && 'Revisión necesaria', order.expired && 'Confirmación vencida',
+              {[order.mp_10107 && '10107 · Verificar el intento sin volver a cobrar',order.mp_conflict && 'Captura contradictoria · Revisar con el vendedor',
+                order.refund_needs_reference ? 'Devolución sin referencia · No reenviar' : order.refund_pending && 'Devolución pendiente',
+                order.fee_pending && 'Conciliar comisión',order.review && 'Revisión necesaria', order.expired && 'Confirmación vencida',
                 order.mp_unmatched ? 'Pago sin localizar' : order.mp_pending && 'Intento en seguimiento'].filter(Boolean).map(label => <span key={String(label)}>{label}</span>)}
             </div>
             <div className={styles.incidentAmount}>
               <strong>{order.amount != null ? money(order.amount, order.currency ?? 'mxn') : '—'}</strong>
               <small>Importe del pedido</small>
+              {order.assigned_to_me!==undefined && <>
+                <small>{order.assigned_to_me?'A mi cargo':order.responsible?'Responsable · '+order.responsible.slice(-8):'Sin asignar'}</small>
+                {(!order.responsible || order.assigned_to_me) && <button type="button" data-actv-command="text"
+                  className={styles.rowAction} disabled={disabled || assigning || error || pagePending}
+                  aria-describedby={'incident-order-'+order.order_id} onClick={()=>void assignCase(order.order_id,!order.assigned_to_me)}>
+                  {order.assigned_to_me?'Dejar caso':'Tomar caso'}</button>}
+              </>}
             </div>
             <button data-actv-command="text" type="button" className={styles.rowAction} disabled={disabled || error || pagePending}
               aria-describedby={`incident-order-${order.order_id}`}

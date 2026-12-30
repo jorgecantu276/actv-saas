@@ -163,7 +163,7 @@ async function syncAttempt(order: DirectOrder, attempt: Attempt) {
     console.warn(JSON.stringify({ component: 'actv-mercadopago-direct', code: 'extra_capture_requires_review',
       orderId: order.order_id, attemptId: attempt.id }));
   }
-  if (state === 'captured' && fee !== order.application_fee_amount) {
+  if (state === 'captured' && fee !== order.application_fee_amount && (order.application_fee_amount !== 0 || fee !== null)) {
     console.warn(JSON.stringify({ component: 'actv-mercadopago-direct', code: 'commission_needs_reconciliation',
       orderId: order.order_id }));
   }
@@ -216,6 +216,10 @@ export async function submitMercadoPagoDirect(order: DirectOrder, input: Record<
   } catch (error) {
     const diagnostic = error instanceof HttpError ? error.diagnostic : undefined;
     const isCardInput = error instanceof HttpError && error.code === 'mercadopago_card_input_rejected';
+    if (error instanceof HttpError && error.code === 'mercadopago_sandbox_10107') {
+      console.warn(JSON.stringify({ component: 'actv-mercadopago-direct', code: 'mercadopago_sandbox_10107',
+        pricingConfirmed: diagnostic?.providerFields?.includes('error_pricing') === true, attemptId: attempt.id }));
+    }
     const status = diagnostic?.providerStatus;
     const outcome = isCardInput ? 'card_input_rejected'
       : status === 0 ? 'transport_error'

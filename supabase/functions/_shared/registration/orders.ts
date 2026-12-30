@@ -76,6 +76,9 @@ const reservationChanges: Readonly<Record<string, readonly string[]>> = {
 };
 
 export function checkoutReservationFailure(error: { code: string; message: string }) {
+  if (error.code === 'PT429' && error.message === 'mp_sandbox_10107_cooldown') {
+    return new HttpError(429, 'mercadopago_sandbox_cooldown');
+  }
   if (error.code === 'PT429' && ['Ya hay una reserva activa con este correo', 'Hay cupo temporalmente reservado sin pagar'].includes(error.message)) {
     return new HttpError(429, 'checkout_hold_budget');
   }

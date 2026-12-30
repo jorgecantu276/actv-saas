@@ -191,7 +191,8 @@
     "20261230022400_actv_cash_retender.sql",
     "20261230022500_actv_counter_reviews.sql",
     "20261230022600_actv_station_performance.sql",
-    "20261230022700_actv_race_isolation.sql"
+    "20261230022700_actv_race_isolation.sql",
+    "20261230142000_actv_payment_operations.sql"
   ],
   "functions": [
     "actv-checkout",

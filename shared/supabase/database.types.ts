@@ -352,6 +352,9 @@ isOneToOne: false
 "actv_claim_online_order":
 { Args: { "p_order_id": string,"p_status_token": string }; Returns: boolean
                            },
+"actv_claim_payment_case":
+{ Args: { "p_assign": boolean,"p_live_mode": boolean,"p_order_id": string }; Returns: boolean
+                           },
 "actv_claim_received_stripe_event":
 { Args: { "p_account_id": string,"p_event_id": string,"p_live_mode": boolean }; Returns: Json
                            },
