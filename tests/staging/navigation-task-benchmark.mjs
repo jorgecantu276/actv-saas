@@ -10,7 +10,7 @@ const token = '0802d7f3-13ab-4cc6-80e5-b170a7380a77';
 const routes = [
   { route: '/carreras/synthetic-navigation-race', ready: page => page.getByRole('button', { name: 'Empezar inscripción' }) },
   { route: '/carreras/carrera-5k-rigo-tovar', ready: page => page.getByText('Ficha del archivo de carreras ACTV', { exact: true }) },
-  { route: '/registro/estado', ready: page => page.getByRole('heading', { name: 'Recupera tu inscripción' }) },
+  { route: '/registro/estado', ready: page => page.getByRole('heading', { name: 'Recupera tu folio' }) },
   { route: `/registro/estado?orden=${order}#token=${token}`, label: '/registro/estado (pedido)', ready: page => page.getByText('LOCAL-001', { exact: true }).first() },
   { route: '/recuperar', ready: page => page.getByRole('link', { name: 'Volver al acceso' }) },
   { route: '/recuperar?volver=%2Forganizadores', ready: page => page.getByRole('link', { name: 'Volver al acceso' }) },

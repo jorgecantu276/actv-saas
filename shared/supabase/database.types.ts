@@ -316,6 +316,9 @@ isOneToOne: false
 "actv_catalog":
 { Args: { "p_event_id"?: string,"p_slug"?: string }; Returns: Json
                            },
+"actv_change_cash_tender":
+{ Args: { "p_expected_prepared_at": string,"p_no_cash_received": boolean,"p_order_id": string,"p_previous": number,"p_received": number,"p_shift_id": string }; Returns: Json
+                           },
 "actv_check_participant_refund_provider":
 { Args: { "p_refunds": Json,"p_request": string }; Returns: undefined
                            },
@@ -402,6 +405,9 @@ isOneToOne: false
                            },
 "actv_correct_registration":
 { Args: { "p_expected_revision": number,"p_patch": Json,"p_reason": string,"p_registration_id": string,"p_request_id": string }; Returns: Json
+                           },
+"actv_counter_reviews":
+{ Args: { "p_event_id": string }; Returns: Json
                            },
 "actv_create_mercadopago_order":
 { Args: { "p_buyer_email": string,"p_event_id": string,"p_items": Json,"p_live_mode": boolean,"p_request_id": string }; Returns: Json
@@ -841,6 +847,9 @@ isOneToOne: false
                            },
 "actv_reject_mp_submission":
 { Args: { "p_attempt_id": string,"p_live_mode": boolean }; Returns: boolean
+                           },
+"actv_request_counter_review":
+{ Args: { "p_folio": string,"p_receipt": string }; Returns: undefined
                            },
 "actv_request_guest_recovery":
 { Args: { "p_amount_minor": number,"p_provider": string,"p_purchase_date": string,"p_race": string }; Returns: Json

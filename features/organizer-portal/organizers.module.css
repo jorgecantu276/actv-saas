@@ -92,8 +92,8 @@
 .publicationPanel {
   min-width: 0;
   background: white;
-  border: 1px solid var(--actv-rule);
-  border-radius: 6px;
+  border: 1px solid var(--actv-surface-border, #c9c7d1);
+  border-radius: 12px;
 }
 
 .list,
@@ -166,6 +166,7 @@
   width: 100%;
   min-height: 44px;
   padding: 9px 10px;
+  border-color: var(--actv-control-edge, #85818e);
 }
 
 .address {
@@ -224,12 +225,22 @@
 }
 
 .raceSearch input {
+  border-color: var(--actv-control-edge, #85818e);
   margin: 0;
 }
 
 .racePeriod {
   margin-top: 16px;
 }
+
+.racePeriod summary {
+  cursor: pointer;
+  min-height: 48px;
+  padding: 12px 0;
+  border-top: 1px solid var(--actv-rule);
+  font-weight: 670;
+}
+.racePeriod summary span { float: right; font-variant-numeric: tabular-nums; }
 
 .racePeriod h3 {
   display: flex;
@@ -328,7 +339,7 @@
 
 .paneTabs { display: grid; grid-template-columns: minmax(0,1fr); gap: 2px; min-width: 0; }
 :global([data-actv-console="organizer"]) .publicationRail .paneTabs button[aria-selected="true"] {
-  background: linear-gradient(#d6d6d8,#d6d6d8) left center / 3px 100% no-repeat #353535;
+  background: #6d28d9;
   color: #fff;
   font-weight: 700;
 }
@@ -339,7 +350,7 @@
     grid-template-columns: repeat(4,minmax(0,1fr));
   }
   :global([data-actv-console="organizer"]) :global([data-console-sidebar][data-mobile-open="false"]) .publicationRail .paneTabs button[aria-selected="true"] {
-    background: linear-gradient(#d6d6d8,#d6d6d8) center bottom / 100% 3px no-repeat #353535;
+    background: #6d28d9;
   }
 }
 
@@ -560,3 +571,13 @@
     gap: 4px;
   }
 }
+
+.liveCapacity { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; }
+.liveCapacity strong { color: #19191a; font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+
+.registrationLink { margin-top: 8px; font-size: .9rem; max-width: 100%; }
+.registrationLink summary, .registrationLink a { cursor: pointer; color: #5b21b6; font-weight: 650; padding-block: 10px; }
+.registrationLink div { width: fit-content; background: white; padding: 16px; max-width: 100%; }
+.registrationLink svg { max-width: 100%; height: auto; }
+.registrationLink a, .registrationLink button { display: inline-flex; margin-right: 10px; }
+.registrationLink span[role=status] { display: block; }

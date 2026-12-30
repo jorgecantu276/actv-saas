@@ -104,4 +104,5 @@ export const reconciliationHandler = handler('actv-stripe-reconcile', async (req
   return result;
 });
 
-export default { fetch: reconciliationHandler };
+const server = { fetch: reconciliationHandler };
+export default server;

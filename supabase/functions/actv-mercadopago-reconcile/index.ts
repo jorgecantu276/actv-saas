@@ -43,4 +43,5 @@ export const reconciliationHandler = handler('actv-mercadopago-reconcile', async
   return { attempted, failed, expiredClosed, chargebackAttempted: Boolean(chargeback), chargebackFailed, refundAttempted: Boolean(refund), refundFailed, timeBudgetExceeded };
 });
 
-export default { fetch: reconciliationHandler };
+const server = { fetch: reconciliationHandler };
+export default server;

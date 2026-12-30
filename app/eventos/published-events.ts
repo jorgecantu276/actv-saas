@@ -1,3 +1,4 @@
+import { coverage } from '@/features/race-discovery/race-results';
 import { HTMLElement } from 'node-html-parser';
 import { parsePublishedHtml, publishedText, publishedTextIn } from '../../features/race-discovery/editorial-dom';
 import { connection } from 'next/server';
@@ -53,7 +54,7 @@ function archivedEvents() {
         imageSet: undefined,
         alt: photo?.alt ?? '',
         galleryHref: galleryPaths.has(storySlug(story.path)) ? href + '/fotos' : null,
-        resultsHref: href + '#resultados',
+        resultsHref: coverage[story.path]?.results ?? null,
       };
     });
 }
@@ -72,7 +73,7 @@ export async function loadPublishedEvents() {
       const destination = URL.parse(title?.getAttribute('href') ?? '', source);
       if (!destination || destination.origin !== source.origin || destination.pathname === source.pathname || !titleText) return [];
       const slug = storySlug(destination.pathname);
-      const known = [...raceArchive, ...additionalRaceArticles].some(story => storySlug(story.path) === slug);
+      const known = [...raceArchive, ...additionalRaceArticles].find(story => storySlug(story.path) === slug);
       const href = known ? storyHref(destination.pathname) : destination.href;
       const archivedPhoto = archivePhotos.find(story => storySlug(story.path) === slug);
       const image = article.querySelector('.elementor-post__thumbnail img');
@@ -92,7 +93,7 @@ export async function loadPublishedEvents() {
         imageSet: !archivedPhoto && sources.length ? sources.map(candidate => candidate.url + ' ' + candidate.width + 'w').join(', ') : undefined,
         alt: archivedPhoto?.alt ?? image?.getAttribute('alt') ?? '',
         galleryHref: galleryPaths.has(slug) && known ? href + '/fotos' : null,
-        resultsHref: known ? href + '#resultados' : null,
+        resultsHref: known ? coverage[known.path]?.results ?? null : null,
       }];
     });
     return events.length ? events : archivedEvents();

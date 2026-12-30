@@ -1,6 +1,7 @@
 'use client';
 
 import station from './SaleStation.module.css';
+import entry from './QuickEntry.module.css';
 
 
 import type { Athlete, RaceEvent } from '../event-operations/staff-types';
@@ -17,6 +18,11 @@ import CajaCobros, { formatMoney, type Cart, type StaffOrder } from './CajaCobro
 
 
 type ExistingRegistration = { id: string; atleta_id: string; folio_asignado: string | null };
+const emptyAthlete = {
+  nombre: '', apellido: '', genero: 'Hombre', telefono: '', email: '', talla_playera: '', ciudad: 'Matamoros',
+  telefono_emergencia: '', fecha_nacimiento: '', club: '',
+};
+
 const maxOrderParticipants = 20;
 const quickIntakeReservation = 'quick-intake';
 
@@ -30,16 +36,18 @@ function selectionLimitMessage(limit: number) {
   return 'Cada orden admite hasta 20 participantes. Completa esta orden o quita un participante antes de agregar otro.';
 }
 
-export default function TabCaja({ event, recargarDatos, userId, onSelectionPending }: {
+export default function TabCaja({ event, recargarDatos, userId, onSelectionPending, onReviewFolio }: {
   event: RaceEvent;
   recargarDatos: () => void;
   userRole: string | null;
   userId: string;
+  onReviewFolio?: (folio: string) => void;
   onSelectionPending?: (pending: boolean) => void;
 }) {
 
   const athleteCreation = useRef<StaffCreation | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [nextPackage, setNextPackage] = useState<1 | 2 | null>(null);
   const [atletasSeleccionados, setAtletasSeleccionados] = useState<Athlete[]>([]);
   // Refs reserve a slot synchronously before remote lookups finish. React state
   // represents the displayed selection, including all successful reservations.
@@ -55,13 +63,18 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
   const [busquedaAtleta, setBusquedaAtleta] = useState('');
   const [searchOffset, setSearchOffset] = useState(0);
   const [searchResult, setSearchResult] = useState<{ query: string; offset: number; rows: Athlete[]; total: number; error: boolean } | null>(null);
-  const [receiptError, setReceiptError] = useState('');
   const [receiptLoading, setReceiptLoading] = useState(false);
   const [existingFolios,setExistingFolios] = useState<ExistingRegistration[]>([]);
   const [duplicateNotice,setDuplicateNotice] = useState('');
   const checkingParticipants = useRef(new Set<string>());
   const [checkingIds,setCheckingIds] = useState<string[]>([]);
   const [showQuickRegister, setShowQuickRegister] = useState(false);
+  const [ticketOpen, setTicketOpen] = useState(false);
+  function resumeSearch() {
+    setTicketOpen(false);
+    requestAnimationFrame(() => participantSearch.current?.focus());
+  }
+
   const [ticketReciente, setTicketReciente] = useState<SaleReceiptData | null>(null);
 
   const [cobroEnCurso, setCobroEnCurso] = useState(false);
@@ -91,7 +104,6 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
   const [quickReview, setQuickReview] = useState<IntakeReview | null>(null);
   const participantSearch = useRef<HTMLInputElement>(null);
 
-  const [idReimpresion, setIdReimpresion] = useState('');
   const [esRelevo, setEsRelevo] = useState(false);
 
   const [clubesDB, setClubesDB] = useState<string[]>([]);
@@ -104,16 +116,26 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
 
 
 
-  const [formQuickAtleta, setFormQuickAtleta] = useState({
-    nombre: '', apellido: '', genero: 'Hombre', telefono: '', email: '', talla_playera: '', ciudad: 'Matamoros',
-    telefono_emergencia: '', fecha_nacimiento: '', club: ''
-  });
+  const [formQuickAtleta, setFormQuickAtleta] = useState(emptyAthlete);
+  const [draftSearch, setDraftSearch] = useState('');
+  const [chooseDraft, setChooseDraft] = useState(false);
+  const draftName = [formQuickAtleta.nombre, formQuickAtleta.apellido].join(' ').trim() || draftSearch || 'Sin nombre';
 
   const quickIdentity = {
     nombre: formQuickAtleta.nombre.trim(), apellido: formQuickAtleta.apellido.trim(),
     telefono: staffPhone(ladaTelefono, formQuickAtleta.telefono) ?? '',
     fecha_nacimiento: formQuickAtleta.fecha_nacimiento,
   };
+  const missingField = [
+    !quickIdentity.nombre && 'nombre',
+    !quickIdentity.apellido && 'apellido',
+    !quickIdentity.fecha_nacimiento && 'fecha de nacimiento',
+    !formQuickAtleta.talla_playera && 'talla de playera',
+    !formQuickAtleta.ciudad.trim() && 'ciudad',
+    !quickIdentity.telefono && 'teléfono de 10 dígitos',
+    !staffPhone(ladaEmergencia, formQuickAtleta.telefono_emergencia) && 'teléfono de emergencia de 10 dígitos',
+    !aceptoTerminos && 'aceptar términos',
+  ].find(Boolean);
   const quickReviewKey = intakeIdentityKey(quickIdentity);
   const visibleQuickReview = quickReview?.key === quickReviewKey ? quickReview : null;
 
@@ -159,6 +181,10 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
   useEffect(() => {
     if (showQuickRegister && quickDialog.current && !quickDialog.current.open) quickDialog.current.showModal();
   }, [showQuickRegister]);
+
+  useEffect(() => {
+    if (showQuickRegister && !chooseDraft) quickDialog.current?.querySelector('input')?.focus();
+  }, [showQuickRegister, chooseDraft]);
 
   async function existingRegistrations(raceId: string, ids: string[]) {
     if (!ids.length) return [];
@@ -211,6 +237,7 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
     if (cashLocked.current || generation !== selectionGeneration.current) return false;
     if(selectedParticipants.current.size>=selectionMaximum.current)return false;
     selectedParticipants.current.add(atleta.id);
+    if (nextPackage) setPaquetesAtletas(previous => ({ ...previous, [atleta.id]: nextPackage }));
     setUnselectedIntake(previous=>previous?.id===atleta.id ? null : previous);
     setAtletasSeleccionados(rows => rows.some(row => row.id === atleta.id) ? rows : [...rows, atleta]);
     // Keep matching family, club or name results available for the next participant.
@@ -220,7 +247,7 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
   }
 
   async function openExistingReceipt(registrationId: string) {
-    setReceiptLoading(true);setReceiptError('');
+    setReceiptLoading(true);
     try {setTicketReciente(await loadSaleReceipt({p_registration_id:registrationId}));setReceiptReprint(true);}
     catch(failure){setDuplicateNotice(failure instanceof Error ? failure.message : 'No se pudo consultar el recibo.');}
     finally{setReceiptLoading(false);}
@@ -234,34 +261,32 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
     }
     setQuickRegistrationError('');
     setQuickReview(null);
-    // Keep the operator's draft and country selection. A complete search can
-    // prefill a fresh form, including an explicit US country code.
-    const phone = staffPhoneEntry(athleteQuery);
-    if (!formQuickAtleta.telefono && phone) {
-      setLadaTelefono(phone.country);
-      setFormQuickAtleta(previous => ({ ...previous, telefono: phone.national }));
-    }
+    const hasDraft = aceptoTerminos || ladaTelefono !== '+52' || ladaEmergencia !== '+52' ||
+      Object.entries(emptyAthlete).some(([key, value]) => formQuickAtleta[key as keyof typeof emptyAthlete] !== value);
+    if (!hasDraft) startNewAthlete();
+    else setChooseDraft(draftSearch !== athleteQuery);
     setShowQuickRegister(true);
   }
 
-  const handleReimprimir = async (submission: React.FormEvent) => {
-    submission.preventDefault();
-    if (!idReimpresion.trim() || receiptLoading) return;
-    setReceiptLoading(true);
-    setReceiptError('');
-    try {
-      const receipt = await loadSaleReceipt({ p_event_id: event.id, p_folio: idReimpresion.trim() });
-      setReceiptReprint(true);
-      setTicketReciente(receipt);
-    } catch (error) {
-      setReceiptError(error instanceof Error ? error.message : 'Recibo no disponible. Revisa el folio.');
-    } finally {
-      setReceiptLoading(false);
+  function startNewAthlete() {
+    resetQuickRegistration();
+    setDraftSearch(athleteQuery);
+    const phone = staffPhoneEntry(athleteQuery);
+    if (phone) {
+      setLadaTelefono(phone.country);
+      setFormQuickAtleta({ ...emptyAthlete, telefono: phone.national });
+    } else if (/^[\p{L}\p{M}'’ -]+$/u.test(athleteQuery)) {
+      // Both fields stay editable for compound names.
+      const [nombre, ...surname] = athleteQuery.split(/\s+/);
+      setFormQuickAtleta({ ...emptyAthlete, nombre, apellido: surname.join(' ') });
     }
-  };
+  }
+
   function resetQuickRegistration() {
     setAceptoTerminos(false);
-    setFormQuickAtleta({ nombre: '', apellido: '', genero: 'Hombre', telefono: '', email: '', talla_playera: '', ciudad: 'Matamoros', telefono_emergencia: '', fecha_nacimiento: '', club: '' });
+    setFormQuickAtleta(emptyAthlete);
+    setChooseDraft(false);
+    setDraftSearch('');
     setLadaTelefono('+52');
     setLadaEmergencia('+52');
     setQuickRegistrationError('');
@@ -366,39 +391,108 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
     const receipt = await loadSaleReceipt({ p_order_id: order.order_id });
     setReceiptReprint(false);
     setTicketReciente(receipt);
+  };
+
+  const nuevaVenta = () => {
+    setTicketOpen(false);
+    setNextPackage(null);
+    setBusquedaAtleta('');
+    setSearchOffset(0);
     setAtletasSeleccionados([]);
     selectedParticipants.current.clear();setUnselectedIntake(null);
     setExistingFolios([]);setDuplicateNotice('');
 
     setPaquetesAtletas({});
     setEsRelevo(false);
-    if (recargarDatos) recargarDatos();
+    recargarDatos();
+    resumeSearch();
   };
 
   return (
     <section className={`actv-reveal ${station.workspace}`} aria-labelledby="sale-title">
       <h2 id="sale-title" className="sr-only">Punto de venta</h2>
-      <CajaCobros eventId={event.id} userId={userId} cart={soldOut || exceedsCapacity || checkingIds.length ? null : carrito} participantNames={Object.fromEntries(atletasSeleccionados.map(athlete => [athlete.id, [athlete.nombre, athlete.apellido].filter(Boolean).join(' ')]))} estimate={totalEstimado} remainingCapacity={remainingCapacity} onLock={lockSelection} onReceipt={mostrarRecibo} onDuplicate={reviewDuplicate}
+      <CajaCobros ticketOpen={ticketOpen} onAddParticipant={resumeSearch} eventId={event.id} userId={userId} cart={soldOut || exceedsCapacity || checkingIds.length ? null : carrito} participantNames={Object.fromEntries(atletasSeleccionados.map(athlete => [athlete.id, [athlete.nombre, athlete.apellido].filter(Boolean).join(' ')]))} estimate={totalEstimado} remainingCapacity={remainingCapacity} onLock={lockSelection} onNextSale={nuevaVenta} onReceipt={mostrarRecibo} onDuplicate={reviewDuplicate}
+        ticket={<>
+          {atletasSeleccionados.length > 0 && (
+            <div className="actv-reveal">
+              <div className={station.selectionHeading}>
+                <h3 className="font-semibold" aria-live="polite">Ticket · {atletasSeleccionados.length}</h3>
+                {!cobroEnCurso && atletasSeleccionados.length > 1 && <label className="actv-choice">
+                  <input type="checkbox" checked={esRelevo} onChange={e => { setNextPackage(null); setEsRelevo(e.target.checked); setPaquetesAtletas({}); }}/>
+                  <span>Relevo</span>
+                </label>}
+              </div>
+
+              <div className={station.participantList}>
+                {atletasSeleccionados.map((a, index) => {
+                  const currentPkg = paquete(a.id, index);
+                  const labelRelevo = index === 0 ? 'Capitán del relevo' : `Integrante ${index + 1} del relevo`;
+
+                  return (
+                    <div key={a.id} className={station.participantRow}>
+                      <div className="flex items-center justify-between gap-2">
+                        <div><p className="font-semibold text-slate-900">{a.nombre} {a.apellido}</p><p className="text-sm text-slate-600">{[a.talla_playera && "Talla " + a.talla_playera,a.telefono].filter(Boolean).join(" · ")}</p>
+                          {esRelevo && <p className="mt-1 text-xs text-slate-600">{labelRelevo}</p>}
+                        </div>
+                        {!cobroEnCurso && <button data-actv-command="danger" data-actv-icon type="button" aria-label={`Quitar a ${a.nombre} ${a.apellido}`} onClick={() => {
+                          selectedParticipants.current.delete(a.id);
+                          setAtletasSeleccionados(rows => rows.filter(row => row.id !== a.id));
+                          setPaquetesAtletas(previous => {
+                            const next = {...previous};
+                            delete next[a.id];
+                            return next;
+                          });
+                          if (atletasSeleccionados.length <= 2) setEsRelevo(false);
+                          if (atletasSeleccionados.length === 1) {
+                            setNextPackage(null);
+                            resumeSearch();
+                          }
+                        }}><X size={18} aria-hidden="true"/></button>}
+                      </div>
+                      {event.precio_2 && !cobroEnCurso ? <fieldset className={station.packOptions}>
+                        <legend className="sr-only">Paquete de {a.nombre} {a.apellido}</legend>
+                        <label className="actv-choice"><input type="radio" name={`pack-${a.id}`} checked={currentPkg === 1} onChange={() => setPaquetesAtletas(previous => ({ ...previous, [a.id]: 1 }))}/>
+                          <span>{event.nombre_precio_1} · {formatMoney(Math.round(Number(event.precio_1) * 100))}</span></label>
+                        <label className="actv-choice"><input type="radio" name={`pack-${a.id}`} checked={currentPkg === 2} onChange={() => setPaquetesAtletas(previous => ({ ...previous, [a.id]: 2 }))}/>
+                          <span>{event.nombre_precio_2} · {formatMoney(Math.round(Number(event.precio_2) * 100))}</span></label>
+                      </fieldset> : <p className="mt-2 text-sm tabular-nums text-slate-600">{currentPkg === 2 ? event.nombre_precio_2 : event.nombre_precio_1} · {formatMoney(Math.round(Number(currentPkg === 2 ? event.precio_2 : event.precio_1) * 100))}</p>}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </>}
         saleBlock={exceedsCapacity ? `La disponibilidad cambió. Quita ${atletasSeleccionados.length-selectionLimit} participantes para continuar.` : soldOut ? 'No hay lugares disponibles para una nueva orden.' : checkingIds.length ? 'Consultando inscripciones existentes…' : undefined}
-        receiptLookup={
-        <div className={station.receiptLookup}>
-          <form onSubmit={handleReimprimir} className={station.receiptLookupForm}>
-            <label className="grid gap-1 text-sm font-semibold text-slate-800">Reimprimir recibo por folio
-              <input type="search" required className="actv-control"
-                placeholder="Ej. ACTV-042" value={idReimpresion} onChange={e => setIdReimpresion(e.target.value)}/>
-            </label>
-            <button data-actv-command="secondary" type="submit" disabled={receiptLoading}>
-              <Printer size={16} aria-hidden="true"/>{receiptLoading ? 'Consultando…' : 'Ver recibo'}
-            </button>
-          </form>
-          {receiptError && <p className="mt-2 text-sm text-red-900" role="alert">{receiptError}</p>}
-        </div>
-        }>
-        <fieldset disabled={cobroEnCurso} className={`min-w-0 space-y-4 ${station.participants}`}>
+        onReprint={receipt => { setReceiptReprint(true); setTicketReciente(receipt); }}>
+        <fieldset disabled={cobroEnCurso || soldOut && !atletasSeleccionados.length} className={`min-w-0 space-y-4 ${station.participants}`}>
           <div hidden={cobroEnCurso}>
+            <fieldset hidden={!event.precio_2 && atletasSeleccionados.length > 0} className={station.catalog} disabled={soldOut || selectionAtLimit || Boolean(checkingIds.length)}>
+              <legend>Paquete para agregar</legend>
+              {([1, 2] as const).map(number => {
+                if (number === 2 && !event.precio_2) return null;
+                const label = number === 1 ? event.nombre_precio_1 : event.nombre_precio_2;
+                const price = number === 1 ? event.precio_1 : event.precio_2;
+                const selected = (nextPackage ?? (esRelevo && event.precio_2 ? 2 : 1)) === number;
+                return <button type="button" key={number} aria-pressed={selected} onClick={() => {
+                  setNextPackage(number);
+                  participantSearch.current?.focus();
+                }}>
+                  <span>{label || 'Paquete ' + number}{selected && <Check size={18} aria-hidden="true"/>}</span>
+                  <strong>{formatMoney(Math.round(Number(price) * 100))}</strong>
+                </button>;
+              })}
+            </fieldset>
             <div className="flex flex-wrap items-end gap-2">
-              <label className="grid min-w-0 flex-[1_1_13rem] gap-1 text-sm font-semibold text-slate-900">Buscar y agregar participantes
-                <input ref={participantSearch} type="search" maxLength={120} placeholder="Nombre, teléfono o club" value={busquedaAtleta}
+              <label className="grid min-w-0 flex-[1_1_13rem] gap-1 text-sm font-semibold text-slate-900">Agregar al ticket
+                <input ref={participantSearch} type="search" aria-label="Buscar y agregar participantes" maxLength={120} placeholder="Nombre, teléfono o club" value={busquedaAtleta}
+                  onKeyDown={e => {
+                    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+                    e.preventDefault();
+                    if (e.repeat || selectionAtLimit || searchResult?.query !== athleteQuery || searchResult.total !== 1) return;
+                    const match = searchResult.rows[0];
+                    if (match && !selectedParticipants.current.has(match.id)) void agregarAtletaLista(match);
+                  }}
                   onChange={e => {setBusquedaAtleta(e.target.value);setSearchOffset(0);}} className="actv-control"/>
               </label>
               <button data-actv-command="secondary" type="button" onClick={openQuickRegistration} disabled={selectionAtLimit}
@@ -414,7 +508,7 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
             ) : searchResult.error ? (
               <p role="alert" className="mt-2 text-sm text-red-900">No fue posible buscar. Cambia el texto para volver a consultar.</p>
             ) : searchResult.rows.length === 0 ? (
-              <p role="status" className="mt-2 text-sm text-slate-600">Prueba otro nombre, teléfono o club. Si no existe una ficha, selecciona Nuevo atleta.</p>
+              <p role="status" className="mt-2 text-sm text-slate-600">Sin coincidencias.</p>
             ) : (
               <div className="mt-2">
                 {sharedContactResults && <p data-console-shared-contact role="status"><strong>{searchResult.total} perfiles encontrados con ese teléfono</strong><span>Un teléfono puede pertenecer a una familia o equipo. Comprueba quién es cada participante y agrega los que necesitas.</span></p>}
@@ -447,72 +541,36 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
             <button data-actv-command="text" type="button" onClick={()=>{setDuplicateNotice('');setExistingFolios([]);}}>Cerrar aviso</button>
           </section>}
 
-          {cobroEnCurso && atletasSeleccionados.length === 0 && <div className="py-3"><h3 className="font-semibold">Orden recuperada</h3><p className="text-sm text-slate-600 mt-1">Consulta o confirma el cobro original. Los folios se muestran en su recibo.</p></div>}
-          {!cobroEnCurso && !atletasSeleccionados.length && !soldOut && <div className={station.emptySelection}><h3>Participantes de la orden</h3><p>Busca un atleta registrado o da de alta uno nuevo para empezar.</p></div>}
-          {atletasSeleccionados.length > 0 && (
-            <div className="actv-reveal">
-              <div className={station.selectionHeading}>
-                <h3 className="font-semibold" aria-live="polite">{cobroEnCurso ? 'Selección previa' : `${atletasSeleccionados.length} ${atletasSeleccionados.length === 1 ? 'participante seleccionado' : 'participantes seleccionados'}`}</h3>
-                {!cobroEnCurso && atletasSeleccionados.length > 1 && <label className="actv-choice">
-                  <input type="checkbox" checked={esRelevo} onChange={e => { setEsRelevo(e.target.checked); setPaquetesAtletas({}); }}/>
-                  <span>Relevo · folios con sufijo A, B…</span>
-                </label>}
-              </div>
-
-              {cobroEnCurso && <p className="mb-2 text-sm text-slate-600">Consulta los datos aceptados en el panel de cobro.</p>}
-              <div className={station.participantList}>
-                {atletasSeleccionados.map((a, index) => {
-                  const currentPkg = paquete(a.id, index);
-                  const labelRelevo = index === 0 ? 'Capitán del relevo' : `Integrante ${index + 1} del relevo`;
-
-                  return (
-                    <div key={a.id} className={station.participantRow}>
-                      <div className="flex items-center justify-between gap-2">
-                        <div><p className="font-semibold text-slate-900">{a.nombre} {a.apellido}</p><p className="text-sm text-slate-600">{[a.talla_playera && "Talla " + a.talla_playera,a.telefono].filter(Boolean).join(" · ")}</p>
-                          {esRelevo && <p className="mt-1 text-xs text-slate-600">{labelRelevo}</p>}
-                        </div>
-                        {!cobroEnCurso && <button data-actv-command="danger" data-actv-icon type="button" aria-label={`Quitar a ${a.nombre} ${a.apellido}`} onClick={() => {
-                          selectedParticipants.current.delete(a.id);
-                          setAtletasSeleccionados(rows => rows.filter(row => row.id !== a.id));
-                          setPaquetesAtletas(previous => {
-                            const next = {...previous};
-                            delete next[a.id];
-                            return next;
-                          });
-                          if (atletasSeleccionados.length <= 2) setEsRelevo(false);
-                          participantSearch.current?.focus();
-                        }}><X size={18} aria-hidden="true"/></button>}
-                      </div>
-                      {event.precio_2 && !cobroEnCurso ? <fieldset className="mt-2 flex flex-wrap gap-2">
-                        <legend className="sr-only">Paquete de {a.nombre} {a.apellido}</legend>
-                        <label className="actv-choice"><input type="radio" name={`pack-${a.id}`} checked={currentPkg === 1} onChange={() => setPaquetesAtletas(previous => ({ ...previous, [a.id]: 1 }))}/>
-                          <span>{event.nombre_precio_1} · {formatMoney(Math.round(Number(event.precio_1) * 100))}</span></label>
-                        <label className="actv-choice"><input type="radio" name={`pack-${a.id}`} checked={currentPkg === 2} onChange={() => setPaquetesAtletas(previous => ({ ...previous, [a.id]: 2 }))}/>
-                          <span>{event.nombre_precio_2} · {formatMoney(Math.round(Number(event.precio_2) * 100))}</span></label>
-                      </fieldset> : <p className="mt-2 text-sm tabular-nums text-slate-600">{currentPkg === 2 ? event.nombre_precio_2 : event.nombre_precio_1} · {formatMoney(Math.round(Number(currentPkg === 2 ? event.precio_2 : event.precio_1) * 100))}</p>}
-                    </div>
-                  );
-                })}
-              </div>
-              {!cobroEnCurso && !soldOut && !exceedsCapacity && <button data-actv-command="secondary" className={station.goToPayment} type="button" onClick={()=>document.getElementById('caja-payment-panel')?.focus()}>Ir al cobro · {formatMoney(totalEstimado)}</button>}
-            </div>
-          )}
-
+          {atletasSeleccionados.length > 0 && <button data-actv-command="primary" className={station.goToPayment} type="button"
+            aria-controls="caja-payment-panel" onClick={() => {
+              setTicketOpen(true);
+              requestAnimationFrame(() => document.getElementById('caja-payment-panel')?.focus());
+            }}>
+            <span>Ticket · {atletasSeleccionados.length}</span><span>{formatMoney(totalEstimado)} →</span>
+          </button>}
         </fieldset>
       </CajaCobros>
 
       {showQuickRegister && (
         <dialog data-actv-window data-console-dialog="quick" ref={quickDialog} aria-labelledby="quick-registration-title" onClose={() => setShowQuickRegister(false)}
           onCancel={cancel => { if (enviando) cancel.preventDefault(); }}
-          className="actv-reveal m-auto max-h-[90vh] w-[calc(100%_-_2rem)] max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white backdrop:bg-slate-900/60">
-          <header data-console-dialog-heading><div data-console-dialog-title><UserPlus size={23} aria-hidden="true" /><div><h3 id="quick-registration-title">Registro rápido de atleta</h3><p>Guarda la ficha y agrega al participante a esta orden.</p></div></div><button data-actv-command="secondary" data-console-dialog-close type="button" disabled={enviando} aria-label="Cerrar registro rápido" onClick={() => quickDialog.current?.close()}><X size={18} aria-hidden="true" /> Cerrar</button></header>
-          <div data-console-dialog-body>
-
-            <form onSubmit={handleSubmitQuickAtleta} className="space-y-5" aria-busy={enviando}>
-              <p className="text-sm text-slate-700"><a href="/privacidad" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Aviso de privacidad y derechos ARCO</a></p>
-              <fieldset className="space-y-3" disabled={enviando}>
-                <legend className="mb-2 font-semibold">Datos personales</legend>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          className={entry.dialog}>
+          <header data-console-dialog-heading><div data-console-dialog-title><UserPlus size={23} aria-hidden="true" /><div><h3 id="quick-registration-title">Registro rápido de atleta</h3></div></div><button data-actv-command="secondary" data-console-dialog-close type="button" disabled={enviando} aria-label="Cerrar registro rápido" onClick={() => quickDialog.current?.close()}><X size={18} aria-hidden="true" /> Cerrar</button></header>
+          {chooseDraft ? <div data-console-dialog-body className={station.draftChoice}>
+              <h4>¿Qué ficha quieres abrir?</h4>
+              <button type="button" data-actv-command="primary" onClick={startNewAthlete}>
+                Empezar de cero
+              </button>
+              <p>{athleteQuery ? 'Nueva búsqueda: ' + athleteQuery : 'Ficha en blanco'}</p>
+              <button type="button" data-actv-command="secondary" onClick={() => { setChooseDraft(false); setDraftSearch(athleteQuery); }}>
+                Retomar
+              </button>
+              <p>Borrador de {draftName}</p>
+            </div> : <form onSubmit={handleSubmitQuickAtleta} className={entry.form} aria-busy={enviando}>
+            <div data-console-dialog-body className={entry.fields}>
+              <fieldset disabled={enviando}>
+                <legend className="sr-only">Datos personales</legend>
+                <div className={entry.identity}>
                   <label className="grid gap-1 text-sm font-semibold">Nombre
                     <input className="actv-control" autoComplete="off" required value={formQuickAtleta.nombre}
                       onChange={e => setFormQuickAtleta({ ...formQuickAtleta, nombre: e.target.value })}/>
@@ -545,8 +603,8 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
                 </div>
               </fieldset>
 
-              <fieldset className="space-y-3 border-t border-[var(--actv-rule)] pt-2" disabled={enviando}>
-                <legend className="pr-2 font-semibold">Contactos</legend>
+              <fieldset disabled={enviando}>
+                <legend className="sr-only">Contactos</legend>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="grid gap-1 text-sm font-semibold">
                     <label htmlFor="quick-athlete-phone">Teléfono del atleta</label>
@@ -569,6 +627,9 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
                     </div>
                   </div>
                 </div>
+              </fieldset>
+
+              <fieldset disabled={enviando}>
                 <details data-console-disclosure>
                   <summary data-actv-disclosure>Club o equipo (opcional)</summary>
                   <label data-console-disclosure-body className="grid gap-1 text-sm font-semibold">Club o equipo
@@ -580,12 +641,13 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
                 </details>
               </fieldset>
 
-              <div className="rounded-lg border border-[var(--actv-rule)] p-3">
+              <div className={entry.terms}>
                 <label className="actv-choice">
                   <input type="checkbox" required disabled={enviando} checked={aceptoTerminos} onChange={e => setAceptoTerminos(e.target.checked)}/>
                   <span>Acepto Términos y Condiciones</span>
                 </label>
                 <p className="mt-2 text-sm text-slate-600">El corredor declara que asume los riesgos y se encuentra en condiciones óptimas.</p>
+                <a href="/privacidad" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Aviso de privacidad y derechos ARCO</a>
               </div>
               {visibleQuickReview && <AthleteIdentityReview review={visibleQuickReview} busy={enviando}
                 onUse={athlete => void chooseExistingAthlete(athlete)}
@@ -597,17 +659,27 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
                 }} searchLabel="Buscar por nombre" />}
               {quickRegistrationError && <p role="alert" className="actv-feedback rounded-lg bg-red-50 p-3 text-sm text-red-900">{quickRegistrationError}</p>}
               {!enviando && selectionAtLimit && <p role="status" className="text-sm text-slate-700">{selectionLimitMessage(selectionLimit)}</p>}
+            </div>
+            <footer className={entry.footer}>
+              <span role="status">{enviando ? 'Validando…' : visibleQuickReview ? 'Revisa las coincidencias' : missingField ? 'Falta: ' + missingField : 'Datos completos'}</span>
               <button data-actv-command="primary" type="submit" disabled={enviando || !aceptoTerminos || selectionAtLimit || Boolean(visibleQuickReview?.candidates.some(candidate => candidate.exact))}
                 className="w-full">
                 {enviando ? 'Guardando atleta…' : visibleQuickReview && !visibleQuickReview.candidates.some(candidate => candidate.exact) ? 'Guardar como persona distinta' : 'Guardar y agregar a la orden'}
               </button>
-            </form>
-          </div>
+            </footer>
+          </form>}
         </dialog>
       )}
 
       {/* POPUP DE CONFIRMACIÓN DE VENTA NORMAL */}
-      {ticketReciente && <SaleReceipt receipt={ticketReciente} reprint={receiptReprint} onClose={() => setTicketReciente(null)} />}
+      {ticketReciente && <SaleReceipt receipt={ticketReciente}
+        onReviewFolio={ticketReciente.event_id === event.id && onReviewFolio ? folio => {
+          setTicketReciente(null);
+          onReviewFolio(folio);
+        } : undefined} reprint={receiptReprint} onClose={() => {
+          setTicketReciente(null);
+          if (receiptReprint) resumeSearch();
+        }} />}
 
     </section>
   );

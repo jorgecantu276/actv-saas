@@ -9,7 +9,8 @@ import { lookupEdition } from '@/features/race-discovery/race-edition';
 import { editorialMetadata } from '@/features/race-discovery/public-discovery';
 import { openRegistrationOptions, registrationOptionLabel } from '@/features/race-discovery/public-community-calendar';
 import { legacyRaceCoverage } from '@/features/race-discovery/wordpress-content';
-import { legacyStoryPaths, storyHref } from '@/features/race-discovery/legacy-story-paths.mjs';
+import { coverage } from '@/features/race-discovery/race-results';
+import { storyHref } from '@/features/race-discovery/legacy-story-paths.mjs';
 import layout from '@/shared/ui/public-site.module.css';
 import styles from '@/features/race-discovery/race-journey.module.css';
 
@@ -23,14 +24,6 @@ export async function generateMetadata({params}: EditionPageProps): Promise<Meta
   const {name, year, date, status} = result.edition;
   return editorialMetadata(editionHref(id), name + ' · ' + year + ' | ACTV', [name, date && raceDate(date), status].filter(Boolean).join(' · '));
 }
-
-// Editorial links are scoped to the specific article whose published coverage supplied them.
-const coverage: Record<string, { photos?: boolean; results?: string }> = {
-  [legacyStoryPaths.rigo]: { photos: true, results: 'http://resultados.mitiempochip.com/?EvId=434&Opt=2' },
-  [legacyStoryPaths.bennigans]: { photos: true, results: 'http://resultados.mitiempochip.com/?EvId=389&Opt=2' },
-  [legacyStoryPaths.roadrunners]: { photos: true, results: 'https://www.mitiempochip.com/index.php?catid=2&id=32%3Aroadrunners-03-23-26&view=article' },
-  [legacyStoryPaths.norteno]: { photos: true },
-};
 
 export default async function RaceEditionPage({params}: EditionPageProps) {
   const {id} = await params;
@@ -62,7 +55,7 @@ export default async function RaceEditionPage({params}: EditionPageProps) {
         {(!open.length || unverified) && <p>{unverified ? 'No pudimos comprobar la inscripción en línea' : race.emptyRegistration ?? 'Inscripción en línea no disponible'}</p>}
       </div>}>
       <Link className={layout.textLink} href="/carreras"><ArrowLeft size={16} aria-hidden="true" /> Calendario</Link>
-      <Link className={layout.textLink} href="/registro/estado">Buscar mi folio</Link>
+      <Link className={layout.textLink} href="/registro/estado">Recuperar mi folio</Link>
     </RaceHeading>
     <div id="informacion-carrera" className={layout.wrap + ' ' + layout.page + ' ' + styles.raceDetailBody}>
       <section className={layout.note} aria-labelledby="edition-details">

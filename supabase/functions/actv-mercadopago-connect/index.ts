@@ -46,4 +46,5 @@ export const mercadoPagoConnectHandler = handler('actv-mercadopago-connect', asy
   throw new HttpError(400, 'invalid_action');
 }, true);
 
-export default { fetch: mercadoPagoConnectHandler };
+const server = { fetch: mercadoPagoConnectHandler };
+export default server;

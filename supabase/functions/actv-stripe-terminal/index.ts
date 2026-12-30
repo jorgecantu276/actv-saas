@@ -122,4 +122,5 @@ export const terminalHandler = handler('actv-stripe-terminal', async (request) =
   }
 }, true);
 
-export default { fetch: terminalHandler };
+const server = { fetch: terminalHandler };
+export default server;

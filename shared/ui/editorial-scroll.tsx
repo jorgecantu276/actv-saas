@@ -1,6 +1,19 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
+
+// Streamed stories can be observed before React has attached to their markup.
+// Register the article only after hydration, before the observer writes styles.
+export function EditorialArticle({ className, children }: { className: string; children: ReactNode }) {
+  const article = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const node = article.current;
+    if (!node) return;
+    node.setAttribute('data-editorial-reveal', '');
+    return () => node.removeAttribute('data-editorial-reveal');
+  }, []);
+  return <article ref={article} className={className}>{children}</article>;
+}
 
 export function EditorialScroll() {
   const marker = useRef<HTMLSpanElement>(null);

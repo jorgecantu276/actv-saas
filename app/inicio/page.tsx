@@ -35,9 +35,9 @@ async function ScheduleBoard() {
                 <small aria-hidden="true">{months.format(new Date(event.date + 'T12:00:00Z'))}</small>
               </time>
               <div className={styles.scheduleRace}>
-                <p className={styles.scheduleStatus} data-open={purchases.length > 0 || undefined}>{purchases.length > 0 ? 'Inscripciones abiertas' : event.tentative ? 'Fecha por confirmar' : 'Calendario comunitario'}</p>
-                <h3>{purchases.length ? <Link href={editionHref(event.id)}>{event.name}</Link> : event.name}</h3>
-                {(event.details || event.tentative || event.reference) && <p>{[event.details, event.reference && 'Cartel 2027', event.tentative && 'Fecha por confirmar'].filter(Boolean).join(' · ')}</p>}
+                <p className={styles.scheduleStatus} data-open={purchases.length > 0 || undefined}>{purchases.length > 0 ? 'Inscripciones abiertas' : event.tentative ? 'Fecha por confirmar' : event.registrationOptions?.some(option => option.verificationUnavailable) ? 'Inscripción por verificar' : 'Sin venta en ACTV'}</p>
+                <h3><Link href={editionHref(event.id)}>{event.name}</Link></h3>
+                {(event.details || event.tentative || event.reference) && <p>{[event.details, event.reference && 'Cartel 2027'].filter(Boolean).join(' · ')}</p>}
               </div>
               {purchases.length > 0 ? <div className={styles.registrationOptions}>
                 {purchases.map(option => <Link key={option.eventId} className={styles.registrationLink} href={option.purchaseUrl}
@@ -54,7 +54,6 @@ async function ScheduleBoard() {
       </p>}
       {next.some(event => event.reference) && <p className={styles.salesNote}>Fechas del cartel de referencia, sujetas a cambios.</p>}
       {salesUnavailable && <p className={styles.salesNote} role="status">{hasOpenRegistration ? 'No pudimos comprobar todas las inscripciones de ACTV.' : 'No pudimos comprobar las inscripciones de ACTV.'} <Link href="/carreras#upcoming-races">Volver a consultar</Link></p>}
-      {!hasOpenRegistration && !salesUnavailable && <p className={styles.salesNote}>Por ahora no hay inscripciones abiertas en ACTV.</p>}
     </div>
   );
 }
@@ -80,10 +79,10 @@ export default function PublicHome() {
       <section className={styles.schedule} aria-labelledby="home-schedule" data-editorial-reveal>
         <div className={layout.wrap + ' ' + styles.scheduleLayout}>
           <div className={styles.scheduleIntro} data-editorial-enter>
-            <h2 id="home-schedule" tabIndex={-1}>Tu próxima carrera</h2>
+            <h2 id="home-schedule" tabIndex={-1}>Próximas<span> carreras</span></h2>
             <p>Próximas fechas en Matamoros y sus alrededores.</p>
-            <Link href="/carreras#calendario-comunitario" className={styles.inlineAction}>
-              Calendario completo <ArrowRight size={17} aria-hidden="true" />
+            <Link href="/carreras" className={styles.inlineAction}>
+              <span>Ver todas</span> <ArrowRight size={17} aria-hidden="true" />
             </Link>
           </div>
           <Suspense fallback={<div className={styles.scheduleBoard} data-opening-schedule aria-busy="true" data-editorial-enter><p className={styles.scheduleEmpty} role="status">Consultando próximas fechas…</p></div>}>

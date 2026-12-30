@@ -2,6 +2,8 @@
   --ink: var(--actv-ink);
   --muted: var(--actv-neutral);
   --line: var(--actv-rule);
+  --card-edge: var(--actv-surface-border, #c9c7d1);
+  --field-edge: var(--actv-control-edge, #85818e);
   --paper: var(--actv-surface);
   --accent: var(--actv-highlight);
   flex: 1;
@@ -121,13 +123,11 @@
   font: 800 clamp(1.55rem, 3.7vw, 2.85rem)/var(--actv-heading-line) var(--actv-ui);
   letter-spacing: var(--actv-heading-track);
 }
-.raceDayLink { font-size: .86rem; font-weight: 710; }
-.raceDayLink:hover { text-decoration: underline; text-underline-offset: .2em; }
 
 .primary, .secondary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 7px 12px; border: 1px solid; border-radius: 4px; font-size: .875rem; font-weight: 660; text-align: center; }
 .primary { border-color: var(--ink); background: var(--ink); color: var(--paper); }
 .primary:hover:not(:disabled) { background: #333; }
-.secondary { border-color: #a8a39a; color: var(--ink); }
+.secondary { border-color: var(--field-edge); color: var(--ink); }
 .secondary:hover:not(:disabled) { background: #ece9e0; }
 .textButton { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 4px 0; border: 0; color: var(--ink); text-align: left; font-size: .875rem; font-weight: 650; text-decoration: underline; text-underline-offset: 4px; }
 .textButton:hover:not(:disabled) { text-decoration-thickness: 2px; }
@@ -165,17 +165,27 @@
 .help summary { min-height: 43px; padding-block: 11px 9px; font-weight: 650; }
 .help p { margin: 0 0 12px; }
 .invitation, .inbox { display: grid; gap: 10px; padding: 15px 20px; }
-.invitation { justify-items: start; margin-top: 16px; border: 1px solid var(--line); border-left: 3px solid var(--accent); background: var(--paper); }
+.invitation { justify-items: start; margin-top: 16px; border: 1px solid var(--card-edge); border-radius: 12px; background: var(--paper); }
 .invitation h2, .inbox h3, .changedRaces h3 { font-size: 1rem; font-weight: 750; }
 .inbox + .inbox { border-top: 1px solid var(--line); }
 .inboxRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-block: 8px; }
 .inboxRow p, .inboxDetails p { color: var(--muted); }
-.inboxDetails { flex-basis: 100%; }
+.inboxDetails {
+  flex-basis: 100%;
+  min-width: 0;
+  padding: 0 14px;
+  border: 1px solid var(--actv-control-edge,#85818e);
+  border-radius: 10px;
+  background: #fff;
+}
+.inboxDetails[open] { border-color: #6d28d9; }
+.inboxDetails[open] > summary { color: #5421ac; }
+.inboxDetails > summary:focus-visible { outline: 2px solid #6d28d9; outline-offset: 2px; }
 .inboxDetails summary { min-height: 44px; padding-block: 10px; font-weight: 650; }
-.inboxDetails form { display: grid; gap: 10px; max-width: 38rem; margin-block: 8px; padding: 12px; border: 1px solid var(--line); }
+.inboxDetails form { display: grid; gap: 10px; max-width: 38rem; padding-block: 12px; border-top: 1px solid var(--actv-surface-border,#c9c7d1); }
 .inboxDetails form label { display: grid; gap: 5px; }
-.inboxDetails :is(input,select,textarea) { width: 100%; min-height: 40px; padding: 6px 9px; border: 1px solid var(--line); color: var(--ink); }
-.inboxDetails button { min-height: 40px; width: fit-content; padding: 5px 10px; border: 1px solid var(--line); font-weight: 650; }
+.inboxDetails :is(input,select,textarea) { width: 100%; min-height: 40px; padding: 6px 9px; border: 1px solid var(--field-edge); color: var(--ink); }
+.inboxDetails button { min-height: 40px; width: fit-content; padding: 5px 10px; border: 1px solid var(--field-edge); font-weight: 650; }
 .changedRaces { padding-top: 10px; border-bottom: 1px solid var(--line); background: #fdf0ee; }
 .changedRaces > h3 { padding-inline: 20px; color: #922f1f; }
 
@@ -230,7 +240,6 @@
   .site .sectionNav { gap: 0 clamp(.48rem, 2.3vw, 1.3rem); }
   .sectionNav a { font-size: .81rem; white-space: nowrap; }
   .sectionHeader { padding-inline: 0; }
-  .sectionHeader:has(.raceDayLink) { padding-bottom: .15rem; }
 }
 
 .site { min-height: 0; font-family: var(--actv-ui); }
@@ -381,8 +390,7 @@
 
 
 .dashboardOverview { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .8rem; margin-bottom: 1.1rem; }
-.dashboardOverview > a { display: grid; gap: .55rem; min-width: 0; padding: 1rem; border-radius: 12px; border: 1px solid #dedee0; background: white; color: #171717; }
-.dashboardOverview > a:nth-child(2) { background: #d6d6d8; border-color: #d6d6d8; }
+.dashboardOverview > a { display: grid; gap: .55rem; min-width: 0; padding: 1rem; border-radius: 12px; border: 1px solid var(--card-edge); background: white; color: #171717; }
 .dashboardOverview > a > span { display: flex; align-items: center; gap: .35rem; font-size: .87rem; font-weight: 700; }
 .dashboardOverview strong { font: 800 clamp(1.2rem,2.4vw,1.75rem)/1.15 var(--actv-ui); overflow-wrap: anywhere; }
 .dashboardOverview > a:hover { text-decoration: underline; }
@@ -394,19 +402,16 @@
 .site .runnerBanner .runnerTitle { font-size: clamp(2.2rem,4vw,3.5rem); }
 .site .runnerBanner { min-height: 0; }
 .runnerRecords { padding-block-start: 1.25rem; }
-.passportHero, .passportHero .passportPhoto { border-radius: 10px; }
+.passportHero { border: 1px solid var(--card-edge); border-radius: 12px; overflow: hidden; }
 .site .runnerBanner { background: #202022; }
 .site .runnerBanner .runnerTitle { font: 800 italic clamp(3rem,6vw,5rem)/.88 var(--actv-editorial-display); text-transform: uppercase; letter-spacing: -.02em; }
-.dashboardOverview > a { border-radius: 4px 16px 4px 4px; padding: clamp(1rem,2.2vw,1.6rem); border-left: 4px solid #aaa; }
-.dashboardOverview > a:nth-child(2) { background: #242426; color: white; border-color: #242426; }
-.dashboardOverview > a:nth-child(2) strong { color: white; }
+.dashboardOverview > a { padding: clamp(1rem,2.2vw,1.6rem); }
 .dashboardOverview strong { font-size: clamp(1.35rem,2.4vw,2rem); }
 .runnerRecords .sectionHeader h2 { font: 800 italic clamp(2rem,3.8vw,3.2rem)/.92 var(--actv-editorial-display); text-transform: uppercase; letter-spacing: -.01em; }
-.passportHero, .passportHero .passportPhoto { border-radius: 4px 22px 4px 4px; }
 .sharePanel { border-left-color: #888; }
 @media (max-width: 700px) { .site .runnerBanner .runnerTitle { font-size: 3rem; } }
 .dashboardOverview > a { border-left-color: #aaa; }
-.dashboardOverview > a:nth-child(2) { background: #242426; border-color: #242426; color: white; }
+.dashboardOverview > a:nth-child(2) { background: #242426; color: white; }
 .dashboardOverview > a:nth-child(2) strong { color: white; }
 .sharePanel { border-left-color: #888; }
 
@@ -445,7 +450,7 @@
 .identityOptions { padding: .5rem 1rem; border: 1px solid #dedee0; min-width: 0; }
 .identityOptions legend { font-weight: 750; padding-inline: .4rem; }
 .identityEditor .identitySave { justify-self: start; min-height: 44px; padding: .7rem 1rem; border-radius: 4px; background: #6d28d9; color: white; font-weight: 750; }
-.activityOverview { background: white; padding: clamp(1rem,3vw,1.6rem); border: 1px solid #dedee0; border-radius: 4px 16px 4px 4px; margin-bottom: var(--actv-space-4, 1.5rem); }
+.activityOverview { background: white; padding: clamp(1rem,3vw,1.6rem); border: 1px solid var(--card-edge); border-radius: 12px; margin-bottom: var(--actv-space-4, 1.5rem); }
 .activityHeader { display: flex; align-items: end; justify-content: space-between; gap: 1rem; padding-bottom: 1rem; border-bottom: 2px solid #202022; }
 .activityHeader p { margin: 0 0 .35rem; font-size: .78rem; font-weight: 700; color: #555; }
 .activityHeader h2 { font: 800 italic clamp(2rem,4vw,3rem)/.9 var(--actv-editorial-display); text-transform: uppercase; }
@@ -509,12 +514,12 @@
 .historySearch { display: grid; gap: .35rem; font-size: .8rem; font-weight: 750; margin-block: .7rem 1rem; color: #555; }
 .historySearch input { width: 100%; min-width: 0; }
 .activityVerified { display: flex; align-items: center; gap: .25rem; color: #555; font-size: .75rem; margin-top: .25rem; }
-.nextRaceCard { background: #202022; color: white; padding: clamp(1rem,3vw,1.7rem); display: flex; justify-content: space-between; align-items: center; gap: .9rem; flex-wrap: wrap; border-radius: 4px 18px 4px 4px; }
+.nextRaceCard { background: #202022; color: white; padding: clamp(1rem,3vw,1.7rem); display: flex; justify-content: space-between; align-items: center; gap: .9rem; flex-wrap: wrap; border: 1px solid var(--card-edge); border-radius: 12px; }
 .nextRaceCard > div { min-width: 0; }
 .nextRaceCard p { font-size: .8rem; font-weight: 700; color: #ddd; margin-bottom: .4rem; }
 .nextRaceCard h2 { color: white; font: 800 italic clamp(1.85rem,4vw,3rem)/.92 var(--actv-editorial-display); text-transform: uppercase; overflow-wrap: anywhere; }
 .nextRaceCard span { display: block; margin-top: .6rem; font-size: .85rem; color: #eee; }
-.nextRaceCard a { display: inline-flex; gap: .35rem; align-items: center; padding: .6rem .8rem; border: 1px solid #fff; border-radius: 4px; min-height: 44px; background: white; color: #202022; font-weight: 750; font-size: .85rem; }
+.nextRaceCard a { display: inline-flex; gap: .35rem; align-items: center; padding: .6rem .8rem; border: 1px solid #fff; border-radius: 8px; min-height: 44px; background: white; color: #202022; font-weight: 750; font-size: .85rem; }
 @media (max-width: 560px) {
   .runnerBanner .runnerTitle { font-size: clamp(2.2rem,9vw,3rem); }
   .runnerBanner .profileName { padding-top: 1.8rem; }
@@ -550,7 +555,6 @@
 
 .officialResults { display: inline-flex; gap: .35rem; align-items: center; font-size: .85rem; font-weight: 750; min-height: 44px; margin-top: .6rem; color: #202022; }
 
-.socialMain .activityOverview { border-radius: 4px; }
 .yearActivity { display: grid; gap: .8rem; padding: 1rem 0; border-block: 1px solid #dedee0; margin-block: 1rem; }
 .yearActivity > div { display: flex; align-items: baseline; gap: .45rem; }
 .yearActivity > div strong { font-size: 1.9rem; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -565,7 +569,7 @@
   @keyframes chart-rise { from { scale: 1 .1; } to { scale: 1 1; } }
 }
 .socialMain[id="actividad"], .personalBests { scroll-margin-block-start: calc(var(--actv-compact-masthead, 0px) + 1rem); }
-.personalBests { min-width: 0; display: grid; gap: .8rem; padding: clamp(1rem,2vw,1.5rem); border: 1px solid #dedee0; background: white; border-radius: 4px; }
+.personalBests { min-width: 0; display: grid; gap: .8rem; padding: clamp(1rem,2vw,1.5rem); border: 1px solid var(--card-edge); background: white; border-radius: 12px; }
 .personalBests header, .personalBests header > div { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; }
 .personalBests header { justify-content: space-between; padding-bottom: .7rem; border-bottom: 2px solid #202022; }
 .personalBests header h2 { font: 800 italic clamp(1.85rem,3vw,2.8rem)/.92 var(--actv-editorial-display); text-transform: uppercase; }
@@ -576,7 +580,7 @@
 .personalBests li strong { font-size: 1.2rem; }
 .personalBests li time { color: #555; font-size: .76rem; }
 .personalBests li > div:nth-child(2) { display: flex; align-items: center; gap: .35rem; font-variant-numeric: tabular-nums; }
-.personalBests li button { display: grid; place-items: center; border: 1px solid #dedee0; min-width: 44px; min-height: 44px; border-radius: 3px; }
+.personalBests li button { display: grid; place-items: center; border: 1px solid var(--field-edge); min-width: 44px; min-height: 44px; border-radius: 8px; }
 .bestEmpty { background: #f5f4f2; padding: .75rem; }
 .bestForm { display: grid; gap: .65rem; }
 .bestForm label { display: grid; gap: .35rem; color: #48484a; font-size: .83rem; font-weight: 700; }
@@ -605,20 +609,23 @@
 }
 .site .runnerBanner .sectionNav { display: flex; flex-wrap: wrap; overflow: visible; gap: 0 1.25rem; }
 .secondarySections { width: min(var(--actv-wide), 100% - 2 * var(--actv-gutter)); margin: 0 auto; }
-.secondarySections summary { min-height: 44px; align-content: center; cursor: pointer; font-size: .9rem; }
+.secondarySections summary { min-height: 44px; align-content: center; cursor: pointer; font-size: .9rem; font-weight: 650; }
+.site .runnerBanner .secondarySections .sectionNav { border-top: 0; padding-block: 0 .5rem; }
 .site .runnerBanner .secondarySections .sectionNav { width: 100%; }
 @media (max-width: 600px) {
-  .site .runnerBanner .sectionNav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .5rem; }
+  .site .runnerBanner .sectionNav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 .25rem; }
+  .site .runnerBanner .secondarySections .sectionNav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .site .runnerBanner .sectionNav a { justify-content: center; padding-inline: 0; font-size: .875rem; }
   .site .runnerBanner .sectionNav a { min-width: 0; white-space: normal; }
 }
 .nextPass {
   margin-block: 1rem;
   padding: clamp(.85rem, 2vw, 1.4rem);
-  border: 1px solid var(--actv-rule);
-  border-top: 4px solid #6d28d9;
-  border-radius: 4px 20px 4px 4px;
+  border: 1px solid var(--card-edge);
+  border-radius: 12px;
   background: var(--actv-surface);
 }
+.nextPass:focus-within, .dashboardOverview > a:is(:hover,:focus-visible) { border-color: #6d28d9; }
 .nextPass > h3 { font: 800 italic 1.75rem/1 var(--actv-editorial-display); text-transform: uppercase; }
 .site .nextPass [data-actv-command=primary] { background:#6d28d9; color:white; }
 .passFacts { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; margin-top: .7rem; }
@@ -628,10 +635,76 @@
 .passQr summary { min-height: 44px; align-content: center; font-weight: 700; cursor: pointer; }
 .passQr div { width: fit-content; padding: 12px; background: white; }
 .passQr svg { display: block; max-width: 100%; height: auto; }
+.purchaseActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-block: 8px;
+}
+.site .runnerRecords .purchaseActions a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 12px;
+  font: 700 .875rem/1.2 var(--actv-ui);
+  border: 1px solid var(--field-edge);
+  border-radius: 8px;
+  color: #19191a;
+  background: white;
+}
+.site .runnerRecords .purchaseActions a[href="#invitaciones"] {
+  color: #5421ac;
+  background: #f5f1ff;
+  border-color: #6d28d9;
+}
+.site .runnerRecords .purchaseActions a:is(:hover,:focus-visible) {
+  background: #ede6ff;
+  border-color: #6d28d9;
+}
+@media (max-width: 480px) {
+  .purchaseActions a { flex: 1 1 auto; }
+}
 .passRecovery { margin-block: 1.25rem; padding-block: 1rem; border-top: 1px solid var(--actv-rule); }
-.passRecovery h3 { font-size: 1.15rem; }
+.passRecovery summary { cursor: pointer; font-weight: 650; min-height: 44px; align-content: center; }
+.site .runnerBanner .secondarySections .sectionNav a:not([aria-selected="true"]) { color: #f3f3f4; opacity: 1; }
+@media (max-width: 480px) {
+  .site .runnerRecords .sectionHeader { flex-wrap: wrap; gap: 4px 12px; }
+}
 .passRecovery dl { display: grid; gap: .9rem 1.4rem; margin: .85rem 0; }
 .passRecovery dt { font-weight: 700; }
 .passRecovery dd { margin: .25rem 0 0; line-height: 1.5; }
 .passRecovery a { text-decoration: underline; text-underline-offset: .2em; }
-@media (min-width: 768px) { .passRecovery dl { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 768px) { .passRecovery dl { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.recoveryChoices { padding-block: 1.25rem 3rem; }
+.recoveryGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1rem; }
+.recoveryGrid details { border-block-start: 1px solid #d9d9dd; }
+.recoveryGrid summary {
+  display: flex; align-items: center; justify-content: space-between; gap: .8rem;
+  min-height: 64px; padding-block: .8rem; cursor: pointer;
+  font-size: 1.08rem; font-weight: 730; line-height: 1.3; letter-spacing: -.02em;
+}
+.recoveryGrid summary::-webkit-details-marker { display: none; }
+.recoveryGrid summary svg { flex: none; }
+.recoveryGrid summary:focus-visible { outline: 2px solid #6021bb; outline-offset: 2px; }
+.recoveryGrid details[open] summary { color: #6021bb; }
+.recoveryGrid details[open] svg { rotate: 180deg; }
+.recoveryGrid p { line-height: 1.5; color: #48484b; max-width: 49ch; margin-bottom: 1rem; }
+.recoveryGrid a { min-height: 44px; margin-bottom: 1rem; white-space: normal; text-align: center; }
+.recoveryGrid a[data-actv-command="primary"] { background: #6d28d9; color: white; }
+@media (min-width: 701px) {
+  .recoveryGrid { align-items: start; column-gap: 3rem; row-gap: 0; }
+}
+@media (max-width: 700px) {
+  .recoveryGrid { grid-template-columns: 1fr; gap: 0; margin-top: 0; border-block-end: 1px solid #d9d9dd; }
+  .recoveryGrid a { width: 100%; }
+  .recoveryChoices { padding-block: .25rem 2rem; }
+}
+
+.folioActions .passQr { order: -1; width: 100%; min-width: 0; }
+.passQr summary { list-style: none; display: grid; place-items: center; background: #6d28d9; color: white; border-radius: 8px; padding-inline: 10px; }
+.passQr summary::-webkit-details-marker { display: none; }
+.passQr div { margin-inline: auto; max-width: 100%; box-sizing: border-box; padding: 18px; }
+.passQr[open] summary { background: #302449; }

@@ -8,9 +8,10 @@ import { createPortal } from 'react-dom';
 import station from '../event-operations/EventOperations.module.css';
 import counter from '../point-of-sale/SaleStation.module.css';
 import { supabase } from '../../shared/supabase/client';
+import { countOutstandingKits } from './kit-counts';
 import { readExportSnapshot, spreadsheetCell } from '../event-operations/complete-export';
 import { handoverKit, recoverKitHandover, acknowledgeKitHandover, hasPendingKitHandover, evidenceBlob, evidenceReference, kitEvidenceStatus } from './kit-evidence';
-import { OperationsConfirm } from '../../shared/ui/OperationsDialog';
+import OperationsDialog, { OperationsConfirm } from '../../shared/ui/OperationsDialog';
 import KitCustodyCorrection from './KitCustodyCorrection';
 import { Package, CheckCircle, X, Camera, Upload, Eye, ChevronLeft, ChevronRight, Download, FileCode2, Calendar, Clock3, ShieldAlert, RefreshCw } from 'lucide-react';
 
@@ -130,6 +131,9 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
   const [evidenceBusy, setEvidenceBusy] = useState<string | null>(null);
   const [stationFeedback, setStationFeedback] = useState<{text: string; error: boolean} | null>(null);
   const exportController = useRef<AbortController | null>(null);
+  const [packing, setPacking] = useState<ReturnType<typeof countOutstandingKits> | null>(null);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const toolsId = React.useId();
   const [exporting, setExporting] = useState(false);
   useEffect(() => () => exportController.current?.abort(), []);
   const isManager = userRole === 'Administrador';
@@ -269,17 +273,24 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
   const totalPaginas = Math.max(1, Math.ceil(totalRegistros / itemsPorPagina));
   const indexUltimoItem = paginaActual * itemsPorPagina;
   const indexPrimerItem = indexUltimoItem - itemsPorPagina;
-  const exportDeliveries = async (format: 'csv' | 'xml') => {
+  const exportDeliveries = async (format: 'csv' | 'xml' | 'packing') => {
     if (exportController.current) return;
     const controller = new AbortController();
     exportController.current = controller;
     setExporting(true);
     const pending = vistaActual === 'pendientes';
+    if (format === 'packing') setPacking(null);
     const requestedAt = new Date().toISOString();
-    setStationFeedback({text: pending ? 'Preparando la lista de kits pendientes…' : 'Preparando la exportación de entregas…', error: false});
+    setStationFeedback({text: pending ? 'Consultando los kits pendientes…' : 'Preparando la exportación de entregas…', error: false});
     try {
       const exportados = await readExportSnapshot<Registration>({ p_kind: 'roster', p_event_id: selectedEvent,
-        p_query: busqueda.trim(), p_filter: vistaActual === 'pendientes' ? 'pending' : 'delivered' }, controller.signal);
+        p_query: format === 'packing' ? '' : busqueda.trim(), p_filter: vistaActual === 'pendientes' ? 'pending' : 'delivered' }, controller.signal);
+      if (controller.signal.aborted) return;
+      if (format === 'packing') {
+        setPacking(countOutstandingKits(exportados));
+        setStationFeedback({ text: '', error: false });
+        return;
+      }
       const fields = pending
         ? ['Folio', 'Corredor', 'Evento', 'Talla', 'Paquete', 'Entrega autorizada', 'Fecha de consulta UTC']
         : ['Folio', 'Corredor', 'Evento', 'Talla', 'Paquete', 'Estado', 'Evidencia privada'];
@@ -318,23 +329,13 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
 
       {/* CABECERA */}
       <div className={`${station.kitSearchPanel} ${counter.kitSearch}`}>
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <p className="text-sm text-slate-600">Busca el folio, verifica la talla y toma una foto al entregar el kit.</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-          {isManager && onOpenMaintenance && <button data-actv-command="text" type="button" onClick={onOpenMaintenance}><ShieldAlert size={17} aria-hidden="true" /> Conservación de fotos</button>}
-          <button data-actv-command="text" type="button" disabled={cargando} onClick={() => void cargarDatos()}>
-            <RefreshCw size={17} aria-hidden="true" /> Actualizar
-          </button>
-          </div>
-        </div>
-
-        <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,28rem)_minmax(0,16rem)]">
-          <label className="grid gap-1 text-sm font-semibold">Folio, nombre o teléfono para entrega de kit
-            <input ref={kitSearch} type="search" className="actv-control" disabled={exporting} placeholder="Escanea QR o busca folio, nombre o teléfono"
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,28rem)_minmax(0,16rem)]">
+          <div className="grid gap-1 text-sm font-semibold"><label htmlFor="kit-lookup">Buscar inscripción</label>
+            <input id="kit-lookup" aria-label="Folio, nombre o teléfono para entrega de kit" ref={kitSearch} type="search" className="actv-control" disabled={exporting} placeholder="QR, folio, nombre o teléfono"
               maxLength={120} value={busqueda} onChange={e => changeQuery(e.target.value)}/>
-          </label>
+            {busqueda && <button type="button" disabled={exporting || procesando || Boolean(acknowledgment)} data-actv-command="text"
+              onClick={() => { changeQuery(''); kitSearch.current?.focus(); }}>Buscar otro atleta</button>}
+          </div>
           {!eventId && <label className="grid gap-1 text-sm font-semibold">Carrera para entrega de kits
             <select className="actv-control" value={selectedEvent} onChange={e => onSelectEvent(e.target.value)}>
               <option value="">Selecciona una carrera</option>
@@ -344,8 +345,8 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
         </div>
 
         {/* BOTONES DE VISTA (PENDIENTES VS ENTREGADOS) */}
-        <div className={counter.kitToolbar}>
-          <fieldset className={counter.kitViews} disabled={exporting}>
+        <div className={station.kitToolbar}>
+          <fieldset className={station.kitFilters} disabled={exporting}>
             <legend className="sr-only">Estado de entrega</legend>
             <label className="actv-choice"><input type="radio" name="kit-view" value="pending" checked={vistaActual === 'pendientes'}
               onChange={() => changeView('pendientes')}/><span>Kits pendientes</span></label>
@@ -353,25 +354,49 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
               onChange={() => changeView('entregados')}/><span>Historial de entregas</span></label>
           </fieldset>
 
-          {vistaActual === 'pendientes' && (userRole === 'Administrador' || userRole === 'Moderador') && (
-            <button data-actv-command="secondary" type="button" disabled={exporting || cargando || Boolean(loadError)} onClick={() => void exportDeliveries('csv')}>
-              <Download size={16} aria-hidden="true"/> Lista de kits pendientes
+          <button type="button" className={station.kitToolsToggle} aria-expanded={toolsOpen}
+            aria-controls={toolsId} onClick={() => setToolsOpen(open => !open)}>Más opciones</button>
+          <div id={toolsId} className={station.kitTools} data-expanded={toolsOpen}>
+            <button data-actv-command="text" type="button" disabled={cargando} onClick={() => void cargarDatos()}>
+              <RefreshCw size={17} aria-hidden="true" /> Actualizar
             </button>
-          )}
-          {vistaActual === 'entregados' && (userRole === 'Administrador' || userRole === 'Moderador') && (
-            <div className="flex flex-wrap gap-2">
-              <button data-actv-command="secondary" type="button" disabled={exporting || cargando || Boolean(loadError)} onClick={() => void exportDeliveries('csv')}>
-                <Download size={16} aria-hidden="true"/> Exportar CSV
-              </button>
-              <button data-actv-command="secondary" type="button" disabled={exporting || cargando || Boolean(loadError)} onClick={() => void exportDeliveries('xml')}>
-                <FileCode2 size={16} aria-hidden="true"/> Exportar XML
-              </button>
-            </div>
-          )}
+            {vistaActual === 'pendientes' && (userRole === 'Administrador' || userRole === 'Moderador') && (
+              <div className="flex flex-wrap gap-2">
+                <button data-actv-command="secondary" type="button" disabled={exporting || cargando || Boolean(loadError)}
+                  onClick={() => void exportDeliveries('packing')}><Package size={16} aria-hidden="true"/> Preparar por talla</button>
+                <button data-actv-command="text" type="button" disabled={exporting || cargando || Boolean(loadError)} aria-label="Lista de kits pendientes" onClick={() => void exportDeliveries('csv')}>
+                  <Download size={16} aria-hidden="true"/> Descargar lista
+                </button>
+              </div>
+            )}
+            {vistaActual === 'entregados' && (userRole === 'Administrador' || userRole === 'Moderador') && (
+              <div className="flex flex-wrap gap-2">
+                <button data-actv-command="secondary" type="button" disabled={exporting || cargando || Boolean(loadError)} onClick={() => void exportDeliveries('csv')}>
+                  <Download size={16} aria-hidden="true"/> Exportar CSV
+                </button>
+                <button data-actv-command="secondary" type="button" disabled={exporting || cargando || Boolean(loadError)} onClick={() => void exportDeliveries('xml')}>
+                  <FileCode2 size={16} aria-hidden="true"/> Exportar XML
+                </button>
+              </div>
+            )}
+            {isManager && onOpenMaintenance && <button data-actv-command="text" type="button" onClick={onOpenMaintenance}><ShieldAlert size={17} aria-hidden="true" /> Conservación de fotos</button>}
+          </div>
         </div>
-
       </div>
 
+      {packing && <OperationsDialog label="Kits pendientes por talla" icon={Package} closeLabel="Cerrar conteo" onDismiss={() => setPacking(null)}>
+        <p className="mb-3" role="status"><strong>{packing.authorized} autorizados</strong> · {packing.review} por revisar</p>
+        {packing.rows.length ? <table className="w-full text-sm tabular-nums">
+          <caption className="sr-only">Kits pendientes de toda la carrera</caption>
+          <thead><tr>{['Paquete', 'Talla', 'Listos', 'Revisar'].map(label =>
+            <th key={label} scope="col" className="text-left py-2">{label}</th>)}</tr></thead>
+          <tbody>{packing.rows.map(row => <tr className="border-t" key={JSON.stringify([row.packageName,row.size])}>
+            <th className="text-left font-medium py-3 [overflow-wrap:anywhere]" scope="row">{row.packageName}</th>
+            <td className="pr-2">{row.size}</td><td className="font-bold">{row.authorized}</td><td>{row.review}</td>
+          </tr>)}</tbody>
+        </table> : <p>Ya no hay kits pendientes.</p>}
+        <p className="mt-3 text-sm">Toda la carrera · Verifica el folio antes de entregar.</p>
+      </OperationsDialog>}
       {busqueda.trim() && !busqueda.startsWith('ACTV1|') && <p className={counter.kitNotice}>Comprueba el nombre y la carrera si usas un folio manual o antiguo.</p>}
       {vistaActual === 'entregados' && <p className={counter.kitNotice}>Si una entrega quedó interrumpida, confirma con el encargado si el kit se entregó físicamente antes de repetirla.</p>}
       {loadError && <p role="alert" className="rounded bg-amber-50 p-4 text-amber-900">{loadError}</p>}
@@ -396,7 +421,7 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
           <div className={station.kitQueue} aria-label="Kits de la carrera">
             {inscripciones.length > 0 && <div className={station.kitQueueHead} aria-hidden="true"><span>Folio</span><span>Participante</span><span>Kit y talla</span><span>Estado</span><span>Acción</span></div>}
             <ul className={station.kitQueueList}>
-              {inscripciones.map(i => <li key={i.id} className={station.kitQueueRow}>
+              {inscripciones.map(i => <li key={i.id} className={station.kitQueueRow} data-review={!i.kit_entregado && i.kit_pickup_allowed !== true || undefined}>
                 <div className={station.kitFolio}><span>{i.folio_asignado}</span></div>
                 <div className={station.kitParticipant}>
                   <strong>{[i.atletas?.nombre, i.atletas?.apellido].filter(Boolean).join(' ') || 'Nombre no registrado'}</strong>
@@ -420,10 +445,19 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
                   {i.kit_entregado && isMounted && userId && hasPendingKitHandover(userId, i.id) && <button data-actv-command="secondary" type="button" disabled={recoveryBusy !== null} onClick={() => void recoverDelivered(i)}>
                     {recoveryBusy === i.id ? 'Consultando…' : 'Recuperar intento anterior'}
                   </button>}
-                  {i.kit_entregado && onReviewFolio && <button data-actv-command="text" type="button" onClick={() => onReviewFolio(i.folio_asignado)}>Consultar folio</button>}
-                  {isManager && (i.kit_entregado || i.kit_pickup_allowed===true || i.kit_legacy_review_allowed===true) && <button data-actv-command="text" type="button" disabled={cargando || evidenceBusy!==null} onClick={()=>setCustodyTarget({row:i})}>{i.kit_entregado ? 'Corregir entrega' : i.kit_legacy_review_allowed && !i.kit_legacy_approved ? 'Autorizar folio histórico' : 'Entrega excepcional'}</button>}
-                  {isManager && !i.kit_entregado && i.kit_legacy_approved && <button data-actv-command="text" type="button" disabled={cargando || evidenceBusy!==null} onClick={()=>setCustodyTarget({row:i,revoke:true})}>Revocar autorización histórica</button>}
-                  {isManager && kitEvidenceStatus(i).available && <button data-actv-command="text" type="button" disabled={evidenceBusy !== null} onClick={() => void consultarRetencion(i)}>Retención legal</button>}
+                  {(i.kit_entregado || !canIssueKit || i.kit_pickup_allowed === true) && onReviewFolio && <button data-actv-command="text" type="button" onClick={() => onReviewFolio(i.folio_asignado)}>Consultar folio</button>}
+                  {isManager && (i.kit_entregado || i.kit_pickup_allowed === true || i.kit_legacy_review_allowed === true || i.kit_legacy_approved || kitEvidenceStatus(i).available) && (
+                    <details data-console-disclosure>
+                      <summary data-actv-disclosure aria-label={`Más opciones · folio ${i.folio_asignado}`}>Más opciones</summary>
+                      {(i.kit_entregado || i.kit_pickup_allowed === true || i.kit_legacy_review_allowed === true) && (
+                        <button data-actv-command="text" type="button" disabled={cargando || evidenceBusy !== null} onClick={() => setCustodyTarget({ row: i })}>
+                          {i.kit_entregado ? 'Corregir entrega' : i.kit_legacy_review_allowed && !i.kit_legacy_approved ? 'Autorizar folio histórico' : 'Entrega excepcional'}
+                        </button>
+                      )}
+                      {!i.kit_entregado && i.kit_legacy_approved && <button data-actv-command="text" type="button" disabled={cargando || evidenceBusy !== null} onClick={() => setCustodyTarget({ row: i, revoke: true })}>Revocar autorización histórica</button>}
+                      {kitEvidenceStatus(i).available && <button data-actv-command="text" type="button" disabled={evidenceBusy !== null} onClick={() => void consultarRetencion(i)}>Retención legal</button>}
+                    </details>
+                  )}
                 </div>
               </li>)}
             </ul>
@@ -477,7 +511,7 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
           <header data-console-dialog-heading><div data-console-dialog-title><Package size={23} aria-hidden="true" /><div><h3 id="kit-delivery-title">Entrega de kit</h3><p>Folio <strong className="tabular-nums">{modalEntrega.folio_asignado}</strong></p></div></div><button data-actv-command="secondary" data-console-dialog-close type="button" aria-label="Cerrar entrega de kit" disabled={procesando} onClick={() => deliveryDialog.current?.close()}><X size={18} aria-hidden="true" /> Cerrar</button></header>
           <div data-console-dialog-body>
 
-            <div className="mb-4 rounded-xl border border-[var(--actv-rule)] bg-[var(--actv-paper)] p-4">
+            <div className="mb-4 rounded-xl border border-[var(--actv-surface-border,#c9c7d1)] bg-[var(--actv-paper)] p-4">
               <p className="text-lg font-semibold text-slate-900">{[modalEntrega.atletas?.nombre, modalEntrega.atletas?.apellido].filter(Boolean).join(' ') || 'Nombre no registrado'}</p>
               <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-700">
                 <span>Talla <strong className="text-slate-900">{modalEntrega.atletas?.talla_playera ?? 'No registrada'}</strong></span>
@@ -488,7 +522,7 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
             <form onSubmit={confirmarEntrega} aria-busy={procesando}>
               <div className="mb-5">
                 <p className="mb-2 font-semibold text-slate-900">Fotografía de evidencia</p>
-                <p className="mb-3 text-sm text-slate-600">Antes de entregar el kit, toma la fotografía de evidencia y espera la confirmación del registro. Si la operación anterior quedó interrumpida, recupera el registro primero.</p>
+                <p className="mb-3 text-sm text-slate-600">Verifica la talla, toma la foto y espera la confirmación del registro. Si la operación anterior quedó interrumpida, recupera el registro primero.</p>
                 {/* The private preview is a browser-local object URL. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 {fotoPreview && <img src={fotoPreview} alt="Vista previa de la evidencia" className="mb-3 h-44 w-full rounded-lg object-cover" />}

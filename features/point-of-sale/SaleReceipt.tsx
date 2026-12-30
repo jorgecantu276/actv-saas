@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import QRCode from 'react-qr-code';
+import ThermalTicket, { type PrintScope } from './ThermalTicket';
+import paper from './ThermalTicket.module.css';
 import { MessageCircle, Printer, X } from 'lucide-react';
 import { raceDate } from '@/shared/ui/race-date';
 import station from './SaleStation.module.css';
@@ -11,9 +12,11 @@ import { whatsappNumber } from '../../lib/actv-whatsapp-number';
 import { receiptMessage } from './receipt-message';
 
 /** The same server-issued identity is reused by every screen and every copy. */
-export default function SaleReceipt({ receipt, reprint = true, onClose }: {
+export default function SaleReceipt({ receipt, reprint = true, onClose, onReviewFolio }: {
+  onReviewFolio?: (folio: string) => void;
   receipt: Receipt; reprint?: boolean; onClose: () => void;
 }) {
+  const [copies, setCopies] = useState<PrintScope>('both');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -56,7 +59,7 @@ export default function SaleReceipt({ receipt, reprint = true, onClose }: {
       // Recheck scope, payment and unchanged issued identity immediately before print.
       await verifyReceipt();
       if (!dialog.current?.open) return;
-      setMessage('Impresión solicitada; salida en papel sin confirmar. Si falló, revisa el papel y la conexión de la impresora y vuelve a imprimir este mismo recibo.');
+      setMessage('Impresión solicitada. Verifica el papel antes de reimprimir.');
       try { window.print(); }
       catch { setMessage('No se pudo abrir la impresión. Revisa la conexión de la impresora y vuelve a imprimir este mismo recibo.'); }
     } catch (error) { setMessage(error instanceof Error ? error.message : 'No fue posible consultar el recibo.'); }
@@ -106,53 +109,62 @@ export default function SaleReceipt({ receipt, reprint = true, onClose }: {
       setBusy(false);
     }
   }
+  const buyer = receipt.order_id ? 'Comprador' : 'Registro';
+  const ticket = (organizer: boolean) => <ThermalTicket receipt={receipt} title={title}
+    adjustments={adjustments} reprint={reprint} organizer={organizer} />;
   return createPortal(<>
     <style>{`
-      #actv-sale-paper { display:none; }
+      #actv-sale-paper { display: none; }
       @media print {
-        @page { margin:0; size:58mm auto; }
-        html, body { margin:0!important; padding:0!important; background:white!important; }
-        body > :not(#actv-sale-paper) { display:none!important; }
-        #actv-sale-paper { display:block!important; width:58mm; padding:2mm; color:black; font:10pt 'Courier New',monospace; overflow-wrap:anywhere; }
-        #actv-sale-paper p { margin:2mm 0; }
-        #actv-sale-paper article + article { border-top:1px dashed black; margin-top:5mm; padding-top:5mm; }
-        #actv-sale-paper article { break-inside:avoid; }
+        @page { margin: 0; }
+        html, body:has(#actv-sale-paper) {
+          background: white !important;
+          margin: 0 !important;
+          padding: 0 !important;
+          overflow: visible !important;
+          height: auto !important;
+        }
+        body:has(#actv-sale-paper) > :not(#actv-sale-paper) { display: none !important; }
+        #actv-sale-paper { display: block !important; max-width: 58mm; margin: 0 auto; }
       }
     `}</style>
     <dialog data-actv-december data-console-dialog="receipt" data-console-receipt ref={dialog} aria-label="Recibo de inscripción" onClose={onClose} onCancel={event => { if (busy) event.preventDefault(); }}
-      className={`actv-reveal no-print ${station.receiptDialog}`}>
+      className={`actv-reveal no-print ${station.receiptDialog} ${paper.dialog}`}>
       <header className={station.receiptHeader} data-console-dialog-heading>
         <div data-console-dialog-title><Printer size={23} aria-hidden="true" /><div><h2>Recibo de inscripción</h2><p>{receipt.event_name} · {receipt.event_date ? raceDate(receipt.event_date) : 'Fecha desconocida'}</p></div></div>
         <button data-actv-command="secondary" data-console-dialog-close type="button" aria-label="Cerrar" disabled={busy} onClick={() => dialog.current?.close()}>
           <X size={18} aria-hidden="true" /> Cerrar
         </button>
       </header>
-      <div data-console-dialog-body><div className={station.receiptTotal} data-payment-state={historical ? 'historical' : adjusted ? 'adjusted' : 'confirmed'}>
-        <strong>{title}</strong>
-        <span>{receiptAmount(receipt)}</span>
-      </div>
-      <ul className={station.receiptRows}>
-        {receipt.participants.map(row => <li key={row.registration_id}>
-          <div>
-            <strong>{[row.name, row.surname].filter(Boolean).join(' ') || 'Nombre no registrado'}</strong>
-            <span>{row.package ?? 'Paquete no registrado'} · Talla {row.shirt_size ?? 'no registrada'}{row.revision > 0 && ` · Corrección rev. ${row.revision}`}</span>
-            {row.entry_allowed === false && <span className="font-semibold text-red-800">Acceso no vigente</span>}
-          </div>
-          <code>{row.folio}</code>
-        </li>)}
-      </ul>
-      {adjusted && <p className={station.receiptNotice}>{adjustments}<br />Evento: {receipt.event_status}. El cobro original no acredita vigencia de acceso.</p>}
-      {historical && <p className={station.receiptNotice}>La inscripción histórica conserva su folio. ACTV no tiene una captura que confirme este pago.</p>}
-      <p className={station.receiptReference}>Recibo: {receipt.receipt_id}</p>
-      <p className={station.receiptReference}>Comprobante operativo de inscripción. No es CFDI.</p>
-      <div className={station.receiptActions}>
-        <button data-actv-command="primary" type="button" disabled={busy} onClick={() => void requestPrint()}><Printer size={17} aria-hidden="true" /> Imprimir recibo</button>
-        <button data-actv-command="secondary" type="button" disabled={busy} aria-expanded={shareOpen} aria-controls="receipt-share" onClick={() => {
-          if (shareOpen) resetRecipient('');
-          setShareOpen(!shareOpen);
-          if (!shareOpen) requestAnimationFrame(() => shareHeading.current?.focus());
-        }}><MessageCircle size={17} aria-hidden="true" /> Compartir por WhatsApp</button>
-      </div>
+      <div data-console-dialog-body className={paper.screen}>
+      <div className={paper.options}>
+        <div className={station.receiptTotal} data-payment-state={historical ? 'historical' : adjusted ? 'adjusted' : 'confirmed'}>
+          <strong>{title}</strong>
+          <span>{receiptAmount(receipt)}</span>
+        </div>
+        <fieldset disabled={busy}>
+          <legend>¿Qué vas a imprimir?</legend>
+          {(['both', 'buyer', 'organizer'] as const).map(scope =>
+            <button type="button" className={paper.pick} key={scope} aria-pressed={copies === scope}
+              onClick={() => { setCopies(scope); setMessage(''); }}>
+              {scope === 'both' ? 'Ambas copias' : scope === 'buyer' ? buyer : 'Organizador'}
+              <span aria-hidden="true" />
+            </button>)}
+        </fieldset>
+        <div className={paper.actions}>
+          <button data-actv-command="primary" type="button" disabled={busy} onClick={() => void requestPrint()}><Printer size={17} aria-hidden="true" /> {busy ? 'Verificando…' : copies === 'both' ? 'Imprimir ambos' : 'Imprimir ticket'}</button>
+          <button data-actv-command="secondary" type="button" disabled={busy} aria-expanded={shareOpen} aria-controls="receipt-share" onClick={() => {
+            if (shareOpen) resetRecipient('');
+            setShareOpen(!shareOpen);
+            if (!shareOpen) requestAnimationFrame(() => shareHeading.current?.focus());
+          }}><MessageCircle size={17} aria-hidden="true" /> WhatsApp</button>
+        </div>
+        {onReviewFolio && receipt.participants.some(row => row.folio) && <div className={paper.followUp}>
+          {receipt.participants.map(row => row.folio && <button type="button" data-actv-command="secondary"
+            key={row.registration_id} disabled={busy} onClick={() => onReviewFolio(row.folio)}>
+            Abrir folio {row.folio} <span aria-hidden="true">→</span>
+          </button>)}
+        </div>}
       {shareOpen && <section id="receipt-share" className={station.receiptShare} aria-labelledby="receipt-share-title">
         <h3 id="receipt-share-title" ref={shareHeading} tabIndex={-1}>Destinatario del mensaje</h3>
         <fieldset disabled={busy}>
@@ -194,32 +206,22 @@ export default function SaleReceipt({ receipt, reprint = true, onClose }: {
         </>}
         {shareError && <p role="alert" className={station.receiptNotice}>{shareError}</p>}
       </section>}
-      <p role="status" className={station.receiptFeedback}>{message || 'Dos copias de 58 mm para el comprador y la operación del evento. Entrega la copia completa solo al comprador o a personal autorizado. La impresión no crea otra inscripción.'}</p>
+      {historical && <p className={station.receiptNotice}>El registro histórico no confirma el pago.</p>}
+      {receipt.participants.length > 1 && <p className={station.receiptFeedback}>Entrega el ticket completo solo al comprador o al personal autorizado.</p>}
+      <p role="status" className={station.receiptFeedback}>{message}</p>
+      </div>
+      <div>
+        <div className={paper.previewLabel}><span>Vista previa</span><span>Rollo 58 mm</span></div>
+        <div className={paper.preview} aria-label="Vista previa de impresión">
+          {copies !== 'organizer' && ticket(false)}
+          {copies !== 'buyer' && ticket(true)}
+        </div>
+      </div>
       </div>
     </dialog>
-    <div id="actv-sale-paper">
-      {[receipt.order_id ? 'COMPRADOR' : 'COPIA DE REGISTRO', 'ORGANIZADOR'].map(copy => <article key={copy}>
-        {/* A bundled vector wordmark needs no remote image service. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/actv-wordmark.svg" width="160" height="54" alt="ACTV" style={{ margin: 'auto', display: 'block' }} />
-        <p style={{ textAlign: 'center', fontWeight: 900 }}>{copy}<br />{title}</p>
-        <p>Recibo: {receipt.receipt_id}</p>
-        <p>Fecha: {receipt.issued_at ? new Date(receipt.issued_at).toLocaleString('es-MX') : 'Desconocida'}</p>
-        <p>{receipt.event_name}<br />{receipt.event_date ?? 'Fecha del evento desconocida'}</p>
-        {receipt.participants.map(row => <div key={row.registration_id} style={{ borderTop: '1px dashed black' }}>
-          <p><strong>FOLIO: {row.folio}</strong><br />{[row.name, row.surname].filter(Boolean).join(' ') || 'Nombre no registrado'}<br />{row.package ?? 'Paquete no registrado'}</p>
-          {row.revision > 0 && <p>Datos corregidos · revisión {row.revision}</p>}
-          {row.entry_allowed === false && <p><strong>ACCESO NO VIGENTE</strong>{row.refunded_minor ? ' · Participante reembolsado' : ' · Consulta operaciones'}</p>}
-          {row.provenance !== 'accepted_order' && <p style={{ fontSize: '8pt' }}>Datos históricos observados; aceptación original incompleta.</p>}
-          <p>Talla: {row.shirt_size ?? '—'}</p>
-          <div style={{ textAlign: 'center' }}><QRCode value={`ACTV1|${receipt.event_id}|${row.registration_id}`} size={132} /></div>
-        </div>)}
-        <p>{historical ? 'IMPORTE HISTÓRICO:' : 'PAGO TOTAL:'} {receiptAmount(receipt)}</p>
-        {adjusted && <p>{adjustments}<br />Evento: {receipt.event_status}<br />El comprobante conserva el cobro original; consulta la vigencia de cada participante.</p>}
-        <p>Método: {receipt.channel ?? 'Desconocido'}<br />Cajero: {receipt.cashier_name ?? 'Nombre no registrado'}</p>
-        <p style={{ fontSize: '8pt' }}>Comprobante operativo de inscripción. No es CFDI.</p>
-        {copy === 'ORGANIZADOR' && <p style={{ marginTop: '10mm' }}>____________________<br />Firma de recepción</p>}
-      </article>)}
+    <div id="actv-sale-paper" aria-hidden="true">
+      {copies !== 'organizer' && ticket(false)}
+      {copies !== 'buyer' && ticket(true)}
     </div>
   </>, document.body);
 }

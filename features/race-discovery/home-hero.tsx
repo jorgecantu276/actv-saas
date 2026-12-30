@@ -13,8 +13,8 @@ export function HomeHero() {
         <h1 id="home-title"><span>Tu carrera</span><span>comienza <em>aquí.</em></span></h1>
         <p>Encuentra carreras y vive tu próxima meta en comunidad.</p>
         <div className={styles.campaignActions}>
-          <Link href="/carreras" className={styles.campaignPrimary}>Encontrar mi carrera <ArrowRight size={20} aria-hidden="true" /></Link>
-          <Link href="/registro/estado" className={styles.campaignSecondary}>Buscar mi folio <ArrowRight size={17} aria-hidden="true" /></Link>
+          <Link href="/carreras" className={styles.campaignPrimary}>Ver calendario <ArrowRight size={20} aria-hidden="true" /></Link>
+          <Link href="/registro/estado" className={styles.campaignSecondary}>Recuperar mi folio <ArrowRight size={17} aria-hidden="true" /></Link>
         </div>
       </div>
       <figure className={styles.campaignPhoto} data-editorial-exit>

@@ -96,4 +96,5 @@ export const webhookHandler = handler('actv-stripe-webhook', async (request) => 
   return { received: true };
 });
 
-export default { fetch: webhookHandler };
+const server = { fetch: webhookHandler };
+export default server;

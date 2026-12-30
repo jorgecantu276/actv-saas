@@ -160,6 +160,7 @@ FUNCTION public.actv_cash_incident_status(p_order_id uuid) RETURNS jsonb
 FUNCTION public.actv_cash_participant_refund(p_order uuid, p_request uuid, p_items uuid[], p_reason text, p_participant_scoped boolean, p_shift uuid, p_disbursed boolean) RETURNS jsonb
 FUNCTION public.actv_cash_shift() RETURNS jsonb
 FUNCTION public.actv_catalog(p_event_id uuid DEFAULT NULL::uuid, p_slug text DEFAULT NULL::text) RETURNS jsonb
+FUNCTION public.actv_change_cash_tender(p_order_id uuid, p_shift_id uuid, p_previous bigint, p_received bigint, p_expected_prepared_at timestamp with time zone, p_no_cash_received boolean) RETURNS jsonb
 FUNCTION public.actv_check_participant_refund_provider(p_request uuid, p_refunds jsonb) RETURNS void
 FUNCTION public.actv_checked_order(p_order_id uuid) RETURNS void
 FUNCTION public.actv_checked_stripe_event(p_account_id text, p_live_mode boolean, p_event_id text, p_failure_code text DEFAULT NULL::text) RETURNS void
@@ -190,6 +191,7 @@ FUNCTION public.actv_consume_public_admission(p_digest text) RETURNS boolean
 FUNCTION public.actv_correct_attendance(p_registration_id uuid, p_expected_revision integer, p_request_id uuid, p_present boolean, p_reason text) RETURNS jsonb
 FUNCTION public.actv_correct_kit_delivery(p_event_id uuid, p_registration_id uuid, p_request_id uuid, p_action text, p_reason text, p_expected_delivered boolean, p_expected_reference text, p_expected_revision uuid) RETURNS jsonb
 FUNCTION public.actv_correct_registration(p_registration_id uuid, p_expected_revision integer, p_request_id uuid, p_patch jsonb, p_reason text) RETURNS jsonb
+FUNCTION public.actv_counter_reviews(p_event_id uuid) RETURNS jsonb
 FUNCTION public.actv_create_mercadopago_order(p_event_id uuid, p_request_id uuid, p_items jsonb, p_buyer_email text, p_live_mode boolean) RETURNS jsonb
 FUNCTION public.actv_create_order(p_event_id uuid, p_request_id uuid, p_channel text, p_items jsonb, p_operator uuid DEFAULT NULL::uuid, p_relay boolean DEFAULT false, p_buyer_email text DEFAULT NULL::text, p_live_mode boolean DEFAULT NULL::boolean) RETURNS jsonb
 FUNCTION public.actv_create_organizer_event(p_name text, p_date date, p_slug text, p_price integer, p_capacity integer) RETURNS jsonb
@@ -337,6 +339,7 @@ FUNCTION public.actv_refresh_account(p_account_id text, p_live_mode boolean, p_r
 FUNCTION public.actv_registration_policy(p_event_id uuid) RETURNS jsonb
 FUNCTION public.actv_registration_record(p_registration_id uuid) RETURNS jsonb
 FUNCTION public.actv_reject_mp_submission(p_attempt_id uuid, p_live_mode boolean) RETURNS boolean
+FUNCTION public.actv_request_counter_review(p_receipt uuid, p_folio text) RETURNS void
 FUNCTION public.actv_request_guest_recovery(p_race text, p_purchase_date date, p_amount_minor bigint, p_provider text) RETURNS jsonb
 FUNCTION public.actv_reserve_mp_direct(p_event_id uuid, p_request_id uuid, p_items jsonb, p_buyer_email text, p_collector_id text, p_live_mode boolean) RETURNS jsonb
 FUNCTION public.actv_reserve_stripe_elements(p_event_id uuid, p_request_id uuid, p_items jsonb, p_buyer_email text, p_live_mode boolean) RETURNS jsonb
@@ -394,6 +397,7 @@ TABLE actv_payments.cash_refund_movements (request_id uuid, shift_id uuid, amoun
 TABLE actv_payments.cash_refund_preparations (request_id uuid, shift_id uuid, prepared_by uuid, prepared_at timestamp with time zone)
 TABLE actv_payments.cash_tender_intents (order_id uuid, shift_id uuid, tendered bigint, prepared_by uuid, prepared_at timestamp with time zone, state text)
 TABLE actv_payments.club_changes (id bigint, club_id bigint, actor uuid, happened_at timestamp with time zone, action text, before_state jsonb, after_state jsonb)
+TABLE actv_payments.counter_reviews (requester uuid, registration_id uuid, created_at timestamp with time zone)
 TABLE actv_payments.event_lifecycle (event_id uuid, phase text, sales_paused boolean, revision integer, public_message text, changed_at timestamp with time zone)
 TABLE actv_payments.event_lifecycle_audit (request_id uuid, event_id uuid, actor uuid, action text, reason text, requested jsonb, before_state jsonb, after_state jsonb, recorded_at timestamp with time zone)
 TABLE actv_payments.event_operation_audit (id bigint, event_id uuid, actor uuid, recorded_at timestamp with time zone, before_state jsonb, after_state jsonb)

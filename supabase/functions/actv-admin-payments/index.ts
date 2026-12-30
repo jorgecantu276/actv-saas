@@ -452,4 +452,5 @@ function validDate(value: string) {
   return !Number.isNaN(parsed.valueOf()) && parsed.toISOString().startsWith(value + 'T');
 }
 
-export default { fetch: adminPaymentsHandler };
+const server = { fetch: adminPaymentsHandler };
+export default server;
