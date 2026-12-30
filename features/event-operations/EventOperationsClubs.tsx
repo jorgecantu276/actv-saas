@@ -260,7 +260,7 @@ export default function EventOperationsClubs({ manager = false }: { manager?: bo
         {!members.rows.length && <p className="text-sm text-slate-600">{memberQuery.trim() ? 'No encontramos integrantes con ese nombre o teléfono.' : 'Este club todavía no tiene integrantes registrados.'}</p>}
         <ul className="divide-y divide-slate-200">{members.rows.map(member => <li key={member.id} className="py-3">
           <p className="font-semibold">{member.nombre} {member.apellido}</p><p className="text-sm">Talla: {member.talla_playera || 'Sin dato'} · Género: {member.genero || 'Sin dato'}</p>
-          {member.telefono && <div className="mt-1 flex gap-3 text-sm"><a href={`tel:${member.telefono.replace(/[^+\d]/g, '')}`} className="underline">Llamar: {member.telefono}</a>
+          {member.telefono?.startsWith('•') ? <span>{member.telefono}</span> : member.telefono && <div className="mt-1 flex gap-3 text-sm"><a href={`tel:${member.telefono.replace(/[^+\d]/g, '')}`} className="underline">Llamar: {member.telefono}</a>
             {whatsappNumber(member.telefono) && <a href={`https://wa.me/${whatsappNumber(member.telefono)}?text=${encodeURIComponent(`Hola ${member.nombre}, te contactamos de ACTV.`)}`} target="_blank" rel="noopener noreferrer" className="underline">WhatsApp</a>}</div>}
         </li>)}</ul>
         {members.total > pageSize && <div className="flex gap-2"><button data-actv-command="text" type="button" className={button} disabled={membersLoading || memberOffset === 0} onClick={() => setMemberOffset(value => Math.max(0, value - pageSize))}>Anterior</button>

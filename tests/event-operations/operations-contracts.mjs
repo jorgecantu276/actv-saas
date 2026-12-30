@@ -53,9 +53,12 @@ export async function verifyOperationsContracts(context,retained) {
     for(let n=0;n<athletes.length;n++)await db.query(`insert into public.atletas(id,nombre,apellido,telefono,telefono_emergencia,talla_playera)
       values($1,$2,'Snapshot roster',$3,'8685550101','M')`,[athletes[n],`Ops participant ${n}`,phones[n]]);
     const order=await rpc(cashier.client,'actv_create_staff_order',{p_event_id:race,p_request_id:randomUUID(),p_channel:'cash',p_relay:false,p_items:athletes.map(athlete_id=>({athlete_id,package:1}))});
+    const capacity=async()=> (await rpc(cashier.client,'actv_operations_events',{p_limit:100})).rows.find(row=>row.id===race).capacity;
+    equal(await capacity(),{registered:0,reserved:3});
     const shift=await rpc(cashier.client,'actv_open_shift',{p_opening:0});
     await rpc(cashier.client,'actv_prepare_cash_tender',{p_order_id:order.order_id,p_shift_id:shift.id,p_received:150000});
     const issued=await rpc(cashier.client,'actv_confirm_cash',{p_order_id:order.order_id,p_shift_id:shift.id,p_received:150000});
+    equal(await capacity(),{registered:3,reserved:0});
     const before=await rpc(cashier.client,'actv_operations_roster',{p_event_id:race,p_limit:1});
     const next=await rpc(cashier.client,'actv_operations_roster',{p_event_id:race,p_limit:1,p_offset:1});
     equal(before.total,3);equal(before.stats.eligible,3);equal(before.rows.length,1);equal(next.rows.length,1);assert(before.rows[0].id!==next.rows[0].id);assertions++;
@@ -84,7 +87,9 @@ export async function verifyOperationsContracts(context,retained) {
     equal((await rpc(cashier.client,'actv_operations_athletes_page',{...directoryFilters,p_query:'+52 868 5550100'})).rows.map(row=>row.id),[athletes[1]]);
     equal((await rpc(cashier.client,'actv_operations_athletes_page',{p_query:'Ops participant',p_club:clubName+' extra'})).rows.map(row=>row.id),[athletes[2]]);
     await deny(other.client,'actv_operations_athletes_page',directoryFilters);
+    const initialScope=(await rpc(other.client,'actv_operations_context')).access_revision;
     await db.query('insert into actv_payments.staff_events(user_id,event_id) values($1,$2)',[other.id,retained.otherRace]);
+    equal(initialScope===(await rpc(other.client,'actv_operations_context')).access_revision,false);
     equal((await rpc(other.client,'actv_operations_athletes_page',directoryFilters)).total,0);
     equal((await rpc(other.client,'actv_operations_athletes',{p_query:'Ops participant'})).rows.filter(x=>athletes.includes(x.id)),[]);
     const restricted=await other.client.from('atletas').select('id').in('id',athletes);

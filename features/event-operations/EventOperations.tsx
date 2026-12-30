@@ -43,9 +43,9 @@ function RaceThumbnail({source}: {source?: string | null}) {
       referrerPolicy="no-referrer" onError={() => setFailed(source)} />}
   </span>;
 }
-type Context={user_id:string;staff:boolean;manager:boolean;organizer:boolean;can_create_event:boolean;staff_label:string|null;assignment_required?:boolean};
+type Context={access_revision?:string;user_id:string;staff:boolean;manager:boolean;organizer:boolean;can_create_event:boolean;staff_label:string|null;assignment_required?:boolean};
 type Page<T>={rows:T[];total:number;upcoming?:number};
-type AssignedRace = OperationsEvent & {same_date_count?:number};
+type AssignedRace = OperationsEvent & {same_date_count?:number;capacity?:{registered:number;reserved:number}|null};
 
 function temporaryReadFailure(response: { status: number; error: { code: string } | null }) {
   return Boolean(response.error && response.error.code !== '42501' &&
@@ -54,7 +54,7 @@ function temporaryReadFailure(response: { status: number; error: { code: string 
 
 function accountScope(account: Context) {
   return JSON.stringify([account.user_id, account.staff, account.manager, account.organizer, account.can_create_event,
-    account.assignment_required, account.staff_label]);
+    account.assignment_required, account.staff_label, account.access_revision]);
 }
 
 function raceScope(race: OperationsEvent | null) {
@@ -185,7 +185,6 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
   const [session,setSession]=useState<Session|null|undefined>(undefined),[context,setContext]=useState<Context|null>(null);
   const [contextError,setContextError]=useState(''),[eventError,setEventError]=useState(''),[listError,setListError]=useState(''),[actionError,setActionError]=useState('');
   const [eventId,setEventId]=useState(initialView==='create' ? '' : initialEventId),[event,setEvent]=useState<OperationsEvent|null>(null),[events,setEvents]=useState<Page<AssignedRace>>({rows:[],total:0});
-  const [capacitySnapshot, setCapacitySnapshot]=useState<{rows:AssignedRace[];session:Session;revision:number;used:Record<string,number>} | null>(null);
   const [query,setQuery]=useState(''),[offset,setOffset]=useState(0),[revision,setRevision]=useState(0),[requestedTab,setTab]=useState<OperationsWorkspaceView>(initialView==='create' ? 'roster' : initialView),[loading,setLoading]=useState(true),[creating,setCreating]=useState(initialView==='create');
   const needsSalesAccess = ['sales','kits','reports'].includes(requestedTab);
   const needsStaffAccess = ['athletes','intake','clubs'].includes(requestedTab);
@@ -255,7 +254,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
       if(identity!==nextIdentity){
         authority.current=null; paused.current=false; returningFromRetry.current=false;
         setVerified(null);
-        clearStations(); setContext(null); setEvent(null); setCapacitySnapshot(null);
+        clearStations(); setContext(null); setEvent(null);
         setEvents({rows:[],total:0}); setQuery(''); setOffset(0); setLoading(true);
         setContextError(''); setEventError(''); setListError(''); setRetrying(false);
       } else if (current) paused.current = true;
@@ -298,7 +297,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
         paused.current = false;
         clearStations();
         setEvents({rows:[],total:0});
-        setCapacitySnapshot(null);
+
         setVerified({ session: currentSession, location: stationLocation, revision });
         setContext(invalidAccount || accountUnavailable ? null : next);
         setEvent(null);
@@ -314,7 +313,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
       if (changed) {
         clearStations();
         setEvents({ rows: [], total: 0 });
-        setCapacitySnapshot(null);
+
         setLoading(true);
         setOffset(0);
         setQuery('');
@@ -348,6 +347,32 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
     void verifyAccess();
     return () => controller.abort();
   }, [session, eventId, revision, stationLocation, requestedTab, needsSalesAccess, clearStations]);
+  // Revalidate visible shared workstations without remounting an unchanged
+  // draft. The server authorizes each request independently of this check.
+  useEffect(() => {
+    if (!session || !context || accessPaused) return;
+    const controller = new AbortController();
+    let checking = false;
+    async function checkScope() {
+      if (checking || document.hidden || controller.signal.aborted) return;
+      checking = true;
+      try {
+        const {data,error} = await supabase.rpc('actv_operations_context').abortSignal(controller.signal);
+        if (!controller.signal.aborted && (error || !data || accountScope(data as Context) !== authority.current?.account)) reload();
+      } catch {
+        if (!controller.signal.aborted) reload();
+      } finally {
+        checking = false;
+      }
+    }
+    const timer = window.setInterval(checkScope,60000);
+    document.addEventListener('visibilitychange',checkScope);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange',checkScope);
+    };
+  },[session,context,accessPaused,reload]);
   useLayoutEffect(() => {
     paused.current = accessPaused;
     // Native top-layer dialogs keep the rest of the document inert even if
@@ -508,25 +533,13 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
   const visibleRaces = events.rows;
   const raceGroups = [{label:'Hoy y próximas', rows:visibleRaces.filter(item => item.fecha && item.fecha >= today)}, {label:'Carreras anteriores', rows:visibleRaces.filter(item => !item.fecha || item.fecha < today)}];
   const capacityIds = useMemo(() => visibleRaces.filter(row => row.can_sell && row.fecha >= today).map(row => row.id),[visibleRaces,today]);
-  useEffect(() => {
-    if (!session || accessPaused || eventId || creating || requestedTab !== 'roster' || !capacityIds.length) return;
-    const controller = new AbortController();
-    void supabase.rpc('actv_availability',{p_event_ids:capacityIds}).abortSignal(controller.signal).then(({data,error}) => {
-      if (controller.signal.aborted) return;
-      const usedById: Record<string,number> = {};
-      if (!error) {
-        for (const row of (data ?? []) as {event_id:string;used:number | string}[]) {
-          if (row.used != null && Number.isFinite(Number(row.used))) usedById[row.event_id] = Number(row.used);
-        }
-      }
-      setCapacitySnapshot({rows:visibleRaces,session,revision,used:usedById});
-    });
-    return () => controller.abort();
-  },[session,eventId,creating,requestedTab,capacityIds,revision,visibleRaces,accessPaused]);
-  const availability = (item: OperationsEvent) => {
-    const used = capacitySnapshot?.rows === visibleRaces && capacitySnapshot.session === session && capacitySnapshot.revision === revision && !loading ? capacitySnapshot.used[item.id] : undefined;
-    if (!item.can_sell || !capacityIds.includes(item.id) || used === undefined || !Number.isFinite(Number(item.cupo_maximo)) || item.cupo_maximo <= 0) return null;
-    return {remaining:Math.max(0,Number(item.cupo_maximo)-used),usage:Math.max(0,Math.min(100,used/Number(item.cupo_maximo)*100))};
+  const availability = (item: AssignedRace) => {
+    const capacity = item.capacity;
+    if (loading || !capacity || !item.can_sell || !capacityIds.includes(item.id) ||
+      !Number.isSafeInteger(capacity.registered) || !Number.isSafeInteger(capacity.reserved) ||
+      !Number.isFinite(Number(item.cupo_maximo)) || item.cupo_maximo <= 0) return null;
+    const used = capacity.registered + capacity.reserved;
+    return {...capacity,remaining:Math.max(0,Number(item.cupo_maximo)-used),usage:Math.max(0,Math.min(100,used/Number(item.cupo_maximo)*100))};
   };
   const navigationLabels: Record<string,string> = { sales: 'Caja', quotes: 'Clientes y cotizaciones', calendar: 'Calendario', users: 'Usuarios', finance: 'Pagos' };
   const communityTabs = globalTabs.filter(([key]) => ['athletes', 'intake', 'clubs'].includes(key));
@@ -634,7 +647,7 @@ export default function EventOperations({ initialEventId = '', initialView = 'ro
             <RaceThumbnail source={item.imagen_evento || item.imagen_url}/><div data-console-race-info><strong>{item.nombre_carrera}</strong><p className={styles.eventMeta}>
               {item.distancia && <span>{item.distancia}</span>}
               <span className={styles.eventBadge} data-test={!item.live_mode}>{item.live_mode ? 'Real' : 'Pruebas'}</span>
-            </p>{capacity && <div data-console-race-capacity data-sold-out={capacity.remaining===0}><progress value={capacity.usage} max={100} aria-label="Cupo utilizado, incluidas reservas" /><span>{capacity.remaining===0 ? 'Cupo agotado' : capacity.remaining===1 ? '1 lugar disponible' : capacity.remaining+' lugares disponibles'}</span></div>}{!capacity && capacityIds.includes(item.id) && <div data-console-race-capacity><span>Cupo sin confirmar</span><button data-actv-command="text" type="button" onClick={reload}>Consultar cupo</button></div>}</div>
+            </p>{capacity && <div data-console-race-capacity data-sold-out={capacity.remaining===0}><progress value={capacity.usage} max={100} aria-label="Cupo utilizado, incluidas reservas" /><span>{capacity.remaining===0 ? (capacity.reserved ? 'Sin lugares por ahora' : 'Cupo agotado') : capacity.remaining===1 ? '1 lugar disponible' : capacity.remaining+' lugares disponibles'}<small className="block">{capacity.registered} inscritos · {capacity.reserved} en reserva</small></span></div>}{!capacity && capacityIds.includes(item.id) && <div data-console-race-capacity><span>Cupo sin confirmar</span><button data-actv-command="text" type="button" onClick={reload}>Consultar cupo</button></div>}</div>
             <div data-console-race-actions>
               {item.can_sell && <button data-actv-command={destination === 'sales' || (!destination && item.fecha >= today && capacity && capacity.remaining>0) ? "primary" : "secondary"} type="button" disabled={loading} onClick={() => selectEvent(item.id,'sales')}><WalletCards size={18} aria-hidden="true" /> Caja</button>}
               <button data-actv-command={destination || (item.can_sell && item.fecha >= today && capacity && capacity.remaining>0) ? "secondary" : "primary"} type="button" disabled={loading} onClick={() => selectEvent(item.id,'roster')}><ClipboardCheck size={18} aria-hidden="true" /> Folios</button>

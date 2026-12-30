@@ -47,6 +47,8 @@ returns jsonb language sql stable security definer set search_path='' as $$
 $$;
 revoke all on function actv_payments.directory_card(public.atletas) from public,anon,authenticated,service_role;
 
+-- Apply the same directory scope in sets after the role check. Calling a
+-- security-definer function per athlete made a full directory prohibitively slow.
 CREATE OR REPLACE FUNCTION public.actv_operations_athletes_page(p_query text DEFAULT ''::text, p_club text DEFAULT ''::text, p_sort text DEFAULT 'nombre_asc'::text, p_offset integer DEFAULT 0, p_limit integer DEFAULT 50)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -73,22 +75,30 @@ begin
     end if;
   end if;
   with filtered as materialized (
-    select a from public.atletas a
-    where ((select actv_payments.is_manager(auth.uid())) or actv_payments.directory_visible((select auth.uid()),a.id)) and (p_club='' or a.club=p_club) and (p_query='' or
+    select a.id,a.nombre,a.apellido,a.created_at from public.atletas a
+    where (
+      (select exists(select from actv_payments.staff s where s.active and s.user_id=(select auth.uid())
+        and (s.role='manager' or (s.role='cashier' and s.all_events))))
+      or not exists(select from public.inscripciones i where i.atleta_id=a.id)
+      or exists(select from public.inscripciones i join actv_payments.staff_events se on se.event_id=i.evento_id
+        where i.atleta_id=a.id and se.user_id=(select auth.uid()))
+    ) and (p_club='' or a.club=p_club) and (p_query='' or
       lower(a.nombre||' '||a.apellido||' '||a.telefono||coalesce(' '||a.club,'')) like pattern escape '!'
       or regexp_replace(a.telefono,'[^0-9]','','g')=any(phones))
-  ), ordered as (
-    select a,row_number() over(order by
-      case when p_sort='nombre_asc' then lower((a).nombre) end asc nulls last,
-      case when p_sort='nombre_asc' then lower((a).apellido) end asc nulls last,
-      case when p_sort='nombre_desc' then lower((a).nombre) end desc nulls last,
-      case when p_sort='nombre_desc' then lower((a).apellido) end desc nulls last,
-      case when p_sort='recientes' then (a).created_at end desc nulls last,
-      (a).id
-    ) as ord from filtered
-  ), paged as (select a,ord from ordered order by ord offset p_offset limit p_limit)
+  ), paged as (
+    select id,row_number() over w as ord from filtered
+    window w as (order by
+      case when p_sort='nombre_asc' then lower(nombre) end asc nulls last,
+      case when p_sort='nombre_asc' then lower(apellido) end asc nulls last,
+      case when p_sort='nombre_desc' then lower(nombre) end desc nulls last,
+      case when p_sort='nombre_desc' then lower(apellido) end desc nulls last,
+      case when p_sort='recientes' then created_at end desc nulls last,
+      id)
+    order by ord offset p_offset limit p_limit
+  )
   select jsonb_build_object('total',(select count(*) from filtered),
-    'rows',coalesce((select jsonb_agg(actv_payments.directory_card(a) order by ord) from paged),'[]'::jsonb)) into v_result;
+    'rows',coalesce((select jsonb_agg(actv_payments.directory_card(a) order by p.ord)
+      from paged p join public.atletas a on a.id=p.id),'[]'::jsonb)) into v_result;
   return v_result;
 end $function$;
 CREATE OR REPLACE FUNCTION public.actv_operations_athletes(p_query text DEFAULT ''::text, p_offset integer DEFAULT 0, p_limit integer DEFAULT 50)
@@ -116,7 +126,13 @@ begin
   end if;
   with filtered as materialized (
     select a.* from public.atletas a
-    where ((select actv_payments.is_manager(auth.uid())) or actv_payments.directory_visible((select auth.uid()),a.id)) and (p_query='' or
+    where (
+      (select exists(select from actv_payments.staff s where s.active and s.user_id=(select auth.uid())
+        and (s.role='manager' or (s.role='cashier' and s.all_events))))
+      or not exists(select from public.inscripciones i where i.atleta_id=a.id)
+      or exists(select from public.inscripciones i join actv_payments.staff_events se on se.event_id=i.evento_id
+        where i.atleta_id=a.id and se.user_id=(select auth.uid()))
+    ) and (p_query='' or
       lower(a.nombre||' '||a.apellido||' '||a.telefono||coalesce(' '||a.club,'')) like pattern escape '!'
       or regexp_replace(a.telefono,'[^0-9]','','g')=any(phones))
   ), paged as (
@@ -137,7 +153,13 @@ begin
   if actv_payments.role(auth.uid()) is null then raise exception 'Personal requerido' using errcode='42501'; end if;
   if p_name is null or length(p_name) not between 1 and 100 or p_surname is null or length(p_surname) not between 1 and 100
     or p_phone_last4 is null or p_phone_last4 !~ '^[0-9]{4}$' then raise exception 'Datos inválidos' using errcode='22023'; end if;
-  return exists(select 1 from public.atletas a where ((select actv_payments.is_manager(auth.uid())) or actv_payments.directory_visible((select auth.uid()),a.id)) and
+  return exists(select 1 from public.atletas a where (
+      (select exists(select from actv_payments.staff s where s.active and s.user_id=(select auth.uid())
+        and (s.role='manager' or (s.role='cashier' and s.all_events))))
+      or not exists(select from public.inscripciones i where i.atleta_id=a.id)
+      or exists(select from public.inscripciones i join actv_payments.staff_events se on se.event_id=i.evento_id
+        where i.atleta_id=a.id and se.user_id=(select auth.uid()))
+    ) and
     translate(lower(btrim(nombre)),'áéíóúüñ','aeiouun')=translate(lower(btrim(p_name)),'áéíóúüñ','aeiouun')
     and translate(lower(btrim(apellido)),'áéíóúüñ','aeiouun')=translate(lower(btrim(p_surname)),'áéíóúüñ','aeiouun')
     and right(regexp_replace(telefono,'[^0-9]','','g'),4)=p_phone_last4);
@@ -154,7 +176,13 @@ AS $function$ begin
     raise exception 'Página de clubes inválida' using errcode='22023'; end if;
   return (
     with matches as (
-      select c.*,(select count(*) from public.atletas a where a.club_id=c.id and ((select actv_payments.is_manager(auth.uid())) or actv_payments.directory_visible((select auth.uid()),a.id))) as total_atletas
+      select c.*,(select count(*) from public.atletas a where a.club_id=c.id and (
+      (select exists(select from actv_payments.staff s where s.active and s.user_id=(select auth.uid())
+        and (s.role='manager' or (s.role='cashier' and s.all_events))))
+      or not exists(select from public.inscripciones i where i.atleta_id=a.id)
+      or exists(select from public.inscripciones i join actv_payments.staff_events se on se.event_id=i.evento_id
+        where i.atleta_id=a.id and se.user_id=(select auth.uid()))
+    )) as total_atletas
       from public.clubes c where position(lower(p_query) in lower(concat_ws(' ',c.nombre,c.responsable1,c.responsable2)))>0
     ), numbered as (
       select m.*,row_number() over(order by
@@ -181,8 +209,14 @@ declare club_name text; begin
   select nombre into club_name from public.clubes where id=p_club_id;
   if not found then raise exception 'Club no disponible' using errcode='P0002'; end if;
   return (with matches as (
-    select a.id,a.nombre,a.apellido,actv_payments.directory_card(a)->>'telefono' as telefono,a.club,a.talla_playera,a.genero
-    from public.atletas a where a.club_id=p_club_id and ((select actv_payments.is_manager(auth.uid())) or actv_payments.directory_visible((select auth.uid()),a.id))
+    select a.id,a.nombre,a.apellido,actv_payments.directory_card(a)->>'telefono' as telefono,a.club,a.talla_playera,actv_payments.directory_card(a)->>'genero' as genero
+    from public.atletas a where a.club_id=p_club_id and (
+      (select exists(select from actv_payments.staff s where s.active and s.user_id=(select auth.uid())
+        and (s.role='manager' or (s.role='cashier' and s.all_events))))
+      or not exists(select from public.inscripciones i where i.atleta_id=a.id)
+      or exists(select from public.inscripciones i join actv_payments.staff_events se on se.event_id=i.evento_id
+        where i.atleta_id=a.id and se.user_id=(select auth.uid()))
+    )
       and position(lower(p_query) in lower(concat_ws(' ',a.nombre,a.apellido,a.telefono)))>0
   ) select jsonb_build_object('club',jsonb_build_object('id',p_club_id,'nombre',club_name),'total',(select count(*) from matches),
     'rows',coalesce((select jsonb_agg(to_jsonb(x) order by lower(x.nombre),lower(x.apellido),x.id) from (
@@ -613,6 +647,83 @@ begin
     from actv_payments.events where event_id = new.event_id;
   end if;
   return new;
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.actv_operations_context()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if auth.uid() is null then raise insufficient_privilege; end if;
+  return jsonb_build_object('user_id',auth.uid(),'staff',actv_payments.role(auth.uid()) is not null,
+    'manager',actv_payments.is_manager(auth.uid()),'organizer',exists(select 1 from actv_payments.members where user_id=auth.uid()),
+    'can_create_event',actv_payments.is_manager(auth.uid()) or exists(select 1 from actv_payments.members where user_id=auth.uid()),
+    'assignment_required',exists(select from actv_payments.staff s where s.user_id=auth.uid() and s.active and s.role in ('cashier','moderator') and not (s.role='cashier' and s.all_events) and not exists(select from actv_payments.staff_events a where a.user_id=s.user_id)),
+    -- Revision only, never a permission. Include assignment changes even if the role is unchanged.
+    'access_revision',md5(jsonb_build_array(
+      (select jsonb_agg(jsonb_build_array(event_id,issue_kit) order by event_id)
+        from actv_payments.staff_events where user_id=auth.uid()),
+      (select jsonb_agg(jsonb_build_array(organizer_id,payment_admin) order by organizer_id)
+        from actv_payments.members where user_id=auth.uid()))::text),
+    'staff_label',(select case when s.role='manager' then 'Administrador' when s.role='moderator' then 'Moderador'
+      when s.role='cashier' and s.all_events then 'PDV ACTV' when s.role='cashier' then 'Cajero' end
+      from actv_payments.staff s where s.user_id=auth.uid() and s.active));
+end $function$;
+
+-- Return occupancy in the same snapshot and round trip as the assigned race list.
+CREATE OR REPLACE FUNCTION public.actv_operations_events(p_query text DEFAULT ''::text, p_offset integer DEFAULT 0, p_limit integer DEFAULT 50)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare today date := (now() at time zone 'America/Matamoros')::date;
+begin
+  if auth.uid() is null then raise exception 'Inicia sesión' using errcode='42501'; end if;
+  if p_offset is null or p_offset<0 or p_offset>1000000 or p_limit is null or p_limit not between 1 and 100
+    or p_query is null or length(p_query)>120 then raise exception 'Página inválida' using errcode='22023'; end if;
+
+  return (
+    with assigned as materialized (
+      select e.id,e.fecha, count(*) over(partition by e.fecha) as date_count
+      from public.eventos e
+      where actv_payments.can_operate_event(auth.uid(),e.id)
+        and position(lower(p_query) in lower(e.nombre_carrera))>0
+    ),
+    paged as (
+      select * from assigned
+      order by case when fecha>=today then 0 when fecha<today then 1 else 2 end,
+        case when fecha>=today then fecha end asc,
+        case when fecha<today then fecha end desc, id
+      offset p_offset limit p_limit
+    ),
+    rows as (
+      select p.id,p.fecha,to_jsonb(e)||jsonb_build_object(
+        'can_sell',actv_payments.can_sell(auth.uid(),e.id),
+        'capacity',case when e.fecha>=today and actv_payments.can_sell(auth.uid(),e.id) then
+          jsonb_build_object('registered',(select count(*) from public.inscripciones i where i.evento_id=e.id),
+            'reserved',(select coalesce(sum(o.item_count),0) from actv_payments.orders o
+              where o.event_id=e.id and o.state='pending' and o.expires_at>now())) end,
+        'can_manage',actv_payments.is_manager(auth.uid()) or exists(
+          select 1 from actv_payments.events c join actv_payments.members m on m.organizer_id=c.organizer_id
+          where c.event_id=e.id and m.user_id=auth.uid()),
+        'can_edit_logistics',actv_payments.can_edit_race_logistics(auth.uid(),e.id),
+        'live_mode',coalesce(c.live_mode,false),'online_enabled',coalesce(c.online_enabled,false),'slug',c.slug,
+        'ready',coalesce(a.ready,false),'same_date_count',p.date_count) as value
+      from paged p join public.eventos e on e.id=p.id
+      left join actv_payments.events c on c.event_id=e.id
+      left join actv_payments.accounts a on a.organizer_id=c.organizer_id and a.live_mode=c.live_mode
+    )
+    select jsonb_build_object(
+      'total',(select count(*) from assigned),
+      'upcoming',(select count(*) from assigned where fecha>=today),
+      'rows',coalesce((select jsonb_agg(value order by
+        case when fecha>=today then 0 when fecha<today then 1 else 2 end,
+        case when fecha>=today then fecha end asc,
+        case when fecha<today then fecha end desc, id) from rows),'[]'::jsonb))
+  );
 end $function$;
 
 commit;
