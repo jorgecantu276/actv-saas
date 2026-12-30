@@ -239,8 +239,21 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
         : 'Entrega registrada · Folio ' + modalEntrega.folio_asignado + '. Verifica que el kit no se haya entregado antes.');
       restoreSearch.current = true;
       deliveryDialog.current?.close();
-      await cargarDatos();
+      // Finalization succeeded. A failed refresh must never be presented
+      // as an uncertain handover or invite a second attempt.
+      if (vistaActual === 'pendientes') {
+        setInscripciones(previous => previous.filter(row => row.id !== modalEntrega.id));
+        setPendingCounts(null);
+      }
+      const refresh = cargarDatos();
+      const generation = loadGeneration.current;
+      void refresh.catch(() => {
+        if (generation !== loadGeneration.current) return;
+        setLoadError('Entrega registrada. Vuelve a consultar la lista para actualizar los totales.');
+        setCargando(false);
+      });
     } catch (error) {
+      measureOperation('kit-confirmed', started, false);
       const message = error instanceof Error ? error.message : String(error);
       setDeliveryError('No se pudo confirmar el registro. No entregues otro kit hasta consultar el estado. ' + message);
     } finally {

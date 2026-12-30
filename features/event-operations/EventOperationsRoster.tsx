@@ -1,5 +1,7 @@
 'use client';
 
+import { measureOperation } from '@/shared/performance';
+
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowUpRight, Check, ChevronRight, ClipboardCheck, Clock3, FileText, Link2, PackageCheck, ReceiptText, RefreshCw, Search, WalletCards, X } from 'lucide-react';
 import { supabase } from '@/shared/supabase/client';
@@ -93,6 +95,7 @@ export default function EventOperationsRoster({ eventId, eventDate, initialFolio
 
   useEffect(() => {
     const controller = new AbortController();
+    const started = performance.now();
     const timer = setTimeout(() => {
       setLoading(true);
       const request = query.trim().startsWith('ACTV1|')
@@ -102,6 +105,7 @@ export default function EventOperationsRoster({ eventId, eventDate, initialFolio
         });
       void request.abortSignal(controller.signal).then(({ data, error }) => {
         if (controller.signal.aborted) return;
+        measureOperation(query.trim().startsWith('ACTV1|') ? 'roster-scan' : 'roster-search', started, !error);
         const result = error ? null : data as Roster;
         setData(result);
         if (!error && query.trim().startsWith('ACTV1|') && result?.rows.length === 1) {

@@ -97,11 +97,24 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
   const cambiarOrdenCotizacion = (value: string) => { setQuoteHistoryLoading(true); setOrdenCotizacion(value); setPaginaActual(1); };
 
 
-  const consultarDatosB2B = useCallback(() => Promise.all([
-    readCatalog<Client>('clientes', 'created_at', false),
-    readCatalog<Service>('servicios', 'nombre', true),
-  ]), []);
-  const aplicarDatosB2B = useCallback(([resClientes, resServicios]: Awaited<ReturnType<typeof consultarDatosB2B>>) => {
+  const catalogRevision = useRef(0);
+  const catalogRead = useRef(0);
+  const consultarDatosB2B = useCallback(async () => {
+    const read = ++catalogRead.current;
+    // A create, edit or removal can finish while a long initial read is
+    // paging through the catalog. Never overwrite that confirmed change.
+    while (read === catalogRead.current) {
+      const revision = catalogRevision.current;
+      const [resClientes, resServicios] = await Promise.all([
+        readCatalog<Client>('clientes', 'created_at', false),
+        readCatalog<Service>('servicios', 'nombre', true),
+      ]);
+      if (revision === catalogRevision.current) return { read, resClientes, resServicios };
+    }
+  }, []);
+  const aplicarDatosB2B = useCallback((result: Awaited<ReturnType<typeof consultarDatosB2B>>) => {
+    if (!result || result.read !== catalogRead.current) return;
+    const { resClientes, resServicios } = result;
     setLoadError(Boolean(resClientes.error || resServicios.error));
     if (resClientes.data) setClientes(resClientes.data);
     if (resServicios.data) setServicios(resServicios.data);
@@ -327,6 +340,7 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
     else {
       setShowModalCliente(false);
       setFormCliente({ nombre_completo: '', empresa_o_club: '', telefono: '', email: '' });
+      catalogRevision.current++;
       if (data) setClientes(previous => [data, ...previous.filter(client => client.id !== data.id)]);
       setNotice('El cliente ya está disponible para una cotización.');
       if (selectedRequest && data) openRequestQuote(selectedRequest, data.id);
@@ -344,6 +358,7 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
     else {
       setShowModalServicio(false);
       setFormServicio({ nombre: '', precio_unitario: '', tipo_cobro: 'Fijo' });
+      catalogRevision.current++;
       if (data) setServicios(previous => [...previous.filter(service => service.id !== data.id), data]
         .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es-MX')));
       setNotice('El servicio ya está disponible en el catálogo de cotizaciones.');
@@ -367,6 +382,7 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
     if (error || !data) setFormError('No se confirmó el cambio. Actualiza el catálogo y revisa tus permisos.');
     else {
       setEditandoServicio(null);
+      catalogRevision.current++;
       setServicios(previous => previous.map(service => service.id === data.id
         ? { ...data, precio_unitario: String(data.precio_unitario) } : service)
         .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es-MX')));
@@ -379,6 +395,7 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
   const handleEliminarServicio = async (id: string) => {
     const { data, error } = await supabase.from('servicios').delete().eq('id', id).select('id').maybeSingle();
     if (error || !data) throw new Error('No se confirmó la eliminación. Actualiza el catálogo y revisa tus permisos.');
+    catalogRevision.current++;
     setServicios(previous => previous.filter(service => service.id !== id));
   };
 

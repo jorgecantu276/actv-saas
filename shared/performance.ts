@@ -1,11 +1,11 @@
 // Keep timings in this browser's Performance Timeline. Never include query
 // strings, order or participant identifiers, request bodies or access tokens.
-export function measureOperation(name: string, start: number, ok = true) {
+export function measureOperation(name: string, start: number, ok = true, bytes?: number) {
   if (typeof window === 'undefined' || !window.performance?.measure) return;
   const key = 'actv:' + name;
   try {
     if (performance.getEntriesByName(key, 'measure').length >= 200) performance.clearMeasures(key);
-    performance.measure(key, { start, detail: { ok } });
+    performance.measure(key, { start, detail: { ok, bytes } });
   } catch { /* Performance APIs vary by device. Measurement cannot block a sale. */ }
 }
 
