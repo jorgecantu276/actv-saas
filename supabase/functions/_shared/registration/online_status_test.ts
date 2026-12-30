@@ -38,7 +38,10 @@ async function fixture(run: (requests: string[]) => Promise<void>) {
     await run(requests);
   } finally {
     globalThis.fetch = original;
-    for (const [k, v] of before) v === undefined ? Deno.env.delete(k) : Deno.env.set(k, v);
+    for (const [k, v] of before) {
+      if (v === undefined) Deno.env.delete(k);
+      else Deno.env.set(k, v);
+    }
   }
 }
 

@@ -11,6 +11,7 @@ const sessionId = 'cs_test_demo456';
 const webhookSecret = 'whsec_isolated_unit_test_value';
 
 const order = {
+  provider: 'stripe',
   order_id: orderId,
   status_token: orderToken,
   state: 'pending',
