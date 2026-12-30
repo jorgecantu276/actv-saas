@@ -11,7 +11,6 @@ import calendar from './CommunityCalendarEditor.module.css';
 
 type RegistrationOption = { event_id: string; position: number };
 type CalendarEntry = CommunityEvent & { published: boolean; revision: number; registration_options: RegistrationOption[] };
-type CalendarEntryRead = Omit<CalendarEntry, 'registration_options'> & { actv_community_event_registration_options: RegistrationOption[] };
 type LinkableRace = { id: string; fecha: string; nombre_carrera: string; distancia?: string | null; live_mode: boolean };
 type FlyerFilter = 'all' | 'missing' | 'attached';
 
@@ -292,33 +291,32 @@ export default function CommunityCalendarEditor() {
   const [query, setQuery] = useState('');
   const [flyerFilter, setFlyerFilter] = useState<FlyerFilter>('all');
   const [offset, setOffset] = useState(0);
+  const [total, setTotal] = useState(0);
+  const search = query.trim();
   const [error, setError] = useState(false);
   const [feedback, setFeedback] = useState('');
 
   useEffect(() => {
     const controller = new AbortController();
-    async function load() {
-      const entries: CalendarEntry[] = [];
-      for (let start = 0; ; start += 200) {
-        let request = supabase.from('actv_community_events').select('*, actv_community_event_registration_options(event_id,position)');
-        if (flyerFilter === 'missing') request = request.is('flyer_path', null);
-        if (flyerFilter === 'attached') request = request.not('flyer_path', 'is', null);
-        const result = await request
-          .order('event_date').order('id').range(start, start + 199).abortSignal(controller.signal);
+    const timer = setTimeout(async () => {
+      try {
+        const { data, error } = await supabase.rpc('actv_community_editor_page', {
+          p_query: search, p_filter: flyerFilter, p_offset: offset,
+        }).abortSignal(controller.signal);
         if (controller.signal.aborted) return;
-        if (result.error) { setError(true); return; }
-        const page = result.data as CalendarEntryRead[];
-        if (page.some(row => !Array.isArray(row.actv_community_event_registration_options))) { setError(true); return; }
-        entries.push(...page.map(({ actv_community_event_registration_options: options, ...row }) => ({
-          ...row, registration_options: [...options].sort((a, b) => a.position - b.position),
-        })));
-        if (result.data.length < 200) break;
+        const page = data as { total: number; rows: CalendarEntry[] } | null;
+        if (error || !page || !Array.isArray(page.rows)) throw new Error('Calendar unavailable');
+        const last = Math.max(0, Math.floor((page.total - 1) / 20) * 20);
+        if (offset > last) { setOffset(last); return; }
+        setError(false);
+        setTotal(page.total);
+        setRows(page.rows);
+      } catch {
+        if (!controller.signal.aborted) setError(true);
       }
-      setRows(entries);
-    }
-    void load().catch(() => { if (!controller.signal.aborted) setError(true); });
-    return () => controller.abort();
-  }, [reload, flyerFilter]);
+    }, search ? 120 : 0);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [reload, flyerFilter, search, offset]);
 
   function refresh() {
     setRows(null);
@@ -326,18 +324,11 @@ export default function CommunityCalendarEditor() {
     setReload(count => count + 1);
   }
 
-  const search = query.trim().toLocaleLowerCase('es-MX');
   const today = new Intl.DateTimeFormat('sv-SE', {timeZone:'America/Matamoros',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-  const filtered = rows?.filter(row => [row.name, row.organizer ?? '', row.event_date].join(' ').toLocaleLowerCase('es-MX').includes(search)).sort((a,b) => {
-    const upcomingA = a.event_date >= today;
-    const upcomingB = b.event_date >= today;
-    return upcomingA === upcomingB ? (upcomingA ? a.event_date.localeCompare(b.event_date) : b.event_date.localeCompare(a.event_date)) : upcomingA ? -1 : 1;
-  });
-  const total = filtered?.length ?? 0;
-  const pageOffset = Math.min(offset, Math.max(0, Math.floor((total - 1) / 20) * 20));
+  const pageOffset = offset;
 
   const groups = new Map<string, CalendarEntry[]>();
-  for (const row of filtered?.slice(pageOffset, pageOffset + 20) ?? []) {
+  for (const row of rows ?? []) {
     const sameDate = groups.get(row.event_date) ?? [];
     sameDate.push(row);
     groups.set(row.event_date, sameDate);
@@ -362,7 +353,7 @@ export default function CommunityCalendarEditor() {
       <div className={calendar.toolbar}>
         <div className={calendar.filters}>
           <label className={calendar.search}><Search size={18} aria-hidden="true" /><span className={calendar.searchLabel}>Buscar por carrera, organizador o fecha</span>
-            <input className="actv-control" type="search" placeholder="Carrera, organizador o fecha" maxLength={180} value={query} onChange={event => { setQuery(event.target.value); setOffset(0); }} />
+            <input className="actv-control" type="search" placeholder="Carrera, organizador o fecha" maxLength={180} value={query} onChange={event => { if (event.target.value.trim() !== search) setRows(null); setQuery(event.target.value); setOffset(0); }} />
           </label>
           <label className={calendar.flyerFilter}>Flyers
             <select className="actv-control" value={flyerFilter} onChange={event => {
@@ -379,10 +370,10 @@ export default function CommunityCalendarEditor() {
           <Link data-actv-command="text" href="/carreras#calendario-comunitario">Ver calendario público</Link>
         </div>
       </div>
-      {!error && filtered && total > 0 && <p className={calendar.count} role="status">{total > 20 ? `${pageOffset + 1}–${Math.min(pageOffset + 20, total)} de ` : ''}{total} {total === 1 ? 'carrera' : 'carreras'}</p>}
+      {!error && rows && total > 0 && <p className={calendar.count} role="status">{total > 20 ? `${pageOffset + 1}–${Math.min(pageOffset + 20, total)} de ` : ''}{total} {total === 1 ? 'carrera' : 'carreras'}</p>}
       {error ? <p className={styles.error} role="alert">No pudimos cargar el calendario. <button type="button" data-actv-command="text" onClick={refresh}>Volver a cargar</button></p>
-        : !filtered ? <p role="status">Cargando calendario…</p>
-          : filtered.length === 0 ? <p className={styles.muted} role="status">{search ? 'No hay carreras que coincidan con la búsqueda.' : flyerFilter === 'missing' ? 'No hay carreras sin flyer.' : flyerFilter === 'attached' ? 'No hay carreras con flyer.' : 'No hay carreras que mostrar.'}</p> : (
+        : !rows ? <p role="status">Cargando calendario…</p>
+          : rows.length === 0 ? <p className={styles.muted} role="status">{search ? 'No hay carreras que coincidan con la búsqueda.' : flyerFilter === 'missing' ? 'No hay carreras sin flyer.' : flyerFilter === 'attached' ? 'No hay carreras con flyer.' : 'No hay carreras que mostrar.'}</p> : (
             <div className={calendar.schedule}>
               {periods.filter(period => period.groups.length > 0).map(period => (
                 <section aria-label={period.label} className={calendar.period} key={period.label}>
@@ -419,9 +410,9 @@ export default function CommunityCalendarEditor() {
               ))}
             </div>
           )}
-      {!error && filtered && total > 20 && <div className={styles.pager}>
-        <button type="button" data-actv-command="text" disabled={pageOffset === 0} onClick={() => { setOffset(pageOffset - 20); window.scrollTo({top:0, behavior:'instant'}); }}>Anterior</button>
-        <button type="button" data-actv-command="text" disabled={pageOffset + 20 >= total} onClick={() => { setOffset(pageOffset + 20); window.scrollTo({top:0, behavior:'instant'}); }}>Siguiente</button>
+      {!error && rows && total > 20 && <div className={styles.pager}>
+        <button type="button" data-actv-command="text" disabled={pageOffset === 0} onClick={() => { setRows(null); setOffset(pageOffset - 20); window.scrollTo({top:0, behavior:'instant'}); }}>Anterior</button>
+        <button type="button" data-actv-command="text" disabled={pageOffset + 20 >= total} onClick={() => { setRows(null); setOffset(pageOffset + 20); window.scrollTo({top:0, behavior:'instant'}); }}>Siguiente</button>
       </div>}
     </>}
   </section>;

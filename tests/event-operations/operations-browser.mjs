@@ -568,9 +568,8 @@ export async function verifyOperationsBrowser(context) {
     const observeFlyerFilter = request => {
       const url = new URL(request.url());
       const endpoint = decodeURIComponent(url.pathname).replace(/\/+$/, '');
-      if (request.method() === 'GET' && endpoint.endsWith('/rest/v1/actv_community_events')) {
-        const value = url.searchParams.get('flyer_path');
-        observedFlyerFilters.add(value === 'is.null' || value === 'not.is.null' ? value : value === null ? 'all' : 'unexpected');
+      if (request.method() === 'POST' && endpoint.endsWith('/rest/v1/rpc/actv_community_editor_page')) {
+        observedFlyerFilters.add(request.postDataJSON().p_filter);
       }
     };
     managerPage.context().on('request', observeFlyerFilter);
@@ -600,7 +599,7 @@ export async function verifyOperationsBrowser(context) {
     await flyerFilter.selectOption('attached');
     await editor.getByText('2 carreras', { exact: true }).waitFor();
     await missingButton.waitFor(); await attachedButton.waitFor();
-    check(observedFlyerFilters.has('is.null') && observedFlyerFilters.has('not.is.null'), 'Calendar must request both server-side flyer filters');
+    check(observedFlyerFilters.has('missing') && observedFlyerFilters.has('attached'), 'Calendar must request both server-side flyer filters');
     } catch (error) {
       console.warn('ACTV calendar filter observations: ' + JSON.stringify([...observedFlyerFilters]));
       throw error;

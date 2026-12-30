@@ -22,6 +22,7 @@ FUNCTION actv_payments.catalog_before_lifecycle(p_event_id uuid DEFAULT NULL::uu
 FUNCTION actv_payments.catalog_before_registration_snapshots(p_event_id uuid DEFAULT NULL::uuid, p_slug text DEFAULT NULL::text) RETURNS jsonb
 FUNCTION actv_payments.catalog_without_pilot_gate(p_event_id uuid DEFAULT NULL::uuid, p_slug text DEFAULT NULL::text) RETURNS jsonb
 FUNCTION actv_payments.close_cash_shift(p_shift_id uuid, p_counted bigint, p_reason text, p_emergency boolean) RETURNS jsonb
+FUNCTION actv_payments.community_calendar(p_live_mode boolean, p_id uuid) RETURNS jsonb
 FUNCTION actv_payments.create_order(p_event_id uuid, p_request_id uuid, p_channel text, p_items jsonb, p_operator uuid, p_relay boolean, p_buyer_email text, p_live_mode boolean, p_provider text) RETURNS jsonb
 FUNCTION actv_payments.current_alerts(p_live boolean) RETURNS TABLE(source text)
 FUNCTION actv_payments.deliver_payment_health(p_live_mode boolean) RETURNS void
@@ -160,6 +161,7 @@ FUNCTION public.actv_cash_incident_status(p_order_id uuid) RETURNS jsonb
 FUNCTION public.actv_cash_participant_refund(p_order uuid, p_request uuid, p_items uuid[], p_reason text, p_participant_scoped boolean, p_shift uuid, p_disbursed boolean) RETURNS jsonb
 FUNCTION public.actv_cash_shift() RETURNS jsonb
 FUNCTION public.actv_catalog(p_event_id uuid DEFAULT NULL::uuid, p_slug text DEFAULT NULL::text) RETURNS jsonb
+FUNCTION public.actv_catalog_batch(p_slugs text[], p_live_mode boolean) RETURNS jsonb
 FUNCTION public.actv_change_cash_tender(p_order_id uuid, p_shift_id uuid, p_previous bigint, p_received bigint, p_expected_prepared_at timestamp with time zone, p_no_cash_received boolean) RETURNS jsonb
 FUNCTION public.actv_check_participant_refund_provider(p_request uuid, p_refunds jsonb) RETURNS void
 FUNCTION public.actv_checked_order(p_order_id uuid) RETURNS void
@@ -181,6 +183,7 @@ FUNCTION public.actv_close_mp_direct(p_order_id uuid) RETURNS jsonb
 FUNCTION public.actv_close_shift(p_shift_id uuid, p_counted bigint) RETURNS jsonb
 FUNCTION public.actv_close_stripe_elements(p_order_id uuid, p_account_id text, p_live_mode boolean, p_payment_id text) RETURNS jsonb
 FUNCTION public.actv_close_unbound_terminals(p_live_mode boolean) RETURNS void
+FUNCTION public.actv_community_editor_page(p_query text, p_filter text, p_offset integer) RETURNS jsonb
 FUNCTION public.actv_community_event_revision() RETURNS trigger
 FUNCTION public.actv_complete_guest_recovery(p_request uuid, p_reason text) RETURNS boolean
 FUNCTION public.actv_configure_event(p_event_id uuid, p_online_enabled boolean, p_reader_id text DEFAULT NULL::text, p_slug text DEFAULT NULL::text) RETURNS jsonb
@@ -300,6 +303,7 @@ FUNCTION public.actv_preview_organizer_payment_provider(p_event_id uuid, p_provi
 FUNCTION public.actv_public_achievement(p_slug text) RETURNS jsonb
 FUNCTION public.actv_public_capture_status() RETURNS jsonb
 FUNCTION public.actv_public_community_calendar(p_live_mode boolean DEFAULT false) RETURNS jsonb
+FUNCTION public.actv_public_community_edition(p_id uuid, p_live_mode boolean DEFAULT false) RETURNS jsonb
 FUNCTION public.actv_public_community_edition_exists(p_id uuid) RETURNS boolean
 FUNCTION public.actv_public_event_edition(p_event_id uuid, p_live_mode boolean DEFAULT false) RETURNS jsonb
 FUNCTION public.actv_public_privacy_policy() RETURNS jsonb

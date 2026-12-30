@@ -37,6 +37,7 @@ const api = createServer(async (request, response) => {
   switch (path) {
     case '/rest/v1/rpc/actv_public_race_schedule': result = schedule; break;
     case '/rest/v1/rpc/actv_public_community_calendar': result = community; break;
+    case '/rest/v1/rpc/actv_public_community_edition': result = community.find(row => row.id === input.p_id) ?? null; break;
     case '/rest/v1/rpc/actv_public_race_info': result = [race, linkedRace].find(e => e.slug === input.p_slug) ?? null; break;
     case '/rest/v1/rpc/actv_public_privacy_policy': result = null; break;
     case '/rest/v1/rpc/actv_public_capture_status': result = { allowed: false, sandbox_enabled: true }; break;

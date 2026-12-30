@@ -35,6 +35,9 @@ declare page jsonb; direction text;
 begin
   -- Old Caja lookup still sees all people sharing the local phone.
   assert (public.actv_operations_athletes('(868) 654-3210')->>'total')::int=3;
+  assert (public.actv_operations_athletes('Fixture 156%')->>'total')::int=0;
+  assert (public.actv_operations_athletes_page('Fixture 15_')->>'total')::int=0;
+  assert (public.actv_operations_athletes('Directory156 Alpha extra')->>'total')::int=1;
   page:=public.actv_operations_athletes_page('(868) 654-3210','Directory156 Alpha','nombre_asc',0,1);
   assert (page->>'total')::int=2 and jsonb_array_length(page->'rows')=1;
   assert page->'rows'->0->>'id'='d156d000-0000-4000-8000-000000000001';

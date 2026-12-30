@@ -556,6 +556,9 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
     const controller = new AbortController();
     async function load() {
       try {
+        // Both reads enforce event access. Only publish provider data after the detail confirms publishing rights.
+        const provider = Promise.resolve(supabase.rpc('actv_mp_organizer_status', { p_event_id: initialEventId })
+          .abortSignal(controller.signal)).catch(() => null);
         const { data, error } = await supabase.rpc('actv_organizer_event_detail', { p_event_id: initialEventId }).abortSignal(controller.signal);
         if (controller.signal.aborted) return;
         if (error || !data) {
@@ -606,7 +609,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
         });
         setDetailError('');
         try {
-          const mp = await supabase.rpc('actv_mp_organizer_status', { p_event_id: initialEventId }).abortSignal(controller.signal);
+          const mp = await provider;
           if (controller.signal.aborted) return;
           const status = mp?.data as MercadoPagoStatus | null;
           const valid = mp && !mp.error && status && [null, 'stripe', 'mercadopago'].includes(status.provider)

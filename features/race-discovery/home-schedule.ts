@@ -3,9 +3,8 @@ import { communityEditionId, eventEditionId, flyerEditionId } from './edition-pa
 import { hydrateCommunityCalendar, loadCommunityCalendarMetadata, openRegistrationOptions, type PublicRegistrationOption } from './public-community-calendar';
 import { flyerCalendar2027 } from './flyer-calendar';
 import { loadPublicRaces } from './public-races';
-import { verifyPublicRegistration } from '../registration/public-registration';
+import { calendarVerifier } from '../registration/public-registration';
 import { communityOptionNotice, communityRegistrationKeys } from '@/features/race-discovery/community-calendar-view';
-import { registrationVerifierForRender } from '@/features/registration/public-registration-policy';
 import { raceDate } from '../../shared/ui/race-date';
 
 type HomeEvent = {
@@ -30,7 +29,7 @@ export async function loadHomeSchedule() {
   const linked = communityRegistrationKeys(Array.isArray(communityMetadata) ? communityMetadata : []);
   const eligibleRaces = races.filter(race => !linked.has(race.event_id + ':' + race.date) && race.date >= today && race.available > 0 &&
     !race.sales_paused && (!race.phase || race.phase === 'scheduled'));
-  const verify = registrationVerifierForRender(verifyPublicRegistration);
+  const verify = calendarVerifier();
   const [community, verified] = await Promise.all([
     Array.isArray(communityMetadata) ? hydrateCommunityCalendar(communityMetadata, { includeFlyers: false, verify }) : communityMetadata,
     Promise.all(eligibleRaces.map(async race => ({

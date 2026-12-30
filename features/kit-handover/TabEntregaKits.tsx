@@ -1,6 +1,7 @@
 'use client';
 
 
+import { measureOperation } from '@/shared/performance';
 import { useClientReady } from '../../shared/ui/use-client-ready';
 import type { Registration, StaffScreenProps } from '../event-operations/staff-types';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
@@ -108,7 +109,7 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
   const [modalEntrega, setModalEntrega] = useState<Registration | null>(null);
   const [custodyTarget, setCustodyTarget] = useState<{ row: Registration; revoke?: boolean } | null>(null);
   const [pendingCounts, setPendingCounts] = useState<{ eligible:number; review:number } | null>(null);
-  const [fotoArchivo, setFotoArchivo] = useState<File | null>(null);
+  const [fotoArchivo, setFotoArchivo] = useState<Promise<File | Error> | null>(null);
   const [fotoPreview, setFotoPreview] = useState<string | null>(null);
   const [procesando, setProcesando] = useState(false);
   const submittingDelivery = useRef(false);
@@ -192,14 +193,16 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
   }, [selectedEvent, busqueda, paginaActual, vistaActual, setPendingCounts]);
   useEffect(() => {
     const request = new AbortController();
-    const timer = setTimeout(() => { void cargarDatos(request.signal); }, 180);
+    const delay = busqueda.trim() && !busqueda.trim().startsWith('ACTV1|') ? 120 : 0;
+    const timer = setTimeout(() => { void cargarDatos(request.signal); }, delay);
     return () => { clearTimeout(timer); request.abort(); };
-  }, [cargarDatos]);
+  }, [cargarDatos, busqueda]);
 
   const handleCapturaFoto = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
-      setFotoArchivo(file);
+      // Prepare the selected file while the operator reviews the preview.
+      setFotoArchivo(comprimirImagen(file).catch(() => new Error('No se pudo preparar la foto. Vuelve a tomarla.')));
       setFotoPreview(URL.createObjectURL(file));
       setDeliveryError('');
     }
@@ -213,6 +216,7 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
       return;
     }
     setDeliveryError('');
+    const started = performance.now();
     submittingDelivery.current = true;
     setProcesando(true);
 
@@ -224,10 +228,12 @@ function KitEventBody({ eventos, userRole, userId, eventId, initialSelection, on
           setDeliveryError('No hay una entrega recuperable con foto guardada. Si el kit aún no se ha entregado, toma una foto para registrar la entrega. Si tienes dudas, consulta al encargado.');
           return;
         }
-        const fotoOptimizada = await comprimirImagen(fotoArchivo);
+        const fotoOptimizada = await fotoArchivo;
+        if (fotoOptimizada instanceof Error) throw fotoOptimizada;
         request = await handoverKit(modalEntrega.id, fotoOptimizada);
       }
       setAcknowledgment({ registration: modalEntrega.id, request });
+      measureOperation('kit-confirmed', started);
       setDeliveryNotice(recovered
         ? 'Registro recuperado · Folio ' + modalEntrega.folio_asignado + '. Confirma con el encargado si se entregó físicamente antes de entregar otro kit.'
         : 'Entrega registrada · Folio ' + modalEntrega.folio_asignado + '. Verifica que el kit no se haya entregado antes.');

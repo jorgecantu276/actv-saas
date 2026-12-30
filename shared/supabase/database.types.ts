@@ -316,6 +316,9 @@ isOneToOne: false
 "actv_catalog":
 { Args: { "p_event_id"?: string,"p_slug"?: string }; Returns: Json
                            },
+"actv_catalog_batch":
+{ Args: { "p_live_mode": boolean,"p_slugs": (string)[] }; Returns: Json
+                           },
 "actv_change_cash_tender":
 { Args: { "p_expected_prepared_at": string,"p_no_cash_received": boolean,"p_order_id": string,"p_previous": number,"p_received": number,"p_shift_id": string }; Returns: Json
                            },
@@ -378,6 +381,9 @@ isOneToOne: false
                            },
 "actv_close_unbound_terminals":
 { Args: { "p_live_mode": boolean }; Returns: undefined
+                           },
+"actv_community_editor_page":
+{ Args: { "p_filter": string,"p_offset": number,"p_query": string }; Returns: Json
                            },
 "actv_complete_guest_recovery":
 { Args: { "p_reason": string,"p_request": string }; Returns: boolean
@@ -731,6 +737,9 @@ isOneToOne: false
                            },
 "actv_public_community_calendar":
 { Args: { "p_live_mode"?: boolean }; Returns: Json
+                           },
+"actv_public_community_edition":
+{ Args: { "p_id": string,"p_live_mode"?: boolean }; Returns: Json
                            },
 "actv_public_community_edition_exists":
 { Args: { "p_id": string }; Returns: boolean

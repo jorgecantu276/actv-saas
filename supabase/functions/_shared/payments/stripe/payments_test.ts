@@ -491,12 +491,21 @@ Deno.test('public race details fail closed across payment modes and allow read-o
     const req = new Request(input, init);
     const endpoint = new URL(req.url).pathname.split('/').at(-1);
     if (endpoint === 'actv_catalog') return Response.json(current.mode === null ? null : { ...catalog, live_mode: current.mode });
+    if (endpoint === 'actv_catalog_batch') return Response.json([
+      { catalog: { ...catalog, live_mode: false }, information },
+      { catalog: { ...catalog, live_mode: true }, information },
+    ]);
     if (endpoint === 'actv_public_race_info') {
       assert((await req.json()).p_live_mode === false, 'metadata query uses this checkout environment');
       return current.unavailable ? Response.json({ code: '08006' }, { status: 503 }) : Response.json(current.information);
     }
     throw new Error(`Unexpected operation ${endpoint}`);
   }, async () => {
+    const batch = await checkoutHandler(request('http://localhost/checkout', { action: 'events', slugs: [catalog.slug, 'hidden'] }));
+    const { events } = await batch.json();
+    assert(events[0].id === catalog.event_id && events[0].options.length === 1 && !events[0].registrationPolicy,
+      'the calendar receives the minimum fields needed to check a purchase link');
+    assert(events[1].closed && !events[1].id, 'a different mode must not expose a race through batch reads');
     for (const scenario of cases) {
       current = scenario;
       const response = await checkoutHandler(request('http://localhost/checkout', { action: 'event', slug: catalog.slug }));

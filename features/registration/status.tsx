@@ -63,9 +63,21 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
     const request = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let attempts = 0;
+    let inFlight = false;
+    let retryable = true;
+    let retryOnReturn = false;
+
+    function resumeCheck() {
+      if (document.hidden || !retryable || request.signal.aborted) return;
+      if (inFlight) retryOnReturn = true;
+      else void checkOrder();
+    }
 
     async function checkOrder() {
+      if (inFlight || request.signal.aborted) return;
+      clearTimeout(timer);
       if (!paymentRouteId(orderId) || !token) {
+        retryable = false;
         setError('Abre el enlace completo del pedido para consultar tu inscripción.');
         setOrder(null);
         setVerifiedToken(null);
@@ -74,6 +86,7 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
         setChecking(false);
         return;
       }
+      inFlight = true;
       setChecking(true);
       try {
         const current = await paymentFunction<OrderStatus>('actv-checkout', { action: 'status', orderId, orderToken: token, paymentId: paymentId() }, request.signal);
@@ -82,16 +95,18 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
         setVerifiedToken(token);
         setOrder(current);
         setLastChecked(new Date());
-        if (current.status === 'pending' && attempts < 8) {
+        retryable = current.status === 'pending';
+        if (retryable && attempts < 14) {
           setAutoChecking(true);
           attempts += 1;
-          timer = setTimeout(checkOrder, Math.min(3000 * 2 ** (attempts - 1), 18_000) + Math.random() * 1000);
+          timer = setTimeout(checkOrder, Math.min(1200 * 2 ** (attempts - 1), 10_000) + Math.random() * 300);
         } else {
           setAutoChecking(false);
         }
       } catch (cause) {
         if (request.signal.aborted) return;
         const missing = cause instanceof PaymentsError && (cause.status === 403 || cause.status === 404);
+        retryable = !missing;
         if (!missing && attempts < 8) {
           attempts += 1;
           setError('No pudimos consultar el pedido. Estamos intentando de nuevo.');
@@ -108,12 +123,24 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
           : 'No pudimos consultar el pedido. Intenta actualizar el estado.');
         setAutoChecking(false);
       } finally {
+        inFlight = false;
         if (!request.signal.aborted) setChecking(false);
+        if (retryOnReturn) {
+          retryOnReturn = false;
+          resumeCheck();
+        }
       }
     }
 
     void checkOrder();
-    return () => { request.abort(); clearTimeout(timer); };
+    window.addEventListener('online', resumeCheck);
+    document.addEventListener('visibilitychange', resumeCheck);
+    return () => {
+      request.abort();
+      clearTimeout(timer);
+      window.removeEventListener('online', resumeCheck);
+      document.removeEventListener('visibilitychange', resumeCheck);
+    };
   }, [orderId, token, pollRound]);
 
   async function resumeCheckout() {

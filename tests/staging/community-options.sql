@@ -37,6 +37,9 @@ begin
   assert saved->'registration_options' @> '[{"event_id":"b8000000-0000-4000-8000-000000000002","position":2}]'::jsonb;
   select value into public_entry from jsonb_array_elements(public.actv_public_community_calendar(false)) where value->>'id'=listing::text;
   assert public_entry->>'checkout_slug'='fixture-community-5k';
+  assert public.actv_public_community_edition(listing,false)=public_entry;
+  assert public.actv_community_editor_page('Evento comunidad fixture','missing',0)#>>'{rows,0,id}'=listing::text;
+  assert public.actv_community_editor_page('Evento comunidad fixture','attached',0)->>'total'='0';
   assert public_entry->'registration_options' @> '[{"event_id":"b8000000-0000-4000-8000-000000000001","checkout_slug":"fixture-community-5k"},{"event_id":"b8000000-0000-4000-8000-000000000002","checkout_slug":"fixture-community-10k"},{"event_id":"b8000000-0000-4000-8000-000000000003","checkout_slug":null},{"event_id":"b8000000-0000-4000-8000-000000000004","checkout_slug":null}]'::jsonb;
   begin
     perform public.actv_save_community_event(null,null,'Evento duplicado fixture',current_date+8,null,null,null,'scheduled',true,null,array[b]);
@@ -108,6 +111,7 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','a8000000-0000-4000-8000-000000000002',true);
 do $$ begin
   assert not exists(select from public.actv_community_event_registration_options);
+  assert public.actv_community_editor_page('','all',0)->>'total'='0';
   begin
     perform public.actv_save_community_event(null,null,'No autorizado',current_date+8,null,null,null,'scheduled',true,null,array[]::uuid[]);
     raise exception 'ordinary runner created a listing';
@@ -118,6 +122,9 @@ select set_config('request.jwt.claim.role','anon',true);
 select set_config('request.jwt.claim.sub','',true);
 do $$ begin
   assert not has_table_privilege(current_user,'public.actv_community_event_registration_options','SELECT');
+  assert not has_function_privilege(current_user,'public.actv_community_editor_page(text,text,integer)','EXECUTE');
+  assert not has_function_privilege(current_user,'public.actv_catalog_batch(text[],boolean)','EXECUTE');
+  assert public.actv_public_community_edition(gen_random_uuid(),false) is null;
   assert public.actv_public_community_calendar(false) @> '[{"name":"Evento comunidad fixture","registration_options":[{"checkout_slug":"fixture-community-10k"}]}]'::jsonb;
 end $$;
 reset role;

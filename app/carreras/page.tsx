@@ -7,8 +7,8 @@ import { editorialMetadata } from '@/features/race-discovery/public-discovery';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import { PublicSite, raceDate } from '../../shared/ui/public-site';
 import { loadPublicRaces, type PublicRace } from '../../features/race-discovery/public-races';
-import { verifyPublicRegistration } from '../../features/registration/public-registration';
-import { registrationClosed, registrationVerifierForRender, type RegistrationVerification } from '@/features/registration/public-registration-policy';
+import { calendarVerifier } from '../../features/registration/public-registration';
+import { registrationClosed, type RegistrationVerification } from '@/features/registration/public-registration-policy';
 import { EditorialClose } from '../../shared/ui/editorial-passage';
 import layout from '../../shared/ui/public-site.module.css';
 import styles from '../../features/race-discovery/calendar.module.css';
@@ -101,7 +101,7 @@ async function CalendarContent({ searchParams }: { searchParams: Promise<Calenda
   const terms = calendarSearchTerms([search, month, distance].join(' '));
   const results = races.filter(race => (!year || race.date.startsWith(year)) && calendarMatches(terms, race.name, race.distance, race.venue, race.date, raceDate(race.date)));
   const visibleMetadata = visibleCommunityEvents(communityRaces, year, (...fields) => calendarMatches(terms, ...fields), raceDate);
-  const verify = registrationVerifierForRender(verifyPublicRegistration);
+  const verify = calendarVerifier();
   // The form and section anchors only need metadata. Verification starts now,
   // while the independently streamed results wait for authoritative evidence.
   const communityChecks = new Map(visibleMetadata.map(race => [race.id, loadRegistrationOptions(race, verify)]));

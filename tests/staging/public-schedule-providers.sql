@@ -66,6 +66,8 @@ begin
   assert public.actv_catalog(mp_event,null)->'payment_providers'='["mercadopago"]'::jsonb;
   assert public.actv_catalog(stripe_event,null)->'payment_providers'='["stripe"]'::jsonb;
   assert public.actv_catalog(dual_event,null)->'payment_providers'='["stripe","mercadopago"]'::jsonb;
+  assert public.actv_catalog_batch(array[public.actv_catalog(dual_event,null)->>'slug',
+    public.actv_catalog(stripe_event,null)->>'slug'],false)#>>'{1,catalog,event_id}'=stripe_event::text;
   schedule:=public.actv_public_race_schedule(false);
   assert schedule @> '[{"event_id":"c1770000-0000-4000-8000-000000000001","slug":"public-schedule-177-1","price":10000,"available":3,"sales_paused":false}]'::jsonb;
   assert schedule @> '[{"event_id":"c1770000-0000-4000-8000-000000000002","price":14000,"available":10}]'::jsonb;

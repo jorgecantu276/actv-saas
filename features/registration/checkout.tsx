@@ -39,7 +39,9 @@ const beginEntryId = 'checkout-begin-entry';
 const reviewHeadingId = 'checkout-review-title';
 const paymentErrorId = 'checkout-payment-error';
 
-export default function Checkout({ slug, initialRecovery = false }: { slug: string; initialRecovery?: boolean }) {
+export default function Checkout({ slug, initialRecovery = false, initialName }: {
+  slug: string; initialRecovery?: boolean; initialName?: string;
+}) {
   const challenge = useRef<HTMLDivElement>(null);
   const [race, setRace] = useState<Race | null>(null);
   const [participants, setParticipants] = useState<ParticipantForm[]>([]);
@@ -568,7 +570,7 @@ export default function Checkout({ slug, initialRecovery = false }: { slug: stri
 
   return (
     <PublicSite editorial compact task={!showRacePage} active="/carreras">
-      <RaceHeading title={race?.name ?? order?.race?.name ?? 'Inscripción a la carrera'} compact={!showRacePage}
+      <RaceHeading title={race?.name ?? order?.race?.name ?? initialName ?? 'Inscripción a la carrera'} compact={!showRacePage}
         photo={showRacePage && race?.image_url ? { src: race.image_url, alt: race.name } : undefined}
         meta={race ? <>
           {race.date && <time dateTime={race.date}>{raceDate(race.date)}</time>}

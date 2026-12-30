@@ -189,7 +189,8 @@
     "20261228022200_actv_public_race_editions.sql",
     "20261228022300_actv_incident_board.sql",
     "20261230022400_actv_cash_retender.sql",
-    "20261230022500_actv_counter_reviews.sql"
+    "20261230022500_actv_counter_reviews.sql",
+    "20261230022600_actv_station_performance.sql"
   ],
   "functions": [
     "actv-checkout",

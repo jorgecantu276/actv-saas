@@ -336,7 +336,7 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
             const details = await paymentFunction<Details>('actv-admin-payments', { action: 'detail', orderId: payment.id }, signal.signal);
             if (active) setSelection({ payment, details });
           }
-        } else {
+        } else if (view === 'list') {
           const first = await paymentFunction<Result>('actv-admin-payments', { action: 'list', ...applied, offset: 0 }, signal.signal);
           if (active) setResult(first);
         }
@@ -502,18 +502,28 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
 
   const refreshPayment = async (payment: Payment) => {
     setDetailStale(true);
-    let refreshedPayment: Payment | undefined;
-    if (view === 'list' && lookup) {
-      const refreshed = await paymentFunction<Lookup>('actv-admin-payments', { action: 'find', ...lookup.query, offset });
-      setLookup({ query: lookup.query, result: refreshed });
-      refreshedPayment = refreshed.rows.find((row) => row.id === payment.id);
-    } else if (view !== 'health') await load(applied, offset);
-    if (!refreshedPayment) {
+    async function refreshList() {
+      if (view === 'list' && lookup) {
+        const result = await paymentFunction<Lookup>('actv-admin-payments', { action: 'find', ...lookup.query, offset });
+        setLookup({ query: lookup.query, result });
+        const row = result.rows.find(item => item.id === payment.id);
+        if (row) return row;
+      } else if (view !== 'health') {
+        await load(applied, offset);
+      }
       const match = await paymentFunction<Lookup>('actv-admin-payments', { action: 'find', orderId: payment.id });
-      refreshedPayment = match.rows.find(row => row.id === payment.id);
-      if (!refreshedPayment) throw new PaymentsError(404);
+      const row = match.rows.find(item => item.id === payment.id);
+      if (!row) throw new PaymentsError(404);
+      return row;
     }
-    const details = await paymentFunction<Details>('actv-admin-payments', { action: 'detail', orderId: payment.id });
+    const [list, detail] = await Promise.allSettled([
+      refreshList(),
+      paymentFunction<Details>('actv-admin-payments', { action: 'detail', orderId: payment.id }),
+    ]);
+    if (list.status === 'rejected') throw list.reason;
+    if (detail.status === 'rejected') throw detail.reason;
+    const refreshedPayment = list.value;
+    const details = detail.value;
     setSelection({ payment: refreshedPayment, details });
     setDetailStale(false);
   };

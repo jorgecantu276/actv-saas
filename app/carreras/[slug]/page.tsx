@@ -63,7 +63,10 @@ export default async function RaceCheckoutPage({ params, searchParams }: {
   const { slug } = await params;
   const legacyRace = legacyRacePages.find((race) => race.slug === slug);
   const recoveringOrder = (await searchParams).pago === 'retomar';
-  if (!legacyRace || recoveringOrder) return <Checkout key={slug} slug={slug} initialRecovery={recoveringOrder} />;
+  if (!legacyRace || recoveringOrder) {
+    const preview = recoveringOrder ? null : decodePublicRaceMetadata((await headers()).get(publicRaceHeader), slug);
+    return <Checkout key={slug} slug={slug} initialRecovery={recoveringOrder} initialName={preview?.name} />;
+  }
 
   // Check the current checkout and pre-existing archive independently. An
   // available race never waits for historical editorial content.

@@ -18,14 +18,17 @@ import ParticipantLinkRedeemer, { ParticipantInvitationInbox } from './participa
 import { rememberPendingClaim } from '../registration/pending-order-claim';
 import { PendingOrders } from './pending-orders';
 import { RunnerIdentity } from './runner-identity';
-import { RunnerCommunity, type NetworkCounts, type CommunityView } from './runner-network';
+import type { NetworkCounts, CommunityView } from './runner-network';
+import dynamic from 'next/dynamic';
 import Image from 'next/image';
-import QRCode from 'react-qr-code';
 import { PassRecovery, PurchaseActions } from './pass-recovery';
 import { runnerCovers, type CoverTheme } from './profile-cover';
 import { DownloadAchievement } from './share-achievement';
-import { RunnerPersonalBests } from './runner-personal-bests';
 import { mainRunnerSections, secondaryRunnerSections, runnerNavigationEvent, runnerSectionFromHash, runnerSections, type RunnerSection } from './runner-sections';
+
+const RunnerCommunity = dynamic(() => import('./runner-network').then(module => module.RunnerCommunity));
+const RunnerPersonalBests = dynamic(() => import('./runner-personal-bests').then(module => module.RunnerPersonalBests));
+const QRCode = dynamic(() => import('react-qr-code'));
 
 type RunnerDashboard = { registrations: Registration[] };
 type PublishedRace = { eventId: string; slug: string };

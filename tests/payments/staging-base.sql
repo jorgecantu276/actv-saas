@@ -27,7 +27,8 @@ grant usage on schema auth to authenticated, service_role;
 create table public.perfiles(id uuid primary key, email text not null, rol text, eventos_asignados uuid[],nombre_completo text,telefono text);
 create table public.atletas(
   id uuid primary key default gen_random_uuid(), nombre text not null, apellido text not null,
-  telefono text not null, telefono_emergencia text not null, talla_playera text not null, email text unique
+  telefono text not null, telefono_emergencia text not null, talla_playera text not null, email text unique,
+  club text, created_at timestamptz default now()
 );
 create table public.eventos(
   id uuid primary key default gen_random_uuid(), nombre_carrera text not null, fecha date not null,

@@ -13,11 +13,12 @@ import { raceDate } from '@/shared/ui/race-date';
 import { paymentPath, operationsStationPath, operationsViewFromPath, paymentRouteId, type OperationsWorkspaceView } from '@/features/payments/actv-payment-paths';
 import type { Athlete, Club, OperationsEvent } from './staff-types';
 import { athleteDirectorySorts, loadAthleteDirectoryPage, type AthleteDirectoryFilters, type AthleteDirectoryPage } from '@/features/event-operations/athlete-directory';
-import EventOperationsRoster from './EventOperationsRoster';
 import { OperationsConfirm } from '../../shared/ui/OperationsDialog';
-import EventOperationsSettings, { EventRaceLogistics } from './EventOperationsSettings';
 import styles from './EventOperations.module.css';
 
+const EventOperationsRoster = dynamic(() => import('./EventOperationsRoster'));
+const EventOperationsSettings = dynamic(() => import('./EventOperationsSettings'));
+const EventRaceLogistics = dynamic(() => import('./EventOperationsSettings').then(module => module.EventRaceLogistics));
 const TabCaja=dynamic(()=>import('../point-of-sale/TabCaja'));
 const TabEntregaKits=dynamic(()=>import('../kit-handover/TabEntregaKits'));
 const TabReportes=dynamic(()=>import('./TabReportes'));
@@ -705,15 +706,26 @@ function AllEventsForUsers() {
     const controller = new AbortController();
     async function load() {
       try {
-        const rows: OperationsEvent[] = [];
-        for (let offset = 0; ; offset += 100) {
+        async function pageAt(offset: number) {
           const { data, error } = await supabase.rpc('actv_operations_events', { p_offset: offset, p_limit: 100 }).abortSignal(controller.signal);
-          if (controller.signal.aborted) return;
           if (error) throw error;
-          const page = data as Page<OperationsEvent>;
-          rows.push(...page.rows);
-          if (rows.length >= page.total || !page.rows.length) break;
+          return data as Page<OperationsEvent>;
         }
+        // Assignment controls require a complete list. Bound concurrent reads
+        // and refuse a torn page set if assignments changed mid-request.
+        const first = await pageAt(0);
+        const rows = [...first.rows];
+        for (let offset = 100; offset < first.total; offset += 300) {
+          const offsets = [offset, offset + 100, offset + 200].filter(value => value < first.total);
+          const pages = await Promise.all(offsets.map(pageAt));
+          if (controller.signal.aborted) return;
+          for (const page of pages) {
+            if (page.total !== first.total) throw new Error('Race list changed');
+            rows.push(...page.rows);
+          }
+        }
+        if (controller.signal.aborted) return;
+        if (new Set(rows.map(row => row.id)).size !== first.total) throw new Error('Incomplete race list');
         setEvents(rows);
       } catch {
         if (!controller.signal.aborted) setError('No se pudieron cargar las carreras para asignación.');

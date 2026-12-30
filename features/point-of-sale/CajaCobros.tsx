@@ -1,5 +1,6 @@
 'use client';
 
+import { measureOperation } from '@/shared/performance';
 import { centavos, formatMoney, maxCash } from './cash-amount';
 import { CashCounter, CashPayment } from './CashCounter';
 import station from './SaleStation.module.css';
@@ -223,22 +224,30 @@ function CajaBody({ eventId, userId, cart, participantNames, ticket, ticketOpen,
     onLock(Boolean(value));
   }, [key, onLock]);
 
+  const shiftRead = useRef(0);
   const readShift = useCallback(async () => {
+    const revision = ++shiftRead.current;
     const { data, error } = await supabase.rpc('actv_cash_shift');
+    if (revision !== shiftRead.current || !mounted.current) return;
     if (error) throw error;
     setShift(data as Shift | null);
     setShiftKnown(true);
   }, []);
 
-  const readRecovery = useCallback(async () => {
+  const readSales = useCallback(async () => {
     const status = await supabase.rpc('actv_sales_status');
     if (status.error) throw status.error;
     setSales(status.data as SalesStatus);
-    const orders = await supabase.rpc('actv_staff_recent_orders', { p_limit: 30 });
-    if (orders.error) throw orders.error;
-    setRecent(orders.data as RecoverableOrder[]);
     return status.data as SalesStatus;
   }, []);
+
+  const readRecovery = useCallback(async () => {
+    const [, orders] = await Promise.all([
+      readSales(), supabase.rpc('actv_staff_recent_orders', { p_limit: 30 }),
+    ]);
+    if (orders.error) throw orders.error;
+    setRecent(orders.data as RecoverableOrder[]);
+  }, [readSales]);
 
   useEffect(() => {
     let active = true;
@@ -309,6 +318,7 @@ function CajaBody({ eventId, userId, cart, participantNames, ticket, ticketOpen,
   };
 
   const createOrder = async (current: Draft) => {
+    const started = performance.now();
     const { data, error } = await supabase.rpc('actv_create_staff_order', {
       p_event_id: current.cart.eventId,
       p_request_id: current.requestId,
@@ -329,6 +339,7 @@ function CajaBody({ eventId, userId, cart, participantNames, ticket, ticketOpen,
       throw error;
     }
     storeDraft({ ...current, order: readOrder(data as StaffOrder) });
+    measureOperation('counter-order', started);
     requestAnimationFrame(() => { orderPanel.current?.focus({ preventScroll: true }); orderPanel.current?.scrollIntoView({ block: 'start' }); });
   };
 
@@ -340,6 +351,7 @@ function CajaBody({ eventId, userId, cart, participantNames, ticket, ticketOpen,
       || (policy?.waiver_version && !acceptance[item.athlete_id]?.waiver))) {
       throw new Error('Muestra los documentos y registra la aceptación de cada participante antes de preparar la orden.');
     }
+    if (channel === 'cash' && !shiftKnown) throw new Error('Consulta el turno antes de cobrar en efectivo.');
     if (channel === 'cash' && !shift) throw new Error('Abre un turno de Caja para cobrar en efectivo.');
     const acceptedCart = { ...cart, items: cart.items.map(item => ({ ...item,
       ...(consentFor(policy, acceptance[item.athlete_id]?.notice ?? false, acceptance[item.athlete_id]?.waiver ?? false)
@@ -350,7 +362,7 @@ function CajaBody({ eventId, userId, cart, participantNames, ticket, ticketOpen,
     onLock(true, false);
     let saved = false;
     try {
-      const status = await readRecovery();
+      const status = await readSales();
       if (!mounted.current) return;
       if (status.paused) throw new Error('Las ventas están pausadas. Puedes consultar órdenes y recibos existentes.');
       const attempt = { cart: acceptedCart, channel, requestId: crypto.randomUUID() };
@@ -449,6 +461,7 @@ function CajaBody({ eventId, userId, cart, participantNames, ticket, ticketOpen,
     if (editingBill) return;
     setEditableIntent(null);
     if (!draft?.order || !draft.tenderPrepared || draft.custodyRetained || draft.received === undefined || !draft.shiftId) return;
+    const started = performance.now();
     const { data, error } = await supabase.rpc('actv_confirm_cash', {
       p_order_id: draft.order.order_id, p_shift_id: draft.shiftId, p_received: draft.received,
     });
@@ -458,8 +471,13 @@ function CajaBody({ eventId, userId, cart, participantNames, ticket, ticketOpen,
       return;
     }
     storeDraft({ ...draft, order: readOrder(data as StaffOrder) });
+    measureOperation('cash-confirmed', started);
     requestAnimationFrame(() => orderPanel.current?.scrollIntoView({ block: 'start' }));
-    await readShift();
+    // A failed balance refresh must not make a confirmed payment look failed.
+    setShiftKnown(false);
+    void readShift().catch(() => {
+      if (mounted.current) setMessage('Pago registrado. Consulta el turno para actualizar el saldo.');
+    });
   });
 
   const cancelCash = () => void run(async () => {
@@ -592,13 +610,13 @@ function CajaBody({ eventId, userId, cart, participantNames, ticket, ticketOpen,
           <span className={station.shiftIcon} data-open={Boolean(shift)}><Wallet size={19} aria-hidden="true" /></span>
           <div className={station.shiftStatus}>
             <strong>{shift ? 'Turno abierto' : shiftKnown ? 'Sin turno de efectivo' : 'Turno sin confirmar'}</strong>
-            {shift && <span className="tabular-nums">Esperado {formatMoney(shift.expected)}</span>}
+            {shift && shiftKnown && <span className="tabular-nums">Esperado {formatMoney(shift.expected)}</span>}
           </div>
           {remainingCapacity != null && <div className={station.capacity}><strong>{remainingCapacity}</strong><span>{remainingCapacity === 1 ? 'lugar disponible' : 'lugares disponibles'}</span></div>}
         </div>
         <div className={station.shiftActions}>
           <button data-actv-command={shiftKnown && !shift ? 'primary' : 'secondary'} type="button" aria-haspopup="dialog"
-            disabled={loading} onClick={openCounter}><Wallet size={17} aria-hidden="true" /> {shift ? 'Cerrar turno' : shiftKnown ? 'Abrir turno' : 'Consultar turno'}</button>
+            disabled={loading} onClick={openCounter}><Wallet size={17} aria-hidden="true" /> {!shiftKnown ? 'Consultar turno' : shift ? 'Cerrar turno' : 'Abrir turno'}</button>
           <button data-actv-command="secondary" data-actv-disclosure type="button" aria-expanded={recoveryOpen} aria-controls="caja-recovery"
             onClick={() => { setTool(recoveryOpen ? null : 'recovery'); if (!recoveryOpen) requestAnimationFrame(() => recoveryPanel.current?.querySelector('input')?.focus()); }}><Search size={16} aria-hidden="true" /> Buscar venta <ChevronDown size={15} data-actv-chevron aria-hidden="true" /></button>
         </div>

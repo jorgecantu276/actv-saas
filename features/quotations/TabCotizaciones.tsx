@@ -23,11 +23,12 @@ import { FileText, Users, Briefcase, PlusCircle, Calculator, Printer, Calendar, 
 // history and incoming requests use their own server-side filtered pages.
 async function readCatalog<T>(table: 'clientes' | 'servicios', sort: string, ascending: boolean) {
   const rows: T[] = [];
-  for (let offset = 0; ; offset += 100) {
-    const { data, error } = await supabase.from(table).select('*').order(sort, { ascending }).order('id').range(offset, offset + 99);
+  const columns = table === 'clientes' ? 'id,nombre_completo,empresa_o_club,telefono,email' : 'id,nombre,precio_unitario,tipo_cobro';
+  for (let offset = 0; ; offset += 500) {
+    const { data, error } = await supabase.from(table).select(columns).order(sort, { ascending }).order('id').range(offset, offset + 499);
     if (error || !Array.isArray(data)) return { data: null, error: true };
     rows.push(...data as T[]);
-    if (data.length < 100) return { data: rows, error: false };
+    if (data.length < 500) return { data: rows, error: false };
   }
 }
 
@@ -326,7 +327,7 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
     else {
       setShowModalCliente(false);
       setFormCliente({ nombre_completo: '', empresa_o_club: '', telefono: '', email: '' });
-      await cargarDatosB2B();
+      if (data) setClientes(previous => [data, ...previous.filter(client => client.id !== data.id)]);
       setNotice('El cliente ya está disponible para una cotización.');
       if (selectedRequest && data) openRequestQuote(selectedRequest, data.id);
     }
@@ -337,13 +338,14 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
     e.preventDefault();
     setGuardando(true);
     setFormError('');
-    const { error } = await createStaffRecord('servicios', serviceCreation, formServicio);
+    const { data, error } = await createStaffRecord<Service>('servicios', serviceCreation, formServicio);
     if (serviceCreation.current) setPendingRecovery(true);
     if (error) setFormError(error);
     else {
       setShowModalServicio(false);
       setFormServicio({ nombre: '', precio_unitario: '', tipo_cobro: 'Fijo' });
-      await cargarDatosB2B();
+      if (data) setServicios(previous => [...previous.filter(service => service.id !== data.id), data]
+        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es-MX')));
       setNotice('El servicio ya está disponible en el catálogo de cotizaciones.');
     }
     setGuardando(false);
@@ -360,11 +362,14 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
     if (!editandoServicio) return;
     setGuardando(true);
     setFormError('');
-    const { data, error } = await supabase.from('servicios').update(formEditServicio).eq('id', editandoServicio.id).select('id').maybeSingle();
+    const { data, error } = await supabase.from('servicios').update(formEditServicio).eq('id', editandoServicio.id)
+      .select('id,nombre,precio_unitario,tipo_cobro').maybeSingle();
     if (error || !data) setFormError('No se confirmó el cambio. Actualiza el catálogo y revisa tus permisos.');
     else {
       setEditandoServicio(null);
-      await cargarDatosB2B();
+      setServicios(previous => previous.map(service => service.id === data.id
+        ? { ...data, precio_unitario: String(data.precio_unitario) } : service)
+        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es-MX')));
       setNotice('Servicio actualizado.');
     }
     setGuardando(false);
@@ -374,7 +379,7 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
   const handleEliminarServicio = async (id: string) => {
     const { data, error } = await supabase.from('servicios').delete().eq('id', id).select('id').maybeSingle();
     if (error || !data) throw new Error('No se confirmó la eliminación. Actualiza el catálogo y revisa tus permisos.');
-    await cargarDatosB2B();
+    setServicios(previous => previous.filter(service => service.id !== id));
   };
 
   const handleGuardarCotizacion = async (e: React.FormEvent) => {
@@ -413,7 +418,7 @@ export default function TabCotizaciones({ userRole }: Pick<StaffScreenProps, 'us
       setServiciosSeleccionados([]);
       setPreciosCustom({});
       setSelectedRequest(null);
-      await cargarDatosB2B();
+      setQuoteReload(value => value + 1);
       setNotice('Cotización guardada.');
     } else {
       setFormError(error);

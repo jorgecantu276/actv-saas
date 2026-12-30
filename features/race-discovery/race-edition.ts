@@ -6,7 +6,7 @@ import { registrationClosed } from '@/features/registration/public-registration-
 import { archivedEditions, communityEditionId, flyerEditions } from './edition-paths';
 import { calendarStatuses } from './community-calendar';
 import { communityOperationalConflict, communityOptionNotice, type CommunityEventMetadata } from './community-calendar-view';
-import { hydrateCommunityCalendar, loadCommunityCalendarMetadata, type PublicRegistrationOption } from './public-community-calendar';
+import { hydrateCommunityCalendar, loadCommunityEdition, type PublicRegistrationOption } from './public-community-calendar';
 import { loadPublishedEdition, loadPublicRaces, type PublishedEdition, type PublicRace } from './public-races';
 
 type EditionData = {
@@ -80,9 +80,8 @@ export const lookupEdition = cache(async (id: string): Promise<Lookup> => {
   const eventId = id.slice(id.indexOf('-') + 1);
   if (!uuid.test(eventId)) return { kind: 'missing' };
   if (id.startsWith('comunidad-')) {
-    const metadata = await loadCommunityCalendarMetadata();
-    if (metadata === null) return { kind: 'unavailable' };
-    const entry = Array.isArray(metadata) && metadata.find(row => row.id === eventId);
+    const entry = await loadCommunityEdition(eventId);
+    if (entry === 'unavailable') return { kind: 'unavailable' };
     return entry ? { kind: 'found', edition: await communityData(entry) } : { kind: 'missing' };
   }
   if (!id.startsWith('evento-')) return { kind: 'missing' };

@@ -1,5 +1,6 @@
 'use client';
 
+import { measureOperation } from '@/shared/performance';
 import station from './SaleStation.module.css';
 import entry from './QuickEntry.module.css';
 
@@ -145,6 +146,7 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
   const sharedContactResults = phoneQuery && multipleSearchResults;
   useEffect(() => {
     if (athleteQuery.length < 2) return;
+    const started = performance.now();
     const request = new AbortController();
     const timer = setTimeout(() => {
       void supabase.rpc('actv_operations_athletes', {
@@ -152,10 +154,11 @@ export default function TabCaja({ event, recargarDatos, userId, onSelectionPendi
       }).abortSignal(request.signal).then(({ data, error }) => {
         if (request.signal.aborted) return;
         setSearchResult({ query: athleteQuery, offset:searchOffset, rows: error ? [] : data.rows as Athlete[], total: error ? 0 : Number(data.total), error: Boolean(error) });
+        measureOperation('counter-search', started, !error);
       });
-    }, 180);
+    }, phoneQuery ? 70 : 120);
     return () => { clearTimeout(timer); request.abort(); };
-  }, [athleteQuery,searchOffset]);
+  }, [athleteQuery,searchOffset,phoneQuery]);
 
   useEffect(() => {
     const request = new AbortController();
