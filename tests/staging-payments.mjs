@@ -119,6 +119,19 @@ try {
   assert.equal(lateAttach.state, 'closed');
   assert.equal(lateAttach.provider_payment_id, null);
 
+  const lateOrder = await reserve(randomUUID());
+  const lateId = lateOrder.order_id;
+  const lateIntent = id('pi', 'capturedafterclose');
+  await rpc('actv_attach_stripe_elements', [lateId, stripeAccount, false, lateIntent]);
+  await rpc('actv_close_stripe_elements', [lateId, stripeAccount, false, lateIntent]);
+  const lateCapture = () => capture(lateId, 'capturedafterclose', { session: null });
+  const lateCaptureResult = await lateCapture();
+  assert.equal(lateCaptureResult.state, 'review');
+  assert.deepEqual(lateCaptureResult.registrations, []);
+  assert.deepEqual(await lateCapture(), lateCaptureResult);
+  assert.equal((await db.query('select count(*)::int as total from actv_payments.captures where order_id=$1',
+    [lateId])).rows[0].total, 1);
+
   // Use local fixture accounts to exercise both modes without a live Stripe call.
   const liveRace = await event(12);
   await db.query("insert into actv_payments.accounts values('00000000-0000-4000-8000-000000000ac7',true,'acct_livefixture',true)");

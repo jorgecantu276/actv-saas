@@ -58,7 +58,14 @@ export const webhookHandler = handler('actv-stripe-webhook', async (request) => 
   const raw = await boundedBody(request, 524_288);
   const event = await signedEvent(stripe, raw, signature, env('ACTV_STRIPE_WEBHOOK_SECRET'));
   const account = event.account;
-  if (!eventTypes.has(event.type) || !account?.startsWith('acct_') || event.livemode !== liveMode()) {
+  if (!eventTypes.has(event.type)) return { received: true, ignored: true };
+  if (!account?.startsWith('acct_') || event.livemode !== liveMode()) {
+    console.warn(JSON.stringify({
+      component: 'actv-stripe-webhook',
+      code: !account?.startsWith('acct_') ? 'connect_account_missing' : 'payment_mode_mismatch',
+      eventId: event.id,
+      eventType: event.type,
+    }));
     return { received: true, ignored: true };
   }
 

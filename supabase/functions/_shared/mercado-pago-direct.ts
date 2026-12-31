@@ -91,11 +91,7 @@ async function syncAttempt(order: DirectOrder, attempt: Attempt) {
   if (refunded === null || refunded > order.amount || (payment.status === 'refunded' && refunded !== order.amount)) {
     throw new HttpError(409, 'mercadopago_refund_mismatch');
   }
-  const state = payment.status === 'charged_back' ? 'disputed'
-    : payment.status === 'refunded' || (payment.status === 'approved' && refunded > 0) ? 'reversed'
-    : payment.status === 'approved' && payment.status_detail === 'accredited' ? 'captured'
-    : payment.status === 'rejected' || payment.status === 'cancelled' ? 'rejected'
-    : payment.status === 'pending' && payment.status_detail === 'pending_challenge' ? 'action_required' : 'processing';
+  const state = paymentState(payment.status, payment.status_detail, refunded);
   if (['disputed', 'reversed', 'captured'].includes(state) && payment.captured !== true) {
     throw new HttpError(409, 'mercadopago_capture_mismatch');
   }
@@ -116,6 +112,15 @@ async function syncAttempt(order: DirectOrder, attempt: Attempt) {
   }
   return { order: current, challenge: state === 'action_required' ? readChallenge(payment.three_ds_info) ??
     readChallenge({ external_resource_url: attempt.challenge_url, creq: attempt.challenge_request }) : undefined };
+}
+
+function paymentState(status: unknown, detail: unknown, refunded: number) {
+  if (status === 'charged_back') return 'disputed';
+  if (status === 'refunded' || (status === 'approved' && refunded > 0)) return 'reversed';
+  if (status === 'approved' && detail === 'accredited') return 'captured';
+  if (status === 'rejected' || status === 'cancelled') return 'rejected';
+  if (status === 'pending' && detail === 'pending_challenge') return 'action_required';
+  return 'processing';
 }
 
 function readChallenge(value: unknown): MercadoPagoChallenge | undefined {

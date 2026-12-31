@@ -126,9 +126,11 @@ export async function applyEvent(stripe: Stripe, record: StoredEvent) {
   } else if (type.startsWith('payment_intent.')) {
     const order = order_id ? await rpc<Order | null>('actv_read_order', { p_order_id: order_id }) : null;
     if (order?.stripe_elements) {
-      if (order.account_id === account && order.live_mode === record.live_mode && order.provider_payment_id === id) {
-        await syncElementsIntent(stripe, account, order);
+      if (order.account_id !== account || order.live_mode !== record.live_mode) return;
+      if (!order.provider_payment_id && order.state === 'pending') {
+        throw new HttpError(503, 'provider_attachment_pending');
       }
+      if (order.provider_payment_id === id) await syncElementsIntent(stripe, account, order);
       return;
     }
     await syncTerminal(stripe, account, id, order_id ?? undefined);

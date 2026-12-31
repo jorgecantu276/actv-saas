@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, Plus } from 'lucide-react';
 import { formattedPrice, paymentFunction, PaymentsError, providerLabels, type MercadoPagoPayment as MercadoPagoState, type OnlineProvider, type OrderStatus, type PackageNumber, type Race, type StartedOrder, type StripeElementsPayment } from '../../_pagos/api';
@@ -60,6 +60,10 @@ export default function Checkout({ slug }: { slug: string }) {
   const orderToken = order?.orderToken;
   const usesMercadoPago = order?.provider === 'mercadopago';
 
+  const updateOrderStatus = useCallback((orderId: string, status: OrderStatus) => {
+    setOrder(current => current?.orderId === orderId ? { ...current, ...status } : current);
+  }, []);
+
   useEffect(() => {
     const url = new URL(window.location.href);
     if (url.searchParams.has('payment_intent_client_secret')) {
@@ -101,7 +105,7 @@ export default function Checkout({ slug }: { slug: string }) {
       action: usesMercadoPago ? 'open_mp' : 'open_elements', orderId, orderToken,
     }, controller.signal).then(({ payment, mercadoPago, ...status }) => {
       if (controller.signal.aborted) return;
-      setOrder(current => current?.orderId === orderId ? { ...current, ...status } : current);
+      updateOrderStatus(orderId, status);
       setPayment(payment);
       setMercadoPago(mercadoPago);
       setChecking(status.status === 'pending' && !payment && !mercadoPago?.retryAllowed);
@@ -109,7 +113,7 @@ export default function Checkout({ slug }: { slug: string }) {
       if (!controller.signal.aborted) setError('No pudimos abrir el pago. Vuelve a consultar este pedido.');
     });
     return () => controller.abort();
-  }, [orderId, orderToken, openRound, usesMercadoPago]);
+  }, [orderId, orderToken, openRound, updateOrderStatus, usesMercadoPago]);
 
   useEffect(() => {
     if (!checking || !orderId || !orderToken) return;
@@ -122,8 +126,14 @@ export default function Checkout({ slug }: { slug: string }) {
           action: usesMercadoPago ? 'open_mp' : 'status', orderId, orderToken,
         }, controller.signal);
         if (controller.signal.aborted) return;
-        setOrder(current => current?.orderId === orderId ? { ...current, ...status } : current);
+        updateOrderStatus(orderId, status);
         if (mercadoPago?.challenge || mercadoPago?.retryAllowed || status.status !== 'pending') setMercadoPago(mercadoPago);
+        if (status.stripeRetryAllowed) {
+          setChecking(false);
+          setError('No se autorizó el pago. Puedes volver a intentar con tu tarjeta.');
+          setOpenRound(round => round + 1);
+          return;
+        }
         setError('');
         if (status.status !== 'pending' || mercadoPago?.retryAllowed) { setChecking(false); return; }
       } catch (error) {
@@ -134,11 +144,31 @@ export default function Checkout({ slug }: { slug: string }) {
           return;
         }
       }
-      if (!controller.signal.aborted) timer = setTimeout(check, Math.min(4000 * 2 ** retries++, 20_000));
+      if (!controller.signal.aborted) timer = setTimeout(resumeCheck, Math.min(4000 * 2 ** retries++, 20_000));
     };
-    void check();
-    return () => { controller.abort(); clearTimeout(timer); };
-  }, [checking, orderId, orderToken, usesMercadoPago]);
+    let inFlight = false;
+    const resumeCheck = async () => {
+      if (controller.signal.aborted || inFlight) return;
+      clearTimeout(timer);
+      inFlight = true;
+      try {
+        await check();
+      } finally {
+        inFlight = false;
+      }
+    };
+    const onOnline = () => {
+      retries = 0;
+      void resumeCheck();
+    };
+    window.addEventListener('online', onOnline);
+    void resumeCheck();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [checking, orderId, orderToken, updateOrderStatus, usesMercadoPago]);
 
   useEffect(() => {
     const request = new AbortController();
@@ -215,7 +245,7 @@ export default function Checkout({ slug }: { slug: string }) {
       const status = await paymentFunction<OrderStatus>('actv-checkout', {
         action: usesMercadoPago ? 'cancel_mp' : 'cancel_elements', orderId, orderToken,
       });
-      setOrder(current => current?.orderId === orderId ? { ...current, ...status } : current);
+      updateOrderStatus(orderId, status);
       setPayment(undefined);
       if (status.status !== 'pending') setMercadoPago(undefined);
       setChecking(status.status === 'pending');
@@ -236,7 +266,7 @@ export default function Checkout({ slug }: { slug: string }) {
       const { mercadoPago, ...status } = await paymentFunction<OrderStatus & { mercadoPago?: MercadoPagoState }>('actv-checkout', {
         action: 'submit_mp', orderId, orderToken, ...card,
       });
-      setOrder(current => current?.orderId === orderId ? { ...current, ...status } : current);
+      updateOrderStatus(orderId, status);
       setMercadoPago(mercadoPago);
       setChecking(status.status === 'pending' && !mercadoPago?.retryAllowed);
       if (mercadoPago?.retryAllowed) setError('El intento anterior terminó sin pago. Puedes usar otra tarjeta.');
@@ -278,7 +308,7 @@ export default function Checkout({ slug }: { slug: string }) {
         }}>Volver a consultar</button>
       </div>}
       {order && <section className={styles.participant} aria-live="polite">
-        {!payment && error && <p role="alert" className={styles.error}>{error}</p>}
+        {error && <p role="alert" className={styles.error}>{error}</p>}
         {order.status === 'issued' && order.folios.length > 0 && <>
           <h2>Inscripción confirmada</h2>
           <ul>{order.folios.map(folio => <li key={folio}>Folio {folio}</li>)}</ul>
@@ -299,7 +329,7 @@ export default function Checkout({ slug }: { slug: string }) {
         </>}
         {order.status === 'pending' && (payment ? <StripePayment payment={payment}
           amount={formattedPrice(order.amount ?? total, order.currency ?? 'mxn')}
-          verify={() => { setPayment(undefined); setChecking(true); }} cancel={cancelOrder} />
+          verify={() => { setError(''); setPayment(undefined); setChecking(true); }} cancel={cancelOrder} />
           : mercadoPago?.challenge ? <MercadoPagoChallenge {...mercadoPago.challenge} />
           : mercadoPago?.retryAllowed && order.amount ? <>
             <MercadoPagoPayment publicKey={mercadoPago.publicKey} amount={order.amount}

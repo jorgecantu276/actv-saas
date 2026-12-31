@@ -52,7 +52,8 @@
     "20261126012700_actv_snapshot_receipts.sql",
     "20261126012800_actv_club_operations.sql",
     "20261210012900_actv_stripe_elements.sql",
-    "20261210013000_actv_mercadopago_direct.sql"
+    "20261210013000_actv_mercadopago_direct.sql",
+    "20261210013100_actv_late_stripe_capture.sql"
   ],
   "functions": [
     "actv-checkout",

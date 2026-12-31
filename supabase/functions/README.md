@@ -45,6 +45,10 @@ It stores minimal IDs and type, fetches the current provider object scoped to th
 matches the bound online PaymentIntent, historical Checkout session or Terminal PaymentIntent. Install and verify the test
 destination before exposing a published event.
 
+If a supported signed event lacks a connected account or matches the wrong mode, the webhook logs
+`connect_account_missing` or `payment_mode_mismatch`. Verify both settings in staging using a signed
+event from an actual connected test organizer, and check the event record and folio in ACTV.
+
 Schedule a single invocation each minute of `POST /functions/v1/actv-stripe-reconcile`,
 `Content-Type: application/json`, `x-actv-reconcile-secret: <secret>` with `{"limit":10}`. Store the header
 value in a secrets manager or Supabase Vault for a reviewed scheduler integration. The worker is privileged
@@ -58,6 +62,11 @@ Stripe delivery can still complete it immediately. Provider failures keep an exp
 bound pending payments, closes expired integrated orders with no linked intent, and recovers eligible admin
 refund records using read-only Stripe lookups. User-initiated status reads can also check the bound online
 intent, throttled in Postgres. Only verified captured money can issue a folio.
+
+A verified Stripe Elements capture received after ACTV closes the reservation is stored and sent to
+review without issuing a folio. Operations can inspect the order and reconcile the charge in Stripe
+before resolving the customer's payment. A capture that wins while the order is still pending
+continues through the normal capacity check.
 
 ### Verify Stripe authentication and platform credit
 

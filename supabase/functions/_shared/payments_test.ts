@@ -162,7 +162,9 @@ Deno.test('integrated payment recovers its reservation, binds before releasing t
     client_secret: 'pi_test000_secret_fixture' };
   const writes: string[] = [];
   let firstAttachment = true;
+  let attachmentPending = 0;
   let captured = false;
+  let authenticationFailed = false;
   let confirmations = 0;
   try {
     await withMockFetch(async (input, init) => {
@@ -178,7 +180,8 @@ Deno.test('integrated payment recovers its reservation, binds before releasing t
           assert(form.get('amount') === '1000' && form.get('application_fee_amount') === '100', 'server amounts');
           writes.push(form.toString());
         } else assert(elementsOrder.provider_payment_id === intent.id, 'read after binding');
-        return Response.json(captured ? intent : { ...intent, status: 'requires_payment_method', latest_charge: null });
+        return Response.json(captured ? intent : { ...intent, status: 'requires_payment_method', latest_charge: null,
+          last_payment_error: authenticationFailed ? { code: 'payment_intent_authentication_failure' } : null });
       }
       switch (name) {
         case 'actv_reserve_stripe_elements':
@@ -203,6 +206,10 @@ Deno.test('integrated payment recovers its reservation, binds before releasing t
         case 'actv_claim_stripe_elements_check': return Response.json(true);
         case 'actv_record_stripe_event': return Response.json({ processed: false });
         case 'actv_finish_stripe_event': return Response.json(null);
+        case 'actv_checked_stripe_event':
+          assert((await req.json()).p_failure_code === 'provider_attachment_pending', 'persist a retryable failure');
+          attachmentPending++;
+          return Response.json(null);
         case 'actv_confirm_stripe': {
           const args = await req.json();
           assert(args.p_session_id === null && args.p_payment_id === intent.id && args.p_charge_id === 'ch_test000',
@@ -226,10 +233,19 @@ Deno.test('integrated payment recovers its reservation, binds before releasing t
       assert(recovered.ok && (await recovered.json()).orderId === orderId, 'same order after losing the response');
       const failed = await checkout('open_elements');
       assert(failed.status === 503 && !(await failed.json()).payment, 'failed attachment cannot release secret');
+      const earlyNotice = await webhookEvent(intent, { type: 'payment_intent.succeeded' });
+      assert((await webhookHandler(earlyNotice)).status === 503 && attachmentPending === 1,
+        'an event received before attachment remains retryable and cannot issue');
       const opened = await checkout('open_elements');
       const data = await opened.json();
       assert(opened.ok && data.payment?.clientSecret === intent.client_secret && !data.checkoutUrl, 'embedded card form');
       assert(writes.join('|') === `${writes[0]}|${writes[0]}`, 'same provider request repeated');
+      const waiting = await (await checkout('status')).json();
+      assert(waiting.stripeRetryAllowed === false && waiting.folios.length === 0, 'unused card form is not a failed attempt');
+      authenticationFailed = true;
+      const retry = await (await checkout('status')).json();
+      assert(retry.stripeRetryAllowed === true && retry.folios.length === 0 && !retry.payment,
+        'failed authentication can reopen the same form without exposing the secret in status or issuing a folio');
       captured = true;
       const confirmed = await checkout('status');
       const status = await confirmed.json();

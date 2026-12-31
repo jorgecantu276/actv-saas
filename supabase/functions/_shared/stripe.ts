@@ -354,7 +354,7 @@ export async function syncElementsIntent(stripe: Stripe, account: string, order:
   }
   const closing = cancel || Date.parse(order.expires_at) <= Date.now();
   const paymentId = order.provider_payment_id;
-  if (order.state !== 'pending') return { order, intent: null };
+  if (order.state !== 'pending' && order.state !== 'closed') return { order, intent: null };
   if (!paymentId) return { order: closing ? await closeElements(order, account) : order, intent: null };
 
   const expand = ['latest_charge'];
@@ -363,7 +363,8 @@ export async function syncElementsIntent(stripe: Stripe, account: string, order:
   if (intent.id !== paymentId || !matchesElementsIntent(intent, order)) {
     throw new HttpError(409, 'provider_payment_mismatch');
   }
-  if (closing && ['requires_payment_method', 'requires_confirmation', 'requires_action'].includes(intent.status)) {
+  if (order.state === 'pending' && closing &&
+    ['requires_payment_method', 'requires_confirmation', 'requires_action'].includes(intent.status)) {
     try {
       intent = await stripe.paymentIntents.cancel(paymentId, { expand }, options);
     } catch (error) {

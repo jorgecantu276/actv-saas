@@ -21,6 +21,7 @@ export type Race = {
 export type OrderStatus = {
   status: 'pending' | 'issued' | 'closed' | 'review' | 'voided';
   folios: string[];
+  stripeRetryAllowed?: boolean;
   amount?: number;
   currency?: string;
   provider?: OnlineProvider;
