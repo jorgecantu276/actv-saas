@@ -1,0 +1,12 @@
+.page { width: min(100% - 36px, 1100px); margin-inline: auto; padding-block: clamp(40px, 7vw, 90px); min-height: 70vh; }
+.kicker { font-size: .8rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.page h1 { max-width: 13ch; margin: 16px 0 20px; font-family: var(--actv-display), sans-serif; font-size: clamp(3.5rem, 8vw, 7rem); font-style: italic; font-weight: 800; line-height: .9; }
+.page > p:not(.kicker) { max-width: 55ch; line-height: 1.55; }
+.options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-block: 36px; }
+.options > * { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; min-width: 0; min-height: 180px; padding: 20px; border: 1px solid currentColor; text-decoration: none; }
+.options strong { font-family: var(--actv-display), sans-serif; font-size: 2.4rem; line-height: 1; }
+.options span:last-child { margin-top: auto; }
+.options a span:last-child, .textLink { text-decoration: underline; text-underline-offset: 4px; }
+.options a:hover { outline: 2px solid #7748b5; outline-offset: 3px; }
+.primary { display: inline-flex; align-items: center; min-height: 48px; margin-top: 24px; padding: 10px 18px; background: #7748b5; color: #fff; font-weight: 700; text-decoration: none; }
+@media (max-width: 700px) { .page h1 { font-size: clamp(3.4rem, 14vw, 5.5rem); } .options { grid-template-columns: 1fr; } .options > * { min-height: 125px; } }

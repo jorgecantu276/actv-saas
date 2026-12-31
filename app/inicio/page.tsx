@@ -116,7 +116,7 @@ export default async function PublicHome() {
           </nav>
           <nav aria-label="Recursos para organizadores">
             <h2>Organizadores</h2>
-            <Link href="/organizadores">Publicar una carrera</Link>
+            <Link href="/para-organizadores">Publicar una carrera</Link>
             <a href={wordpressSite + wordpressPaths.services}>Servicios para eventos</a>
             <a href={wordpressSite + '/tienda/'}>Tienda ACTV</a>
           </nav>

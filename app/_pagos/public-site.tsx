@@ -8,7 +8,7 @@ import styles from './public-site.module.css';
 const navigation = [
   { href: '/carreras', label: 'Carreras' },
   { href: '/inicio#race-archive-title', label: 'Comunidad' },
-  { href: '/organizadores', label: 'Organizadores' },
+  { href: '/para-organizadores', label: 'Organizadores' },
 ] as const;
 
 export function PublicSite({ children, active }: { children: ReactNode; active?: string }) {
@@ -24,9 +24,18 @@ export function PublicSite({ children, active }: { children: ReactNode; active?:
               <Link key={href} href={href} aria-current={active === href ? 'page' : undefined}>{label}</Link>
             ))}
           </nav>
-          <Link className={styles.account} href="/mi-actv" aria-current={active === '/mi-actv' ? 'page' : undefined}>
-            Mi ACTV <ArrowUpRight size={15} aria-hidden />
+          <Link className={styles.account} href="/acceso" aria-current={active === '/acceso' ? 'page' : undefined}>
+            Ingresar <ArrowUpRight size={15} aria-hidden />
           </Link>
+          <details className={styles.mobileMenu}>
+            <summary>Menú <span aria-hidden="true">☰</span></summary>
+            <nav aria-label="Navegación móvil">
+              {navigation.map(({ href, label }) => (
+                <Link key={href} href={href} aria-current={active === href ? 'page' : undefined}>{label}</Link>
+              ))}
+              <Link href="/acceso">Ingresar</Link>
+            </nav>
+          </details>
         </div>
       </header>
       <main>{children}</main>
@@ -43,4 +52,4 @@ export function raceDate(date: string) {
   return Number.isFinite(timestamp) ? raceDateFormatter.format(timestamp) : date;
 }
 
-export const publicButton = 'inline-flex w-fit items-center gap-3 bg-[#ff633e] px-5 py-3 text-sm font-bold text-[#181818] hover:bg-[#ff7859] focus-visible:outline-2 focus-visible:outline-offset-4';
+export const publicButton = 'inline-flex w-fit items-center gap-3 bg-[#7748b5] px-5 py-3 text-sm font-bold text-white hover:bg-[#59318c] focus-visible:outline-2 focus-visible:outline-offset-4';

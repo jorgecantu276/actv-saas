@@ -1,7 +1,7 @@
 .site {
   --actv-ink: #181818;
   --actv-paper: #f5f3ed;
-  --actv-orange: #ff633e;
+  --actv-orange: #7748b5;
   --actv-rule: #d6d2c8;
   min-height: 100svh;
   background: var(--actv-paper);
@@ -99,4 +99,18 @@
     margin-top: 4px;
     padding-block: 2px;
   }
+}
+
+.mobileMenu { display: none; }
+
+@media (max-width: 720px) {
+  .mastheadInner { display: flex; justify-content: space-between; min-height: 64px; padding-block: 8px; }
+  .navigation, .account { display: none; }
+  .mobileMenu { display: block; position: relative; }
+  .mobileMenu summary { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 44px; padding: 8px 12px; border: 1px solid currentColor; font-weight: 700; cursor: pointer; list-style: none; }
+  .mobileMenu summary::-webkit-details-marker { display: none; }
+  .mobileMenu nav { position: absolute; z-index: 20; right: 0; top: calc(100% + 8px); display: grid; width: min(300px, calc(100vw - 36px)); padding: 8px 16px; background: var(--actv-paper); color: var(--actv-ink); border: 1px solid currentColor; box-shadow: 4px 4px 0 var(--actv-ink); }
+  .mobileMenu nav a { display: flex; align-items: center; min-height: 48px; border-bottom: 1px solid var(--actv-rule); font-weight: 700; }
+  .mobileMenu nav a:last-child { border-bottom: 0; }
+  .mobileMenu nav [aria-current='page'] { text-decoration: underline; text-underline-offset: 4px; }
 }
