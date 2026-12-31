@@ -56,7 +56,7 @@ export async function loadHomeSchedule() {
       const notices=event.registrationOptions.flatMap(option=>communityOptionNotice(event.event_date,option,raceDate)??[]);
       entries.push({
         id: communityEditionId(event.id), name: event.name, date: event.event_date, registrationOptions: event.registrationOptions,
-        details: normalizeDetails(event.distance, event.venue, event.organizer,...notices),
+        details: normalizeDetails(event.distance, event.venue || event.organizer, ...notices),
         tentative: event.status === 'tentative' || notices.length>0,
       });
     }

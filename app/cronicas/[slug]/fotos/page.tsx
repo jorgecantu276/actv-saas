@@ -1,3 +1,4 @@
+import { raceResults, resultsLabel } from '@/features/race-discovery/race-results';
 import { Suspense } from 'react';
 import Link from '@/shared/ui/RouteLink';
 import RouteSearchForm from '@/shared/ui/RouteSearchForm';
@@ -144,7 +145,7 @@ export default async function RaceGalleryPage({ params, searchParams }: {
       <Suspense fallback={<Link className={layout.textLink} href={articlePath}><ArrowLeft size={16} aria-hidden="true" /> Volver a la crónica</Link>}>
         <GalleryBackLink article={article} story={story} query={query} />
       </Suspense>
-      <Link className={layout.textLink} href={articlePath + '#resultados'}>Resultados <ArrowUpRight size={15} aria-hidden="true" /></Link>
+      <a className={layout.textLink} href={raceResults(story.path)}>{resultsLabel(raceResults(story.path))} <ArrowUpRight size={15} aria-hidden="true" /></a>
       <Link className={layout.textLink} href="/eventos#cronicas">Archivo de eventos</Link>
     </StoryMasthead>
     <section id="fotos" className={styles.gallery} aria-labelledby="gallery-title">

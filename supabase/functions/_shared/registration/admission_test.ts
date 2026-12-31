@@ -31,6 +31,9 @@ Deno.test('hosted checkout rejects missing or misbound admission before accessin
     assert.equal(checks, 3);
   } finally {
     globalThis.fetch = originalFetch;
-    for (const [key, value] of Object.entries(prior)) value === undefined ? Deno.env.delete(key) : Deno.env.set(key, value);
+    for (const [key, value] of Object.entries(prior)) {
+      if (value === undefined) Deno.env.delete(key);
+      else Deno.env.set(key, value);
+    }
   }
 });

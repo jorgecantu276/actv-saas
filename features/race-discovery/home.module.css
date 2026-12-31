@@ -638,8 +638,8 @@
   .campaignCopy { align-self: start; padding-block: clamp(116px, 20svh, 180px) 2.3rem; }
   .campaignCopy h1 { font-size: clamp(3.6rem, 12vw, 6.2rem); }
   .campaignPhoto { position: absolute; margin: 0; inset: 0; }
-  .campaignPhoto img { object-position: 58% center; }
-  .campaignPhoto::after { background: linear-gradient(0deg,#101011fa 0%,#101011ed 25%,#1010117a 60%,#10101118 100%); }
+  .campaignPhoto img { object-position: 48% center; translate: 0 -33%; }
+  .campaignPhoto::after { background: linear-gradient(0deg, #101011 34%, #101011ad 55%, #10101118 80%); }
   .campaignPhoto figcaption { bottom: .5rem; font-size: .64rem; }
   .scheduleBoard[data-opening-schedule] { min-block-size: 22rem; }
 }
@@ -717,4 +717,33 @@
 @media (max-width: 360px) {
   .campaignActions { grid-template-columns: 1fr; }
   .storyTile { grid-template-columns: 4.75rem minmax(0, 1fr) auto; }
+}
+
+@media (max-width: 760px) {
+  .campaignCopy > p, .campaignPhoto figcaption, .scheduleIntro > p, .passportPromoInner p,
+  .scheduleRace .scheduleStatus[data-open] { display: none; }
+  .campaignCopy { padding-block-end: 1.7rem; }
+  .campaignActions { grid-template-columns: 1fr 1fr; gap: .45rem; margin-top: 1rem; }
+  .campaignActions a { font-size: .89rem; padding-inline: .35rem; }
+  .campaignActions a svg { display: none; }
+  .homeQuickLinks { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .homeQuickLinks a:first-child { display: none; }
+  .homeQuickLinks a { flex-direction: row; min-height: 60px; gap: .5rem; }
+  .schedule .scheduleIntro { display: flex; justify-content: space-between; align-items: center; gap: .65rem; }
+  .schedule .scheduleIntro h2 { font-size: 1.85rem; }
+  .scheduleIntro h2 span { display: none; }
+  .schedule .scheduleIntro .inlineAction { font-size: .92rem; min-height: 44px; }
+  .schedule .scheduleLayout { row-gap: .5rem; }
+  .scheduleBoard .scheduleRace { display: flex; flex-direction: column; align-items: flex-start; }
+  .scheduleBoard .scheduleRace .scheduleStatus { order: 1; margin-top: .2rem; background: transparent; padding: 0; font-weight: 500; }
+  .scheduleBoard .scheduleRace h3 { margin: 0; }
+  .schedule .scheduleBoard li { padding-block: .9rem; }
+  .homeQuickLinks a svg:last-child { display: none; }
+  .scheduleBoard li .eventDetailsLink { display: none; }
+  .scheduleBoard .scheduleRace h3 a { display: inline-flex; align-items: center; min-height: 44px; margin-block: -.35rem; }
+  .scheduleBoard .scheduleRace h3 a::after { content: '›' / ''; margin-left: .5rem; }
+  .scheduleBoard .scheduleRace p:not(.scheduleStatus) { font-size: .9rem; }
+}
+@media (max-width: 355px) {
+  .campaignActions a { font-size: .82rem; }
 }

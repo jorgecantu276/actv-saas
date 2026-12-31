@@ -284,6 +284,9 @@ Deno.test('reconciliation fails closed when the webhook configuration is absent'
     await assert.rejects(reconcileMercadoPagoDirect(), /mercadopago_webhook_configuration/);
   } finally {
     globalThis.fetch = fetcher;
-    for (const [name, value] of saved) value === undefined ? Deno.env.delete(name) : Deno.env.set(name, value);
+    for (const [name, value] of saved) {
+      if (value === undefined) Deno.env.delete(name);
+      else Deno.env.set(name, value);
+    }
   }
 });

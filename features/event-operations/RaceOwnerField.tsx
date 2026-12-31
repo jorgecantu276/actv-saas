@@ -26,7 +26,7 @@ export default function RaceOwnerField({ onPublishChange }: { onPublishChange?: 
     return () => controller.abort();
   }, [onPublishChange]);
 
-  return <label>Organizador responsable
+  return <label data-race-owner>Organizador responsable
     <select key={owners?.length} name="organizer_id" required
       onChange={event => onPublishChange?.(owners?.find(o => o.id === event.target.value)?.can_publish === true)}
       defaultValue={owners?.length === 1 ? owners[0].id : ''}>

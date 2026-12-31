@@ -160,14 +160,32 @@ do $$ declare h jsonb; q jsonb; begin
     join expected_health_queue e on e.order_id=(x->>'order_id')::uuid);
 end $$;
 -- The sole operator cannot certify their own recovery, even with a forged command.
+-- Other browser fixtures can leave more than a page of open cases.
+-- The board returns ten per request, ordered by escalation, deadline and UUID.
+create function pg_temp.health_case(mode boolean, target_source text) returns jsonb
+language plpgsql security invoker as $$
+declare
+  board jsonb;
+  page_start int := 0;
+  item jsonb;
+begin
+  loop
+    board := public.actv_incident_board(mode,jsonb_build_object('action','list','offset',page_start));
+    select value into item from jsonb_array_elements(board->'cases') where value->>'source'=target_source;
+    if found then return item; end if;
+    exit when jsonb_array_length(board->'cases')=0;
+    page_start := page_start + jsonb_array_length(board->'cases');
+    exit when page_start >= (board->>'total')::int;
+  end loop;
+  raise exception 'Missing synthetic incident for %', target_source;
+end $$;
+
 do $$ declare board jsonb; item jsonb; begin
- board:=public.actv_incident_board(false,'{"action":"list"}');
- select value into strict item from jsonb_array_elements(board->'cases') where value->>'source'=
-  'order:'||(select order_id::text from expected_health_queue where scenario=3);
+ item:=pg_temp.health_case(false,'order:'||(select order_id::text from expected_health_queue where scenario=3));
  assert not exists(select from jsonb_array_elements(public.actv_incident_board(true,'{"action":"list"}')->'cases') x where x->>'id'=item->>'id');
  if item->>'phase'='open' then
   board:=public.actv_incident_board(false,jsonb_build_object('action','assign','id',item->>'id','revision',item->'revision','note','Atención del titular'));
-  select value into strict item from jsonb_array_elements(board->'cases') where value->>'source'=item->>'source';
+  item:=pg_temp.health_case(false,item->>'source');
  end if;
  assert item->>'phase'='assigned';
  board:=public.actv_incident_board(false,jsonb_build_object('action','ack','id',item->>'id','revision',item->'revision'));

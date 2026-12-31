@@ -29,11 +29,32 @@ export async function verifyRaceEditionBrowser({ page, appOrigin, db }) {
 
     const archive = '/carreras/edicion/archivo-2026-carrera-5k-bennigans';
     await page.setViewportSize({width:390,height:844});
+    await page.goto(appOrigin + '/eventos#resultados');
+    const directory = page.getByRole('region', { name: 'Resultados y fotos' });
+    await directory.getByRole('searchbox').fill('contas');
+    await directory.getByText('1 carrera', { exact: true }).waitFor();
+    const timingLink = directory.getByRole('link', { name: /Ver tiempos: .*Contas/ });
+    assert.match(await timingLink.getAttribute('href'), /id=44:contadores2026/);
+    const gallery = directory.getByRole('link', {name: /^Ver fotos: .*Contas/i});
+    assert.equal(await gallery.count(), 1);
+    assert.equal(await gallery.getAttribute('href'), '/cronicas/5k-10a-contas/fotos');
+    const timeAndPhotos = await Promise.all([timingLink.boundingBox(), gallery.boundingBox()]);
+    assert(timeAndPhotos.every(box => box && box.height >= 44 && box.x >= 0 && box.x + box.width <= 390));
+    assert(timeAndPhotos[0].x + timeAndPhotos[0].width <= timeAndPhotos[1].x);
+    await directory.getByRole('searchbox').fill('');
+    const fallback = directory.getByRole('link', {name:/^Buscar en Mi Tiempo Chip:/}).first();
+    await fallback.waitFor();
+    for (const width of [320, 390, 1440]) {
+      await page.setViewportSize({width, height:844});
+      assert(await directory.evaluate(el => el.scrollWidth <= el.clientWidth));
+      assert(await fallback.evaluate(link => link.scrollWidth <= link.clientWidth && link.clientHeight >= 42));
+    }
+    await page.setViewportSize({width:390,height:844});
     await page.goto(appOrigin + '/carreras?q=Bennigans&year=2026');
     await page.locator('a[href="' + archive + '"]').click();
     await page.waitForURL(appOrigin + archive);
     await page.getByRole('heading', {name:/Bennigans/}).waitFor();
-    assert.match(await page.getByRole('link', {name:'Consultar resultados oficiales'}).getAttribute('href'), /EvId=389/);
+    assert.match(await page.getByRole('link', {name:'Consultar resultados oficiales'}).getAttribute('href'), /id=31:bennigans-5k-8va-edicion/);
     assert.equal(await page.getByRole('link',{name:'Ver fotos de esta edición'}).getAttribute('href'), '/cronicas/carrera-bennigans-5k/fotos');
     assert.equal(await page.getByRole('link', {name:/Comprar folio/}).count(), 0);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -101,14 +122,21 @@ export async function verifyDiscoveryBrowser({ page, appOrigin, db }) {
       assert.equal(await page.locator('h1').count(), 1, path);
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), path);
       if (path === '/inicio') {
-        const runnerAction = page.getByRole('link', { name: 'Encontrar mi carrera' });
-        const recoveryAction = page.getByRole('link', { name: 'Buscar mi folio' });
+        const runnerAction = page.getByRole('link', { name: 'Ver calendario' });
+        const recoveryAction = page.getByRole('link', { name: 'Recuperar mi folio' });
         for (const action of [runnerAction, recoveryAction]) {
           assert(await action.isVisible());
           assert((await action.boundingBox()).height >= 44, 'Landing actions must be easy to tap');
         }
         assert.equal(await runnerAction.getAttribute('href'), '/carreras');
         assert.equal(await recoveryAction.getAttribute('href'), '/registro/estado');
+        await recoveryAction.click();
+        await page.getByRole('heading', { name: 'Recupera tu folio' }).waitFor();
+        assert.equal(await page.getByRole('alert').filter({hasText: /enlace completo/}).count(), 0);
+        await page.getByText('Compré con mi cuenta', { exact: true }).click();
+        assert.equal(await page.getByRole('link', { name: 'Ver mis pedidos', exact: true }).getAttribute('href'), '/mi-actv?pedidos=1#pedidos');
+        await page.goBack();
+        await runnerAction.waitFor();
         const services = page.getByRole('region', { name: '¿Estás organizando una carrera?' });
         await services.scrollIntoViewIfNeeded();
         assert.match(await services.locator('figcaption').innerText(), /CTS 5K Norteño Run/);

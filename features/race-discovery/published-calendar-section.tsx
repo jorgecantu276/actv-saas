@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import Image from 'next/image';
 import { ArrowUpRight, ChevronDown } from 'lucide-react';
 import { wordpressPaths, wordpressSite } from './wordpress-content';
@@ -8,11 +9,12 @@ import { calendarMatches } from './calendar-search';
 import { archivedEditions, editionHref } from './edition-paths';
 import { storyHref } from '@/features/race-discovery/legacy-story-paths.mjs';
 
-export async function PublishedCalendar({ terms = [] }: { terms?: string[] }) {
+export async function PublishedCalendar({ terms = [], empty }: { terms?: string[]; empty?: ReactNode }) {
   const calendar = await loadPublishedCalendar();
   const months = calendar.months.map(month => ({ ...month, races: month.races.filter(race =>
     calendarMatches(terms, race.name, month.name, '2026', ...race.lines)) })).filter(month => !terms.length || month.races.length > 0);
   const count = months.reduce((total, month) => total + month.races.length, 0);
+  if (!count && terms.length) return empty ?? null;
   return (
     <>
       <div className={layout.sectionHead} data-editorial-enter>

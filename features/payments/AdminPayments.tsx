@@ -604,6 +604,14 @@ function PaymentsWorkspace({ initialQuery, returnToReports }: { initialQuery?: L
         {scopedEventId && <p className={styles.filterHint}>La referencia exacta busca en todas las carreras.</p>}
       </form>}
 
+      {isList && scopedEventId && <div className={styles.raceQueue} role="group" aria-label="Pagos de esta carrera">
+        {([['', 'Todos'], ['review', 'En revisión'], ['pending', 'Pendientes'], ['issued', 'Pagados'], ['voided', 'Reembolsados']] as const).map(([state, label]) =>
+          <button key={state} type="button" aria-pressed={eventResults && appliedEventState === state} disabled={loading}
+            onClick={() => {
+              setEventState(state);
+              filterEventPayments(scopedEventId, state);
+            }}>{label}</button>)}
+      </div>}
       <details className={styles.filterDisclosure} key={view}>
         <summary data-actv-disclosure>
           <Filter size={19} aria-hidden="true" /><span data-console-disclosure-copy><strong>{isList && scopedEventId ? 'Filtros de la carrera' : 'Filtros por periodo'}</strong>{(!isList || !lookup) && <span>{periodSummary}</span>}</span><ChevronDown size={17} data-actv-chevron aria-hidden="true" />

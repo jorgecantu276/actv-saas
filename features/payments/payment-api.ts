@@ -93,6 +93,26 @@ export async function paymentFunction<T>(
   body: NonNullable<FunctionInvokeOptions['body']>,
   signal?: AbortSignal,
 ): Promise<T> {
+  if (process.env.NODE_ENV === 'development' && name === 'actv-admin-payments' &&
+      process.env.NEXT_PUBLIC_SUPABASE_URL === 'https://fwbvbppwixzbearrlsza.supabase.co' &&
+      typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname)) {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) throw new PaymentsError(401);
+    try {
+      const response = await fetch('/api/local/finanzas', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal,
+      });
+      const result = await response.json();
+      if (!response.ok) throw new PaymentsError(response.status, result?.error);
+      return result as T;
+    } catch (failure) {
+      if (failure instanceof PaymentsError || signal?.aborted) throw failure;
+      throw new PaymentsError(0);
+    }
+  }
   const { data, error } = await supabase.functions.invoke<T>(name, { body, signal, timeout: 25_000 });
   if (error instanceof FunctionsHttpError) {
     const response = await error.context.json().catch(() => null);

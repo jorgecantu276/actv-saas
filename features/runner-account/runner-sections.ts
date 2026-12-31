@@ -1,13 +1,13 @@
 export const mainRunnerSections = [
-  { id: 'inscripciones', label: 'Próximos folios' },
-  { id: 'pedidos', label: 'Pedidos en línea' },
-  { id: 'invitaciones', label: 'Invitaciones' },
-  { id: 'folios-anteriores', label: 'Historial' },
+  { id: 'inscripciones', label: 'Folios' },
+  { id: 'actividad', label: 'Actividad' },
+  { id: 'comunidad', label: 'Perfil' },
 ] as const;
 
 export const secondaryRunnerSections = [
-  { id: 'actividad', label: 'Mi actividad' },
-  { id: 'comunidad', label: 'Comunidad' },
+  { id: 'pedidos', label: 'Pedidos en línea' },
+  { id: 'invitaciones', label: 'Invitaciones' },
+  { id: 'folios-anteriores', label: 'Historial' },
   { id: 'marcas', label: 'Mis marcas' },
   { id: 'pasaporte', label: 'Pasaporte' },
 ] as const;

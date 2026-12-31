@@ -126,6 +126,12 @@ async function onlineStatus(order: Order, checkoutUrl?: string, includeReceipt =
     ...(receipt && { receipt: receipt.data ?? undefined, receiptUnavailable: Boolean(receipt.error) }) };
 }
 
+// Send folios without exposing registration records in the checkout response.
+function checkoutSummary(order: Order) {
+  const { orderId, provider, status, amount, currency, folios } = orderResult(order);
+  return { orderId, provider, status, amount, currency, folios };
+}
+
 export const checkoutHandler = handler('actv-checkout', async (request) => {
   const input = await body(request);
   if (['start', 'reserve_elements', 'reserve_mp'].includes(String(input.action)) &&
@@ -243,9 +249,8 @@ export const checkoutHandler = handler('actv-checkout', async (request) => {
       p_buyer_email: email.toLowerCase(),
       p_live_mode: liveMode(),
     }, checkoutReservationFailure);
-    const { registrations: _registrations, ...result } = orderResult(order);
     return {
-      ...result,
+      ...checkoutSummary(order),
       orderToken: order.status_token,
       checkoutUrl: order.state === 'pending'
         ? (await startMercadoPagoCheckout(order))?.checkoutUrl
@@ -264,14 +269,12 @@ export const checkoutHandler = handler('actv-checkout', async (request) => {
     email: email.toLowerCase(),
   });
   const account = providerContext(order, 'online');
-  const { registrations: _registrations, ...result } = orderResult(order);
-  const response = { ...result, orderToken: order.status_token };
-  if (order.state !== 'pending') return response;
+  if (order.state !== 'pending') return { ...checkoutSummary(order), orderToken: order.status_token };
 
   const sessionId = order.provider_session_id ?? await createBoundCheckout(stripe, order, account);
   const current = await refreshCheckout(stripe, order, account, sessionId);
-  const { registrations: _current, ...currentResult } = orderResult(current.order);
-  return { ...currentResult, orderToken: order.status_token, checkoutUrl: current.checkoutUrl };
+  return { ...checkoutSummary(current.order), orderToken: order.status_token, checkoutUrl: current.checkoutUrl };
 }, true);
 
-export default { fetch: checkoutHandler };
+const server = { fetch: checkoutHandler };
+export default server;

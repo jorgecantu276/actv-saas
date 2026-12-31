@@ -21,7 +21,7 @@ import { RunnerIdentity } from './runner-identity';
 import { RunnerCommunity, type NetworkCounts, type CommunityView } from './runner-network';
 import Image from 'next/image';
 import QRCode from 'react-qr-code';
-import { PassRecovery } from './pass-recovery';
+import { PassRecovery, PurchaseActions } from './pass-recovery';
 import { runnerCovers, type CoverTheme } from './profile-cover';
 import { DownloadAchievement } from './share-achievement';
 import { RunnerPersonalBests } from './runner-personal-bests';
@@ -110,6 +110,13 @@ function navigateRunnerHash(hash: string) {
   }
 }
 
+function focusRunnerTab(id: RunnerSection) {
+  const tab = document.getElementById('runner-tab-' + id);
+  const menu = tab?.closest('details');
+  if (menu) menu.open = true;
+  tab?.focus();
+}
+
 function RunnerTabPanel({ section, current, children }: { section: RunnerSection; current: RunnerSection; children: ReactNode }) {
   const [visited, setVisited] = useState(section === current);
   if (!visited && section === current) setVisited(true);
@@ -178,7 +185,12 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders, recoverInvitati
   };
   const section = useSyncExternalStore(subscribeToSection, () => window.location.hash, () => '');
   const currentSection = runnerSectionFromHash(section, recoverOrders, recoverInvitations);
+  const secondaryMenu = useRef<HTMLDetailsElement>(null);
+  const secondarySection = secondaryRunnerSections.find(item => item.id === currentSection);
   const dashboardLoaded = dashboard !== undefined;
+  useEffect(() => {
+    if (secondaryMenu.current) secondaryMenu.current.open = Boolean(secondarySection);
+  }, [currentSection, secondarySection]);
   useEffect(() => {
     // Only genuine in-panel links target a particular item. Tab URLs select
     // a panel without scrolling past the shared profile header.
@@ -209,7 +221,7 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders, recoverInvitati
       if (!destination) return;
       event.preventDefault();
       navigateRunnerHash(url.hash);
-      document.getElementById('runner-tab-' + destination.id)?.focus();
+      focusRunnerTab(destination.id);
     };
     document.addEventListener('click', followSamePageTab, true);
     return () => document.removeEventListener('click', followSamePageTab, true);
@@ -225,8 +237,7 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders, recoverInvitati
     event.preventDefault();
     navigateRunnerHash(hash);
     if (isTab && !anchor.closest('[role="tablist"]')) {
-      const nextTab = document.getElementById('runner-tab-' + runnerSectionFromHash(hash, recoverOrders));
-      nextTab?.focus();
+      focusRunnerTab(runnerSectionFromHash(hash, recoverOrders));
     }
   }
 
@@ -285,9 +296,9 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders, recoverInvitati
         <RunnerIdentity userId={userId} email={email} counts={networkCounts} onConnections={() => setCommunityView('connections')} onCover={setCoverTheme} onSaved={() => setNetworkRefresh(n => n + 1)} />
       </div></> : <h1 className={styles.privateHeading}>Mi ACTV</h1>}
     {tabs(mainRunnerSections, 'Secciones de Mi ACTV')}
-    <details className={styles.secondarySections} open={secondaryRunnerSections.some(item => item.id === currentSection) || undefined}>
-      <summary>Actividad y comunidad</summary>
-      {tabs(secondaryRunnerSections, 'Actividad y comunidad')}
+    <details ref={secondaryMenu} className={styles.secondarySections}>
+      <summary>Más{secondarySection && ' · ' + secondarySection.label}</summary>
+      {tabs(secondaryRunnerSections, 'Más secciones')}
     </details>
     </header>
     <div className={styles.runnerRecords}>
@@ -353,9 +364,8 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders, recoverInvitati
     <section id="inscripciones" className={`${styles.historyPanel} ${styles.ticketPanel}`} aria-labelledby="runner-history-title" data-editorial-reveal>
       <div className={styles.sectionHeader}>
         <h2 id="runner-history-title">Mis próximos folios</h2>
-        <a className={styles.raceDayLink} href="#pedidos">Recuperar un pedido <ArrowRight size={16} aria-hidden="true" /></a>
       </div>
-      <p className={styles.sectionIntro}>Tu información de inscripción y pago es privada.</p>
+      <PurchaseActions />
       {!dashboard && (error
         ? <div className={styles.empty}>
           <p role="alert">No pudimos cargar tus folios.</p>
@@ -366,7 +376,7 @@ function RunnerHistory({ userId, email, liveMode, recoverOrders, recoverInvitati
         ? <>{nextPersonal && <div className={styles.nextPass}><h3>Mi próximo pase</h3>{rows([nextPersonal])}</div>}
           {remaining.length > 0 && <div><h3>{nextPersonal ? 'Otros folios próximos' : 'Folios de mi compra'}</h3>{rows(remaining)}</div>}</>
         : <div className={styles.empty}>
-          <p>No tienes inscripciones próximas vinculadas.</p>
+          <p>Sin folios próximos.</p>
           <Link data-actv-nav-item="tabs" href="/carreras" className={styles.textButton}>Encontrar una carrera <ArrowRight size={17} aria-hidden="true" /></Link>
         </div>)}
       {changed.length > 0 && <div className={styles.changedRaces}>
@@ -531,12 +541,12 @@ function RaceRow({ race, today, published, fresh, onShareChange }: {
       </div>
       <p className={styles.raceFolio}>Folio <strong className={styles.folio}>{race.folio}</strong></p>
       {validUpcoming && <div className={styles.folioActions}>
-        <button data-actv-command="primary" type="button" className={styles.secondary} onClick={() => void copyFolio()}>
+        <button data-actv-command={pass?.qr ? "secondary" : "primary"} type="button" className={styles.secondary} onClick={() => void copyFolio()}>
           <Clipboard size={16} aria-hidden="true" /> Copiar folio
         </button>
         {pass?.qr && <details className={styles.passQr}>
-          <summary>Mostrar QR de mi pase</summary>
-          <div role="img" aria-label={'QR de mi pase para el folio ' + race.folio}><QRCode value={pass.qr} size={148} /></div>
+          <summary data-actv-command="primary"><span>Mostrar QR de mi pase</span></summary>
+          <div role="img" aria-label={'QR de mi pase para el folio ' + race.folio}><QRCode value={pass.qr} size={220} /></div>
         </details>}
         {published && <Link className={styles.textButton} href={'/carreras/edicion/evento-' + encodeURIComponent(race.event_id)}>
           Salida y entrega de kit <ArrowUpRight size={15} aria-hidden="true" />

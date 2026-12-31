@@ -157,7 +157,7 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
   const statusLink = () => new URL(orderStatusPath(orderId, token ?? ''), window.location.origin).href;
 
   return (
-    <PublicSite editorial compact runner task active="/mi-actv?pedidos=1">
+    <PublicSite editorial compact task active="/mi-actv?pedidos=1">
       <div aria-live="polite"><RaceHeading title={title} compact>
         <Link className={layout.textLink} href="/carreras"><ArrowLeft size={16} aria-hidden="true" /> Calendario</Link>
       </RaceHeading></div>

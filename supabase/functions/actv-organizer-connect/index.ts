@@ -88,4 +88,5 @@ export const organizerHandler = handler('actv-organizer-connect', async (request
   return { ...result, onboardingUrl: stripeRedirect(link.url, 'accounts.stripe.com', 'connect.stripe.com') };
 }, true);
 
-export default { fetch: organizerHandler };
+const server = { fetch: organizerHandler };
+export default server;
