@@ -65,7 +65,9 @@ export async function reviewStaffAthlete(identity: IntakeIdentity): Promise<Inta
     const rows = data.rows as Athlete[];
     for (const athlete of rows) {
       const storedContact = contactKey(athlete.telefono);
-      if (!storedContact || storedContact.slice(-10) !== national) continue;
+      // A scoped match is a suggestion only. Never infer identity from a masked number.
+      const masked = athlete.telefono === '•••• ' + national.slice(-4);
+      if (!masked && storedContact?.slice(-10) !== national) continue;
       const sameName = sameAthleteName(athlete, identity);
       const exact = sameName && storedContact === identity.telefono && Boolean(identity.fecha_nacimiento) &&
         athlete.fecha_nacimiento === identity.fecha_nacimiento;

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useState } from 'react';
 import type { ComponentProps } from 'react';
 
 export const routeNavigationEvent = 'actv:route-navigation';
@@ -18,7 +19,14 @@ export function announceRouteNavigation(href: string) {
 type RouteLinkProps = ComponentProps<typeof Link>;
 
 export default function RouteLink({ href, onNavigate, ...props }: RouteLinkProps) {
-  return <Link {...props} href={href} onNavigate={event => {
+  const [intent, setIntent] = useState(false);
+  const edition = typeof href === 'string' && href.startsWith('/carreras/edicion/');
+  const deferred = edition && props.prefetch === undefined && !intent;
+  return <Link {...props} href={href} prefetch={deferred ? false : props.prefetch}
+    onMouseEnter={event => { if (deferred) setIntent(true); props.onMouseEnter?.(event); }}
+    onFocus={event => { if (deferred) setIntent(true); props.onFocus?.(event); }}
+    onTouchStart={event => { if (deferred) setIntent(true); props.onTouchStart?.(event); }}
+    onNavigate={event => {
     let prevented = false;
     onNavigate?.({ preventDefault() { prevented = true; event.preventDefault(); } });
     if (!prevented && typeof href === 'string') announceRouteNavigation(href);

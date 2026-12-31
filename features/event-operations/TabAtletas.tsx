@@ -112,7 +112,7 @@ export default function TabAtletas({ recargarDatos, clubes = [], userId, onBackT
     });
 
     if (error) {
-      if (!reviewIntercepted) setFeedback({text: error, error: true});
+      if (!reviewIntercepted) setFeedback({text: error.includes('atleta ya existe') ? error + ' Si la ficha no aparece, pide a administración que la valide.' : error, error: true});
       if (error.includes('atleta ya existe')) {
         try {
           setAthleteReview(await reviewStaffAthlete(identity));

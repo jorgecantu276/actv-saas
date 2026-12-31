@@ -1,5 +1,7 @@
 'use client';
 
+import { PassRecovery } from '../runner-account/pass-recovery';
+
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from '@/shared/ui/RouteLink';
 import { ArrowLeft, ArrowUpRight, Check, Clipboard } from 'lucide-react';
@@ -7,6 +9,7 @@ import { goToCheckout, orderStatusPath, paymentFunction, PaymentsError, resumeOr
 import { PublicSite, raceDate } from '../../shared/ui/public-site';
 import { RaceHeading } from './race-heading';
 import { GuestPaymentReceipt } from './guest-receipt';
+import { orderClaimPath } from './pending-order-claim';
 import { paymentRouteId } from '@/features/payments/actv-payment-paths';
 import styles from '../race-discovery/race-journey.module.css';
 import layout from '../../shared/ui/public-site.module.css';
@@ -60,9 +63,21 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
     const request = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let attempts = 0;
+    let inFlight = false;
+    let retryable = true;
+    let retryOnReturn = false;
+
+    function resumeCheck() {
+      if (document.hidden || !retryable || request.signal.aborted) return;
+      if (inFlight) retryOnReturn = true;
+      else void checkOrder();
+    }
 
     async function checkOrder() {
+      if (inFlight || request.signal.aborted) return;
+      clearTimeout(timer);
       if (!paymentRouteId(orderId) || !token) {
+        retryable = false;
         setError('Abre el enlace completo del pedido para consultar tu inscripción.');
         setOrder(null);
         setVerifiedToken(null);
@@ -71,6 +86,7 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
         setChecking(false);
         return;
       }
+      inFlight = true;
       setChecking(true);
       try {
         const current = await paymentFunction<OrderStatus>('actv-checkout', { action: 'status', orderId, orderToken: token, paymentId: paymentId() }, request.signal);
@@ -79,16 +95,18 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
         setVerifiedToken(token);
         setOrder(current);
         setLastChecked(new Date());
-        if (current.status === 'pending' && attempts < 8) {
+        retryable = current.status === 'pending';
+        if (retryable && attempts < 14) {
           setAutoChecking(true);
           attempts += 1;
-          timer = setTimeout(checkOrder, Math.min(3000 * 2 ** (attempts - 1), 18_000) + Math.random() * 1000);
+          timer = setTimeout(checkOrder, Math.min(1200 * 2 ** (attempts - 1), 10_000) + Math.random() * 300);
         } else {
           setAutoChecking(false);
         }
       } catch (cause) {
         if (request.signal.aborted) return;
         const missing = cause instanceof PaymentsError && (cause.status === 403 || cause.status === 404);
+        retryable = !missing;
         if (!missing && attempts < 8) {
           attempts += 1;
           setError('No pudimos consultar el pedido. Estamos intentando de nuevo.');
@@ -105,12 +123,24 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
           : 'No pudimos consultar el pedido. Intenta actualizar el estado.');
         setAutoChecking(false);
       } finally {
+        inFlight = false;
         if (!request.signal.aborted) setChecking(false);
+        if (retryOnReturn) {
+          retryOnReturn = false;
+          resumeCheck();
+        }
       }
     }
 
     void checkOrder();
-    return () => { request.abort(); clearTimeout(timer); };
+    window.addEventListener('online', resumeCheck);
+    document.addEventListener('visibilitychange', resumeCheck);
+    return () => {
+      request.abort();
+      clearTimeout(timer);
+      window.removeEventListener('online', resumeCheck);
+      document.removeEventListener('visibilitychange', resumeCheck);
+    };
   }, [orderId, token, pollRound]);
 
   async function resumeCheckout() {
@@ -154,7 +184,7 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
   const statusLink = () => new URL(orderStatusPath(orderId, token ?? ''), window.location.origin).href;
 
   return (
-    <PublicSite editorial compact runner task active="/mi-actv?pedidos=1">
+    <PublicSite editorial compact task active="/mi-actv?pedidos=1">
       <div aria-live="polite"><RaceHeading title={title} compact>
         <Link className={layout.textLink} href="/carreras"><ArrowLeft size={16} aria-hidden="true" /> Calendario</Link>
       </RaceHeading></div>
@@ -216,7 +246,7 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
                   <button data-actv-command="text" className={styles.textButton} type="button" disabled={checking} onClick={() => { setChecking(true); setError(''); setPollRound(round => round + 1); }}>{checking ? 'Consultando…' : 'Actualizar estado'}</button>
                 </div>
                 <CopyText label="Copiar enlace privado del pedido" copied="Enlace privado copiado." value={statusLink} />
-                <Link data-actv-nav-item="tabs" href="/mi-actv?pedidos=1#pedidos" className={styles.textButton}>Vincular este pedido en Mi ACTV</Link>
+                <Link data-actv-nav-item="tabs" href={orderClaimPath(orderId, token ?? "")} className={styles.textButton}>Vincular este pedido en Mi ACTV</Link>
                 <small>{order.folios.length > 1 ? 'Comparte solo el folio de cada persona. El enlace privado muestra todo el pedido.' : 'Guarda este enlace en un lugar privado para consultar el estado y el comprobante.'}</small>
               </div>
             </section>
@@ -225,7 +255,7 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
           <div className={styles.statePanel}>
             {!order && error && <p role="alert" className={styles.error}>{error}</p>}
             {!order && !error && <p role="status">Consultando el estado del pedido…</p>}
-            {needsRecovery && <p>Usa el enlace privado original. Si vinculaste el pedido a Mi ACTV, allí podrás consultar su estado. Si perdiste el enlace, pide asistencia a ACTV con tu comprobante de pago.</p>}
+            {needsRecovery && <PassRecovery />}
             {order && !eventCanceled && (
               <p>
                 {order.status === 'pending'
@@ -249,10 +279,9 @@ export default function Status({ orderId, canceled }: { orderId: string; cancele
             )}
             <div className={styles.inlineActions}>
               {race?.slug && <Link data-actv-nav-item="tabs" href={racePath} className={styles.textButton}>Ver carrera</Link>}
-              <Link data-actv-command={needsRecovery ? 'primary' : undefined} data-actv-nav-item={needsRecovery ? undefined : 'tabs'}
-                href="/mi-actv?pedidos=1#pedidos" className={needsRecovery ? styles.action : styles.textButton}>
-                {needsRecovery ? 'Recuperar mis pedidos' : 'Mis pedidos en Mi ACTV'} <ArrowUpRight size={16} aria-hidden="true" />
-              </Link>
+              {!needsRecovery && <Link data-actv-nav-item="tabs" href="/mi-actv?pedidos=1#pedidos" className={styles.textButton}>
+                Mis pedidos en Mi ACTV <ArrowUpRight size={16} aria-hidden="true" />
+              </Link>}
             </div>
           </div>
         )}

@@ -87,7 +87,7 @@ begin
   r:=public.actv_operations_roster(race,'8685550999');
   assert (r->>'can_sell')::boolean;
   assert r#>>'{rows,0,atletas,telefono}'='8685550999';
-  assert r#>>'{rows,0,foto_evidencia}'='private-scope.jpg';
+  assert r#>>'{rows,0,foto_evidencia}' is null and r#>>'{rows,0,evidence_state}'='restricted';
   assert (r#>>'{stats,kits}')::int=1;
   assert public.actv_registration_record(registration)#>>'{effective,participant,telefono}'='8685550999';
   assert jsonb_array_length(public.actv_registration_record(registration)->'corrections')=1;

@@ -1,9 +1,13 @@
+import { mpRpc, servicingMode } from '../_shared/payments/mercado-pago/mercado-pago-mode.ts';
 import { body, field, handler, HttpError, liveMode, operator, rpc, uuid } from '../_shared/http.ts';
 import { verifyAdminRefund } from '../_shared/payments/stripe/refund-recovery.ts';
+import { reportStripeFailure } from '../_shared/payments/stripe/provider-failure.ts';
 import { executeParticipantRefund, type ParticipantRefund } from '../_shared/payments/participant-refunds.ts';
-import { getMercadoPagoPayment, listMercadoPagoRefunds, providerId, requestMercadoPago, toMinor } from '../_shared/payments/mercado-pago/mercado-pago.ts';
+import { getMercadoPagoPayment, listMercadoPagoRefunds, providerId, submitMercadoPagoRefund, toMinor } from '../_shared/payments/mercado-pago/mercado-pago.ts';
 import { connectedMercadoPago } from '../_shared/payments/mercado-pago/mercado-pago-oauth.ts';
-import { executeMercadoPagoRefund, type MercadoPagoRefund } from '../_shared/payments/mercado-pago/mercado-pago-refunds.ts';
+import { executeMercadoPagoRefund, inspectMercadoPagoRefund, type MercadoPagoRefund } from '../_shared/payments/mercado-pago/mercado-pago-refunds.ts';
+import { searchMercadoPagoAttempt } from '../_shared/payments/mercado-pago/mercado-pago-direct.ts';
+import { inspectMercadoPagoAttempt, queueVerifiedMercadoPagoReference, resolveExpiredMercadoPagoAttempt } from '../_shared/payments/mercado-pago/mercado-pago-recovery.ts';
 import { objectId, Stripe, stripeClient, stripeOptions } from '../_shared/payments/stripe/stripe.ts';
 
 type RefundReason = 'requested_by_customer' | 'duplicate' | 'late_payment';
@@ -73,7 +77,7 @@ function allowRefund(payment: CapturedPayment, charge: Stripe.Charge) {
 
 async function providerDetails(payment: AdminPayment, mode: boolean) {
   if (payment.provider === 'mercadopago') {
-    if (mode || !payment.late_capture || !payment.mp_attempt ||
+    if (!payment.late_capture || !payment.mp_attempt ||
       (payment.state !== 'review' && !payment.refund_request)) return null;
     const verified = await getCapturedMercadoPago(payment);
     return {
@@ -190,7 +194,7 @@ async function getCapturedMercadoPago(original: AdminPayment) {
   const seller = await connectedMercadoPago(null, original.id);
   if (!seller || seller.collectorId !== original.mp_collector) throw new HttpError(409, 'mercadopago_seller_mismatch');
   const payment = await getMercadoPagoPayment(seller.accessToken, id);
-  if (payment.live_mode !== false || providerId(payment.collector_id) !== seller.collectorId ||
+  if (providerId(payment.id) !== id || payment.live_mode !== liveMode() || providerId(payment.collector_id) !== seller.collectorId ||
     payment.external_reference !== original.mp_attempt || payment.currency_id !== 'MXN' ||
     toMinor(payment.transaction_amount) !== original.amount || payment.captured !== true ||
     !['credit_card', 'debit_card', 'prepaid_card'].includes(String(payment.payment_type_id))) {
@@ -205,10 +209,10 @@ function isMercadoPagoRefundable(payment: Awaited<ReturnType<typeof getMercadoPa
 }
 
 async function refundMercadoPago(actor: string, mode: boolean, original: AdminPayment, reason: RefundReason, commission: boolean) {
-  if (mode || !original.late_capture || reason !== 'late_payment' || commission ||
+  if (!original.late_capture || reason !== 'late_payment' || commission ||
     (original.state !== 'review' && !original.refund_request)) throw new HttpError(409, 'refund_unavailable');
+  servicingMode();
   const { id, accessToken, payment } = await getCapturedMercadoPago(original);
-  const path = '/v1/payments/' + id + '/refunds';
   const embedded = payment.refunds;
   const existing = Array.isArray(embedded) && embedded.every(item => item && typeof item === 'object' && !Array.isArray(item))
     ? embedded as Record<string, unknown>[]
@@ -231,15 +235,15 @@ async function refundMercadoPago(actor: string, mode: boolean, original: AdminPa
       !Number.isFinite(age) || age < 0 || age >= 15 * 60 * 1000) {
       throw new HttpError(409, 'refund_needs_reconciliation');
     }
-    result = await requestMercadoPago(accessToken, path, {}, request.id);
+    result = await submitMercadoPagoRefund(accessToken, id, {}, request.id);
   }
   const refundId = providerId(result.id);
-  if (!refundId || providerId(result.payment_id) !== id || toMinor(result.amount) !== row.amount ||
+  if (!refundId || (result.live_mode != null && result.live_mode !== mode) || providerId(result.payment_id) !== id || toMinor(result.amount) !== row.amount ||
     (request.provider_refund_id && request.provider_refund_id !== refundId) ||
     (result.status !== 'approved' && result.status !== 'pending')) {
     throw new HttpError(409, 'provider_refund_mismatch');
   }
-  const status = await rpc<string>('actv_admin_record_mp_refund', {
+  const status = await mpRpc<string>('actv_admin_record_mp_refund', {
     p_operator: actor, p_order: row.id, p_request: request.id, p_refund: refundId,
     p_payment: id, p_status: result.status === 'approved' ? 'succeeded' : 'pending',
   });
@@ -266,21 +270,77 @@ export const adminPaymentsHandler = handler('actv-admin-payments', async (reques
     });
     return { ...result, liveMode: mode };
   }
-  if (input.action === 'reconcile-mp-refund') {
-    const refundId = field(input.providerRefundId, 19);
-    if (mode || !providerId(refundId) || (input.requestId == null) === (input.attemptId == null)) {
-      throw new HttpError(400, 'invalid_request');
+  if (input.action === 'resolve-mp-payer-rejection') {
+    if (input.confirmed !== true) throw new HttpError(400, 'invalid_request');
+    const orderId = uuid(input.orderId);
+    const attemptId = uuid(input.attemptId);
+    const reason = field(input.reason, 500);
+    const row = await mpRpc<{ collector: string; created_at: string } | null>('actv_read_mp_payer_rejection', {
+      p_operator: actor, p_order: orderId, p_attempt: attemptId,
+    });
+    if (!row) throw new HttpError(409, 'payment_needs_reconciliation');
+    const seller = await connectedMercadoPago(null, orderId);
+    if (!seller || seller.collectorId !== row.collector) throw new HttpError(409, 'mercadopago_seller_mismatch');
+    if (await searchMercadoPagoAttempt(seller.accessToken, { id: attemptId, created_at: row.created_at })) {
+      throw new HttpError(409, 'payment_needs_reconciliation');
     }
-    const row = await rpc<MercadoPagoRefund>('actv_read_mp_refund_recovery', {
+    const resolved = await mpRpc<boolean>('actv_resolve_mp_payer_rejection', {
+      p_operator: actor, p_order: orderId, p_attempt: attemptId, p_reason: reason,
+    });
+    if (!resolved) throw new HttpError(409, 'payment_needs_reconciliation');
+    return { status: 'closed' };
+  }
+  if (input.action === 'inspect-mp-attempt') {
+    const reference = input.paymentId == null ? undefined : providerId(field(input.paymentId, 19));
+    if (reference === null) throw new HttpError(400, 'invalid_request');
+    return inspectMercadoPagoAttempt(actor, uuid(input.orderId), uuid(input.attemptId), reference);
+  }
+  if (input.action === 'queue-mp-original-reference') {
+    const reference = providerId(field(input.paymentId, 19));
+    if (input.confirmed !== true || !reference) throw new HttpError(400, 'invalid_request');
+    return queueVerifiedMercadoPagoReference(actor, uuid(input.orderId), uuid(input.attemptId), reference, field(input.reason, 500));
+  }
+  if (input.action === 'resolve-expired-mp-attempt') {
+    if (input.confirmed !== true) throw new HttpError(400, 'invalid_request');
+    return resolveExpiredMercadoPagoAttempt(actor, uuid(input.orderId), uuid(input.attemptId), field(input.reason, 500));
+  }
+  if (input.action === 'inspect-mp-refund') {
+    if ((input.requestId == null) === (input.attemptId == null)) throw new HttpError(400, 'invalid_request');
+    const row = await mpRpc<MercadoPagoRefund>('actv_read_mp_refund_recovery', {
       p_operator: actor, p_order: uuid(input.orderId),
       p_request: input.requestId == null ? null : uuid(input.requestId),
       p_duplicate: input.attemptId == null ? null : uuid(input.attemptId),
     });
-    return executeMercadoPagoRefund(row, refundId);
+    return inspectMercadoPagoRefund(row);
+  }
+  if (input.action === 'cancel-unsubmitted-mp-refund') {
+    if (input.confirmed !== true) throw new HttpError(400, 'invalid_request');
+    const canceled = await mpRpc<boolean>('actv_cancel_unsubmitted_mp_refund', {
+      p_operator: actor, p_order: uuid(input.orderId), p_request: uuid(input.requestId),
+      p_reason: field(input.reason, 500),
+    });
+    if (!canceled) throw new HttpError(409, 'refund_needs_reconciliation');
+    return { status: 'canceled' };
+  }
+  if (input.action === 'reconcile-mp-refund') {
+    const refundId = field(input.providerRefundId, 19);
+    if (!providerId(refundId) || (input.requestId == null) === (input.attemptId == null)) {
+      throw new HttpError(400, 'invalid_request');
+    }
+    const row = await mpRpc<MercadoPagoRefund>('actv_read_mp_refund_recovery', {
+      p_operator: actor, p_order: uuid(input.orderId),
+      p_request: input.requestId == null ? null : uuid(input.requestId),
+      p_duplicate: input.attemptId == null ? null : uuid(input.attemptId),
+    });
+    if (row.provider_refund_id) return executeMercadoPagoRefund(row, refundId);
+    if (input.confirmed !== true) throw new HttpError(400, 'invalid_request');
+    return executeMercadoPagoRefund(row, refundId, {
+      operator: actor, originalRequest: uuid(input.originalRequest), supportCase: field(input.supportCase, 80),
+    });
   }
   if (input.action === 'refund-mp-duplicate') {
-    if (mode || input.confirmed !== true) throw new HttpError(400, 'invalid_request');
-    const row = await rpc<MercadoPagoRefund>('actv_begin_mp_scoped_refund', {
+    if (input.confirmed !== true) throw new HttpError(400, 'invalid_request');
+    const row = await mpRpc<MercadoPagoRefund>('actv_begin_mp_scoped_refund', {
       p_operator: actor, p_order: uuid(input.orderId), p_request: null,
       p_items: null, p_reason: null, p_scoped: null, p_duplicate: uuid(input.attemptId),
     });
@@ -290,8 +350,8 @@ export const adminPaymentsHandler = handler('actv-admin-payments', async (reques
     if (input.confirmed !== true || !Array.isArray(input.itemIds) || input.itemIds.length < 1 || input.itemIds.length > 20 ||
       typeof input.refundCommission !== 'boolean' || typeof input.participantScoped !== 'boolean') throw new HttpError(400, 'invalid_request');
     if (input.provider === 'mercadopago') {
-      if (mode || input.refundCommission) throw new HttpError(400, 'invalid_request');
-      const row = await rpc<MercadoPagoRefund>('actv_begin_mp_scoped_refund', {
+      if (input.refundCommission) throw new HttpError(400, 'invalid_request');
+      const row = await mpRpc<MercadoPagoRefund>('actv_begin_mp_scoped_refund', {
         p_operator: actor, p_order: uuid(input.orderId), p_request: uuid(input.requestId),
         p_items: input.itemIds.map((id) => uuid(id)), p_reason: field(input.reason, 500),
         p_scoped: input.participantScoped, p_duplicate: null,
@@ -303,7 +363,15 @@ export const adminPaymentsHandler = handler('actv-admin-payments', async (reques
       p_items: input.itemIds.map((id) => uuid(id)), p_reason: field(input.reason, 500),
       p_refund_application_fee: input.refundCommission, p_participant_scoped: input.participantScoped,
     });
-    return await executeParticipantRefund(stripeClient(), row, mode);
+    try {
+      return await executeParticipantRefund(stripeClient(), row, mode);
+    } catch (error) {
+      if (error instanceof Stripe.errors.StripeError) reportStripeFailure(error, {
+        component: 'actv-admin-payments', category: 'participant_refunds', liveMode: mode,
+        accountId: row.account_id, orderId: row.order_id, refundRequestId: row.id,
+      });
+      throw error;
+    }
   }
   if (input.action === 'list' || input.action === 'outflows') {
     const from = field(input.from, 10);
@@ -341,7 +409,15 @@ export const adminPaymentsHandler = handler('actv-admin-payments', async (reques
     if (payment.provider === 'mercadopago') {
       return await refundMercadoPago(actor, mode, payment, input.reason, input.refundCommission);
     }
-    return await refund(actor, mode, payment, input.reason, input.refundCommission);
+    try {
+      return await refund(actor, mode, payment, input.reason, input.refundCommission);
+    } catch (error) {
+      if (error instanceof Stripe.errors.StripeError) reportStripeFailure(error, {
+        component: 'actv-admin-payments', category: 'refunds', liveMode: mode,
+        accountId: payment.account_id, orderId: payment.id,
+      });
+      throw error;
+    }
   }
   let provider: Awaited<ReturnType<typeof providerDetails>> = null;
   let providerUnavailable = false;
@@ -352,7 +428,12 @@ export const adminPaymentsHandler = handler('actv-admin-payments', async (reques
     provider = await providerDetails(payment, mode);
   } catch (failure) {
     providerUnavailable = true;
-    console.error(JSON.stringify({ component: 'actv-admin-payments-detail', code: failure instanceof HttpError ? failure.code : 'provider_unavailable' }));
+    if (failure instanceof Stripe.errors.StripeError) {
+      reportStripeFailure(failure, { component: 'actv-admin-payments', category: 'orders',
+        accountId: payment.account_id, liveMode: mode, orderId: payment.id });
+    } else {
+      console.error(JSON.stringify({ component: 'actv-admin-payments-detail', code: failure instanceof HttpError ? failure.code : 'provider_unavailable' }));
+    }
   }
   return {
     channel: payment.channel,
@@ -372,4 +453,5 @@ function validDate(value: string) {
   return !Number.isNaN(parsed.valueOf()) && parsed.toISOString().startsWith(value + 'T');
 }
 
-export default { fetch: adminPaymentsHandler };
+const server = { fetch: adminPaymentsHandler };
+export default server;

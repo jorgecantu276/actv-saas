@@ -1,3 +1,4 @@
+import { raceWrite } from './registration/race-writes.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.103.3';
 
 type SandboxPaymentDiagnostic = {
@@ -50,12 +51,22 @@ export function liveMode(): boolean {
   return mode === 'live';
 }
 
+// Service-only PostgREST client. No user session or query builder is retained.
+function serviceClient(url: string, key: string) {
+  return createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+}
+let service: { url: string; key: string; transport: typeof fetch; client: ReturnType<typeof serviceClient> } | undefined;
+
 export function db() {
   const secret = Deno.env.get('SUPABASE_SECRET_KEYS');
-  const key = secret ? JSON.parse(secret).default : null;
-  return createClient(env('SUPABASE_URL'), key || env('SUPABASE_SERVICE_ROLE_KEY'), {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  const key = (secret && JSON.parse(secret).default) || env('SUPABASE_SERVICE_ROLE_KEY');
+  const url = env('SUPABASE_URL');
+  if (!service || service.key !== key || service.url !== url || service.transport !== globalThis.fetch) {
+    service = { url, key, transport: globalThis.fetch, client: serviceClient(url, key) };
+  }
+  return service.client;
 }
 
 export async function rpc<T>(
@@ -75,6 +86,14 @@ export async function rpc<T>(
   }
   console.error(JSON.stringify({ component: name, code: error.code }));
   throw new HttpError(503, 'database_temporarily_unavailable');
+}
+
+export function raceRpc<T>(
+  eventId: string | undefined,
+  phase: 'reserve' | 'confirm',
+  ...args: Parameters<typeof rpc<T>>
+) {
+  return raceWrite(eventId, phase, () => rpc<T>(...args));
 }
 
 export async function operator(request: Request): Promise<string> {

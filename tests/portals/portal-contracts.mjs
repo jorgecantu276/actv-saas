@@ -58,19 +58,51 @@ try {
 
   await denied('actv_organizer_signup', ['Unverified organizer'], unverified);
   await denied('actv_runner_dashboard', [], 'anon');
+  const apply = user => rpc('actv_organizer_signup',['Synthetic portal organizer'], user);
+  const ownerEmail = 'organizer-'+suffix+'@example.invalid';
+  const [pending,same] = await Promise.all([apply(owner),apply(owner)]);
+  assert.equal(pending.status,'pending');
+  assert.deepEqual(pending,same);
+  assert.equal((await rpc('actv_organizer_events',[],owner)).organizer_id,null);
+  await denied('actv_organizer_applications',[0],owner);
+  await denied('actv_organizer_applications',[0],'anon');
+  const review = [pending.request_id,true,ownerEmail];
+  await denied('actv_review_organizer',review,owner);
+  await denied('actv_review_organizer',review,outsider);
+  await denied('actv_review_organizer',[pending.request_id,true,'other@example.invalid'],paymentManager,'PT409');
+  const self = await apply(paymentManager);
+  await denied('actv_review_organizer',[self.request_id,true,'manager-'+suffix+'@example.invalid'],paymentManager);
+  const rejected = await apply(outsider);
+  assert.equal((await rpc('actv_review_organizer',[rejected.request_id,false,''],paymentManager)).status,'declined');
+  assert.equal((await rpc('actv_organizer_events',[],outsider)).application.status,'declined');
+  assert.notEqual((await apply(outsider)).request_id,rejected.request_id);
+  const queue = await rpc('actv_organizer_applications',[0],paymentManager);
+  assert.equal(queue.find(item=>item.id===pending.request_id).email,ownerEmail);
+  const decisions=await Promise.all([1,2].map(()=>rpc('actv_review_organizer',review,paymentManager)));
+  assert.deepEqual(decisions,[{status:'approved'},{status:'approved'}]);
+  assert.equal((await db.query('select count(*)::int n from actv_payments.members where user_id=$1',[owner])).rows[0].n,1);
+  await denied('actv_review_organizer',[pending.request_id,false,''],paymentManager,'PT409');
+  assertions+=10;
   const organizer = await rpc('actv_organizer_signup', ['Synthetic portal organizer'], owner);
   assert.deepEqual(await rpc('actv_organizer_signup', ['Synthetic portal organizer'], owner), organizer);
   assert.equal(await rpc('actv_is_payment_staff', [], owner), false);
   assertions += 2;
 
   const day = (await db.query("select ((now() at time zone 'America/Matamoros')::date+1)::text as day")).rows[0].day;
-  const raceInput = [randomUUID(), { name: 'Synthetic portal race', date: day, slug: 'portal-' + suffix,
+  const raceInput = [randomUUID(), { organizer_id: organizer.organizer_id, name: 'Synthetic portal race', date: day, slug: 'portal-' + suffix,
     price: 500, package_name: 'Individual', capacity: 10, distance: '5K', description: '',
     live_mode: false, online_enabled: false, folio_start: 1 }];
   const race = await rpc('actv_operations_save_event', raceInput, owner);
   await denied('actv_create_organizer_event', ['Retired implicit-mode writer', day, 'retired-' + suffix, 50000, 10, '5K'], owner);
   await denied('actv_operations_save_event', [randomUUID(), { ...raceInput[1], slug: 'unverified-new-' + suffix }], unverified);
   const detail = await rpc('actv_organizer_event_detail', [race.event_id], owner);
+  await denied('actv_organizer_payment_status',[race.event_id],outsider);
+  const gateway = await rpc('actv_organizer_payment_status',[race.event_id],owner);
+  assert.deepEqual(Object.keys(gateway).sort(),['is_payment_owner','live_mode','online_enabled','provider','provider_locked','ready']);
+  assert.equal(gateway.is_payment_owner,true);
+  assert.equal(gateway.provider_locked,false);
+  assert.equal((await rpc('actv_organizer_payment_status',[race.event_id],paymentManager)).is_payment_owner,false);
+  await denied('actv_preview_organizer_payment_provider',[race.event_id,'stripe'],paymentManager);
   assert.equal(detail.event_id, race.event_id);
   assert.equal(detail.distance, '5K');
   assert.equal(detail.capacity, 10);
@@ -101,9 +133,10 @@ try {
   assert.equal(bought.attended_count, 0);
   assert.equal(bought.registrations.every(entry => !entry.personal && !entry.attended), true);
   assert.equal(bought.registrations.every(entry => !('registration_id' in entry)), true);
+  assert.equal(bought.registrations.every(entry => !('pass' in entry)), true);
   assert.deepEqual((await rpc('actv_runner_dashboard', [], outsider)).registrations, []);
   assert.deepEqual((await rpc('actv_runner_dashboard', [], unverified)).registrations, []);
-  assertions += 6;
+  assertions += 7;
 
   const folio = bought.registrations[0].folio;
   await denied('actv_claim_runner_folio', [race.event_id, folio], unverified);
@@ -121,8 +154,13 @@ try {
   assertions += 2;
   await denied('actv_record_attendance', [race.event_id, registration], outsider);
   await denied('actv_record_attendance', [race.event_id, registration], owner, 'P0002');
-  assert.equal((await rpc('actv_runner_dashboard', [], runner)).attended_count, 0);
-  assertions++;
+  const linked = await rpc('actv_runner_dashboard', [], runner);
+  assert.equal(linked.attended_count, 0);
+  const personal = linked.registrations.find(entry => entry.personal);
+  assert.equal(personal.pass.qr, 'ACTV1|' + race.event_id + '|' + registration);
+  assert.equal(personal.pass.shirt_size, 'M');
+  assert.equal(linked.registrations.filter(entry => entry.pass).length, 1);
+  assertions += 4;
 
   // Simulate the actual event day without changing the machine clock.
   await db.query("update public.eventos set fecha=(now() at time zone 'America/Matamoros')::date where id=$1", [race.event_id]);
@@ -131,9 +169,10 @@ try {
   const attended = await rpc('actv_runner_dashboard', [], runner);
   assert.equal(attended.attended_count, 1);
   assert.equal(attended.registrations.filter(entry => entry.personal && entry.attended).length, 1);
+  assert.equal(attended.registrations.every(entry => !('pass' in entry)), true);
   assert.equal((await db.query('select count(*)::int as count from actv_payments.attendance where registration_id=$1', [registration])).rows[0].count, 1);
   assert.deepEqual((await rpc('actv_runner_dashboard', [], outsider)).registrations, []);
-  assertions += 6;
+  assertions += 7;
 
   // Real candidate RPCs use the same verified personal attendance and hide
   // companion folios, private profile data and unauthorized reactions.
@@ -228,13 +267,13 @@ try {
     assert.equal(financial.financial.refunded,50000);
     assert.equal(financial.financial.hold,held);
     assert.deepEqual(financial.items.map(item => ({id:item.id,folio:item.folio,registration:item.registration_id})),originals);
-    assert.ok(financial.items.every(item => item.eligible === (!held && item.id!==selected.id)));
+    assert.ok(financial.items.every(item => item.eligible === (item.id!==selected.id)));
     const privateHistory = await rpc('actv_runner_dashboard',[],runner);
     assert.equal(privateHistory.attended_count,1);
     assert.equal(privateHistory.registrations.length,3);
     assert.equal(privateHistory.registrations.find(item => item.folio===folio).attended,true);
     assert.equal(privateHistory.registrations.find(item => item.folio===folio).entry_allowed,false);
-    assert.equal(privateHistory.registrations.filter(item => item.entry_allowed).length,held?0:2);
+    assert.equal(privateHistory.registrations.filter(item => item.entry_allowed).length,2);
     assert.deepEqual((await rpc('actv_runner_dashboard',[],outsider)).registrations,[]);
     assert.equal((await db.query('select actv_payments.used($1)::int as used',[race.event_id])).rows[0].used,3);
     assert.equal((await db.query('select count(*)::int as count from actv_payments.attendance where registration_id=$1',[registration])).rows[0].count,1);

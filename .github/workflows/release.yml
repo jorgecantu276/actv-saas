@@ -52,7 +52,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 24.22.2
       - name: Select only authenticated exact-source release events
@@ -74,7 +74,7 @@ jobs:
           ref: ${{ needs.select.outputs.source_sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 24.22.2
       - name: Validate immutable inputs and successful source run
@@ -123,7 +123,7 @@ jobs:
           --target "ops/$TARGET-target.json" --ci-run "$RUNNER_TEMP/source-run.json"
           --ci-evidence "$RUNNER_TEMP/source-evidence/evidence-index.json"
           --output "$RUNNER_TEMP/actv-release"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: actv-${{ needs.select.outputs.target }}-release-${{ needs.select.outputs.source_sha }}
           path: ${{ runner.temp }}/actv-release
@@ -148,7 +148,7 @@ jobs:
         with:
           ref: ${{ needs.select.outputs.source_sha }}
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 24.22.2
           cache: npm
@@ -163,6 +163,7 @@ jobs:
         env:
           HOSTINGER_API_TOKEN: ${{ secrets.HOSTINGER_API_TOKEN }}
           ACTV_APP_ENV_JSON: ${{ secrets.ACTV_APP_ENV_JSON }}
+          ACTV_STAGING_HEALTH_TOKEN: ${{ secrets.ACTV_STAGING_HEALTH_TOKEN }}
           ACTV_STAGING_TURNSTILE_TEST_KEYS: ${{ vars.ACTV_STAGING_TURNSTILE_TEST_KEYS }}
           ACTV_STAGING_TURNSTILE_JSON: ${{ secrets.ACTV_STAGING_TURNSTILE_JSON }}
         run: node scripts/releases/hostinger-preflight.mjs ops/staging-target.json "$RUNNER_TEMP/actv-release"
@@ -179,13 +180,14 @@ jobs:
         env:
           HOSTINGER_API_TOKEN: ${{ secrets.HOSTINGER_API_TOKEN }}
           ACTV_APP_ENV_JSON: ${{ secrets.ACTV_APP_ENV_JSON }}
+          ACTV_STAGING_HEALTH_TOKEN: ${{ secrets.ACTV_STAGING_HEALTH_TOKEN }}
           ACTV_STAGING_TURNSTILE_TEST_KEYS: ${{ vars.ACTV_STAGING_TURNSTILE_TEST_KEYS }}
           ACTV_STAGING_TURNSTILE_JSON: ${{ secrets.ACTV_STAGING_TURNSTILE_JSON }}
         run: >-
           node scripts/releases/hostinger.mjs --package "$RUNNER_TEMP/actv-release"
           --backend-receipt "$RUNNER_TEMP/backend-receipt.json"
           --output "$RUNNER_TEMP/hosting-intent.json"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: actv-staging-deployment-${{ needs.select.outputs.source_sha }}
@@ -214,7 +216,7 @@ jobs:
         with:
           ref: ${{ needs.select.outputs.source_sha }}
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 24.22.2
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -244,7 +246,7 @@ jobs:
           --backend-receipt "$RUNNER_TEMP/backend-receipt.json" --output "$RUNNER_TEMP/hosting-intent.json"
           --approval "$RUNNER_TEMP/approval.json" --staging-receipt "$RUNNER_TEMP/staging-receipt.json"
           --staging-target ops/staging-target.json --readiness docs/implementation-readiness.json
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: actv-production-deployment-${{ needs.select.outputs.source_sha }}

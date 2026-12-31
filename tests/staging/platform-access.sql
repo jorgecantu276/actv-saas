@@ -89,7 +89,8 @@ do $$ begin
   assert (select count(*)=1 from public.perfiles), 'cashier can read only their profile';
   assert (select count(*)=1 from public.eventos), 'cashier sees only assigned race';
   assert (select count(*)=1 from public.inscripciones where folio_asignado like 'RLS-%');
-  assert exists (select from storage.objects where name='rls-private.jpg');
+  assert not has_column_privilege(current_user,'public.inscripciones','foto_evidencia','SELECT');
+  assert not exists (select from storage.objects where name='rls-private.jpg');
   assert public.actv_can_work_event('bb000000-0000-4000-8000-000000000001');
   assert not public.actv_can_work_event('bb000000-0000-4000-8000-000000000002');
   assert not exists (select from public.actv_community_events);

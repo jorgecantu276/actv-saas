@@ -10,9 +10,11 @@ export function legacyStoreRoute(section: 'carrito' | 'finalizar-compra' | 'ajus
     }
     const path = [section, ...parts].map(encodeURIComponent).join('/');
     const destination = new URL('/' + path + '/', storeOrigin);
+    const cancellation = section === 'carrito' && source.searchParams.get('cancel_order') === 'true';
     const passwordRecovery = section === 'ajustes' && parts[0] === 'lost-password';
     for (const [key, value] of source.searchParams) {
       if (/^(?:utm_[a-z_]+|key|order|pay_for_order)$/i.test(key) ||
+        (cancellation && /^(?:cancel_order|order_id|_wpnonce)$/.test(key)) ||
         (passwordRecovery && /^(?:id|login|action|show-reset-form)$/.test(key))) destination.searchParams.append(key, value);
     }
     return new Response(null, { status: 302, headers: {

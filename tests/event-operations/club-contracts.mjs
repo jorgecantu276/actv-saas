@@ -1,3 +1,4 @@
+import { approvedOrganizer } from '../portals/approved-organizer.mjs';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
@@ -33,7 +34,7 @@ export async function verifyClubContracts(context) {
   };
   try {
     const staff = await identity('cashier'), organizer = await identity(), manager = await identity('manager');
-    await rpc(organizer.client, 'actv_organizer_signup', { p_name: 'Synthetic club organizer' });
+    await approvedOrganizer(organizer.client, manager.client, 'Synthetic club organizer');
     await denied(anon, 'actv_operations_clubs');
     await denied(organizer.client, 'actv_operations_clubs');
     await denied(staff.client, 'actv_operations_clubs');

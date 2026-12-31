@@ -49,19 +49,32 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','a1840000-0000-4000-8000-000000000002',true);
 do $$ begin assert (public.actv_staff_order_review((select id from cash_fixture))->'items'->0->>'shirt_size')='L'; begin perform public.actv_confirm_cash((select id from cash_fixture),(select shift_id from cash_fixture),15000); raise exception 'unexpected issuance'; exception when raise_exception then assert sqlerrm='Pedido vencido o cerrado'; end; end $$;
 select set_config('request.jwt.claim.sub','a1840000-0000-4000-8000-000000000003',true);
-do $$ begin begin perform public.actv_staff_order_review((select id from cash_fixture)); raise exception 'unexpected personal details'; exception when insufficient_privilege then null; end; assert public.actv_cash_incident_status((select id from cash_fixture))->>'custody'='prepared'; begin perform public.actv_resolve_cash_tender((select id from cash_fixture),'returned',15000,'Relief attempted resolution'); raise exception 'unexpected relief resolution'; exception when insufficient_privilege then null; end; end $$;
+do $$ begin begin perform public.actv_staff_order_review((select id from cash_fixture)); raise exception 'unexpected personal details'; exception when insufficient_privilege then null; end; assert public.actv_cash_incident_status((select id from cash_fixture))->>'custody'='prepared'; begin perform public.actv_resolve_cash_tender_checked((select id from cash_fixture),'returned',15000,'Relief attempted resolution',null); raise exception 'unexpected relief resolution'; exception when insufficient_privilege then null; end; end $$;
 reset role;
 update actv_payments.staff set active=false where user_id='a1840000-0000-4000-8000-000000000002';
 set local role authenticated;
 select set_config('request.jwt.claim.sub','a1840000-0000-4000-8000-000000000001',true);
-do $$ declare o uuid; s uuid; begin
+do $$ declare o uuid; s uuid; revision uuid; begin
  select id,shift_id into o,s from cash_fixture;
  assert exists(select 1 from jsonb_array_elements(public.actv_cash_incident_desk()->'orders') r where r->>'order_id'=o::text);
  begin perform public.actv_emergency_close_cash_shift(s,0,'Custody pending'); raise exception 'unexpected shift close'; exception when raise_exception then assert sqlerrm='Resuelve recepciones y devoluciones pendientes antes del corte'; end;
- assert public.actv_resolve_cash_tender(o,'retained',10000,'Counted net money physically retained')->>'state'='pending';
- begin perform public.actv_resolve_cash_tender(o,'returned',9000,'Wrong amount'); raise exception 'unexpected partial return'; exception when raise_exception then assert sqlerrm='Confirma la devolución de todo el efectivo retenido'; end;
- assert public.actv_resolve_cash_tender(o,'returned',10000,'Net money returned to payer')->>'state'='closed';
- assert public.actv_resolve_cash_tender(o,'returned',10000,'Net money returned to payer')->>'state'='closed';
+ -- Even a manager using the old client may not bypass the revision check.
+ begin perform public.actv_resolve_cash_tender(o,'retained',10000,'Unchecked old client');
+ raise exception 'unexpected unchecked resolution'; exception when insufficient_privilege then null; end;
+ select (r->>'custody_revision')::uuid into revision from jsonb_array_elements(public.actv_cash_incident_desk()->'orders') r where r->>'order_id'=o::text;
+ assert revision is not null;
+ assert public.actv_resolve_cash_tender_checked(o,'retained',10000,'Counted net money physically retained',revision)->>'state'='pending';
+ assert exists(select 1 from jsonb_array_elements(public.actv_cash_incident_desk()->'orders') r
+   where r->>'order_id'=o::text and r->>'tendered'='15000' and r->>'retained_amount'='10000'
+   and r->>'custody_revision' is not null and r->>'custody_recorded_at' is not null);
+ begin perform public.actv_resolve_cash_tender_checked(o,'returned',10000,'Stale manager',null);
+ raise exception 'unexpected stale resolution'; exception when sqlstate 'PT409' then null; end;
+ select (r->>'custody_revision')::uuid into revision from jsonb_array_elements(public.actv_cash_incident_desk()->'orders') r where r->>'order_id'=o::text;
+ begin perform public.actv_resolve_cash_tender_checked(o,'returned',9000,'Wrong amount',revision); raise exception 'unexpected partial return'; exception when raise_exception then assert sqlerrm='Confirma la devolución de todo el efectivo retenido'; end;
+ begin
+   assert public.actv_resolve_cash_tender_checked(o,'returned',10000,'Net money returned to payer',revision)->>'state'='closed';
+   assert public.actv_resolve_cash_tender_checked(o,'returned',10000,'Net money returned to payer',revision)->>'state'='closed';
+ end;
  assert (public.actv_emergency_close_cash_shift(s,0,'Operator revoked after incident resolved')->>'variance')::int=0;
 end $$;
 reset role;
@@ -109,4 +122,78 @@ do $$ declare h jsonb; begin
  assert (h#>>'{counts,refunded_without_eligible_folios}')::integer=(select refunded+1 from custody_health_before);
  assert not exists(select from jsonb_array_elements(h->'captured_without_eligible_folios') x where (x->>'order_id')::uuid=(select id from refund_fixture));
 end $$;
+-- A different bill before receiving cash is a revision, never another order.
+savepoint before_tender_change;
+update actv_payments.staff set active=true where user_id='a1840000-0000-4000-8000-000000000002';
+insert into public.eventos(id,nombre_carrera,fecha,organizador,distancia,precio_1,nombre_precio_1,cupo_maximo,folio_inicial)
+ values('b1840000-0000-4000-8000-000000000003','Synthetic retender',current_date+1,'ACTV','5K',500,'General',10,1);
+insert into actv_payments.staff_events(user_id,event_id)
+ select ('a1840000-0000-4000-8000-00000000000'||n)::uuid,'b1840000-0000-4000-8000-000000000003'::uuid from generate_series(2,3) n;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','a1840000-0000-4000-8000-000000000003',true);
+do $$
+declare
+ o uuid; s uuid; rev timestamptz; current_intent jsonb;
+begin
+ s:=(public.actv_open_shift(0)->>'id')::uuid;
+ o:=(public.actv_create_staff_order('b1840000-0000-4000-8000-000000000003',gen_random_uuid(),'cash',
+ '[{"athlete_id":"d1840000-0000-4000-8000-000000000001","package":1}]',false)->>'order_id')::uuid;
+ rev:=(public.actv_prepare_cash_tender(o,s,100000)->>'prepared_at')::timestamptz;
+ assert rev is not null;
+ perform set_config('request.jwt.claim.sub','a1840000-0000-4000-8000-000000000002',true);
+ begin perform public.actv_change_cash_tender(o,s,100000,60000,rev,true);
+  raise exception 'Another cashier changed the tender'; exception when insufficient_privilege then null; end;
+ perform set_config('request.jwt.claim.sub','a1840000-0000-4000-8000-000000000003',true);
+ begin perform public.actv_change_cash_tender(o,s,100000,60000,rev,false);
+  raise exception 'Cash custody guard failed'; exception when raise_exception then assert sqlerrm like 'Si recibiste%'; end;
+ begin perform public.actv_change_cash_tender(o,s,100000,45000,rev,true);
+  raise exception 'Insufficient tender accepted'; exception when raise_exception then assert sqlerrm like 'Efectivo insuficiente%'; end;
+ current_intent:=public.actv_change_cash_tender(o,s,100000,60000,rev,true);
+ assert (current_intent->>'tendered')::bigint=60000 and current_intent->>'collection_allowed'='true';
+ assert (current_intent->>'prepared_at')::timestamptz=rev;
+ assert public.actv_prepare_cash_tender(o,s,60000)->>'collection_allowed'='false';
+ begin perform public.actv_change_cash_tender(o,s,100000,70000,rev,true);
+  raise exception 'Stale tender changed'; exception when sqlstate 'PT409' then null; end;
+ begin perform public.actv_change_cash_tender(o,s,60000,100000,rev,true);
+  raise exception 'Stale confirmation could match'; exception when raise_exception then assert sqlerrm like 'Importe ya preparado%'; end;
+ begin perform public.actv_confirm_cash(o,s,100000);
+  raise exception 'Stale amount captured'; exception when raise_exception then assert sqlerrm like 'Recepción requiere revisión%'; end;
+ assert public.actv_confirm_cash(o,s,60000)->>'state'='issued';
+ assert public.actv_confirm_cash(o,s,60000)->>'state'='issued';
+ begin perform public.actv_change_cash_tender(o,s,60000,70000,rev,true);
+  raise exception 'Captured tender changed'; exception when sqlstate 'PT409' then null; end;
+end $$;
+reset role;
+do $$ begin
+ assert (select count(*) from actv_payments.captures c join actv_payments.orders o on c.order_id=o.id
+         where o.event_id='b1840000-0000-4000-8000-000000000003' and c.amount=50000 and c.tendered=60000)=1;
+ assert (select array_agg(a.amount order by a.recorded_at) from actv_payments.cash_custody_audit a
+         join actv_payments.orders o on a.order_id=o.id
+         where o.event_id='b1840000-0000-4000-8000-000000000003')=array[100000,60000,60000]::bigint[];
+end $$;
+rollback to before_tender_change;
+
+-- Existing held orders must not start collecting cash after a pause/cancel.
+-- A prepared tender survives cancellation and records money already received.
+insert into public.eventos(id,nombre_carrera,fecha,organizador,distancia,precio_1,nombre_precio_1,cupo_maximo,folio_inicial) values
+ ('b1840000-0000-4000-8000-000000000002','Synthetic cancelled custody',current_date+1,'ACTV','5K',100,'General',40,1);
+set local role authenticated;
+select set_config('request.jwt.claim.sub','a1840000-0000-4000-8000-000000000001',true);
+do $$ declare first_order uuid; late_order uuid; s uuid; response jsonb; race uuid:='b1840000-0000-4000-8000-000000000002'; begin
+ s:=(public.actv_open_shift(0)->>'id')::uuid;
+ first_order:=(public.actv_create_staff_order(race,gen_random_uuid(),'cash','[{"athlete_id":"d1840000-0000-4000-8000-000000000001","package":1}]',false)->>'order_id')::uuid;
+ late_order:=(public.actv_create_staff_order(race,gen_random_uuid(),'cash','[{"athlete_id":"d1840000-0000-4000-8000-000000000002","package":1}]',false)->>'order_id')::uuid;
+ assert public.actv_prepare_cash_tender(first_order,s,10000)->>'collection_allowed'='true';
+ perform public.actv_set_sales_pause(true,'Synthetic temporary pause');
+ begin perform public.actv_prepare_cash_tender(late_order,s,10000); raise exception 'unexpected tender'; exception when raise_exception then assert sqlerrm='Ventas pausadas. No recibas efectivo'; end;
+ perform public.actv_set_sales_pause(false,'Synthetic temporary resume');
+ perform public.actv_transition_event(race,0,gen_random_uuid(),'cancel','Synthetic race cancelled','Synthetic cancellation');
+ begin perform public.actv_prepare_cash_tender(late_order,s,10000); raise exception 'unexpected tender'; exception when raise_exception then assert sqlerrm='Ventas de esta carrera pausadas. No recibas efectivo'; end;
+ assert public.actv_prepare_cash_tender(first_order,s,10000)->>'collection_allowed'='false';
+ response:=public.actv_confirm_cash(first_order,s,10000);
+ assert response->>'state'='review' and jsonb_array_length(response->'registrations')=0;
+ assert public.actv_confirm_cash(first_order,s,10000)=response;
+ assert public.actv_cash_incident_status(late_order)->>'custody' is null;
+end $$;
+reset role;
 rollback;

@@ -50,6 +50,7 @@ const invoke = (action: 'onboard' | 'status') =>
 
 const organizer = {
   organizer_id: organizerId,
+  provider: 'stripe',
   live_mode: false,
   online_enabled: false,
   slug: 'carrera-prueba',
@@ -187,4 +188,18 @@ Deno.test('Organizer onboarding checks the event mode before calling Stripe', as
       assert(response.status === 409 && (await response.json()).error === 'payment_mode_mismatch', 'other mode blocked');
     }
   });
+});
+
+Deno.test('Stripe never receives an unselected or Mercado Pago race', async () => {
+  for (const provider of [null, 'mercadopago']) {
+    await withOrganizer((_request, path) => {
+      if (!path.endsWith('/actv_organizer')) throw new Error('Unexpected Stripe request');
+      return Promise.resolve(Response.json({ ...organizer, provider }));
+    }, async () => {
+      for (const action of ['status', 'onboard'] as const) {
+        const response = await invoke(action);
+        assert(response.status === 409 && (await response.json()).error === 'payment_provider_mismatch', 'other provider blocked');
+      }
+    });
+  }
 });

@@ -3,23 +3,24 @@ import type { Order } from '../_shared/registration/orders.ts';
 import { claimRefundRecovery, noteRefundRecovery, recoverAdminRefund } from '../_shared/payments/stripe/refund-recovery.ts';
 import { recoverParticipantRefunds } from '../_shared/payments/participant-refunds.ts';
 import { acknowledgeEvent, applyEvent, type EventRetry, syncPendingOrder } from '../_shared/payments/stripe/stripe-events.ts';
-import { type Stripe, stripeClient, stripeErrorCode } from '../_shared/payments/stripe/stripe.ts';
+import { type Stripe, stripeClient } from '../_shared/payments/stripe/stripe.ts';
+import { reportStripeFailure } from '../_shared/payments/stripe/provider-failure.ts';
 
 async function retryEvent(stripe: Stripe, mode: boolean, count: { attempted: number; failed: number }) {
   const event = await rpc<EventRetry | null>('actv_claim_stripe_event_retry', { p_live_mode: mode });
   if (!event) return false;
   count.attempted++;
-  let failure: string | null = null;
+  let failure: ReturnType<typeof reportStripeFailure> | undefined;
   try {
     await applyEvent(stripe, event);
   } catch (error) {
-    failure = stripeErrorCode(error);
+    failure = reportStripeFailure(error, { component: 'actv-stripe-reconcile', category: 'events',
+      accountId: event.account_id, liveMode: mode, eventId: event.event_id, orderId: event.order_id });
   }
   // A direct webhook can complete the event while a worker holds this lease.
-  const acknowledged = await acknowledgeEvent(event, failure);
+  const acknowledged = await acknowledgeEvent(event, failure?.code ?? null, failure?.providerRequestId);
   if (failure && acknowledged) {
     count.failed++;
-    console.error(JSON.stringify({ component: 'actv-stripe-reconcile', category: 'events', code: failure }));
   }
   return true;
 }
@@ -58,7 +59,8 @@ export const reconciliationHandler = handler('actv-stripe-reconcile', async (req
       await syncPendingOrder(stripe, order);
     } catch (error) {
       result.orders.failed++;
-      console.error(JSON.stringify({ component: 'actv-stripe-reconcile', category: 'orders', code: stripeErrorCode(error) }));
+      reportStripeFailure(error, { component: 'actv-stripe-reconcile', category: 'orders',
+        accountId: order.account_id, liveMode: mode, orderId: order.order_id });
     }
   }
   // Oldest pending order gets a turn even when event or refund queues are busy.
@@ -76,8 +78,8 @@ export const reconciliationHandler = handler('actv-stripe-reconcile', async (req
       }
     } catch (error) {
       result.refunds.failed++;
-      const code = stripeErrorCode(error);
-      console.error(JSON.stringify({ component: 'actv-stripe-reconcile', category: 'refunds', code }));
+      const { code } = reportStripeFailure(error, { component: 'actv-stripe-reconcile', category: 'refunds',
+        accountId: refund.account_id, liveMode: mode, orderId: refund.order_id, refundRequestId: refund.id });
       await noteRefundRecovery(refund, code);
     }
   }
@@ -102,4 +104,5 @@ export const reconciliationHandler = handler('actv-stripe-reconcile', async (req
   return result;
 });
 
-export default { fetch: reconciliationHandler };
+const server = { fetch: reconciliationHandler };
+export default server;

@@ -33,3 +33,13 @@ test('already isolated owned services need no container recreation', async () =>
     sync: () => { throw Error('No engine mutation is needed'); } });
   assert.equal(result.explicitRebinding, false);
 });
+
+test('new Supabase CLI Compose labels still require the exact owned project', async () => {
+  const value = container();
+  value.Config.Labels['com.docker.compose.project'] = 'supabase_' + projectId;
+  const options = { inspections: [value], projectId, contextDirectory, networkName,
+    sync: () => { throw Error('No engine mutation is needed'); } };
+  assert.equal((await ensureOwnedLoopbackBindings(options)).explicitRebinding, false);
+  value.Config.Labels['com.docker.compose.project'] = 'supabase_foreign';
+  await assert.rejects(ensureOwnedLoopbackBindings(options));
+});

@@ -1,5 +1,7 @@
 /* ACTV's editorial and operating surfaces use the same colors, rhythm and controls. */
 [data-actv-december] {
+  --actv-surface-border: #c9c7d1;
+  --actv-control-edge: #85818e;
   --actv-ink: #19191a;
   --actv-neutral: #495166;
   --actv-paper: #fafafa;
@@ -7,8 +9,6 @@
   --actv-panel: #eeeeef;
   --actv-rule: #dedee0;
   --actv-control-paper: #fff;
-  --actv-control-edge: #777;
-  --actv-surface-border: #dedee0;
   --actv-chrome: #f2f2f2;
   --actv-chrome-hover: #eeeeef;
   --actv-chrome-ink: #151515;

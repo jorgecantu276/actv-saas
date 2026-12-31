@@ -1,12 +1,15 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { BodyTooLarge, boundedJson } from '@/shared/http/bounded-json';
 import { mercadoPagoAppOrigin } from '../../../../features/payments/mercado-pago-app-origin';
 
+import { oauthCookieCount, oauthCookieName, oauthCookieOptions } from '../../../../features/payments/mercado-pago-oauth-cookies';
+
 export const dynamic = 'force-dynamic';
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   const appOrigin = mercadoPagoAppOrigin(request.url);
   if (!appOrigin) return new Response(null, { status: 503 });
   if (request.headers.get('origin') !== appOrigin) return new Response(null, { status: 403 });
+  if (oauthCookieCount(request.cookies.getAll().map(cookie => cookie.name)) >= 6) return new Response(null, { status: 429 });
   const authorization = request.headers.get('authorization');
   let input: { eventId?: unknown } | null;
   try {
@@ -30,8 +33,9 @@ export async function POST(request: Request) {
   const destination = typeof result?.authorizationUrl === 'string' ? URL.parse(result.authorizationUrl) : null;
   if (destination?.origin !== 'https://auth.mercadopago.com.mx' || destination.pathname !== '/authorization' ||
     typeof result?.browserSecret !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(result.browserSecret)) return new Response(null, { status: 502 });
+  const cookieName = oauthCookieName(destination.searchParams.getAll('state'));
+  if (!cookieName) return new Response(null, { status: 502 });
   const response = NextResponse.json({ authorizationUrl: destination.href }, { headers: { 'cache-control': 'no-store' } });
-  response.cookies.set('actv_mp_oauth', result.browserSecret, { httpOnly: true, secure: true, sameSite: 'lax',
-    path: '/api/mercadopago/callback', maxAge: 600 });
+  response.cookies.set(cookieName, result.browserSecret, oauthCookieOptions);
   return response;
 }

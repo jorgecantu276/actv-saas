@@ -52,3 +52,17 @@ test('application code respects the privileged client boundary', () => {
     visit(parsed);
   }
 });
+
+test('Spanish UI source has no replacement characters or UTF-8 mojibake', () => {
+  function checkDirectory(directory) {
+    for (const entry of readdirSync(join(root, directory), { withFileTypes: true })) {
+      const path = directory + '/' + entry.name;
+      if (entry.isDirectory()) checkDirectory(path);
+      else if (/\.(tsx?|mjs)$/.test(path)) {
+        const source = readFileSync(join(root, path), 'utf8');
+        assert.doesNotMatch(source, /\uFFFD|[\u00C3\u00C2][\u0080-\u00BF]/u, path + ' contains corrupted text');
+      }
+    }
+  }
+  for (const directory of ['app', 'features', 'shared']) checkDirectory(directory);
+});

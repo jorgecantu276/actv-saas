@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   title: 'Punto de Venta | ACTV', manifest: '/manifest.json', appleWebApp: { capable: true, title: 'ACTV PDV', statusBarStyle: 'default' }, robots: { index: false, follow: false }, referrer: 'no-referrer',
 };
 
-type Search = { evento?: string; orden?: string; continuar?: string; vista?: string; volver?: string };
+type Search = { evento?: string; orden?: string; continuar?: string; vista?: string; volver?: string; pagoVista?: string };
 
 export default async function PdvPage({ params, searchParams }: {
   params: Promise<{ station?: string[] }>;

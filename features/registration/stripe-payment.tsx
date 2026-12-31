@@ -4,11 +4,12 @@ import { loadStripe } from '@stripe/stripe-js/pure';
 import type { StripeElementsPayment } from '../payments/payment-api';
 import styles from '../race-discovery/race-journey.module.css';
 
-function CardForm({ payment, amount, verify, cancel }: {
+function CardForm({ payment, amount, verify, cancel, prepareReturn }: {
   payment: StripeElementsPayment;
   amount: string;
   verify: (message?: string) => void;
   cancel: () => Promise<void>;
+  prepareReturn: () => string | null;
 }) {
   const stripe = useStripe();
   const elements = useElements();
@@ -23,11 +24,16 @@ function CardForm({ payment, amount, verify, cancel }: {
     setBusy(true);
     setError('');
     try {
+      const returnUrl = prepareReturn();
+      if (!returnUrl) {
+        setError('No podemos guardar el pedido para recuperarlo después de la verificación bancaria. Conserva el enlace privado del pedido y habilita el almacenamiento antes de continuar.');
+        return;
+      }
       const result = payment.actionRequired
         ? await stripe.handleNextAction({ clientSecret: payment.clientSecret })
         : await stripe.confirmPayment({
           elements,
-          confirmParams: { return_url: `${location.origin}${location.pathname}?pago=retomar` },
+          confirmParams: { return_url: returnUrl },
           redirect: 'if_required',
         });
       if (!payment.actionRequired && result.error?.type === 'validation_error') {
@@ -52,11 +58,11 @@ function CardForm({ payment, amount, verify, cancel }: {
 
   return (
     <form method="post" onSubmit={submit} className={styles.cardFields}>
-      <h2>{payment.actionRequired ? 'Verifica tu pago' : 'Pago con tarjeta'}</h2>
-      {!payment.actionRequired && <p className={styles.secureCardHint}>Introduce los datos de tu tarjeta en el formulario seguro de Stripe.</p>}
+      <h2>{payment.actionRequired ? 'Verifica tu pago' : 'Pago seguro'}</h2>
+      {!payment.actionRequired && <p className={styles.secureCardHint}>Elige una opción disponible o introduce los datos de tu tarjeta en Stripe.</p>}
       {payment.actionRequired
         ? <p>Tu banco necesita verificar la tarjeta para continuar.</p>
-        : <PaymentElement options={{ wallets: { applePay: 'never', googlePay: 'never' } }}
+        : <PaymentElement options={{ wallets: { applePay: 'auto', googlePay: 'auto' } }}
             onLoadError={() => setError('No pudimos cargar el formulario. Puedes consultar el pedido o cancelarlo.')} />}
       {error && <p role="alert" className={styles.error}>{error}</p>}
       <button data-actv-command="primary" type="submit" className={styles.action} disabled={!stripe || !elements || busy}>

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { operationalHealthResponse } from '../../lib/operational-health.ts';
-import { probeConfiguration, probeHealth } from '../../ops/health-probe.mjs';
+import { probeConfiguration, probeHealth, probeHealthWithTransportRetry } from '../../ops/health-probe.mjs';
 
 const sha = 'a'.repeat(40);
 const token = 'synthetic-monitor-token-'.repeat(2);
@@ -83,4 +83,23 @@ test('bad configuration and database failures fail closed without sharing identi
   assert.equal(missingMode.status,503);
   const malformed=await operationalHealthResponse(request(),{env,identity,loadSummary:async()=>({...healthy,signals:['private@email.invalid']})});
   assert.equal(malformed.status,503);
+});
+
+test('independent monitor retries transport failures only and preserves degraded health', async () => {
+  const waits=[];
+  let calls=0;
+  const degraded={...healthy,status:'degraded',signals:['stripe_reconciliation_failed']};
+  const retry=await probeHealthWithTransportRetry(config,async(...args)=>{
+    if (++calls===1) throw new Error('transient transport failure');
+    return fetcher({},degraded)(...args);
+  },now,async ms=>{ waits.push(ms); });
+  assert.equal(retry.ok,false);
+  assert.deepEqual(retry.signals,degraded.signals);
+  assert.equal(calls,2);assert.deepEqual(waits,[2000]);
+  calls=0;waits.length=0;
+  const down=await probeHealthWithTransportRetry(config,async()=>{calls++;throw new Error('unreachable');},now,async ms=>{waits.push(ms);});
+  assert.deepEqual(down.signals,['application_unreachable']);assert.equal(calls,3);assert.deepEqual(waits,[2000,4000]);
+  calls=0;waits.length=0;
+  const unauthorized=await probeHealthWithTransportRetry(config,async()=>{calls++;return new Response('Unauthorized',{status:401});},now,async ms=>{waits.push(ms);});
+  assert.deepEqual(unauthorized.signals,['http_401']);assert.equal(calls,1);assert.deepEqual(waits,[]);
 });

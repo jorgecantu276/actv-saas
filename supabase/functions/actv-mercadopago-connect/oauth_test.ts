@@ -188,6 +188,18 @@ Deno.test('only sandbox payment failures return sanitized provider diagnostics',
       assert.equal(error.diagnostic, undefined);
       return true;
     });
+    for (const [message, fields] of [['error_pricing', ['error_pricing']], ['private fixture text', []]] as const) {
+      globalThis.fetch = () => Promise.resolve(Response.json({
+        error: 'bad_request', message, cause: [{ code: 10107, description: 'private fixture text' }],
+      }, { status: 400 }));
+      await assert.rejects(submitMercadoPagoSandboxPayment('APP_USR-sandbox', {}, 'fixture-attempt'), (error: unknown) => {
+        assert(error instanceof HttpError);
+        assert.equal(error.status, 503);
+        assert.equal(error.code, 'mercadopago_sandbox_10107');
+        assert.deepEqual(error.diagnostic?.providerFields, fields);
+        return true;
+      });
+    }
     globalThis.fetch = () => Promise.resolve(Response.json({ error: 'bad_request', cause: [{ code: 2062 }] }, { status: 400 }));
     await assert.rejects(submitMercadoPagoSandboxPayment('APP_USR-sandbox', {}, 'fixture-attempt'),
       /mercadopago_card_input_rejected/);

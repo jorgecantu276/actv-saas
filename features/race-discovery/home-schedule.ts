@@ -1,10 +1,10 @@
 import 'server-only';
+import { communityEditionId, eventEditionId, flyerEditionId } from './edition-paths';
 import { hydrateCommunityCalendar, loadCommunityCalendarMetadata, openRegistrationOptions, type PublicRegistrationOption } from './public-community-calendar';
 import { flyerCalendar2027 } from './flyer-calendar';
 import { loadPublicRaces } from './public-races';
-import { verifyPublicRegistration } from '../registration/public-registration';
+import { calendarVerifier } from '../registration/public-registration';
 import { communityOptionNotice, communityRegistrationKeys } from '@/features/race-discovery/community-calendar-view';
-import { registrationVerifierForRender } from '@/features/registration/public-registration-policy';
 import { raceDate } from '../../shared/ui/race-date';
 
 type HomeEvent = {
@@ -29,7 +29,7 @@ export async function loadHomeSchedule() {
   const linked = communityRegistrationKeys(Array.isArray(communityMetadata) ? communityMetadata : []);
   const eligibleRaces = races.filter(race => !linked.has(race.event_id + ':' + race.date) && race.date >= today && race.available > 0 &&
     !race.sales_paused && (!race.phase || race.phase === 'scheduled'));
-  const verify = registrationVerifierForRender(verifyPublicRegistration);
+  const verify = calendarVerifier();
   const [community, verified] = await Promise.all([
     Array.isArray(communityMetadata) ? hydrateCommunityCalendar(communityMetadata, { includeFlyers: false, verify }) : communityMetadata,
     Promise.all(eligibleRaces.map(async race => ({
@@ -43,7 +43,7 @@ export async function loadHomeSchedule() {
     for (const [index, month] of flyerCalendar2027.entries()) {
       for (const [day, title] of month.events) {
         const date = '2027-' + String(index + 1).padStart(2, '0') + '-' + day;
-        if (date >= today) entries.push({ id: date + title, name: title.replace(/\*$/, ''), date, tentative: title.endsWith('*'), reference: true });
+        if (date >= today) entries.push({ id: flyerEditionId(date, title), name: title.replace(/\*$/, ''), date, tentative: title.endsWith('*'), reference: true });
       }
     }
   } else if (community) {
@@ -54,8 +54,8 @@ export async function loadHomeSchedule() {
       if (event.status === 'cancelled' || event.status === 'postponed') continue;
       const notices=event.registrationOptions.flatMap(option=>communityOptionNotice(event.event_date,option,raceDate)??[]);
       entries.push({
-        id: event.id, name: event.name, date: event.event_date, registrationOptions: event.registrationOptions,
-        details: normalizeDetails(event.distance, event.venue, event.organizer,...notices),
+        id: communityEditionId(event.id), name: event.name, date: event.event_date, registrationOptions: event.registrationOptions,
+        details: normalizeDetails(event.distance, event.venue || event.organizer, ...notices),
         tentative: event.status === 'tentative' || notices.length>0,
       });
     }
@@ -67,7 +67,7 @@ export async function loadHomeSchedule() {
     const reference = entries.findIndex(entry => entry.reference && entry.date === race.date && entry.name.toLocaleLowerCase('es-MX') === race.name.toLocaleLowerCase('es-MX'));
     if (reference >= 0) entries.splice(reference, 1);
     entries.push({
-      id: race.event_id, name: race.name, date: race.date,
+      id: eventEditionId(race.event_id), name: race.name, date: race.date,
       details: normalizeDetails(race.distance, race.venue),
       registrationOptions: [{ eventId: race.event_id, name: race.name, distance: race.distance, eventDate: race.date, ...verification }],
     });

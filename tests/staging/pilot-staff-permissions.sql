@@ -44,8 +44,14 @@ begin
     assert public.actv_can_work_event(assigned)=(n in (1,2,4,5));
     assert public.actv_can_work_event(other_race)=(n in (1,5));
     if expected_staff then
-      assert exists(select from public.atletas where id='d1670000-0000-4000-8000-000000000001');
+      assert exists(select from public.atletas where id='d1670000-0000-4000-8000-000000000001') = (n=1);
       assert (public.actv_operations_athletes_page('Pilot Directory fixture','')->>'total')::integer=1;
+      if n<>1 then
+        detail:=public.actv_operations_athletes_page('Pilot Directory fixture','')#>'{rows,0}';
+        assert detail->>'telefono'='•••• 0991' and not (detail ?| array['telefono_emergencia','fecha_nacimiento','email']);
+        begin perform public.actv_review_commission(other_race,'stale',false,'Unauthorized exemption');
+          raise exception 'Nonadministrator reviewed commission'; exception when insufficient_privilege then null; end;
+      end if;
       perform public.actv_operations_clubs();
     else
       -- A policy may deny the row entirely or the privilege at the boundary.
@@ -87,6 +93,41 @@ do $$ begin
   assert not public.actv_is_payment_staff();
   assert (public.actv_operations_context()->>'assignment_required')::boolean;
   begin perform public.actv_operations_athletes_page('',''); raise exception 'Unassigned existing cashier retained directory'; exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+-- Stable server-side pagination limits the roster selector to one page.
+insert into public.eventos(id,nombre_carrera,fecha,organizador,distancia,precio_1)
+select ('b2020000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,
+  'Assigned page fixture '||n,
+  (now() at time zone 'America/Matamoros')::date + case when n<=500 then 1 else -1 end,
+  'ACTV','5K',100
+from generate_series(1,501) n;
+insert into actv_payments.staff_events(user_id,event_id)
+select 'a1670000-0000-4000-8000-000000000002',
+  ('b2020000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid
+from generate_series(1,22) n;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','a1670000-0000-4000-8000-000000000001',true);
+do $$
+declare page jsonb;
+begin
+  page:=public.actv_operations_events('Assigned page fixture',0,20);
+  assert (page->>'total')::integer=501;
+  assert (page->>'upcoming')::integer=500;
+  assert jsonb_array_length(page->'rows')=20;
+  assert page->'rows'->0->>'id'='b2020000-0000-4000-8000-000000000001';
+  assert (page->'rows'->0->>'same_date_count')::integer=500;
+  page:=public.actv_operations_events('Assigned page fixture',20,20);
+  assert page->'rows'->0->>'id'='b2020000-0000-4000-8000-000000000021';
+  page:=public.actv_operations_events('Assigned page fixture',500,20);
+  assert jsonb_array_length(page->'rows')=1;
+  assert page->'rows'->0->>'id'='b2020000-0000-4000-8000-000000000501';
+  perform set_config('request.jwt.claim.sub','a1670000-0000-4000-8000-000000000002',true);
+  page:=public.actv_operations_events('Assigned page fixture',20,20);
+  assert (page->>'total')::integer=22;
+  assert jsonb_array_length(page->'rows')=2;
+  assert (page->'rows'->0->>'same_date_count')::integer=22;
+  assert page->'rows'->1->>'id'='b2020000-0000-4000-8000-000000000022';
 end $$;
 reset role;
 rollback;

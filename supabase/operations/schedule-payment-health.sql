@@ -12,7 +12,9 @@ declare
   send_notifications constant boolean:=false;
   monitor_reconciliation constant boolean:=false;
   monitor_mercadopago constant boolean:=false;
-  monitor_evidence_cleanup constant boolean:=false;
+  monitor_evidence_cleanup constant boolean:=not monitored_live_mode and exists(
+    select from cron.job where jobname='actv-sandbox-evidence-cleanup' and username=current_user and active
+  );
   vault_prefix text:=case when monitored_live_mode then 'actv_health_live_' else 'actv_health_sandbox_' end;
 begin
   if send_notifications and (

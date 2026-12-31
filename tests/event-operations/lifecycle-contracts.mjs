@@ -15,8 +15,23 @@ export async function verifyLifecycleContracts(context) {
  try{
  const manager=await identity('manager'),cashier=await identity('cashier'),runner=await identity(),outsider=await identity();
  const race=randomUUID(), raceSlug='lifecycle-'+randomUUID(), today=(await db.query("select (now() at time zone 'America/Matamoros')::date::text value")).rows[0].value;
- await rpc(manager.client,'actv_operations_save_event',{p_event_id:race,p_values:{name:'Synthetic lifecycle',date:today,distance:'5K',capacity:20,price:500,package_name:'General',live_mode:false,online_enabled:false,slug:raceSlug,folio_start:900}});
- const organizer=randomUUID();await db.query("insert into actv_payments.organizers(id,name) values($1,'Synthetic lifecycle organizer')",[organizer]);await db.query('update actv_payments.events set organizer_id=$1 where event_id=$2',[organizer,race]);
+ const help={p_race:'Synthetic lifecycle',p_purchase_date:today,p_amount_minor:50000,p_provider:'stripe'};
+ await denied(publicClient,'actv_request_guest_recovery',help);
+ const request=await rpc(runner.client,'actv_request_guest_recovery',help);
+ equal(await rpc(runner.client,'actv_request_guest_recovery',help),request);
+ equal((await rpc(runner.client,'actv_my_guest_recovery_requests'))[0].id,request.id);
+ equal(await rpc(outsider.client,'actv_my_guest_recovery_requests'),[]);
+ await denied(outsider.client,'actv_guest_recovery_inbox',{p_offset:0});
+ const inbox=await rpc(manager.client,'actv_guest_recovery_inbox',{p_offset:0});
+ equal(inbox.find(row=>row.id===request.id).email,runner.email);
+ const close={p_request:request.id,p_reason:'Synthetic purchase proof review complete'};
+ await denied(cashier.client,'actv_complete_guest_recovery',close);
+ equal(await rpc(manager.client,'actv_complete_guest_recovery',close),true);
+ equal(await rpc(manager.client,'actv_complete_guest_recovery',close),true);
+ assert((await rpc(runner.client,'actv_my_guest_recovery_requests'))[0].resolved_at);
+ equal((await rpc(manager.client,'actv_guest_recovery_inbox',{p_offset:0})).some(row=>row.id===request.id),false);
+ const organizer=randomUUID();await db.query("insert into actv_payments.organizers(id,name) values($1,'Synthetic lifecycle organizer')",[organizer]);
+ await rpc(manager.client,'actv_operations_save_event',{p_event_id:race,p_values:{organizer_id:organizer,name:'Synthetic lifecycle',date:today,distance:'5K',capacity:20,price:500,package_name:'General',live_mode:false,online_enabled:false,slug:raceSlug,folio_start:900}});
  const logistics={p_event_id:race,p_venue:' Synthetic park ',p_start_time:'07:30',p_pickup_details:'Pickup Friday at the park'};
  await denied(outsider.client,'actv_save_race_logistics',logistics);
  await denied(manager.client,'actv_save_race_logistics',{...logistics,p_start_time:'26:30'},'22023');
@@ -33,6 +48,9 @@ export async function verifyLifecycleContracts(context) {
  const regs=(await db.query('select r.id,r.folio_asignado,r.actv_order_item_id from public.inscripciones r join actv_payments.items i on i.id=r.actv_order_item_id where i.order_id=$1 order by i.number',[order.order_id])).rows;
  const token=randomBytes(32).toString('hex');await rpc(manager.client,'actv_create_participant_invitation',{p_registration_id:regs[0].id,p_recipient_email:runner.email,p_request_id:randomUUID(),p_token:token,p_reason:'Synthetic in-person identity check completed',p_verification_method:'in_person'});
  await rpc(runner.client,'actv_accept_participant_invitation',{p_token:token});
+ const personalPass=(await rpc(runner.client,'actv_runner_dashboard')).registrations.find(entry=>entry.event_id===race).pass;
+ equal(personalPass.qr,'ACTV1|'+race+'|'+regs[0].id);
+ equal(personalPass.pickup_details,logistics.p_pickup_details);
  await rpc(cashier.client,'actv_record_attendance',{p_event_id:race,p_registration_id:regs[0].id});
  const original=(await db.query('select * from actv_payments.attendance where registration_id=$1',[regs[0].id])).rows[0];
  const slug=await rpc(runner.client,'actv_publish_achievement',{p_event_id:race,p_folio:regs[0].folio_asignado});
@@ -75,6 +93,7 @@ export async function verifyLifecycleContracts(context) {
  await denied(admin,'actv_authorize_provider_attempt',newAttempt,'23514');
  equal((await rpc(runner.client,'actv_runner_dashboard')).registrations[0].event_date,today);
  await rpc(manager.client,'actv_correct_attendance',{...correction,p_request_id:randomUUID(),p_expected_revision:2,p_present:false});
+ equal((await rpc(runner.client,'actv_runner_dashboard')).registrations[0].pass,undefined);
  await rpc(manager.client,'actv_correct_attendance',{...correction,p_request_id:randomUUID(),p_expected_revision:3,p_present:true});
  equal((await rpc(runner.client,'actv_runner_dashboard')).registrations[0].event_date,today);
  equal(await rpc(admin,'actv_catalog',{p_event_id:race}),null);
@@ -84,7 +103,13 @@ export async function verifyLifecycleContracts(context) {
  equal((await rpc(publicClient,'actv_public_race_info',{p_slug:raceSlug,p_live_mode:false})).public_message,transition.p_public_message);
  equal((await rpc(admin,'actv_guest_race_info',{p_event_id:race})).public_message,transition.p_public_message);
  await denied(manager.client,'actv_create_staff_order',{p_event_id:race,p_request_id:randomUUID(),p_channel:'cash',p_items:[{athlete_id:freshAthlete,package:1}],p_relay:false},'23514');
- await rpc(manager.client,'actv_transition_event',{...transition,p_request_id:randomUUID(),p_expected_revision:1,p_action:'resume',p_new_date:null});
+ await denied(manager.client,'actv_transition_event',{...transition,p_request_id:randomUUID(),p_expected_revision:1,p_action:'resume',p_new_date:null},'23514');
+ equal(await rpc(admin,'actv_catalog',{p_event_id:race}),null);
+ const confirmedDate={...transition,p_request_id:randomUUID(),p_expected_revision:1,p_action:'confirm_date',p_new_date:null};
+ const reopened=await rpc(manager.client,'actv_transition_event',confirmedDate);
+ equal([reopened.phase,reopened.sales_paused,reopened.operational_date],['scheduled',false,tomorrow]);
+ assert.deepEqual(await rpc(manager.client,'actv_transition_event',confirmedDate),reopened);
+ equal((await rpc(publicClient,'actv_public_race_info',{p_slug:raceSlug,p_live_mode:false})).phase,'scheduled');
  equal((await rpc(admin,'actv_catalog',{p_event_id:race})).event_id,race);
  await rpc(manager.client,'actv_transition_event',{...transition,p_request_id:randomUUID(),p_expected_revision:2,p_action:'pause',p_new_date:null});
  equal(await rpc(admin,'actv_authorize_provider_attempt',{p_order_id:late.order_id,p_kind:'checkout',p_attempt:'canonical'}),true);

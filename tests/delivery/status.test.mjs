@@ -42,3 +42,12 @@ test('partial scenario evidence is counted and cannot imply release acceptance',
   record.items[0].acceptance[0].partial_evidence = ['E2'];
   assert.throws(() => readinessMetrics(record), /partial evidence/);
 });
+
+test('tracked engineering backlog has unique IDs, valid readiness and ownership links, and visible counts', () => {
+  const item = { id:'B01',priority:'P0',status:'IN_CANDIDATE',scope:'Dispatch proof',observed:'Reproduced gap',next:'Review exact source',readiness:['G1'],owner_roles:['engineering'] };
+  const record = { readiness:'NOT_QUALIFIED',named_owners:{engineering:null},items:[{id:'G1',status:'OPEN'}],execution_backlog:{items:[item]} };
+  assert.deepEqual(readinessMetrics(record).executionBacklog,{total:1,byStatus:{IN_CANDIDATE:1},byPriority:{P0:1}});
+  for (const invalid of [[item,item],[{...item,readiness:['F9']}],[{...item,owner_roles:['unknown']}],[{...item,next:''}],[{...item,status:'CLOSED'}]]) {
+    assert.throws(()=>readinessMetrics({...record,execution_backlog:{items:invalid}}),/backlog/);
+  }
+});

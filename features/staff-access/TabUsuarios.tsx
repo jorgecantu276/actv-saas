@@ -1,6 +1,7 @@
 'use client';
 
 
+import { OrganizerApplications } from './OrganizerApplications';
 import { OperationsConfirm } from '../../shared/ui/OperationsDialog';
 import { useClientReady } from '../../shared/ui/use-client-ready';
 import type { StaffProfile, StaffScreenProps } from '../event-operations/staff-types';
@@ -10,12 +11,12 @@ import { createPortal } from 'react-dom';
 import { supabase } from '../../shared/supabase/client';
 import { UserCog, UserPlus, Trash2, Edit, Mail, Briefcase, X, Shield, Store, ChevronDown } from 'lucide-react';
 
-type StaffAccess = StaffProfile & { staff_active: boolean; staff_pending: boolean };
+type StaffAccess = StaffProfile & { kit_events?: string[]; staff_active: boolean; staff_pending: boolean };
 
 const roleDescriptions: Record<string,string> = {
-  'Cajero': 'Caja, folios y entrega de kits en sus carreras asignadas.',
-  'Moderador': 'Responsable de sus carreras: caja, folios, kits, reportes y edición de lugar, hora y entrega de kits.',
-  'PDV ACTV': 'Caja, folios y entrega de kits en todas las carreras.',
+  'Cajero': 'Caja y folios por carrera. La entrega de kits requiere permiso adicional.',
+  'Moderador': 'Responsable de sus carreras: caja, folios, reportes y edición de lugar, hora y entrega de kits.',
+  'PDV ACTV': 'Caja y folios en todas las carreras. Sin entrega de kits.',
   'Administrador': 'Administración general de ACTV, incluidos carreras, pagos, reembolsos y accesos de personal.',
 };
 const scopedRole = (role: string) => role === 'Cajero' || role === 'Moderador';
@@ -36,10 +37,12 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
   const isMounted = useClientReady();
 
   const [usuarios, setUsuarios] = useState<StaffAccess[]>([]);
+  const [staffPage, setStaffPage] = useState(0);
   const [busqueda, setBusqueda] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [pendingUserId, setPendingUserId] = useState<string>();
   const [useExistingAccount, setUseExistingAccount] = useState(false);
+  const [kitBusy, setKitBusy] = useState(false);
   const [listError, setListError] = useState('');
   const [listLoading, setListLoading] = useState(true);
   const listRequest = useRef<AbortController | null>(null);
@@ -169,6 +172,24 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
     });
   };
 
+  async function changeKitAccess(user: string, race: string, allowed: boolean) {
+    if (operation.current) return;
+    operation.current = true;
+    setKitBusy(true);
+    try {
+      const { error, data } = await supabase.rpc('actv_set_kit_access', {
+        p_user: user, p_event: race, p_allowed: allowed,
+      });
+      if (error || data !== allowed) throw new Error();
+      await cargarUsuarios();
+    } catch {
+      setListError('No se pudo confirmar el permiso de entrega. Recarga los accesos.');
+    } finally {
+      operation.current = false;
+      setKitBusy(false);
+    }
+  }
+
   const guardarEdicion = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editando || operation.current) return;
@@ -216,10 +237,15 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
   };
 
   const staffQuery = busqueda.trim().toLocaleLowerCase('es-MX');
+  const staffPageSize = 10;
   const visibleStaff = usuarios.filter(user => [staffStatus(user), user.rol, user.nombre_completo, user.email].some(value => value?.toLocaleLowerCase('es-MX').includes(staffQuery)));
+  const lastPage = Math.max(0, Math.ceil(visibleStaff.length / staffPageSize) - 1);
+  const page = Math.min(staffPage, lastPage);
+  const start = page * staffPageSize;
 
   return (
     <section className="actv-reveal relative" data-console-staff-directory>
+      <OrganizerApplications />
       <div>
         <div className="flex justify-between items-center pb-3">
           <div>
@@ -323,15 +349,19 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
               type="search"
               aria-label="Buscar personal por nombre, rol o correo"
               placeholder="Buscar nombre, rol o correo"
-              onChange={(e) => setBusqueda(e.target.value)}
+              onChange={(e) => { setBusqueda(e.target.value); setStaffPage(0); }}
             />
             <button data-actv-command="text" type="button" disabled={enviando || listLoading} onClick={() => void cargarUsuarios()}>Actualizar</button>
           </div>
 
           <div data-console-staff-rows>
             {listLoading && <p role="status" className="py-3 text-sm text-slate-600">Consultando accesos de personal…</p>}
-            {!listLoading && !listError && <p className="py-2 text-sm text-slate-600">{visibleStaff.length} {visibleStaff.length === 1 ? 'cuenta' : 'cuentas'}</p>}
-            {!listLoading && !listError && visibleStaff.map((u) => {
+            {!listLoading && !listError && <p className="py-2 text-sm text-slate-600">{visibleStaff.length > staffPageSize ? (start + 1) + '–' + Math.min(start + staffPageSize, visibleStaff.length) + ' de ' : ''}{visibleStaff.length} {visibleStaff.length === 1 ? 'cuenta' : 'cuentas'}</p>}
+            {!listLoading && !listError && lastPage > 0 && <nav className="flex gap-3" aria-label="Páginas de personal">
+              <button type="button" data-actv-command="secondary" disabled={!page} onClick={() => setStaffPage(page - 1)}>Anterior</button>
+              <button type="button" data-actv-command="secondary" disabled={page === lastPage} onClick={() => setStaffPage(page + 1)}>Siguiente</button>
+            </nav>}
+            {!listLoading && !listError && visibleStaff.slice(start, start + staffPageSize).map((u) => {
               const rolUI = staffStatus(u);
               const awaitingAssignment = Boolean(u.staff_active && ['Moderador','Cajero'].includes(rolUI) && !u.eventos_asignados?.length);
 
@@ -357,21 +387,30 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
                       {(rolUI === 'Moderador' || rolUI === 'Cajero') && u.eventos_asignados?.map((id: string) => (
                         <span key={id} data-console-staff-assignment>
                           {eventos?.find((e) => e.id === id)?.nombre_carrera || 'Carrera'}
+                          {rolUI === 'Cajero' && u.staff_active && <label>
+                            <input type="checkbox" checked={u.kit_events?.includes(id) ?? false}
+                              aria-label={`Entrega de kits para ${u.nombre_completo} en ${eventos.find(e => e.id === id)?.nombre_carrera ?? id}`}
+                              disabled={kitBusy || listLoading || enviando}
+                              onChange={e => void changeKitAccess(u.id, id, e.target.checked)} />
+                            Entrega de kits
+                          </label>}
                         </span>
                       ))}
                     </div>
                   </div>
                 </div>
 
-                <div data-console-staff-actions>
-                  <button data-actv-command="text" type="button" disabled={enviando} aria-label={`Editar acceso de ${u.nombre_completo || u.email}`} onClick={() => abrirEdicion(u)}>
-                    <Edit className="w-4 h-4" aria-hidden="true" /> Editar acceso
-                  </button>
-                  {(u.staff_active || u.staff_pending) && <button data-actv-command="danger" type="button" disabled={enviando} aria-label={`Desactivar acceso de ${u.nombre_completo || u.email}`} onClick={() => setDisableUser(u)}>
-                    <Trash2 className="w-4 h-4" aria-hidden="true" /> Desactivar acceso
-                  </button>}
-                </div>
-
+                <details data-staff-options>
+                  <summary>Acciones</summary>
+                  <div data-console-staff-actions>
+                    <button data-actv-command="text" type="button" disabled={enviando} aria-label={`Editar acceso de ${u.nombre_completo || u.email}`} onClick={() => abrirEdicion(u)}>
+                      <Edit className="w-4 h-4" aria-hidden="true" /> Editar acceso
+                    </button>
+                    {(u.staff_active || u.staff_pending) && <button data-actv-command="danger" type="button" disabled={enviando} aria-label={`Desactivar acceso de ${u.nombre_completo || u.email}`} onClick={() => setDisableUser(u)}>
+                      <Trash2 className="w-4 h-4" aria-hidden="true" /> Desactivar acceso
+                    </button>}
+                  </div>
+                </details>
               </div>
             )})}
             {!listLoading && !listError && visibleStaff.length === 0 && (
@@ -411,6 +450,7 @@ export default function TabUsuarios({ eventos = [] }: Pick<StaffScreenProps, 'ev
                   </select>
                 </label>
                 <p className="text-sm text-slate-700">{roleDescriptions[formEdit.rol]}</p>
+              {formEdit.rol === 'Cajero' && <p>Los cambios de contacto conservan los permisos de entrega. Al retirar una carrera se revoca su permiso.</p>}
 
               {/* ASIGNACIÓN AUTO-ADD (EDICIÓN) */}
               {(formEdit.rol === 'Moderador' || formEdit.rol === 'Cajero') && (

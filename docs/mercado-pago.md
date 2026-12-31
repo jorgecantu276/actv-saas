@@ -12,6 +12,18 @@ La prueba con un contracargo emitido por Mercado Pago sigue abierta.
 Ante un pago sin confirmar, **Pagos → Detalle del pago → Conciliación de
 Mercado Pago** muestra la referencia del intento y la próxima hora de consulta.
 Buscar el intento original en el proveedor antes de considerar otro cobro.
+La acción **Consultar intento con el proveedor** verifica la cuenta original,
+moneda, importe, referencia y estado. Una búsqueda sin coincidencias conserva
+el intento; fuera de la ventana de búsqueda del proveedor requiere conciliación
+manual. Para un intento vencido vinculado a un pago rechazado o cancelado, o
+pendiente exclusivamente de autenticación sin captura, un administrador de
+staging puede registrar el motivo y resolverlo. ACTV vuelve a consultar el
+proveedor, solicita cancelación solo para el mismo pago pendiente de
+autenticación y confirma el resultado terminal antes de cerrar el pedido.
+La solicitud duradera queda disponible si se pierde la respuesta o llega un
+aviso simultáneo. El conciliador también cierra en lotes las reservas vencidas
+sin intento activo, captura, folio ni aviso pendiente. Una captura posterior
+verificada sigue el proceso de recuperación del pedido original.
 Si el detalle muestra un movimiento adicional, cotejar sus referencias en el
 panel de Mercado Pago y conservar el cargo que financia los folios. Una
 devolución externa solo cuenta tras verificarla en el proveedor.
@@ -31,14 +43,107 @@ notificaciones con y sin attempt_id, reversión y devolución sin folios nuevos.
 Conservar por separado la evidencia del vendedor y del integrador. Las pruebas
 sintéticas del candidato no acreditan un abono real de comisión.
 
-El soporte de modo real requiere una extensión coordinada de las reglas SQL de
-configuración, las credenciales OAuth y los adaptadores de pago, webhook,
-conciliación, contracargos y reembolsos. Los contratos SQL 134/135 de
-vinculación/configuración, 142 de contracargos y 150 de recuperación de
-reembolsos incluyen restricciones de prueba. La ruta directa y el reconciliador
-también están cerrados en modo real. Mantener ese límite hasta implementar y
-verificar los cambios con la identidad, cuenta de liquidación, comisiones y
-responsabilidades fiscales aprobadas del organizador y de ACTV.
+### Obligaciones existentes en la rama local
+
+La migración 20261230180500 y las funciones de esta rama separan la atención
+de pagos anteriores por modo. **Los cobros nuevos de Mercado Pago en modo
+real siguen bloqueados.** Ninguna ruta de registro puede activar la atención
+de obligaciones mediante un parámetro del cliente. La rama local aún requiere
+validación externa y no se ha desplegado.
+
+| Flujo | Regla implementada | Verificación pendiente |
+| --- | --- | --- |
+| Comisión | El monto de inscripción incluye la comisión ACTV por folio. El organizador recibe el bruto menos ACTV y la comisión del procesador. Se compara contra el neto reportado en centavos. | Cotejar ambos movimientos en el estado de cuenta de cada vendedor. |
+| Vendedor | Credenciales OAuth, PKCE y renovación vinculados a la organización y al modo. En modo real solo se admite revincular al vendedor ya registrado y se exige el propietario vigente. | Segundo vendedor de pruebas, expiración y revocación externas. |
+| Avisos | Verificación de firma, fecha, identificador y modo. El aviso solicita una lectura autenticada del pago. La confirmación valida vendedor, referencia del intento, importe, moneda y estado. | Entrega firmada del proveedor al destino de pruebas, reintentos y 3DS. |
+| Reembolso | Se conservan el vendedor, la referencia, la identidad de la operación y el historial original para reembolsos completos o por participante. Una respuesta incierta requiere conciliación antes de otro intento. | Reversión de comisiones y comprobante final del procesador para cada modalidad. |
+| Contracargos | La clave del caso incluye el modo. La lectura con OAuth coteja el vendedor y los pagos antes de aplicar una retención. El cierre requiere revisión. | Caso emitido por el proveedor y resolución final. |
+| Liberación | Se registra la liberación solo con evidencia de comisiones, importe, captura y fecha. La falta de evidencia o una diferencia de un centavo exige revisión. Las devoluciones y disputas vuelven a abrir la revisión del neto. | Comparar el retiro con la cuenta bancaria y atribuir los ajustes posteriores. |
+
+En **Pagos → Detalle → Conciliación de Mercado Pago**, un importe sin
+confirmar indica que el proveedor no informó un valor utilizable. La ausencia
+de comisión no se convierte en cero. El estado de liberación nunca confirma
+por sí solo una transferencia al banco. Las inscripciones ya confirmadas
+conservan su folio ante una diferencia de comisiones.
+
+La cola usa un bloqueo temporal por pedido. Si una consulta falla, otro
+trabajador la puede recuperar al vencer los cinco minutos. Los pagos
+pendientes tienen prioridad frente a la consulta de liberaciones. Se revisan
+hasta cuatro liberaciones por ejecución dentro del presupuesto compartido de
+15 segundos. El operador debe vigilar el atraso antes de aumentar el volumen.
+Para ensayar la consulta periódica en prueba se requiere la migración y
+`ACTV_MP_TEST_SETTLEMENTS=enabled` en el trabajador de prueba.
+
+El contrato separado de atención exige `ACTV_MP_LIVE_SERVICING_ORIGIN`
+igual al origen HTTPS del proyecto, credenciales OAuth exclusivas con el
+prefijo `ACTV_MP_LIVE_OAUTH_`, URL y secreto de avisos por proyecto y un
+secreto de trabajador independiente. El archivo opcional
+`supabase/operations/schedule-mp-servicing.sql` solo prepara la programación
+en un proyecto aprobado con Vault. No se ejecuta con las migraciones.
+No se han configurado secretos reales ni se ha instalado esa programación.
+
+Fuentes de consulta para la homologación de [split de pagos](https://www.mercadopago.com.mx/developers/es/docs/split-payments/split-1-1/integration-configuration/integrate-marketplace),
+[OAuth](https://www.mercadopago.com.mx/developers/en/reference/authentication/oauth/_oauth_token/post),
+[devoluciones](https://www.mercadopago.com.mx/developers/es/reference/online-payments/checkout-api-payments/create-refund/post?scope=docs07)
+y [campos del reporte de dinero](https://www.mercadopago.com.mx/developers/es/docs/reports/account-money/report-fields).
+
+Evidencia previa a cualquier apertura real
+
+1. Nueva migración hacia adelante en base desechable, actualización desde los
+   datos de prueba conservados, inventario efectivo y pruebas negativas de
+   límites entre dos vendedores y dos modos con adaptadores simulados.
+2. Recorridos completos hospedados en sandbox de los dos vendedores de
+   prueba. Verificar OAuth y 3DS con el proveedor, cuenta y comisión efectiva,
+   recuperación tras perder respuestas, devoluciones y contracargos, con la
+   misma referencia original y ninguna emisión de folios sin cobro.
+3. Reconciliar los resultados contra los movimientos del proveedor y ejercer
+   las alertas y recuperación operativa con responsables nombrados. Separar
+   esta evidencia de las pruebas locales de código y del ensayo físico.
+4. Aceptación de configuración, cuenta vinculada, liquidación y obligaciones
+   comerciales y fiscales por ACTV y el organizador. La futura activación
+   requiere autorización del responsable del entorno real. El candidato de
+   staging conserva las restricciones de sandbox.
+
+### Recuperación de devoluciones y comisiones
+
+En **Pagos > Incidencias**, revisar las devoluciones en seguimiento y las
+comisiones sin observación o con diferencia en Mercado Pago. El detalle del
+pedido muestra el importe de comisión previsto y el observado. Para confirmar
+el abono y el neto, cotejar el estado de cuenta del vendedor original con
+referencias del pedido, devoluciones y cuenta de liquidación. Los folios
+pagados conservan sus reglas de elegibilidad.
+
+Una devolución por participante registra de forma duradera la autorización
+de envío antes de la solicitud al proveedor. El administrador puede
+cancelar una solicitud nueva cuando ACTV demuestra que no autorizó su envío.
+Las solicitudes previas sin evidencia de envío se tratan como dudosas.
+Consultar movimientos sin enviar devolución y verificar la referencia del
+proveedor antes de vincularla. El conciliador consulta automáticamente las
+referencias ya conocidas. Cuando el resultado siga incierto, conservar la
+solicitud original y escalar al responsable de cobros.
+
+Un rechazo inicial documentado HTTP 400, bad_request y causa 4050 se puede
+resolver en el detalle del pedido. El administrador registra su motivo y
+ACTV vuelve a consultar la cuenta del vendedor. Solo se permite cerrar el
+pedido si sigue pendiente, sin captura, sin avisos ni pago vinculado y con
+el rechazo original comprobado. Un aviso posterior impide ese cierre. El
+corredor puede volver a inscribirse con el correo correcto tras cerrar el
+pedido anterior.
+
+El siguiente candidato distingue la preparación del intento de la autorización
+durable del envío al proveedor. Si la preparación quedó sin autorización y no
+ha recibido un aviso ni identificado un pago, se puede usar su misma referencia
+para continuar o cerrar la reserva vencida. Una autorización ya registrada o un
+intento antiguo sin esa evidencia exige conciliar el pago original. El cierre
+preserva el intento y permite procesar un aviso auténtico posterior. Si un intento
+anterior del mismo pedido tiene un aviso pendiente, se verifica antes de autorizar
+otro envío. Una consulta con `pending_challenge` y un indicador `captured=true`
+requiere conciliación; la interfaz presenta ambos datos del proveedor.
+
+Esta mejora forma parte del lote de trabajo en revisión. Los pedidos antiguos
+sin resultado de envío permanecen bajo conciliación hasta obtener evidencia de
+su cuenta vendedora. Los recuentos, responsables y siguientes pruebas se mantienen
+en `docs/implementation-readiness.json`.
 
 ## Investigación histórica de Checkout Pro
 
@@ -84,4 +189,12 @@ Cifras en MXN con IVA del 16% sobre la tarifa de procesamiento. Verificar la tar
 - El piloto se habilita por evento y solo en sandbox mediante `ACTV_MP_TEST_APP_ID`, `ACTV_MP_TEST_SELLER_TOKEN`, `ACTV_MP_TEST_COLLECTOR_ID`, `ACTV_MP_TEST_WEBHOOK_SECRET`, `ACTV_MP_TEST_WEBHOOK_URL` y `ACTV_MP_TEST_RETURN_URL`. Guardar el token y la firma en los secretos del servidor. El checkout coteja que Mercado Pago atribuya la preferencia a la aplicación configurada.
 - Para completar la prueba, crear o abrir un **Comprador** de prueba mexicano en **Tus integraciones → Cuentas de prueba**, vincular el vendedor de prueba por OAuth a la aplicación Marketplace de ACTV y registrar su webhook de prueba en un destino HTTPS accesible. Verificar un folio emitido y $15 en el reporte del integrador. Probar un reembolso y tarjetas de EE. UU. y Canadá con ese mismo producto.
 
+## Conciliación de excepciones en staging
 
+- Para un intento sin pago localizado, busca en la cuenta de prueba del vendedor por la referencia externa del intento y fecha UTC. Conserva el identificador original del pedido, el vendedor y el monto en MXN. Una búsqueda vacía deja el expediente abierto. En Incidencias comprueba el ID original con el vendedor y revisa la coincidencia antes de vincularlo.
+- Si el proveedor indica captura y a la vez rechazo, cancelación o autenticación pendiente, solicita el resultado final del cargo a soporte. Conserva el historial del intento y los folios. No repitas la autenticación ni generes un pedido para probar el estado.
+- Separa la comisión de ACTV del costo de procesamiento. Un importe esperado de cero requiere evidencia explícita para conciliar. Pide el desglose de la liquidación al vendedor cuando falte o sea contradictorio.
+- Para una devolución enviada sin respuesta, pide un caso que vincule la clave de la solicitud original, el pago, el ID del reembolso y los participantes afectados. Compara historial, importe, fecha de envío, moneda, vendedor y total devuelto. La consulta de movimientos y la vinculación manual usan lecturas del proveedor. Conserva el expediente si hay dos coincidencias, discrepancias o falta de prueba. Cada primera vinculación manual guarda operador, caso y alcance en la misma transacción que registra el movimiento.
+- La actualización de una referencia ya vinculada vuelve a comprobar el historial y el total antes de confirmar el resultado. Conserva el estado pendiente ante discrepancias. Nunca repitas un reembolso para obtener evidencia.
+
+Para el despliegue de revisión, mantén las ventas de prueba en pausa y verifica el proyecto ACTV-Staging. Instala primero la migración 20700 y luego las funciones de administración y conciliación del mismo candidato. El registro anterior solo puede volver a consultar una referencia ya conocida. Si falla la respuesta durante la transición, conserva la solicitud original, coteja el historial y escala el caso pendiente. Mantén el registro de atribución y las solicitudes en una reversión de interfaz. La conciliación de movimientos manuales debe permanecer deshabilitada si las funciones instaladas no tienen el contrato de revisión.

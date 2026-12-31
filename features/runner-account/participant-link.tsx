@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/shared/supabase/client';
 import ParticipantLinking from '@/features/registration/ParticipantLinking';
 import styles from './runner-space.module.css';
+import { runnerNavigationEvent } from './runner-sections';
 
 type Inventory = {
   total: number; incoming_total: number;
@@ -20,11 +21,13 @@ export default function ParticipantLinkRedeemer({ onLinked }: { onLinked?: () =>
   const fragmentToken = useRef<string | null>(null);
   useEffect(() => {
     let active = true;
-    function readInvitation() {
+    function readInvitation(resume = false) {
       const fragment = new URLSearchParams(window.location.hash.slice(1));
-      const value = fragment.get('vincular') ?? fragmentToken.current;
-      if (value && /^[a-f0-9]{64}$/.test(value)) {
-        fragmentToken.current = value;
+      const fromUrl = fragment.has('vincular');
+      const value = fromUrl ? fragment.get('vincular') ?? '' : resume ? fragmentToken.current : null;
+      if (value === null) return;
+      fragmentToken.current = value;
+      if (/^[a-f0-9]{64}$/.test(value)) {
         queueMicrotask(() => {
           if (active && fragmentToken.current === value) {
             setToken(value);
@@ -32,24 +35,29 @@ export default function ParticipantLinkRedeemer({ onLinked }: { onLinked?: () =>
             setMessage('');
           }
         });
-      } else if (fragment.has('vincular')) {
+      } else {
         queueMicrotask(() => {
-          if (active) {
+          if (active && fragmentToken.current === value) {
+            setToken('');
             setAccepted(false);
             setMessage('El enlace de invitación está incompleto. Solicita uno nuevo a quien compró tu folio.');
           }
         });
       }
-      if (fragment.has('vincular')) {
-        fragment.delete('vincular');
-        history.replaceState(history.state, '', window.location.pathname + window.location.search + (fragment.size ? '#' + fragment.toString() : ''));
+      if (fromUrl) {
+        history.replaceState(history.state, '', window.location.pathname + window.location.search + '#invitaciones');
+        window.dispatchEvent(new Event(runnerNavigationEvent));
       }
     }
-    readInvitation();
-    window.addEventListener('hashchange', readInvitation);
+    // React may replay this setup after the private hash has already been
+    // scrubbed. Preserve the invitation in memory, but never reset its form
+    // just because the user navigates to another tab.
+    readInvitation(true);
+    const onHashChange = () => readInvitation();
+    window.addEventListener('hashchange', onHashChange);
     return () => {
       active = false;
-      window.removeEventListener('hashchange', readInvitation);
+      window.removeEventListener('hashchange', onHashChange);
     };
   }, []);
   if (!token) return message ? <p role={accepted ? 'status' : 'alert'} className={accepted ? styles.loading : styles.error}>{message}</p> : null;
@@ -83,6 +91,45 @@ export default function ParticipantLinkRedeemer({ onLinked }: { onLinked?: () =>
     </button>
     {message && <p role="alert" className={styles.error}>{message}</p>}
   </section>;
+}
+
+function CounterReview() {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    setBusy(true);
+    setMessage('');
+    try {
+      const { error } = await supabase.rpc('actv_request_counter_review', {
+        p_receipt: String(fields.get('receipt')).trim(), p_folio: String(fields.get('folio')).trim(),
+      });
+      if (error) {
+        setMessage(error.code === '23514' ? 'Alcanzaste el límite de hoy. Vuelve a intentar mañana.'
+          : 'Revisa el número de recibo y el folio e inténtalo de nuevo.');
+        return;
+      }
+      form.reset();
+      setMessage('Datos enviados. Si coinciden, el personal verificará tu identidad antes de invitarte. Vuelve aquí para aceptar la invitación.');
+    } catch {
+      setMessage('No se pudo confirmar el envío. Puedes reintentar con el mismo comprobante.');
+    } finally { setBusy(false); }
+  }
+
+  return <details className={styles.inboxDetails}>
+    <summary>Solicitar revisión de compra en caja</summary>
+    <form onSubmit={submit}>
+      <label>Recibo<input required className="actv-control" name="receipt" maxLength={36} autoComplete="off" placeholder="Código al final del ticket" /></label>
+      <label>Folio del participante<input required className="actv-control" name="folio" maxLength={64} autoComplete="off" placeholder="Ej. 001" /></label>
+      <p>El personal autorizado verá tu correo para verificar la compra. Conserva tu comprobante.</p>
+      <button data-actv-command="primary" type="submit" disabled={busy}>{busy ? 'Enviando…' : 'Solicitar revisión de folio'}</button>
+      {message && <p role="status">{message}</p>}
+    </form>
+  </details>;
 }
 
 export function ParticipantInvitationInbox({ onLinked }: { onLinked?: () => void }) {
@@ -155,6 +202,7 @@ export function ParticipantInvitationInbox({ onLinked }: { onLinked?: () => void
         <button data-actv-command="primary" type="button" className={styles.primary} disabled={busy} onClick={() => void accept(invitation.id)}>Vincular a mi historial</button>
       </article>)}
     </div>}
+    <CounterReview />
     {inventory?.registrations.length ? <div className={styles.inbox}>
       <h3>Folios de mis compras</h3>
       {inventory.registrations.map(registration => <article key={registration.registration_id} className={styles.inboxRow}>
@@ -167,7 +215,7 @@ export function ParticipantInvitationInbox({ onLinked }: { onLinked?: () => void
         </details>}
       </article>)}
     </div> : null}
-    {inventory && !inventory.incoming_total && !inventory.total && <p className={styles.loading}>Todavía no tienes invitaciones ni folios para compartir.</p>}
+    {inventory && !inventory.incoming_total && !inventory.total && <p className={styles.loading}>Aún no hay invitaciones para aceptar.</p>}
     {inventory && (offset > 0 || Math.max(inventory.total, inventory.incoming_total) > 10) && <div className={styles.inbox}>
       <button data-actv-command="text" type="button" className={styles.secondary} disabled={!offset || busy} onClick={() => setOffset(value => Math.max(0, value - 10))}>Anterior</button>
       {' '}<button data-actv-command="text" type="button" className={styles.secondary} disabled={busy || offset + 10 >= Math.max(inventory.total, inventory.incoming_total)} onClick={() => setOffset(value => value + 10)}>Siguiente</button>

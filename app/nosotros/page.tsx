@@ -3,7 +3,8 @@ import Image from 'next/image';
 import type { Metadata } from 'next';
 import { editorialMetadata } from '@/features/race-discovery/public-discovery';
 import { ArrowDown, ArrowRight, ArrowUpRight } from 'lucide-react';
-import { load } from 'cheerio/slim';
+import { HTMLElement } from 'node-html-parser';
+import { parsePublishedHtml, publishedText } from '../../features/race-discovery/editorial-dom';
 import { PublicSite } from '../../shared/ui/public-site';
 import { PublishedCopy } from '../../shared/ui/published-copy';
 import { EditorialCover } from '../../shared/ui/editorial-cover';
@@ -18,31 +19,32 @@ import styles from './about.module.css';
 export const metadata: Metadata = editorialMetadata('/nosotros', 'Nosotros | ACTV', 'Conoce los servicios de ACTV para la organización de eventos deportivos.');
 
 function splitHeadings(body: string, heading: 'h2' | 'h3') {
-  const $ = load(body, {}, false);
+  const document = parsePublishedHtml(body);
   const sections: { id: string; title: string; html: string[] }[] = [];
   const intro: string[] = [];
   let content = intro;
-  for (const node of $.root().contents().toArray()) {
-    if (node.type === 'tag' && node.name === heading) {
-      const section = { id: $(node).attr('id') || heading + '-' + (sections.length + 1), title: $(node).text().trim(), html: [] };
+  for (const node of document.childNodes) {
+    if (node instanceof HTMLElement && node.rawTagName === heading) {
+      const section = { id: node.getAttribute('id') || heading + '-' + (sections.length + 1), title: publishedText(node).trim(), html: [] };
       sections.push(section);
       content = section.html;
     } else {
-      content.push($.html(node));
+      content.push(node.toString());
     }
   }
   return { intro: intro.join(''), sections: sections.map(section => ({ id: section.id, title: section.title, body: section.html.join('') })) };
 }
 
 function publishedAbout(article: PublishedEditorial) {
-  const $ = load(article.body, {}, false);
-  const quote = $('a').filter((_, link) => /cotiza tu evento/i.test($(link).text())).first();
-  const preceding = quote.prev('p');
-  const quoteTitle = preceding.text().trim() || '¿Listo para llevar tu evento al siguiente nivel?';
-  const quoteLabel = quote.text().trim().match(/cotiza tu evento hoy/i)?.[0] || 'Cotiza tu Evento Hoy';
-  if (quote.length && /^¿Listo para llevar tu evento/i.test(quoteTitle)) preceding.remove();
-  quote.remove();
-  return { ...splitHeadings($.html(), 'h2'), quoteTitle, quoteLabel };
+  const document = parsePublishedHtml(article.body);
+  const quote = document.querySelectorAll('a').find(link => /cotiza tu evento/i.test(publishedText(link)));
+  const previous = quote?.previousElementSibling;
+  const preceding = previous?.matches('p') ? previous : null;
+  const quoteTitle = publishedText(preceding).trim() || '¿Listo para llevar tu evento al siguiente nivel?';
+  const quoteLabel = publishedText(quote).trim().match(/cotiza tu evento hoy/i)?.[0] || 'Cotiza tu Evento Hoy';
+  if (quote && /^¿Listo para llevar tu evento/i.test(quoteTitle)) preceding?.remove();
+  quote?.remove();
+  return { ...splitHeadings(document.innerHTML, 'h2'), quoteTitle, quoteLabel };
 }
 
 function Copy({ article, body }: { article: PublishedEditorial; body: string }) {

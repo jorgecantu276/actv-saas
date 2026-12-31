@@ -35,11 +35,14 @@ export function pollPendingOrder(checkOrder: (signal: AbortSignal) => Promise<bo
     if (inFlight) checkOnReconnect = true;
     else void check();
   };
+  const onVisible = () => { if (!document.hidden) onOnline(); };
   window.addEventListener('online', onOnline);
+  document.addEventListener('visibilitychange', onVisible);
   void check();
   return () => {
     controller.abort();
     clearTimeout(timer);
     window.removeEventListener('online', onOnline);
+    document.removeEventListener('visibilitychange', onVisible);
   };
 }

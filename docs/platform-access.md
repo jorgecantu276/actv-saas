@@ -12,7 +12,7 @@ Supabase Auth identifica a la persona. La tabla de personal activa y sus asignac
 | PDV ACTV | Cajero con alcance de todas las carreras y directorios compartidos. |
 | Administrador | Operación general, gestión de personal en **Usuarios y asignaciones**, conciliación, clientes, servicios y cotizaciones. Puede editar, publicar y vincular al PDV fichas del calendario y gestionar sus flyers. |
 
-Las RPC de operaciones usan `actv_operations_context`, la asignación activa y la membresía del organizador. El padrón de corredores y el historial de compras tienen fronteras distintas. El padrón de personal es compartido con administradores, personal PDV global y personal con al menos una asignación activa; el historial de inscripciones se filtra por carrera. La eliminación de clubes queda reservada a administradores. La asignación perdida o revocada se comprueba de nuevo por petición. Las compras del corredor se resuelven mediante RPC con control de titularidad o pruebas de recuperación.
+Las RPC de operaciones usan `actv_operations_context`, la asignación activa y la membresía del organizador. El padrón de corredores y el historial de compras tienen fronteras distintas. Administración ve el padrón completo. PDV global ve fichas resumidas y el personal asignado solo ve atletas inscritos en sus carreras o sin inscripción. La ficha resumida muestra nombre, club, talla y las últimas cuatro cifras del teléfono. La consulta de inscripciones y los datos de operación se limitan a las carreras autorizadas. La eliminación de clubes queda reservada a administradores. La asignación perdida o revocada se comprueba de nuevo por petición. Las compras del corredor se resuelven mediante RPC con control de titularidad o pruebas de recuperación.
 
 Las tablas públicas heredadas tienen privilegios explícitos y RLS. El esquema privado `actv_payments` incluye pagos, webhooks, turnos, membresías, evidencia, reembolsos y auditorías. Las tablas de ese esquema tienen RLS y las cuentas del navegador entran por las RPC públicas autorizadas. Las Edge Functions de pago, conexión, conciliación y evidencias operan con los controles existentes de sesión, credenciales de proveedor o identidad de servicio según la entrada. La entrega de kits escribe mediante el flujo de reserva y confirmación de evidencias.
 
@@ -26,7 +26,7 @@ El 18 de diciembre ACTV eligió el alcance mínimo de datos por participante: no
 
 ## Cierre de permisos residuales del candidato
 
-Las migraciones 159 y 160 protegen las secuencias heredadas y la configuración de los buckets privados. El folio de cotización se conserva mediante su secuencia original y un valor por defecto autorizado para administración. Las escrituras de carreras pasan por las RPC de configuración y ciclo de vida, las altas de atletas registran al actor autenticado y las correcciones se limitan a las columnas utilizadas por el padrón. La eliminación de un perfil de atleta requiere administración y conserva las restricciones de referencias históricas. El personal autorizado sigue consultando y editando el directorio compartido.
+Las migraciones 159 y 160 protegen las secuencias heredadas y la configuración de los buckets privados. El folio de cotización se conserva mediante su secuencia original y un valor por defecto autorizado para administración. Las escrituras de carreras pasan por las RPC de configuración y ciclo de vida, las altas de atletas registran al actor autenticado y las correcciones se limitan a las columnas utilizadas por el padrón. La eliminación de un perfil de atleta requiere administración y conserva las restricciones de referencias históricas. El alta propia admite corrección directa hasta la primera inscripción. Las demás correcciones de identidad requieren administración.
 
 Los contratos `legacy-access-acl.sql` y `scoped-operational-writes.sql` comprueban las denegaciones y las operaciones permitidas en SQL. La contención temporal del PDV anterior es una alternativa independiente, descrita en [contención del sistema legado](legacy-interim-containment.md), con una cohorte de personal revisada y las acciones privilegiadas antiguas suspendidas. La calificación hospedada de cada frontera y la autorización para producción permanecen pendientes.
 
@@ -37,7 +37,7 @@ El 18 de diciembre ACTV aprobó la baja de clubes solo por administradores, el m
 
 La bandeja de solicitudes de cotización (164) es de administración. El archivo reversible requiere motivo y el servidor impide convertir una solicitud archivada. La consulta de evidencia de kits (165) distingue una referencia histórica, ausente, ambigua o confirmada, dentro de la carrera autorizada. Las migraciones 166 y 167 implementan las decisiones de clubes y asignaciones.
 
-La autorización de búsqueda y edición del directorio ya está especificada. La necesidad de exportaciones masivas por cajeros o moderadores debe validarse con ACTV porque la UI heredada las reservaba a administradores. Las pruebas nativas con fixtures SQL pasaron; la aceptación hospedada sigue pendiente.
+En esta rama las exportaciones operativas masivas requieren administración y se auditan. La baja de un operador se valida al volver a consultar. La revocación no retira copias descargadas. Cada cierre de evento requiere revisar las asignaciones y retirar al personal temporal.
 
 ## Protección de datos en la revisión 168–172
 

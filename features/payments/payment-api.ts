@@ -1,6 +1,6 @@
 import { FunctionsHttpError, type FunctionInvokeOptions } from '@supabase/supabase-js';
 import { supabase } from '@/shared/supabase/client';
-import type { RegistrationPolicy } from '@/features/registration/registration-contract';
+import type { RegistrationPolicy } from '@/shared/registration-policy';
 
 export type PackageNumber = 1 | 2;
 export type OnlineProvider = 'stripe' | 'mercadopago';
@@ -73,9 +73,19 @@ export type MercadoPagoPayment = {
 };
 
 export class PaymentsError extends Error {
-  constructor(readonly status: number, readonly code?: string) {
+  constructor(readonly status: number, readonly code?: string,
+    readonly diagnostic?: { providerStatus: number; providerCauseCodes: string[] }) {
     super('No se pudo completar la solicitud.');
   }
+}
+
+export function mercadoPagoRefundFailureMessage(error: unknown) {
+  if (!(error instanceof PaymentsError) || !error.diagnostic) return null;
+  const { providerStatus, providerCauseCodes } = error.diagnostic;
+  const codes = providerCauseCodes.length ? ' (códigos ' + providerCauseCodes.join(', ') + ')' : '';
+  const observation = providerStatus === 0 ? 'Mercado Pago no devolvió una respuesta verificable.'
+    : 'Mercado Pago devolvió HTTP ' + providerStatus + codes + '.';
+  return observation + ' Conserva la solicitud y verifica su estado antes de iniciar otra devolución.';
 }
 
 export async function paymentFunction<T>(
@@ -83,11 +93,40 @@ export async function paymentFunction<T>(
   body: NonNullable<FunctionInvokeOptions['body']>,
   signal?: AbortSignal,
 ): Promise<T> {
+  if (process.env.NODE_ENV === 'development' && name === 'actv-admin-payments' &&
+      process.env.NEXT_PUBLIC_SUPABASE_URL === 'https://fwbvbppwixzbearrlsza.supabase.co' &&
+      typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname)) {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) throw new PaymentsError(401);
+    try {
+      const response = await fetch('/api/local/finanzas', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal,
+      });
+      const result = await response.json();
+      if (!response.ok) throw new PaymentsError(response.status, result?.error);
+      return result as T;
+    } catch (failure) {
+      if (failure instanceof PaymentsError || signal?.aborted) throw failure;
+      throw new PaymentsError(0);
+    }
+  }
   const { data, error } = await supabase.functions.invoke<T>(name, { body, signal, timeout: 25_000 });
   if (error instanceof FunctionsHttpError) {
     const response = await error.context.json().catch(() => null);
+    const detail = response?.diagnostic;
+    const validStatus = Number.isInteger(detail?.providerStatus) &&
+      (detail.providerStatus === 0 || (detail.providerStatus >= 100 && detail.providerStatus <= 599));
+    const diagnostic = name === 'actv-admin-payments' && validStatus ? {
+      providerStatus: detail.providerStatus as number,
+      providerCauseCodes: Array.isArray(detail.providerCauseCodes)
+        ? detail.providerCauseCodes.filter((code: unknown): code is string => typeof code === 'string' && /^\d{1,10}$/.test(code)).slice(0, 5)
+        : [],
+    } : undefined;
     throw new PaymentsError(error.context.status,
-      typeof response?.error === 'string' ? response.error : undefined);
+      typeof response?.error === 'string' ? response.error : undefined, diagnostic);
   }
   if (error) throw new PaymentsError(0);
   if (!data) throw new PaymentsError(0);

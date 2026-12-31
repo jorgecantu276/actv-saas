@@ -66,7 +66,35 @@ export async function verifyStatusResumeNavigation({ browser, appOrigin, apiUrl 
     assert.equal(new URLSearchParams(destination.hash.slice(1)).get('token'), orderToken);
     assert(actions.filter(action => action.action === 'status').length >= 2);
     assert.equal(actions.filter(action => action.action === 'open_elements').length, 1);
-    return { sameDocument: true, originalOrderPreserved: true, folioDisplayed: true };
+    // A provider full-document return contains the order UUID and Stripe's
+    // own fields only. Recreate the storage written before confirmation.
+    await page.evaluate(identity => {
+      sessionStorage.setItem('actv:stripe-return:' + identity.slug, JSON.stringify(identity));
+    }, {slug,orderId,orderToken});
+    actions.length=0;
+    await page.goto(appOrigin+'/carreras/'+slug+'?pago=retomar&orden='+orderId+'&payment_intent=pi_fixture&payment_intent_client_secret=pi_private_fixture&redirect_status=succeeded');
+    await page.getByText('Folio 017',{exact:true}).waitFor({timeout:15000});
+    assert.equal(await page.evaluate(()=>window.__actvResumeDocument),undefined);
+    const providerReturn = new URL(page.url());
+    assert.equal(providerReturn.searchParams.has('payment_intent'),false);
+    assert.equal(providerReturn.searchParams.has('payment_intent_client_secret'),false);
+    assert.equal(providerReturn.hash,'');
+    assert.equal(actions.filter(action=>action.action==='status').length,1);
+    assert.equal(actions.filter(action=>action.action==='open_elements').length,1);
+    assert(actions.filter(action=>action.action!=='event').every(action=>action.orderId===orderId && action.orderToken===orderToken));
+    // An unrelated order or an explicit malformed token must neither use
+    // the original stored token nor open another reservation.
+    for (const query of [
+      '?pago=retomar&orden=7870ccd4-f4c0-4719-9cdd-d7b49b85a594&redirect_status=succeeded',
+      '?pago=retomar&orden='+orderId+'#token=malicious',
+    ]) {
+      actions.length=0;
+      await page.goto(appOrigin+'/carreras/'+slug+query);
+      await page.getByText('No pudimos recuperar el pedido en curso.',{exact:true}).waitFor({timeout:15000});
+      assert(actions.every(action=>action.action==='event'));
+      assert.equal(await page.getByRole('button',{name:'Revisar inscripción'}).count(),0);
+    }
+    return { sameDocument: true, originalOrderPreserved: true, folioDisplayed: true, fullStripeReturnPreserved:true, mismatchedReturnDenied:true };
   } finally { await context.close(); }
 }
 

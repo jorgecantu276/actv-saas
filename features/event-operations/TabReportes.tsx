@@ -1,6 +1,7 @@
 'use client';
 
 
+import styles from './EventOperations.module.css';
 import { useClientReady } from '../../shared/ui/use-client-ready';
 import type { Registration, StaffScreenProps } from './staff-types';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
@@ -42,12 +43,18 @@ const obtenerCategoria = (edad: number | null) => {
 
 type RaceStats = {
   registrations: number;
+  kit_pending_eligible?: number;
+  kit_pending_review?: number;
   legacy_unknown: number;
   kits: number;
   attended: number;
 };
 
-export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps, 'eventos' | 'userRole' | 'userId'>) {
+export default function TabReportes({ eventos, userRole, onReviewFolio, onReviewKit, onRoster }: Pick<StaffScreenProps, 'eventos' | 'userRole' | 'userId'> & {
+  onReviewFolio: (folio: string) => void;
+  onReviewKit: (folio: string, delivered: boolean) => void;
+  onRoster: (filter: 'all' | 'present' | 'unrecorded' | 'delivered') => void;
+}) {
   const isMounted = useClientReady();
 
   const [inscripciones, setInscripciones] = useState<Registration[]>([]);
@@ -174,20 +181,47 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
 
 
       {exporting && <p role="status">Preparando el reporte completo…</p>}
+      {!cargando && !loadError && raceStats && <section aria-label="Totales de la carrera" className="border-b border-slate-200 pb-3">
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="text-sm font-semibold">Resumen de carrera</h3>
+          <button type="button" data-actv-command="text" disabled={exporting} onClick={() => setRevision(value => value + 1)}>Actualizar</button>
+        </div>
+        {raceStats.kit_pending_eligible != null && raceStats.kit_pending_review != null && <button
+          className={styles.pendingReview} type="button" disabled={exporting} onClick={() => onReviewKit('', false)}>
+          <span>Kits pendientes</span>
+          <span>{raceStats.kit_pending_eligible} autorizados · {raceStats.kit_pending_review} por revisar</span>
+          <ChevronRight aria-hidden="true" size={18} />
+        </button>}
+        <div className={styles.raceCounters}>
+          {([
+            ['all', 'Inscripciones', raceStats.registrations],
+            ['delivered', 'Kits entregados', raceStats.kits],
+            ['present', 'Presentes', raceStats.attended],
+            ['unrecorded', 'Sin registrar', Math.max(0, raceStats.registrations - raceStats.attended)],
+          ] as const).map(([filter, label, count]) => <button key={filter} type="button" disabled={exporting} onClick={() => onRoster(filter)}>
+            <span>{label} <ChevronRight size={16} aria-hidden="true" /></span>
+            <strong>{count.toLocaleString('es-MX')}</strong>
+          </button>)}
+        </div>
+        {raceStats.legacy_unknown > 0 && <p className="mt-3 text-sm text-amber-900">Históricas sin validar · {raceStats.legacy_unknown}</p>}
+      </section>}
       <div className="no-print">
         <div className="flex flex-wrap justify-between items-start gap-3">
           <div>
             <h2 className="text-base font-semibold">Inscripciones</h2>
             {eventos.length !== 1 && <p className="mt-1 text-sm font-semibold">{event?.nombre_carrera ?? 'No hay una carrera disponible'}</p>}
-            {(userRole === 'Administrador' || userRole === 'Moderador') && event && <p className="mt-1 text-sm text-slate-600">CSV y Excel incluyen la búsqueda; la lista de salida incluye solo folios con acceso vigente de toda la carrera.</p>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {userRole === 'Administrador' && event && <Link href={paymentPath({ eventId: event.id }, true)} data-actv-command="secondary" className="text-sm">Ver pagos de esta carrera <span aria-hidden="true">↗</span></Link>}
-            {(userRole === 'Administrador' || userRole === 'Moderador') && <>
+            {userRole === 'Administrador' && <details className={styles.exportOptions}>
+              <summary><Download size={16} aria-hidden="true" /> Descargar</summary>
+              <div>
+              <p className="mt-1 text-sm text-slate-600">CSV y Excel respetan la búsqueda. La lista de salida incluye todos los accesos vigentes.</p>
               <button data-actv-command="secondary" disabled={exporting || cargando || !event || Boolean(loadError)} onClick={() => void exportReport('csv',true)}><Download size={16} aria-hidden="true" /> Lista de salida</button>
               <button data-actv-command="secondary" disabled={exporting || cargando || !serverTotal || Boolean(loadError)} onClick={() => void exportarCSV()}><Download size={16} aria-hidden="true" /> Exportar CSV</button>
               <button data-actv-command="secondary" disabled={exporting || cargando || !serverTotal || Boolean(loadError)} onClick={() => void exportarExcel()}><FileSpreadsheet size={16} aria-hidden="true" /> Exportar Excel</button>
-            </>}
+              </div>
+            </details>}
           </div>
         </div>
 
@@ -198,8 +232,8 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
             <input data-actv-field
               type="text"
               aria-label="Buscar en esta carrera por nombre o folio" disabled={exporting}
-              placeholder="Buscar nombre o folio..."
-              className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-xl text-sm focus:border-slate-400 text-slate-900 placeholder:text-slate-400 font-medium"
+              placeholder="Nombre o folio"
+              className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-lg text-sm focus:border-[var(--actv-action)] text-slate-900 placeholder:text-slate-400 font-medium"
               value={busqueda}
               onChange={(e) => cambiarBusqueda(e.target.value)}
             />
@@ -207,7 +241,7 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
 
           {eventos.length > 1 && <div className="relative">
             <select data-actv-field
-              className="w-full bg-slate-50 border border-slate-200 p-3 px-4 rounded-xl text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400"
+              className="w-full bg-slate-50 border border-slate-200 p-3 px-4 rounded-lg text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-[var(--actv-action)]"
               aria-label="Carrera del reporte"
               value={eventId}
               disabled={exporting || eventos.length < 2}
@@ -222,30 +256,21 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
           <div className="relative">
             <ArrowUpDown className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
             <select data-actv-field
-              className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-xl text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400"
+              className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-lg text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-[var(--actv-action)]"
               value={orden}
               aria-label="Ordenar inscripciones" disabled={exporting}
               onChange={(e) => cambiarOrden(e.target.value)}
             >
-              <option value="fecha_desc">Registro (Más recientes)</option>
-              <option value="fecha_asc">Registro (Más antiguos)</option>
-              <option value="folio_asc">Folio (Menor a Mayor)</option>
-              <option value="nombre_asc">Nombre (A - Z)</option>
+              <option value="fecha_desc">Más recientes</option>
+              <option value="fecha_asc">Más antiguos</option>
+              <option value="folio_asc">Por folio</option>
+              <option value="nombre_asc">Por nombre</option>
             </select>
             <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
           </div>
         </div>
       </div>
 
-      {!cargando && !loadError && raceStats && <section aria-label="Totales de la carrera" className="border-y border-slate-200 py-4">
-        <h3 className="text-sm font-semibold mb-3">Totales de la carrera</h3>
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-4 md:grid-cols-4">
-          <div><dt className="text-sm text-slate-600">Inscripciones</dt><dd className="text-2xl font-bold tabular-nums">{raceStats.registrations}</dd></div>
-          <div><dt className="text-sm text-slate-600">Kits entregados</dt><dd className="text-2xl font-bold tabular-nums">{raceStats.kits}</dd></div>
-          <div><dt className="text-sm text-slate-600">Asistencias</dt><dd className="text-2xl font-bold tabular-nums">{raceStats.attended}</dd></div>
-          <div><dt className="text-sm text-slate-600">Históricas sin validar</dt><dd className="text-2xl font-bold tabular-nums">{raceStats.legacy_unknown}</dd></div>
-        </dl>
-      </section>}
       {cargando ? (
         <div role="status" className="py-8 text-slate-600 text-sm">Consultando inscripciones…</div>
       ) : loadError ? (
@@ -277,7 +302,9 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
                     return (
                     <tr role="row" key={i.id} className="hover:bg-slate-50/80 transition-colors group">
 
-                      <td role="cell" className="px-3 py-3 font-mono font-semibold text-slate-900 text-sm"><span data-record-label aria-hidden="true">Folio</span>{i.folio_asignado}</td>
+                      <td role="cell" className="px-3 py-3 font-mono font-semibold text-slate-900 text-sm"><span data-record-label aria-hidden="true">Folio</span>{i.folio_asignado && <button
+                        type="button" data-actv-command="text" className="font-bold underline" aria-label={'Abrir folio ' + i.folio_asignado}
+                        disabled={exporting} onClick={() => onReviewFolio(i.folio_asignado)}>{i.folio_asignado}</button>}</td>
                       <td data-record-cell="title" role="cell" className="px-3 py-3">
                         <button data-actv-command="text"
                           onClick={event => { event.currentTarget.focus({ preventScroll: true }); verHistorial(i.atleta_id, i.atletas); }}
@@ -289,8 +316,11 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
 
                       <td role="cell" className="px-3 py-3 text-slate-700 font-bold"><span data-record-label aria-hidden="true">Club</span>{i.atletas?.club || 'Libre'}</td>
                       <td role="cell" className="px-3 py-3 text-slate-600 font-medium"><span data-record-label aria-hidden="true">Contacto</span>
-                        {i.atletas?.telefono || '-'}
-                        <span className="block text-xs text-slate-600 mt-1">Emer: {i.atletas?.telefono_emergencia || '-'}</span>
+                        {i.atletas?.telefono || i.atletas?.telefono_emergencia ? <details>
+                          <summary className="cursor-pointer py-2 font-medium">Ver teléfonos</summary>
+                          {i.atletas.telefono && <a className="block py-2" href={'tel:' + i.atletas.telefono.replace(/[^+0-9]/g,'')}>{i.atletas.telefono}</a>}
+                          {i.atletas.telefono_emergencia && <a className="block py-2" href={'tel:' + i.atletas.telefono_emergencia.replace(/[^+0-9]/g,'')}>Emergencia · {i.atletas.telefono_emergencia}</a>}
+                        </details> : '—'}
                       </td>
                       <td role="cell" className="px-3 py-3"><span data-record-label aria-hidden="true">Talla</span>
                         <p className="font-bold text-slate-900">{i.atletas?.talla_playera || '-'}</p>
@@ -308,7 +338,8 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
                       </td>
 
                       <td data-record-cell="actions" role="cell" className="px-3 py-3 text-right">
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
+                          {i.folio_asignado && <button type="button" data-actv-command="text" disabled={exporting} onClick={() => onReviewKit(i.folio_asignado, i.kit_entregado === true)}>{i.kit_entregado ? 'Ver entrega' : 'Ver kit'}</button>}
                           <button data-actv-command="secondary" disabled={!puedeReimprimir(i)} onClick={() => reimprimirTicket(i)} aria-label={`Consultar recibo del folio ${i.folio_asignado}`}>
                             <Printer size={16} aria-hidden="true" /> Recibo
                           </button>
@@ -376,7 +407,7 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
               <div className="relative">
                 <ArrowUpDown className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
                  <select data-actv-field aria-label="Ordenar historial"
-                  className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-xl text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-slate-400"
+                  className="w-full bg-slate-50 border border-slate-200 p-3 pl-11 rounded-lg text-sm text-slate-900 font-bold appearance-none cursor-pointer focus:border-[var(--actv-action)]"
                   value={ordenHistorial}
                   onChange={(e) => setOrdenHistorial(e.target.value)}
                 >
@@ -425,7 +456,7 @@ export default function TabReportes({ eventos, userRole }: Pick<StaffScreenProps
       )}
 
       {/* ✅ POPUP IMPRESIÓN REPORTE (z-index ajustado a 999999 para sobreponerse al historial) */}
-      {ticketReciente && <SaleReceipt receipt={ticketReciente} onClose={() => setTicketReciente(null)} />}
+      {ticketReciente && <SaleReceipt receipt={ticketReciente} onReviewFolio={folio => { setTicketReciente(null); onReviewFolio(folio); }} onClose={() => setTicketReciente(null)} />}
 
     </section>
   );

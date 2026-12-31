@@ -38,6 +38,7 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos, onAddA
 
   // ✅ ESTADOS PARA EL HISTORIAL Y TICKETS
   const { history: atletaHistorial, loading: cargandoHistorial, error: errorHistorial, open: abrirHistorial, close: cerrarHistorial } = useOperationsHistory();
+  const [expandedAthlete, setExpandedAthlete] = useState<string | null>(null);
   const [ordenHistorial, setOrdenHistorial] = useState('reciente');
   const [actionError, setActionError] = useState("");
   const [ticketReciente, setTicketReciente] = useState<SaleReceiptData | null>(null);
@@ -217,7 +218,7 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos, onAddA
       {/* Registros del padrón */}
       <div className="bg-white rounded-3xl ring-1 ring-slate-200 overflow-hidden shadow-sm no-print">
         <div data-actv-record-region className="overflow-x-auto">
-          <table data-actv-records role="table" aria-label="Padrón de atletas" className="w-full text-left text-sm ">
+          <table data-athlete-directory data-actv-records role="table" aria-label="Padrón de atletas" className="w-full text-left text-sm ">
             <thead role="rowgroup">
               <tr role="row" className="bg-slate-50/50 border-b border-slate-100">
                 <th role="columnheader" className="px-6 py-4 font-bold text-slate-400 uppercase text-[10px] tracking-widest">Atleta</th>
@@ -231,7 +232,7 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos, onAddA
             </thead>
             <tbody role="rowgroup" className="divide-y divide-slate-50">
               {atletas.map((a) => (
-                <tr role="row" key={a.id} className="hover:bg-slate-50/80 transition-colors group">
+                <tr role="row" key={a.id} data-expanded={expandedAthlete === a.id} className="hover:bg-slate-50/80 transition-colors group">
                   <td data-record-cell="title" role="cell" className="px-6 py-4">
                     {/* ✅ NOMBRE COMO BOTÓN PARA ABRIR HISTORIAL */}
                     <button data-actv-command="text"
@@ -240,9 +241,14 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos, onAddA
                       {capitalizarNombres(a.nombre)} {capitalizarNombres(a.apellido)}
                     </button>
                     <p className="mt-1 text-xs text-slate-600">{[calcularEdadActual(a.fecha_nacimiento) !== null ? `${calcularEdadActual(a.fecha_nacimiento)} años` : null, a.genero].filter(Boolean).join(' · ')}</p>
+                    <button type="button" data-directory-toggle data-actv-command="text"
+                      aria-expanded={expandedAthlete === a.id} aria-label={'Detalles de ' + a.nombre + ' ' + a.apellido}
+                      onClick={() => setExpandedAthlete(current => current === a.id ? null : a.id)}>
+                      {expandedAthlete === a.id ? 'Ocultar' : 'Detalles'}
+                    </button>
                   </td>
                   <td role="cell" className="px-6 py-4"><span data-record-label aria-hidden="true">Contacto</span>
-                    {a.telefono ? <a href={`tel:${a.telefono.replace(/[^+\d]/g, '')}`} className="font-medium underline underline-offset-2">{a.telefono}</a> : <span>Sin teléfono</span>}
+                    {a.telefono?.startsWith('•') ? <span>{a.telefono}</span> : a.telefono ? <a href={`tel:${a.telefono.replace(/[^+\d]/g, '')}`} className="font-medium underline underline-offset-2">{a.telefono}</a> : <span>Sin teléfono</span>}
                     {a.email && <p className="mt-1 text-xs text-slate-600 break-all">{a.email}</p>}
                   </td>
                   <td role="cell" className="px-6 py-4"><span data-record-label aria-hidden="true">Club y ciudad</span>
@@ -254,9 +260,9 @@ export default function TabListaAtletas({ atletas, clubes, recargarDatos, onAddA
                   </td>
                   <td data-record-cell="actions" role="cell" className="px-6 py-4 text-right">
                     <div className="flex justify-end gap-2">
-                      <button data-actv-command="text" aria-label="Editar atleta" onClick={event => { event.currentTarget.focus({ preventScroll: true }); abrirEdicion(a); }}>
+                      {(manager || a.telefono_emergencia) && <button data-actv-command="text" aria-label="Editar atleta" onClick={event => { event.currentTarget.focus({ preventScroll: true }); abrirEdicion(a); }}>
                         <Edit className="w-4 h-4" /> Editar
-                      </button>
+                      </button>}
                       {manager && <button data-actv-command="danger" data-actv-icon title="Eliminar atleta" aria-label="Eliminar atleta" onClick={() => setDeleteAthlete({id: a.id, nombre: a.nombre})}>
                         <Trash2 className="w-4 h-4" />
                       </button>}

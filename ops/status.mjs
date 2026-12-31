@@ -23,6 +23,17 @@ export function readinessMetrics(record) {
       throw Error(`Incomplete partial evidence: ${row.id}`);
     }
   }
+  const backlog = record.execution_backlog?.items ?? [];
+  if (!Array.isArray(backlog)) throw Error('Invalid execution backlog');
+  const backlogIds = backlog.map(row => row.id);
+  if (backlogIds.some(id => !id || ids.includes(id)) || new Set(backlogIds).size !== backlogIds.length) throw Error('Missing or duplicate backlog ID');
+  for (const row of backlog) {
+    if (!['P0','P1','P2'].includes(row.priority) || !['OPEN','IN_CANDIDATE','BLOCKED_PROVIDER_EVIDENCE','BLOCKED_SCOPE','AWAITING_OWNER','VERIFIED','CLOSED'].includes(row.status) ||
+        !Array.isArray(row.readiness) || !row.readiness.length || !row.readiness.every(id => record.items.some(item => item.id === id)) ||
+        !Array.isArray(row.owner_roles) || !row.owner_roles.length || !row.owner_roles.every(role => Object.hasOwn(record.named_owners, role)) ||
+        ![row.scope,row.observed,row.next].every(value => typeof value === 'string' && value.trim())) throw Error(`Invalid backlog item: ${row.id}`);
+    if (['VERIFIED','CLOSED'].includes(row.status) && (!Array.isArray(row.evidence) || !row.evidence.length || !row.evidence.every(id => evidenceIds.has(id)))) throw Error(`Missing backlog evidence: ${row.id}`);
+  }
   return {
     recordUpdatedOn: record.updated_on, readiness: record.readiness,
     inventoryComplete: record.capability_inventory_complete,
@@ -33,6 +44,7 @@ export function readinessMetrics(record) {
     owners: { named: Object.values(record.named_owners).filter(value => typeof value === 'string' && value.trim()).length, total: Object.keys(record.named_owners).length },
     candidateSha: record.candidate_sha, evidenceIndex: record.release_evidence_index,
     latestHostedObservation: record.latest_hosted_observation ?? null,
+    executionBacklog: { total: backlog.length, byStatus: countBy(backlog,'status'), byPriority: countBy(backlog,'priority') },
     productCompletionPercent: null, evidenceValidation: 'NOT_PERFORMED',
     sourceCandidate: record.source_consolidation ?? null,
   };

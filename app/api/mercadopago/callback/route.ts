@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { mercadoPagoAppOrigin } from '../../../../features/payments/mercado-pago-app-origin';
 
+import { oauthCookieName, oauthCookieOptions } from '../../../../features/payments/mercado-pago-oauth-cookies';
+
 export const dynamic = 'force-dynamic';
 export async function GET(request: NextRequest) {
   const appOrigin = mercadoPagoAppOrigin(request.url);
@@ -9,7 +11,8 @@ export async function GET(request: NextRequest) {
   result.searchParams.set('mercadopago', 'error');
   const state = request.nextUrl.searchParams.getAll('state');
   const code = request.nextUrl.searchParams.getAll('code');
-  const browserSecret = request.cookies.get('actv_mp_oauth')?.value;
+  const cookieName = oauthCookieName(state);
+  const browserSecret = cookieName ? request.cookies.get(cookieName)?.value : undefined;
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL, apikey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (state.length === 1 && code.length === 1 && browserSecret && base && apikey) {
     try {
@@ -31,8 +34,7 @@ export async function GET(request: NextRequest) {
     } catch { /* A failed or ambiguous exchange requires a fresh authorization. */ }
   }
   const response = NextResponse.redirect(result, 303);
-  response.cookies.set('actv_mp_oauth', '', { httpOnly: true, secure: true, sameSite: 'lax',
-    path: '/api/mercadopago/callback', maxAge: 0 });
+  if (cookieName && browserSecret) response.cookies.set(cookieName, '', { ...oauthCookieOptions, maxAge: 0 });
   response.headers.set('cache-control', 'no-store');
   response.headers.set('referrer-policy', 'no-referrer');
   response.headers.set('x-robots-tag', 'noindex');

@@ -1,3 +1,4 @@
+import { approvedOrganizer } from '../portals/approved-organizer.mjs';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
@@ -13,7 +14,7 @@ export async function verifyOperationsContracts(context,retained) {
   async function identity(label,role){const email=`ops-${label}-${randomUUID()}@example.invalid`,password='Synthetic-only-Aa1!-'+randomUUID();const {data,error}=await admin.auth.admin.createUser({email,password,email_confirm:true});assert.equal(error,null);const id=data.user.id;owned.push(id);if(role)await db.query('insert into actv_payments.staff(user_id,role,all_events) values($1,$2,$3)',[id,role,role==='manager']);const client=factory();equal((await client.auth.signInWithPassword({email,password})).error,null);return{id,client};}
   try {
     const manager=await identity('manager','manager'),cashier=await identity('cashier','cashier'),other=await identity('other','cashier'),organizer=await identity('organizer');
-    const profile=await rpc(organizer.client,'actv_organizer_signup',{p_name:'Synthetic operations organizer'});
+    const profile=await approvedOrganizer(organizer.client, manager.client, 'Synthetic operations organizer');
     await db.query('insert into actv_payments.staff_events(user_id,event_id) values($1,$2)',[cashier.id,retained.race]);
     equal((await rpc(cashier.client,'actv_operations_context')).manager,false);
     equal((await rpc(organizer.client,'actv_operations_context')).staff,false);
@@ -28,7 +29,7 @@ export async function verifyOperationsContracts(context,retained) {
     await deny(cashier.client,'actv_operations_events',{p_limit:101},'22023');
     await deny(cashier.client,'actv_operations_roster',{p_event_id:retained.race,p_offset:-1},'22023');
     const today=(await db.query("select (now() at time zone 'America/Matamoros')::date::text as value")).rows[0].value;
-    const values={name:'Synthetic operations race',date:today,distance:'5K',capacity:20,price:500,package_name:'General',live_mode:false,online_enabled:false,slug:'ops-'+randomUUID(),folio_start:500};
+    const values={organizer_id:'00000000-0000-4000-8000-000000000ac7',name:'Synthetic operations race',date:today,distance:'5K',capacity:20,price:500,package_name:'General',live_mode:false,online_enabled:false,slug:'ops-'+randomUUID(),folio_start:500};
     const race=randomUUID();
     await deny(cashier.client,'actv_operations_save_event',{p_event_id:race,p_values:values});
     await deny(manager.client,'actv_operations_save_event',{p_event_id:race,p_values:{...values,live_mode:undefined}},'22023');
@@ -37,19 +38,28 @@ export async function verifyOperationsContracts(context,retained) {
     equal((await db.query('select organizer_id from actv_payments.events where event_id=$1',[race])).rows[0].organizer_id,'00000000-0000-4000-8000-000000000ac7');
     // Changing environment before obligations clears a reader from the old account.
     await db.query("update actv_payments.events set reader_id='tmr_syntheticold' where event_id=$1",[race]);
-    await rpc(manager.client,'actv_operations_save_event',{p_event_id:race,p_values:{...values,live_mode:true}});
+    await rpc(manager.client,'actv_operations_save_event_guarded',{
+      p_expected_revision:(await rpc(manager.client,'actv_operations_event',{p_event_id:race})).edit_revision,
+      p_event_id:race,p_values:{...values,live_mode:true}});
     equal((await db.query('select reader_id from actv_payments.events where event_id=$1',[race])).rows[0].reader_id,null);
-    await deny(manager.client,'actv_operations_save_event',{p_event_id:race,p_values:{...values,live_mode:true,online_enabled:true}},'23514');
-    await rpc(manager.client,'actv_operations_save_event',{p_event_id:race,p_values:values});
+    await deny(manager.client,'actv_operations_save_event_guarded',{
+      p_expected_revision:(await rpc(manager.client,'actv_operations_event',{p_event_id:race})).edit_revision,
+      p_event_id:race,p_values:{...values,live_mode:true,online_enabled:true}},'23514');
+    await rpc(manager.client,'actv_operations_save_event_guarded',{
+      p_expected_revision:(await rpc(manager.client,'actv_operations_event',{p_event_id:race})).edit_revision,
+      p_event_id:race,p_values:values});
     await db.query('insert into actv_payments.staff_events(user_id,event_id) values($1,$2)',[cashier.id,race]);
     const athletes=Array.from({length:3},()=>randomUUID());
     const phones=['8685550100','+52 (868) 555-0100','+1 868-555-0100'];
     for(let n=0;n<athletes.length;n++)await db.query(`insert into public.atletas(id,nombre,apellido,telefono,telefono_emergencia,talla_playera)
       values($1,$2,'Snapshot roster',$3,'8685550101','M')`,[athletes[n],`Ops participant ${n}`,phones[n]]);
     const order=await rpc(cashier.client,'actv_create_staff_order',{p_event_id:race,p_request_id:randomUUID(),p_channel:'cash',p_relay:false,p_items:athletes.map(athlete_id=>({athlete_id,package:1}))});
+    const capacity=async()=> (await rpc(cashier.client,'actv_operations_events',{p_limit:100})).rows.find(row=>row.id===race).capacity;
+    equal(await capacity(),{registered:0,reserved:3});
     const shift=await rpc(cashier.client,'actv_open_shift',{p_opening:0});
     await rpc(cashier.client,'actv_prepare_cash_tender',{p_order_id:order.order_id,p_shift_id:shift.id,p_received:150000});
     const issued=await rpc(cashier.client,'actv_confirm_cash',{p_order_id:order.order_id,p_shift_id:shift.id,p_received:150000});
+    equal(await capacity(),{registered:3,reserved:0});
     const before=await rpc(cashier.client,'actv_operations_roster',{p_event_id:race,p_limit:1});
     const next=await rpc(cashier.client,'actv_operations_roster',{p_event_id:race,p_limit:1,p_offset:1});
     equal(before.total,3);equal(before.stats.eligible,3);equal(before.rows.length,1);equal(next.rows.length,1);assert(before.rows[0].id!==next.rows[0].id);assertions++;
@@ -78,8 +88,16 @@ export async function verifyOperationsContracts(context,retained) {
     equal((await rpc(cashier.client,'actv_operations_athletes_page',{...directoryFilters,p_query:'+52 868 5550100'})).rows.map(row=>row.id),[athletes[1]]);
     equal((await rpc(cashier.client,'actv_operations_athletes_page',{p_query:'Ops participant',p_club:clubName+' extra'})).rows.map(row=>row.id),[athletes[2]]);
     await deny(other.client,'actv_operations_athletes_page',directoryFilters);
+    const initialScope=(await rpc(other.client,'actv_operations_context')).access_revision;
     await db.query('insert into actv_payments.staff_events(user_id,event_id) values($1,$2)',[other.id,retained.otherRace]);
-    equal((await rpc(other.client,'actv_operations_athletes_page',directoryFilters)).total,2);
+    equal(initialScope===(await rpc(other.client,'actv_operations_context')).access_revision,false);
+    equal((await rpc(other.client,'actv_operations_athletes_page',directoryFilters)).total,0);
+    equal((await rpc(other.client,'actv_operations_athletes',{p_query:'Ops participant'})).rows.filter(x=>athletes.includes(x.id)),[]);
+    const restricted=await other.client.from('atletas').select('id').in('id',athletes);
+    equal(restricted.error,null);
+    equal(restricted.data,[]);
+    equal((await other.client.from('atletas').update({talla_playera:'XL'}).in('id',athletes).select('id')).data,[]);
+    equal(directory.rows.some(row=>'telefono_emergencia' in row || 'fecha_nacimiento' in row || 'email' in row),false);
     const tied=[randomUUID(),randomUUID()].sort();
     for(let n=0;n<tied.length;n++) await db.query("insert into public.atletas(id,nombre,apellido,telefono,telefono_emergencia,club,talla_playera,created_at) values($1,'Directory tied','Synthetic',$2,'8685550101',$3,'M','2026-11-01T00:00:00Z')",[tied[n],`868555020${n}`,clubName]);
     const tieFilters={p_query:'Directory tied Synthetic',p_club:clubName,p_limit:1};
@@ -122,19 +140,27 @@ export async function verifyOperationsContracts(context,retained) {
     await deny(organizer.client,'actv_operations_history',{p_athlete_id:athletes[0]});
     await rpc(cashier.client,'actv_record_attendance',{p_event_id:race,p_registration_id:issued.registrations[0].id});
     equal((await rpc(cashier.client,'actv_operations_roster',{p_event_id:race,p_filter:'present'})).total,1);
-    await deny(manager.client,'actv_operations_save_event',{p_event_id:race,p_values:{...values,name:'Changed sold edition'}},'23514');
+    await deny(manager.client,'actv_operations_save_event_guarded',{
+      p_expected_revision:(await rpc(manager.client,'actv_operations_event',{p_event_id:race})).edit_revision,
+      p_event_id:race,p_values:{...values,name:'Changed sold edition'}},'23514');
     await deny(manager.client,'actv_configure_event',{p_event_id:race,p_online_enabled:false,p_slug:'changed-'+randomUUID()},'23514');
-    await deny(manager.client,'actv_operations_save_event',{p_event_id:race,p_values:{...values,capacity:2}},'23514');
+    await deny(manager.client,'actv_operations_save_event_guarded',{
+      p_expected_revision:(await rpc(manager.client,'actv_operations_event',{p_event_id:race})).edit_revision,
+      p_event_id:race,p_values:{...values,capacity:2}},'23514');
     const stale=await manager.client.from('eventos').update({activo:false}).eq('id',race);assert(stale.error,'Retired direct event update must fail');assertions++;
-    const ownRace=randomUUID();await rpc(organizer.client,'actv_operations_save_event',{p_event_id:ownRace,p_values:{...values,name:'Organizer owned operations',slug:'own-'+randomUUID()}});
+    const ownRace=randomUUID();await rpc(organizer.client,'actv_operations_save_event',{p_event_id:ownRace,p_values:{...values,organizer_id:profile.organizer_id,name:'Organizer owned operations',slug:'own-'+randomUUID()}});
     equal((await db.query('select organizer_id from actv_payments.events where event_id=$1',[ownRace])).rows[0].organizer_id,profile.organizer_id);
     const ownedEvent=await rpc(organizer.client,'actv_operations_event',{p_event_id:ownRace});equal(ownedEvent.can_sell,false);equal(ownedEvent.can_manage,true);
     await deny(organizer.client,'actv_configure_event',{p_event_id:ownRace,p_online_enabled:false,p_reader_id:'tmr_unauthorized'},'42501');
     await deny(organizer.client,'actv_configure_event',{p_event_id:ownRace,p_online_enabled:true},'23514');
     await db.query('insert into actv_payments.accounts(organizer_id,live_mode,account_id,ready) values($1,false,$2,true)',[profile.organizer_id,'acct_ops'+randomUUID().replaceAll('-','')]);
-    const ownValues={...values,name:'Organizer owned operations',slug:ownedEvent.slug,price2:5,package_name2:'Small cash only'};
-    await deny(organizer.client,'actv_operations_save_event',{p_event_id:ownRace,p_values:{...ownValues,online_enabled:true}},'23514');
-    await rpc(organizer.client,'actv_operations_save_event',{p_event_id:ownRace,p_values:ownValues});
+    const ownValues={...values,organizer_id:profile.organizer_id,organizer_id:profile.organizer_id,name:'Organizer owned operations',slug:ownedEvent.slug,price2:5,package_name2:'Small cash only'};
+    await deny(organizer.client,'actv_operations_save_event_guarded',{
+      p_expected_revision:(await rpc(organizer.client,'actv_operations_event',{p_event_id:ownRace})).edit_revision,
+      p_event_id:ownRace,p_values:{...ownValues,online_enabled:true}},'23514');
+    await rpc(organizer.client,'actv_operations_save_event_guarded',{
+      p_expected_revision:(await rpc(organizer.client,'actv_operations_event',{p_event_id:ownRace})).edit_revision,
+      p_event_id:ownRace,p_values:ownValues});
     await deny(organizer.client,'actv_configure_event',{p_event_id:ownRace,p_online_enabled:true},'23514');
     await deny(organizer.client,'actv_operations_save_event',{p_event_id:race,p_values:values});
     equal((await rpc(organizer.client,'actv_operations_events')).rows.map(r=>r.id),[ownRace]);

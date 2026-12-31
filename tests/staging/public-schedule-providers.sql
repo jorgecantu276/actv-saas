@@ -48,10 +48,10 @@ from (values
  (10,1,false,false,true,null),(11,1,false,false,false,null),(12,2,true,false,false,null)
 ) fixture(n,org,live,stripe,mp,relay);
 -- Historical flags can remain after an acknowledged organizer-wide change.
-update actv_payments.organizers set payment_provider_preference='mercadopago'
-where id in ('b1770000-0000-4000-8000-000000000001','b1770000-0000-4000-8000-000000000004');
-update actv_payments.organizers set payment_provider_preference='stripe'
-where id='b1770000-0000-4000-8000-000000000002';
+update actv_payments.events set online_provider='mercadopago'
+where organizer_id in ('b1770000-0000-4000-8000-000000000001','b1770000-0000-4000-8000-000000000004');
+update actv_payments.events set online_provider='stripe'
+where organizer_id='b1770000-0000-4000-8000-000000000002';
 insert into actv_payments.event_lifecycle(event_id,phase,sales_paused,public_message)
 values ('c1770000-0000-4000-8000-000000000010','cancelled',true,'Synthetic cancellation');
 update actv_payments.sales_control set paused=false;
@@ -66,6 +66,8 @@ begin
   assert public.actv_catalog(mp_event,null)->'payment_providers'='["mercadopago"]'::jsonb;
   assert public.actv_catalog(stripe_event,null)->'payment_providers'='["stripe"]'::jsonb;
   assert public.actv_catalog(dual_event,null)->'payment_providers'='["stripe","mercadopago"]'::jsonb;
+  assert public.actv_catalog_batch(array[public.actv_catalog(dual_event,null)->>'slug',
+    public.actv_catalog(stripe_event,null)->>'slug'],false)#>>'{1,catalog,event_id}'=stripe_event::text;
   schedule:=public.actv_public_race_schedule(false);
   assert schedule @> '[{"event_id":"c1770000-0000-4000-8000-000000000001","slug":"public-schedule-177-1","price":10000,"available":3,"sales_paused":false}]'::jsonb;
   assert schedule @> '[{"event_id":"c1770000-0000-4000-8000-000000000002","price":14000,"available":10}]'::jsonb;
@@ -104,6 +106,8 @@ select set_config('request.jwt.claim.sub','a1770000-0000-4000-8000-000000000001'
 do $$ declare revision integer; begin
   revision:=coalesce((public.actv_admin_privacy_policy()->'latest'->>'revision')::integer,0);
   perform public.actv_save_privacy_policy(revision,'publish','Synthetic controller','Synthetic address','schedule@example.invalid','Synthetic notice for this fixture only','Synthetic source');
+  perform public.actv_review_commission('c1770000-0000-4000-8000-000000000012',
+    public.actv_operations_event('c1770000-0000-4000-8000-000000000012')->>'edit_revision',true,'Synthetic scheduled edition');
 end $$;
 reset role;
 update actv_payments.events set online_enabled=true where event_id='c1770000-0000-4000-8000-000000000012';
@@ -140,4 +144,20 @@ do $$ begin
   assert not public.actv_public_races(true) @> '[{"event_id":"c1770000-0000-4000-8000-000000000012"}]'::jsonb;
 end $$;
 reset role;
+-- A public edition persists after its registration deadline and payment closure.
+do $$ declare race uuid := 'c1770000-0000-4000-8000-000000000002'; rec jsonb; begin
+  assert not has_table_privilege('anon','actv_payments.public_edition_history','SELECT,INSERT,UPDATE,DELETE');
+  assert public.actv_public_event_edition(race,false)->>'event_id'=race::text;
+  assert public.actv_public_event_edition(race,true) is null;
+  assert public.actv_public_event_edition('c1770000-0000-4000-8000-000000000011',false) is null;
+  update public.eventos set fecha=current_date-1 where id=race;
+  update actv_payments.events set online_enabled=false where event_id=race;
+  insert into actv_payments.race_logistics(event_id,venue,pickup_details) values(race,'Circuito sur','Mesa del estadio')
+    on conflict(event_id) do update set venue=excluded.venue,pickup_details=excluded.pickup_details;
+  rec:=public.actv_public_event_edition(race,false);
+  assert rec->>'venue'='Circuito sur' and rec->>'pickup_details'='Mesa del estadio';
+  assert not (rec ?| array['available','slug','price','organizer_id','registrations']);
+  update public.eventos set activo=false where id=race;
+  assert public.actv_public_event_edition(race,false) is null;
+end $$;
 rollback;

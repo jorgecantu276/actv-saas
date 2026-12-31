@@ -1,8 +1,8 @@
 import 'server-only';
 import { createClient } from '@supabase/supabase-js';
 import { connection } from 'next/server';
-import { verifyPublicRegistration } from '../registration/public-registration';
-import { registrationClosed, registrationVerifierForRender, type RegistrationVerification } from '@/features/registration/public-registration-policy';
+import { calendarVerifier, type verifyPublicRegistration } from '../registration/public-registration';
+import { registrationClosed, type RegistrationVerification } from '@/features/registration/public-registration-policy';
 import { calendarFlyerBucket, type CommunityEvent } from '@/features/race-discovery/community-calendar';
 import { communityCheckoutExpectation, communityOperationalConflict, communityEventMetadata, type CalendarRow, type CommunityEventMetadata } from '@/features/race-discovery/community-calendar-view';
 
@@ -50,6 +50,19 @@ export async function loadCommunityCalendarMetadata({ from }: { from?: string } 
   }
 }
 
+export async function loadCommunityEdition(id: string): Promise<CommunityEventMetadata | null | 'unavailable'> {
+  await connection();
+  try {
+    const db = calendarClient();
+    if (!db) return 'unavailable';
+    const { data, error } = await db.rpc('actv_public_community_edition', {
+      p_id: id, p_live_mode: process.env.ACTV_PUBLIC_RACE_MODE === 'live',
+    });
+    if (error) return 'unavailable';
+    return data ? communityEventMetadata(data as CalendarRow) : null;
+  } catch { return 'unavailable'; }
+}
+
 export async function loadRegistrationOptions(event: CommunityEventMetadata, verify: typeof verifyPublicRegistration): Promise<PublicRegistrationOption[]> {
   return Promise.all(event.registrationOptions.map(async option => {
     const expected = communityCheckoutExpectation(event, option);
@@ -75,7 +88,7 @@ export async function loadFlyerUrls(rows: CommunityEventMetadata[]) {
 }
 
 export async function hydrateCommunityCalendar(rows: CommunityEventMetadata[], {
-  includeFlyers = true, verify = registrationVerifierForRender(verifyPublicRegistration),
+  includeFlyers = true, verify = calendarVerifier(),
 }: { includeFlyers?: boolean; verify?: typeof verifyPublicRegistration } = {}): Promise<PublicCommunityEvent[]> {
   const [flyerUrls, options] = await Promise.all([
     includeFlyers ? loadFlyerUrls(rows) : new Map<string, string>(),

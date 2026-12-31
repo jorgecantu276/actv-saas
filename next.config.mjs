@@ -29,7 +29,7 @@ const nextConfig = {
         ],
       },
       {
-        source: '/:portal(carreras|registro|recuperar|mi-actv|organizadores|operaciones|pagos|pdv|ajustes)/:path*',
+        source: '/:portal(carreras|registro|recuperar|mi-actv|organizadores|operaciones|pagos|pdv|ajustes|carrito|finalizar-compra)/:path*',
         headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
       },
       {
@@ -55,8 +55,6 @@ const nextConfig = {
       { source: '/tienda/cuenta', destination: wordpressOrigin + '/ajustes/orders/', permanent: false },
       { source: '/tienda/:path*', destination: wordpressOrigin + '/tienda/', permanent: false },
       { source: '/producto/:path*', destination: wordpressOrigin + '/producto/:path*', permanent: false },
-      { source: '/carrito/:path*', destination: wordpressOrigin + '/carrito/:path*', permanent: false },
-      { source: '/finalizar-compra/:path*', destination: wordpressOrigin + '/finalizar-compra/:path*', permanent: false },
     ];
   },
   images: {

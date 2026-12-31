@@ -6,12 +6,22 @@ import { supabase } from '../../shared/supabase/client';
 import type { Registration } from '../event-operations/staff-types';
 import OperationsDialog from '../../shared/ui/OperationsDialog';
 
-type Audit = { action: 'reset' | 'confirm_without_photo'; reason: string; recorded_at: string; actor_name: string | null; prior_photo: boolean };
+type CustodyAction = 'reset' | 'confirm_without_photo' | 'approve_legacy_pickup' | 'revoke_legacy_pickup';
+const actionText: Record<CustodyAction, {heading: string; explanation: string; confirmation: string; submit: string; history: string}> = {
+  reset: {heading: 'Corregir entrega de kit', explanation: 'Restablece la entrega únicamente si comprobaste que el kit permanece con ACTV o fue devuelto. Se conserva la evidencia original.', confirmation: 'Comprobé que ACTV aún tiene el kit o lo recibió de vuelta.', submit: 'Restablecer entrega', history: 'Entrega restablecida'},
+  confirm_without_photo: {heading: 'Entrega excepcional sin foto', explanation: 'Registra una entrega comprobada físicamente por administración cuando no fue posible tomar una fotografía.', confirmation: 'Comprobé la entrega física al participante correcto.', submit: 'Confirmar entrega excepcional', history: 'Entrega excepcional confirmada'},
+  approve_legacy_pickup: {heading: 'Autorizar folio histórico', explanation: 'Verifica por separado el comprobante de pago y la identidad del titular. Registra la evidencia revisada en el motivo. Esta autorización permite la entrega con foto sin alterar el estado histórico del pago.', confirmation: 'Verifiqué el comprobante y el titular de este folio.', submit: 'Autorizar entrega', history: 'Folio histórico autorizado'},
+  revoke_legacy_pickup: {heading: 'Revocar autorización histórica', explanation: 'La entrega pendiente quedará bloqueada y se invalidarán las fotos todavía sin confirmar.', confirmation: 'Confirmo que la autorización debe revocarse y el kit permanece en ACTV.', submit: 'Revocar autorización', history: 'Autorización histórica revocada'},
+};
+type Audit = { action: CustodyAction; reason: string; recorded_at: string; actor_name: string | null; prior_photo: boolean };
 
-export default function KitCustodyCorrection({ row, eventId, onDismiss, onSaved }: {
-  row: Registration; eventId: string; onDismiss: () => void; onSaved: () => void;
+export default function KitCustodyCorrection({ row, eventId, revoke, onDismiss, onSaved }: {
+  row: Registration; eventId: string; revoke?: boolean; onDismiss: () => void; onSaved: () => void;
 }) {
-  const action = row.kit_entregado ? 'reset' : 'confirm_without_photo';
+  const action: CustodyAction = row.kit_entregado ? 'reset'
+    : revoke ? 'revoke_legacy_pickup' : row.kit_legacy_review_allowed && !row.kit_legacy_approved ? 'approve_legacy_pickup'
+    : 'confirm_without_photo';
+  const copy = actionText[action];
   const [reason, setReason] = useState('');
   const [verified, setVerified] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -52,18 +62,18 @@ export default function KitCustodyCorrection({ row, eventId, onDismiss, onSaved 
     finally { saving.current = false; setBusy(false); }
   }
 
-  return <OperationsDialog label={row.kit_entregado ? 'Corregir entrega de kit' : 'Entrega excepcional sin foto'} icon={ShieldCheck}
+  return <OperationsDialog label={copy.heading} icon={ShieldCheck}
     subtitle={`${row.folio_asignado} · ${[row.atletas?.nombre,row.atletas?.apellido].filter(Boolean).join(' ')}`} busy={busy} error={error} onDismiss={onDismiss}>
     <form className="space-y-4" onSubmit={save}>
-      <p>{row.kit_entregado ? 'Restablece la entrega únicamente si comprobaste que el kit permanece con ACTV o fue devuelto. La evidencia original se conserva según la política vigente.' : 'Registra una entrega comprobada físicamente por administración cuando no fue posible tomar una fotografía. El historial indicará que no hay evidencia fotográfica.'}</p>
+      <p>{copy.explanation}</p>
       <label className="grid gap-1 text-sm font-semibold">Motivo de la corrección<textarea className="actv-control" rows={3} value={reason} minLength={8} maxLength={500} required disabled={busy || attemptStarted} onChange={event => setReason(event.target.value)} /></label>
-      <label className="actv-choice"><input type="checkbox" checked={verified} disabled={busy || attemptStarted} onChange={event => setVerified(event.target.checked)} required /> {row.kit_entregado ? 'Comprobé que ACTV aún tiene el kit o lo recibió de vuelta.' : 'Comprobé la entrega física al participante correcto.'}</label>
-      <div data-console-dialog-actions><button data-actv-command="secondary" type="button" disabled={busy} onClick={onDismiss}>Cerrar</button><button data-actv-command="confirm-danger" type="submit" disabled={busy || !verified || reason.trim().length<8}>{busy ? 'Registrando…' : attemptStarted ? 'Reintentar misma corrección' : row.kit_entregado ? 'Restablecer entrega' : 'Confirmar entrega excepcional'}</button></div>
+      <label className="actv-choice"><input type="checkbox" checked={verified} disabled={busy || attemptStarted} onChange={event => setVerified(event.target.checked)} required /> {copy.confirmation}</label>
+      <div data-console-dialog-actions><button data-actv-command="secondary" type="button" disabled={busy} onClick={onDismiss}>Cerrar</button><button data-actv-command="confirm-danger" type="submit" disabled={busy || !verified || reason.trim().length<8}>{busy ? 'Registrando…' : attemptStarted ? 'Reintentar misma corrección' : copy.submit}</button></div>
     </form>
     <section className="border-t border-slate-200 mt-4 pt-3" aria-label="Historial de correcciones de kit">
       <h3 className="font-semibold text-sm">Historial de correcciones</h3>
       {historyError ? <p className="text-sm">No fue posible consultar el historial.</p> : history === null ? <p role="status" className="text-sm">Consultando…</p> : !history.length ? <p className="text-sm text-slate-600">Sin correcciones registradas.</p> : <ul className="divide-y divide-slate-200">{history.map((item,index) => <li className="py-2 text-sm" key={item.recorded_at+index}>
-        <strong>{item.action==='reset' ? 'Entrega restablecida' : 'Entrega excepcional confirmada'}</strong>
+        <strong>{actionText[item.action].history}</strong>
         <p>{item.reason}</p><p className="text-slate-600">{item.actor_name || 'Administración ACTV'} · {new Date(item.recorded_at).toLocaleString('es-MX')}{item.prior_photo && ' · Evidencia anterior registrada'}</p>
       </li>)}</ul>}
     </section>

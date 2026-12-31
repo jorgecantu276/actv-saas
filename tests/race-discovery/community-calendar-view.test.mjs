@@ -64,3 +64,11 @@ test('linked race disruption suppresses its purchase and clarifies stale date in
   assert.match(communityOptionNotice(meta.event_date,meta.registrationOptions[0],date=>date),/Aplazada.*2027-03-01/);
   assert.deepEqual(communityCheckoutExpectation(meta,meta.registrationOptions[1]),{eventId:'b',slug:'venta',date:'2027-02-20'});
 });
+
+test('distance filters accept common kilometer spellings without matching longer distances', () => {
+  const five = calendarSearchTerms('5K');
+  assert.equal(calendarMatches(five, 'Matamoros 5 km'), true);
+  assert.equal(calendarMatches(five, 'Ruta 15K'), false);
+  assert.equal(calendarMatches(calendarSearchTerms('10 km enero'), '10K', '8 de enero de 2027'), true);
+  assert.equal(calendarMatches(calendarSearchTerms('5K'), '5 y 10K'), false);
+});

@@ -1,4 +1,4 @@
-import { field, HttpError, liveMode, rpc, uuid } from '../http.ts';
+import { field, HttpError, liveMode, raceRpc, rpc, uuid } from '../http.ts';
 
 export interface Registration {
   id: string;
@@ -49,6 +49,17 @@ export function orderResult(order: Order) {
   };
 }
 
+// Never choose a provider from a return URL or substitute another seller on recovery.
+export function requireOnlineProvider(order: Order, expected?: 'stripe' | 'mercadopago') {
+  const provider = order.provider;
+  if (order.channel !== 'online' || order.live_mode !== liveMode() ||
+    (provider !== 'stripe' && provider !== 'mercadopago') || (expected && provider !== expected) ||
+    (order.stripe_elements && provider !== 'stripe') || (order.mercadopago_direct && provider !== 'mercadopago')) {
+    throw new HttpError(404, 'record_not_found');
+  }
+  return provider;
+}
+
 export function providerContext(order: Order, channel: 'online' | 'terminal'): string {
   if (
     order.channel !== channel || order.live_mode !== liveMode() ||
@@ -76,6 +87,9 @@ const reservationChanges: Readonly<Record<string, readonly string[]>> = {
 };
 
 export function checkoutReservationFailure(error: { code: string; message: string }) {
+  if (error.code === 'PT429' && error.message === 'mp_sandbox_10107_cooldown') {
+    return new HttpError(429, 'mercadopago_sandbox_cooldown');
+  }
   if (error.code === 'PT429' && ['Ya hay una reserva activa con este correo', 'Hay cupo temporalmente reservado sin pagar'].includes(error.message)) {
     return new HttpError(429, 'checkout_hold_budget');
   }
@@ -97,7 +111,7 @@ export function createOrder(args: {
   relay: boolean;
   email: string | null;
 }) {
-  return rpc<Order>('actv_create_order', {
+  return raceRpc<Order>(args.eventId, 'reserve', 'actv_create_order', {
     p_event_id: args.eventId,
     p_request_id: args.requestId,
     p_channel: args.channel,

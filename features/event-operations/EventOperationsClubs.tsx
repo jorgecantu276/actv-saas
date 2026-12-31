@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import { OperationsConfirm } from '../../shared/ui/OperationsDialog';
 import { ChevronDown, Plus, Globe, Download } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -230,20 +231,23 @@ export default function EventOperationsClubs({ manager = false }: { manager?: bo
     {result && <>
       <p className="text-sm text-slate-600">{result.total} {result.total === 1 ? 'club encontrado' : 'clubes encontrados'} · página {Math.floor(offset / pageSize) + 1}</p>
       {!result.rows.length && <p>{query.trim() ? 'No encontramos clubes con ese nombre o responsable.' : 'No hay clubes en el directorio.'}</p>}
-      <ul className="divide-y divide-slate-200 border border-slate-200">{result.rows.map(club => <li key={club.id} className={selected?.id === club.id ? "space-y-2 bg-slate-50 px-4 py-3" : "space-y-2 px-4 py-3"}>
-        <div className="flex items-start gap-3">
-          {safeUrl(club.logo_url) && <img src={safeUrl(club.logo_url)} alt={`Logo de ${club.nombre}`} width={64} height={64} className="h-16 w-16 rounded-lg object-contain" />}
-          <div className="min-w-0 flex-1"><h3 className="font-semibold text-base">{club.nombre}</h3>
-            {(club.responsable1 || club.telefono1) && <p className="mt-1 text-sm">{club.responsable1}{club.telefono1 && <> · <a href={`tel:${club.telefono1.replace(/[^+\d]/g, '')}`} className="underline">{club.telefono1}</a></>}</p>}
-            {(club.responsable2 || club.telefono2) && <p className="text-sm">{club.responsable2}{club.telefono2 && <> · <a href={`tel:${club.telefono2.replace(/[^+\d]/g, '')}`} className="underline">{club.telefono2}</a></>}</p>}
-            <div className="flex flex-wrap gap-3 text-sm">{(['facebook_url', 'instagram_url', 'web_url'] as const).map(key => safeUrl(club[key]) && <a key={key} href={safeUrl(club[key])} target="_blank" rel="noopener noreferrer" className="underline">{labels[key]}</a>)}</div>
+      <ul className="divide-y divide-slate-200 border border-slate-200">{result.rows.map(club => {
+        const logo = safeUrl(club.logo_url);
+        return <li key={club.id} className={selected?.id === club.id ? "space-y-2 bg-slate-50 px-4 py-3" : "space-y-2 px-4 py-3"}>
+          <div className="flex items-start gap-3">
+            {logo && <Image unoptimized src={logo} alt={`Logo de ${club.nombre}`} width={64} height={64} className="h-16 w-16 rounded-lg object-contain" />}
+            <div className="min-w-0 flex-1"><h3 className="font-semibold text-base">{club.nombre}</h3>
+              {(club.responsable1 || club.telefono1) && <p className="mt-1 text-sm">{club.responsable1}{club.telefono1 && <> · <a href={`tel:${club.telefono1.replace(/[^+\d]/g, '')}`} className="underline">{club.telefono1}</a></>}</p>}
+              {(club.responsable2 || club.telefono2) && <p className="text-sm">{club.responsable2}{club.telefono2 && <> · <a href={`tel:${club.telefono2.replace(/[^+\d]/g, '')}`} className="underline">{club.telefono2}</a></>}</p>}
+              <div className="flex flex-wrap gap-3 text-sm">{(['facebook_url', 'instagram_url', 'web_url'] as const).map(key => safeUrl(club[key]) && <a key={key} href={safeUrl(club[key])} target="_blank" rel="noopener noreferrer" className="underline">{labels[key]}</a>)}</div>
+            </div>
           </div>
-        </div>
-        <div className="flex flex-wrap gap-2"><button data-actv-command="secondary" aria-expanded={selected?.id === club.id} type="button" className={button} disabled={loading || busy} onClick={event => { if (selected?.id === club.id) { membersHeading.current?.focus(); return; } memberOpener.current = event.currentTarget; setSelected(club); setMemberResult(null); setMemberQuery(''); setMemberOffset(0); }}>Ver integrantes{Number.isFinite(club.total_atletas) ? ' · ' + club.total_atletas : ''}</button>
-          <button data-actv-command="text" type="button" className={button} disabled={loading || busy} onClick={() => edit(club)}>Editar</button>
-          {manager && <button data-actv-command="danger" type="button" className={button} disabled={loading || busy} onClick={() => setDeleteClub(club)}>Eliminar del directorio</button>}
-        </div>
-      </li>)}</ul>
+          <div className="flex flex-wrap gap-2"><button data-actv-command="secondary" aria-expanded={selected?.id === club.id} type="button" className={button} disabled={loading || busy} onClick={event => { if (selected?.id === club.id) { membersHeading.current?.focus(); return; } memberOpener.current = event.currentTarget; setSelected(club); setMemberResult(null); setMemberQuery(''); setMemberOffset(0); }}>Ver integrantes{Number.isFinite(club.total_atletas) ? ' · ' + club.total_atletas : ''}</button>
+            <button data-actv-command="text" type="button" className={button} disabled={loading || busy} onClick={() => edit(club)}>Editar</button>
+            {manager && <button data-actv-command="danger" type="button" className={button} disabled={loading || busy} onClick={() => setDeleteClub(club)}>Eliminar del directorio</button>}
+          </div>
+        </li>;
+      })}</ul>
       {result.total > pageSize && <div className="flex gap-2"><button data-actv-command="text" type="button" className={button} disabled={loading || offset === 0} onClick={() => setOffset(value => Math.max(0, value - pageSize))}>Anterior</button>
         <button data-actv-command="text" type="button" className={button} disabled={loading || offset + pageSize >= result.total} onClick={() => setOffset(value => value + pageSize)}>Siguiente</button></div>}
     </>}
@@ -256,7 +260,7 @@ export default function EventOperationsClubs({ manager = false }: { manager?: bo
         {!members.rows.length && <p className="text-sm text-slate-600">{memberQuery.trim() ? 'No encontramos integrantes con ese nombre o teléfono.' : 'Este club todavía no tiene integrantes registrados.'}</p>}
         <ul className="divide-y divide-slate-200">{members.rows.map(member => <li key={member.id} className="py-3">
           <p className="font-semibold">{member.nombre} {member.apellido}</p><p className="text-sm">Talla: {member.talla_playera || 'Sin dato'} · Género: {member.genero || 'Sin dato'}</p>
-          {member.telefono && <div className="mt-1 flex gap-3 text-sm"><a href={`tel:${member.telefono.replace(/[^+\d]/g, '')}`} className="underline">Llamar: {member.telefono}</a>
+          {member.telefono?.startsWith('•') ? <span>{member.telefono}</span> : member.telefono && <div className="mt-1 flex gap-3 text-sm"><a href={`tel:${member.telefono.replace(/[^+\d]/g, '')}`} className="underline">Llamar: {member.telefono}</a>
             {whatsappNumber(member.telefono) && <a href={`https://wa.me/${whatsappNumber(member.telefono)}?text=${encodeURIComponent(`Hola ${member.nombre}, te contactamos de ACTV.`)}`} target="_blank" rel="noopener noreferrer" className="underline">WhatsApp</a>}</div>}
         </li>)}</ul>
         {members.total > pageSize && <div className="flex gap-2"><button data-actv-command="text" type="button" className={button} disabled={membersLoading || memberOffset === 0} onClick={() => setMemberOffset(value => Math.max(0, value - pageSize))}>Anterior</button>

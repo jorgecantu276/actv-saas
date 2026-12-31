@@ -1,4 +1,5 @@
 import { supabase } from '../../shared/supabase/client';
+import { measureOperation } from '../../shared/performance';
 import type { Registration } from '../event-operations/staff-types';
 import { recoverStoredKitRequest, type KitEvidence } from './kit-handover-recovery';
 
@@ -29,8 +30,10 @@ export async function handoverKit(registration: string, file: File) {
   let evidence = await operation(registration, request, 'reserve');
   if (evidence.id !== request) throw new Error('La solicitud de entrega no coincide. Consulta el folio con el encargado.');
   if (evidence.state === 'reserved') {
+    const started = performance.now();
     const uploaded = await supabase.storage.from('evidencias_kits').upload(evidence.path, file,
       { contentType: 'image/jpeg', upsert: false });
+    measureOperation('kit-upload', started, !uploaded.error, file.size);
     // A duplicate can mean a prior upload succeeded before its response was lost.
     // Finalize checks the real object and registration atomically. Never compensate
     // an unknown finalization by deleting an object that may already be committed.
