@@ -1,8 +1,9 @@
+import { raceWrite } from '../../supabase/functions/_shared/registration/race-writes.ts';
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 
 // Only called by staging-payments after it verifies the loopback disposable DB.
-// Same routing as the organizer portal. Each seller chooses ONE provider.
+// Same routing as the organizer portal. Each race has its own provider.
 // Payment confirmation is simulated. No outbound requests or live credentials.
 export async function simultaneousRaces({ db, event, buyer, id, rpc, percentile, large, scan, poolMode }) {
   const total = large ? 10000 : 150;
@@ -31,7 +32,7 @@ export async function simultaneousRaces({ db, event, buyer, id, rpc, percentile,
     races.push({ ...seller, race, capacity });
   }
   for (const row of sellers) {
-    await db.query('update actv_payments.organizers set payment_provider_preference=$1 where id=$2',[row.provider,row.seller]);
+    await db.query('update actv_payments.events set online_provider=$1 where organizer_id=$2',[row.provider,row.seller]);
   }
   const operators = Array.from({length:50},()=>randomUUID());
   for (const [n,user] of operators.entries()) {
@@ -51,18 +52,18 @@ export async function simultaneousRaces({ db, event, buyer, id, rpc, percentile,
       const begin = performance.now();
       let issued;
       if (stripe) {
-        const o=await rpc('actv_reserve_stripe_elements',[...args,false]);
+        const o=await raceWrite(race,'reserve',()=>rpc('actv_reserve_stripe_elements',[...args,false]));
         assert.equal(o.account_id,account);
         await rpc('actv_attach_stripe_elements',[o.order_id,account,false,id('pi',suffix)]);
-        const pay=()=>rpc('actv_confirm_stripe',[o.order_id,account,false,id('pi',suffix),50000,'mxn',null,id('ch',suffix)]);
+        const pay=()=>raceWrite(race,'confirm',()=>rpc('actv_confirm_stripe',[o.order_id,account,false,id('pi',suffix),50000,'mxn',null,id('ch',suffix)]));
         issued=await pay();
         if(n%5===0) assert.deepEqual(await pay(),issued);
       } else {
-        const o=await rpc('actv_reserve_mp_direct',[...args,collector,false]);
+        const o=await raceWrite(race,'reserve',()=>rpc('actv_reserve_mp_direct',[...args,collector,false]));
         assert.equal(o.mercadopago_collector_id,collector);
-        const a=await rpc('actv_prepare_mp_direct',[o.order_id]);
-        assert.equal(await rpc('actv_claim_mp_dispatch',[o.order_id,a.id,false]),true);
-        const pay=()=>rpc('actv_apply_mp_direct',[a.id,String(899000000+n),'captured',0,1500,0]);
+        const a=await rpc('actv_acquire_mp_dispatch',[o.order_id,false]);
+        assert.equal(a.send,true);
+        const pay=()=>raceWrite(race,'confirm',()=>rpc('actv_apply_mp_direct',[a.id,String(899000000+n),'captured',0,1500,0]));
         issued=await pay();
         if(n%5===0) assert.deepEqual(await pay(),issued);
       }

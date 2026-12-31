@@ -1,3 +1,4 @@
+import { verifySellerRouting } from './ownership-edge.ts';
 // Local staging only. Real Edge handlers and Postgres, synthetic provider HTTP.
 import assert from 'node:assert/strict';
 import pg from 'npm:pg@8.23.1';
@@ -38,16 +39,20 @@ const payoutLines = Array.from({ length: 201 }, (_, i) => ({
 
 const rpcArguments: Record<string, string[]> = {
   actv_guest_order_participants: ['p_order_id','p_status_token'],
+  actv_guest_checkout_status: ['p_order_id','p_status_token','p_live_mode'],
   actv_guest_payment_receipt: ['p_order_id','p_status_token','p_live_mode'],
   actv_record_worker_health: ['p_live_mode','p_worker','p_healthy'],
   actv_guest_race_info: ['p_event_id'],
   actv_public_race_info: ['p_slug','p_live_mode'],
   actv_catalog: ['p_event_id','p_slug'],
+  actv_claim_mp_settlement: ['p_live_mode'],
+  actv_finish_mp_settlement: ['p_live_mode','p_order','p_lease','p_observation'],
   actv_mp_oauth_credentials: ['p_event_id','p_order_id','p_live_mode'],
   actv_mp_direct_available: ['p_event_id','p_collector_id','p_live_mode'],
   actv_reserve_mp_direct: ['p_event_id','p_request_id','p_items','p_buyer_email','p_collector_id','p_live_mode'],
   actv_recover_mp_direct: ['p_request_id','p_event_id','p_live_mode'],
   actv_mp_direct_status: ['p_order_id','p_status_token'],
+  actv_acquire_mp_dispatch: ['p_order_id','p_live_mode'],
   actv_prepare_mp_direct: ['p_order_id'],
   actv_claim_mp_dispatch: ['p_order_id','p_attempt_id','p_live_mode'],
   actv_reject_mp_submission: ['p_attempt_id','p_live_mode'],
@@ -80,10 +85,9 @@ const rpcArguments: Record<string, string[]> = {
   actv_order_status: ['p_order_id','p_status_token','p_operator'],
   actv_record_payout_import: ['p_account_id','p_live_mode','p_payout_id','p_amount','p_currency','p_state','p_lines','p_automatic','p_final_count','p_final_net'],
   actv_attach_provider: ['p_order_id','p_account_id','p_live_mode','p_session_id','p_payment_id'],
-  actv_record_stripe_event: ['p_account_id','p_live_mode','p_event_id','p_type','p_object_id','p_order_id'],
+  actv_receive_stripe_event: ['p_account_id','p_live_mode','p_event_id','p_type','p_object_id','p_order_id'],
   actv_read_order: ['p_order_id'],
   actv_confirm_stripe: ['p_order_id','p_account_id','p_live_mode','p_payment_id','p_amount','p_currency','p_session_id','p_charge_id'],
-  actv_claim_received_stripe_event: ['p_live_mode','p_account_id','p_event_id'],
   actv_finish_stripe_event_retry: ['p_account_id','p_live_mode','p_event_id','p_lease','p_failure_code'],
 };
 
@@ -93,9 +97,11 @@ for (const [key, value] of Object.entries({
   ACTV_APP_URL:'http://localhost:3000',
 })) Deno.env.set(key,value);
 
+let rpcCalls = 0;
 async function rpcResponse(path: string, request: Request) {
   const name = path.split('/').at(-1)!;
   assert(name in rpcArguments, name);
+  rpcCalls++;
   const data = await request.json();
   if (name === 'actv_claim_mp_direct' && claimBarrier) await claimBarrier();
   // The chargeback RPC takes a PostgreSQL text array. Other array inputs here are JSONB.
@@ -367,8 +373,8 @@ async function verifyMercadoPagoPayment() {
   await db.query("insert into actv_payments.organizers(id,name,payment_provider_preference) values($1,'Edge fixture','mercadopago')", [organizer]);
   await db.query(`insert into eventos(id,nombre_carrera,fecha,organizador,distancia,nombre_precio_1,precio_1,
     folio_inicial,cupo_maximo) values($1,'Carrera Mercado Pago',current_date+7,'ACTV','5k','Individual',350,1,1)`, [race]);
-  await db.query(`insert into actv_payments.events(event_id,organizer_id,slug,mercadopago_enabled,sandbox_fee_per_folio)
-    values($1,$2,$3,true,1500)`, [race, organizer, slug]);
+  await db.query(`insert into actv_payments.events(event_id,organizer_id,slug,mercadopago_enabled,sandbox_fee_per_folio,online_provider)
+    values($1,$2,$3,true,1500,'mercadopago')`, [race, organizer, slug]);
   await db.query(`insert into actv_payments.mercadopago_accounts(organizer_id,live_mode,collector_id,ready)
     values($1,false,$2,true)`, [organizer, mpCollector]);
   const access = await encryptOAuthSecret(mpSellerToken, key, organizer, false);
@@ -510,8 +516,11 @@ async function verifyMercadoPagoPayment() {
   const afterChargeback = (await db.query(`select o.state,r.folio_asignado,r.actv_eligible
     from actv_payments.orders o join actv_payments.items i on i.order_id=o.id
     join public.inscripciones r on r.actv_order_item_id=i.id where o.id=$1`, [reserved.orderId])).rows;
-  assert.deepEqual(afterChargeback, [{ state:'review', folio_asignado:issued.folios[0], actv_eligible:false }]);
+  assert.deepEqual(afterChargeback, [{ state:'review', folio_asignado:issued.folios[0], actv_eligible:true }]);
   assert.equal((await db.query('select count(*)::int n from actv_payments.mercadopago_chargebacks')).rows[0].n, 1);
+  const disputedStatus = await checkout({ action:'status', ...credentials });
+  assert.deepEqual(disputedStatus.folios, issued.folios);
+  assert.equal(disputedStatus.receipt.items[0].entryAllowed, true);
   // A later dashboard payment notification can omit the custom attempt_id.
   // Only the bound payment is queued, and its verified refund preserves the folio.
   mpRefunded = true;
@@ -523,8 +532,15 @@ async function verifyMercadoPagoPayment() {
     from actv_payments.orders o join actv_payments.items i on i.order_id=o.id
     join public.inscripciones r on r.actv_order_item_id=i.id where o.id=$1`, [reserved.orderId])).rows;
   assert.deepEqual(refund, [{ refunded:35000, folio_asignado:issued.folios[0], actv_eligible:false }]);
+  assert.deepEqual((await checkout({ action:'status', ...credentials })).folios, []);
   const remembered=(await db.query('select submission_outcome,submission_provider_error,last_lookup_error from actv_payments.mercadopago_attempts where id=$1',[mpAttempt])).rows[0];
   assert.deepEqual(remembered,{submission_outcome:'transport_error',submission_provider_error:'transport_error',last_lookup_error:null});
+  Deno.env.set('ACTV_STRIPE_PUBLISHABLE_KEY','pk_test_local_staging_fixture');
+  try {
+    await verifySellerRouting(db,checkout,sendEvent);
+  } finally {
+    Deno.env.delete('ACTV_STRIPE_PUBLISHABLE_KEY');
+  }
   for (const name of Object.keys(environment)) Deno.env.delete(name);
   Deno.env.set('ACTV_APP_URL', 'http://localhost:3000');
 }
@@ -543,6 +559,7 @@ try {
   await db.query(`insert into actv_payments.events(event_id,organizer_id,online_enabled,sandbox_fee_per_folio)
     values($1,'00000000-0000-4000-8000-000000000ac7',true,1500)`,[eventId]);
   let next = 0;
+  rpcCalls = 0;
   const checkoutMs: number[] = [];
   const webhookMs: number[] = [];
   const started = performance.now();
@@ -577,10 +594,12 @@ try {
     from inscripciones r left join actv_payments.items i on i.id=r.actv_order_item_id
     left join actv_payments.orders o on o.id=i.order_id left join actv_payments.captures c on c.order_id=i.order_id
     where r.evento_id=$1`,[eventId])).rows[0];
+  // Regressions to separate receipt/race/claim reads must not pass unnoticed.
+  assert(rpcCalls <= 14100, 'unexpected database calls in the hosted Stripe flow');
   assert.deepEqual(summary,{ registrations:'1500',unique_folios:'1500',unfunded:'0' });
   const p95 = (values: number[]) => Number(values.sort((a,b)=>a-b)[1424].toFixed(2));
   console.log(JSON.stringify({ profile:'Local Edge handlers + PostgreSQL with Stripe HTTP fixture',
-    buyers:1500,parallelBuyers:28,duplicateSignedDeliveries:300,...summary,
+    rpcCalls, buyers:1500,parallelBuyers:28,duplicateSignedDeliveries:300,...summary,
     p95CheckoutHandlerMs:p95(checkoutMs),p95WebhookHandlerMs:p95(webhookMs),
     loadSeconds:Number(((performance.now()-started)/1000).toFixed(2)) },null,2));
 } finally {

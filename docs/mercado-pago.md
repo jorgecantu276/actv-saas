@@ -43,22 +43,49 @@ notificaciones con y sin attempt_id, reversión y devolución sin folios nuevos.
 Conservar por separado la evidencia del vendedor y del integrador. Las pruebas
 sintéticas del candidato no acreditan un abono real de comisión.
 
-### Modo real · trabajo de implementación pendiente
+### Obligaciones existentes en la rama local
 
-El candidato mantiene Mercado Pago limitado a pruebas. No existe todavía una
-ruta completa de cobro, contracargo y devolución en modo real que se pueda
-activar de forma confiable. La implementación debe ser una siguiente
-revisión integrada de estos contratos, con las ventas reales cerradas.
+La migración 20261230180500 y las funciones de esta rama separan la atención
+de pagos anteriores por modo. **Los cobros nuevos de Mercado Pago en modo
+real siguen bloqueados.** Ninguna ruta de registro puede activar la atención
+de obligaciones mediante un parámetro del cliente. La rama local aún requiere
+validación externa y no se ha desplegado.
 
-| Contrato | Cambios pendientes y prueba de aceptación |
-|---|---|
-| Configuración desplegada | Crear una configuración de Mercado Pago ligada a entorno, proyecto, aplicación y modo. Mantener las credenciales de prueba actuales. En `ops/source-candidate.json`, las validaciones de configuración y el adaptador de release, separar las referencias y secretos reales. Introducir autorización explícita para **nuevos** cobros reales, desactivada por defecto. La conciliación de obligaciones anteriores debe poder continuar aunque se cierre el canal. Probar configuración ausente, equivocada y cruzada con fechas vigentes. |
-| Onboarding y desconexión | En `mercado-pago-oauth.ts` y `actv-mercadopago-connect/index.ts`, ligar el modo de la sesión a `actv_mp_oauth_begin/consume/save/credentials/claim_refresh/finish_refresh`. Incluir modo en el cifrado de PKCE y tokens, preservar cuenta, generación y organización, comprobar que el vendedor mexicano retornado corresponde al modo solicitado y que las credenciales de prueba jamás sirven para modo real. La API de OAuth debe usar los parámetros del modo elegido. La selección de cuenta para un pedido anterior debe conservar su vendedor original cuando se deshabilite un evento; una revocación del vendedor exige conciliación con la cuenta original y escalamiento. Probar dos organizaciones y ambos modos, actualización de tokens, retorno obsoleto, revocación y rechazo de cuenta cruzada. |
-| Apertura y capacidad | Cambiar conjuntamente `actv_mp_configure_event` (135), `provider_change_impact` y `guard_provider_publication` (18301), los criterios efectivos de catálogo y reserva y `mercadoPagoAvailableForEvent`, `handleMercadoPagoDirect`, `reserveMercadoPagoDirect` y `submitMercadoPagoDirect`. Usar una única decisión de disponibilidad de modo, vendedor autorizado, capacidad y reglas de evento. El panel de organizadores hoy deshabilita Mercado Pago en modo real y lo etiqueta de prueba. El bloqueo adicional debe impedir venta por RPC aunque la interfaz cambie. Verificar activación/rechazo, cambio de proveedor y fecha, reserva parcial, último lugar, recuperación y reintento del intento original. Mantener la autorización de venta del piloto 18302 restringida a pruebas. |
-| API de pago y avisos | En `mercado-pago-direct.ts` seleccionar URL/secret del modo y reemplazar `submitMercadoPagoSandboxPayment` por un adaptador con modo explícito y diagnósticos saneados. Confirmar condiciones del Split 1:1 y la identidad de la aplicación y vendedor. En `actv-mercadopago-webhook` distinguir aviso y simulación según el modo del despliegue; validar firma y recuperar pago del proveedor. Verificar en la misma consulta cuenta, intento, modo, monto, MXN y comisión. Revisar unicidad de `mercadopago_attempts.payment_id` y consultas de intentos y pagos vinculados (132 y 174) para que contrato y recuperación no dependan de coincidencias de identificadores entre modos. Probar notificaciones duplicadas, desordenadas y cruzadas, 3DS, expiración y captura posterior. Conservar Checkout Pro histórico separado. |
-| Contracargos | El esquema `mercadopago_chargebacks` (142) identifica casos solo por `case_id`; las cuatro RPC de cola/reclamación/anotación/aplicación carecen de parámetro de modo. Migrar registros históricos a modo de prueba e incluir modo en la clave y las consultas, reclamos, versión y lease. `getMercadoPagoChargeback` y el reconciliador deben validar modo, organización/collector y referencias de capturas antes de modificar elegibilidad. Probar el mismo identificador entre modos, notificación de organización ajena, pérdida/reintento de lease y retención solo de folios correspondientes. |
-| Devoluciones y excepciones | Extender `actv_admin_record_mp_refund` (141), `actv_begin_mp_scoped_refund` (145), `actv_read_mp_refund_recovery` (150), `actv_admin_mp_reconciliation` (178) y las RPC de despacho, cancelación, registro, rechazo de correo y consulta de referencias de la serie 20100–20102. El modo debe participar en la identidad original, las credenciales y la verificación de cada movimiento; conservar el registro durable previo al POST, la cancelación demostrablemente no enviada, la retención de movimientos inciertos y la conciliación sin POST. En el handler de administración eliminar las negativas a modo real únicamente junto con esos cambios. Probar devolución tardía, parcial, completa y duplicada, pérdida de respuesta y reversión/disputa. Comparar pagos, folios y netos por vendedor. |
-| Operación y liquidación | `actv-mercadopago-reconcile` sigue cerrado en modo real; `schedule-mercadopago-reconciliation.sql` y `schedule-payment-health.sql` requieren enrolar cada modo y comprobar señales y destino. Probar caída de configuración, retraso y reanudación del trabajador, falta de avisos y persistencia de obligaciones anteriores. Integrar reporte de movimientos/abonos del vendedor con esperado, observado, liquidado, moneda, comisión, devolución y referencia de liquidación. La comisión registrada en una orden no acredita el abono bancario. |
+| Flujo | Regla implementada | Verificación pendiente |
+| --- | --- | --- |
+| Comisión | El monto de inscripción incluye la comisión ACTV por folio. El organizador recibe el bruto menos ACTV y la comisión del procesador. Se compara contra el neto reportado en centavos. | Cotejar ambos movimientos en el estado de cuenta de cada vendedor. |
+| Vendedor | Credenciales OAuth, PKCE y renovación vinculados a la organización y al modo. En modo real solo se admite revincular al vendedor ya registrado y se exige el propietario vigente. | Segundo vendedor de pruebas, expiración y revocación externas. |
+| Avisos | Verificación de firma, fecha, identificador y modo. El aviso solicita una lectura autenticada del pago. La confirmación valida vendedor, referencia del intento, importe, moneda y estado. | Entrega firmada del proveedor al destino de pruebas, reintentos y 3DS. |
+| Reembolso | Se conservan el vendedor, la referencia, la identidad de la operación y el historial original para reembolsos completos o por participante. Una respuesta incierta requiere conciliación antes de otro intento. | Reversión de comisiones y comprobante final del procesador para cada modalidad. |
+| Contracargos | La clave del caso incluye el modo. La lectura con OAuth coteja el vendedor y los pagos antes de aplicar una retención. El cierre requiere revisión. | Caso emitido por el proveedor y resolución final. |
+| Liberación | Se registra la liberación solo con evidencia de comisiones, importe, captura y fecha. La falta de evidencia o una diferencia de un centavo exige revisión. Las devoluciones y disputas vuelven a abrir la revisión del neto. | Comparar el retiro con la cuenta bancaria y atribuir los ajustes posteriores. |
+
+En **Pagos → Detalle → Conciliación de Mercado Pago**, un importe sin
+confirmar indica que el proveedor no informó un valor utilizable. La ausencia
+de comisión no se convierte en cero. El estado de liberación nunca confirma
+por sí solo una transferencia al banco. Las inscripciones ya confirmadas
+conservan su folio ante una diferencia de comisiones.
+
+La cola usa un bloqueo temporal por pedido. Si una consulta falla, otro
+trabajador la puede recuperar al vencer los cinco minutos. Los pagos
+pendientes tienen prioridad frente a la consulta de liberaciones. Se revisan
+hasta cuatro liberaciones por ejecución dentro del presupuesto compartido de
+15 segundos. El operador debe vigilar el atraso antes de aumentar el volumen.
+Para ensayar la consulta periódica en prueba se requiere la migración y
+`ACTV_MP_TEST_SETTLEMENTS=enabled` en el trabajador de prueba.
+
+El contrato separado de atención exige `ACTV_MP_LIVE_SERVICING_ORIGIN`
+igual al origen HTTPS del proyecto, credenciales OAuth exclusivas con el
+prefijo `ACTV_MP_LIVE_OAUTH_`, URL y secreto de avisos por proyecto y un
+secreto de trabajador independiente. El archivo opcional
+`supabase/operations/schedule-mp-servicing.sql` solo prepara la programación
+en un proyecto aprobado con Vault. No se ejecuta con las migraciones.
+No se han configurado secretos reales ni se ha instalado esa programación.
+
+Fuentes de consulta para la homologación de [split de pagos](https://www.mercadopago.com.mx/developers/es/docs/split-payments/split-1-1/integration-configuration/integrate-marketplace),
+[OAuth](https://www.mercadopago.com.mx/developers/en/reference/authentication/oauth/_oauth_token/post),
+[devoluciones](https://www.mercadopago.com.mx/developers/es/reference/online-payments/checkout-api-payments/create-refund/post?scope=docs07)
+y [campos del reporte de dinero](https://www.mercadopago.com.mx/developers/es/docs/reports/account-money/report-fields).
 
 Evidencia previa a cualquier apertura real
 

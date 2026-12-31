@@ -3,6 +3,7 @@ import { accountStatus, stripeClient, stripeRedirect } from '../_shared/payments
 
 interface OrganizerContext {
   organizer_id: string;
+  provider: string | null;
   account_id: string | null;
   live_mode: boolean;
   online_enabled: boolean;
@@ -21,6 +22,7 @@ export const organizerHandler = handler('actv-organizer-connect', async (request
     p_event_id: eventId,
   });
   if (organizer.live_mode !== live) throw new HttpError(409, 'payment_mode_mismatch');
+  if (organizer.provider !== 'stripe') throw new HttpError(409, 'payment_provider_mismatch');
   if (!organizer.account_id && input.action === 'status') {
     return {
       accountId: null,

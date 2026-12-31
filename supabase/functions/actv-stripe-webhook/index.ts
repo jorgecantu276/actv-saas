@@ -1,25 +1,17 @@
-import { boundedBody, env, handler, HttpError, liveMode, rpc } from '../_shared/http.ts';
+import { boundedBody, env, handler, HttpError, liveMode } from '../_shared/http.ts';
 import {
   acknowledgeEvent,
   applyEvent,
   type EventRetry,
   eventTypes,
   recordEvent,
-  type StoredEvent,
 } from '../_shared/payments/stripe/stripe-events.ts';
 import { providerOrderId, Stripe, stripeClient, stripeErrorCode } from '../_shared/payments/stripe/stripe.ts';
 import { reportStripeFailure } from '../_shared/payments/stripe/provider-failure.ts';
 
 type BackgroundGlobal = typeof globalThis & { EdgeRuntime?: { waitUntil: (work: Promise<void>) => void } };
 
-async function processReceivedEvent(stripe: Stripe, notice: StoredEvent) {
-  const identity = {
-    p_live_mode: notice.live_mode,
-    p_account_id: notice.account_id,
-    p_event_id: notice.event_id,
-  };
-  const claimed = await rpc<EventRetry | null>('actv_claim_received_stripe_event', identity);
-  if (!claimed) return;
+async function processReceivedEvent(stripe: Stripe, claimed: EventRetry) {
   let failure: ReturnType<typeof reportStripeFailure> | undefined;
   try {
     await applyEvent(stripe, claimed);
@@ -85,7 +77,8 @@ export const webhookHandler = handler('actv-stripe-webhook', async (request) => 
   const runtime = (globalThis as BackgroundGlobal).EdgeRuntime;
   // Both dispatch modes compete for the same durable event. Never apply
   // an unclaimed payload or finish somebody else's retry by event ID.
-  const work = processReceivedEvent(stripe, record);
+  if (!result.claim) return { received: true };
+  const work = processReceivedEvent(stripe, result.claim);
   if (runtime?.waitUntil) {
     runtime.waitUntil(work.catch((error) => {
       console.error(JSON.stringify({ component: 'actv-stripe-webhook', code: stripeErrorCode(error) }));

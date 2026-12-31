@@ -1,8 +1,9 @@
+import { mpRpc as rpc } from './mercado-pago-mode.ts';
 import { paymentDecision } from './mercado-pago-decision.ts';
-import { HttpError, rpc } from '../../http.ts';
+import { HttpError, liveMode } from '../../http.ts';
 import { searchMercadoPagoAttempt, verifyDirectPaymentBinding } from './mercado-pago-direct.ts';
 import { connectedMercadoPago } from './mercado-pago-oauth.ts';
-import { cancelMercadoPagoSandboxPayment, getMercadoPagoPayment, marketplaceFeeEvidence, providerId, toMinor } from './mercado-pago.ts';
+import { cancelMercadoPagoPayment, getMercadoPagoPayment, marketplaceFeeEvidence, providerId, toMinor } from './mercado-pago.ts';
 
 type ReviewAttempt = {
   order_id: string; id: string; collector: string; amount: number; expected_fee: number;
@@ -36,7 +37,7 @@ async function readAttempt(actor: string, orderId: string, attemptId: string, or
 async function observedPayment(row: ReviewAttempt, accessToken: string, paymentId: string) {
   const payment = await getMercadoPagoPayment(accessToken, paymentId);
   const refunded = verifyDirectPaymentBinding(payment, {
-    id: paymentId, collector: row.collector, attemptId: row.id, amount: row.amount, liveMode: false,
+    id: paymentId, collector: row.collector, attemptId: row.id, amount: row.amount, liveMode: liveMode(),
   });
   const fees = Array.isArray(payment.fee_details) ? payment.fee_details : null;
   const { fee, evidence: feeEvidence } = marketplaceFeeEvidence(payment);
@@ -109,9 +110,9 @@ export async function resolveExpiredMercadoPagoAttempt(actor: string, orderId: s
     throw new HttpError(409, 'payment_needs_reconciliation');
   }
   if (observation.status === 'pending') {
-    // A cancellation changes only this existing sandbox payment. Even when
+    // A cancellation changes only this existing payment. Even when
     // the PUT response is lost, an authenticated GET must prove its result.
-    try { await cancelMercadoPagoSandboxPayment(seller.accessToken, paymentId); }
+    try { await cancelMercadoPagoPayment(seller.accessToken, paymentId); }
     catch (error) { if (!(error instanceof HttpError)) throw error; }
     observation = await observedPayment(row, seller.accessToken, paymentId);
   }

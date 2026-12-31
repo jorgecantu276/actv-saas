@@ -127,15 +127,16 @@ export async function listMercadoPagoRefunds(accessToken: string, paymentId: str
 // Only the sandbox direct-payment adapter uses this entry point. The adapter has resolved
 // a credential from the immutable sandbox order (or an isolated local fixture).
 export async function submitMercadoPagoSandboxPayment(accessToken: string, payload: Data, idempotencyKey: string) {
+  if (Deno.env.get('ACTV_STRIPE_MODE') === 'live') throw new HttpError(409, 'mercadopago_sandbox_only');
   const observation = { status: 0, operation: 'payment' as const };
   const value = record(await mercadoPagoResponse(accessToken, '/v1/payments', payload, idempotencyKey, undefined, observation));
   if (!value) throw new HttpError(503, 'mercadopago_provider_unavailable', { providerStatus: observation.status });
   return { payment: value, httpStatus: observation.status };
 }
 
-// The refund adapter has already verified the original seller and sandbox
+// The refund adapter has already verified the original seller and mode-bound
 // payment. Record only response status and fixed/numeric error categories.
-export async function submitMercadoPagoSandboxRefund(accessToken: string, paymentId: string, payload: Data, requestId: string) {
+export async function submitMercadoPagoRefund(accessToken: string, paymentId: string, payload: Data, requestId: string) {
   if (!providerId(paymentId)) throw new HttpError(409, 'mercadopago_payment_mismatch');
   const observation = { status: 0, operation: 'refund' as const };
   try {
@@ -153,13 +154,15 @@ export async function submitMercadoPagoSandboxRefund(accessToken: string, paymen
   }
 }
 
-export async function cancelMercadoPagoSandboxPayment(accessToken: string, paymentId: string) {
+export async function cancelMercadoPagoPayment(accessToken: string, paymentId: string) {
   if (!providerId(paymentId)) throw new HttpError(409, 'mercadopago_payment_mismatch');
   await mercadoPagoResponse(accessToken, '/v1/payments/' + paymentId, { status: 'cancelled' }, undefined, undefined, undefined, 'PUT');
 }
 
 async function mercadoPagoResponse(accessToken: string, path: string, body?: Data, idempotencyKey?: string, caller?: string,
   submissionObservation?: { status: number; operation: 'payment' | 'refund' }, method?: 'PUT'): Promise<unknown> {
+  if (body && !method && (path === '/v1/payments' || path === '/checkout/preferences') &&
+      Deno.env.get('ACTV_STRIPE_MODE') === 'live') throw new HttpError(409, 'mercadopago_sandbox_only');
   const diagnoseSandboxOperation = Boolean(submissionObservation);
   if (!accessToken || !/^[A-Za-z0-9._~+/=-]+$/.test(accessToken)) {
     throw new HttpError(503, 'mercadopago_credentials_required');
@@ -239,13 +242,14 @@ async function mercadoPagoResponse(accessToken: string, path: string, body?: Dat
   return await response.json().catch(() => null);
 }
 
-export async function getMercadoPagoChargeback(accessToken: string, collector: string, caseId: string) {
+export async function getMercadoPagoChargeback(accessToken: string, collector: string, caseId: string, mode = false) {
   if (!providerId(collector) || !providerId(caseId)) throw new HttpError(409, 'mercadopago_chargeback_mismatch');
   const result = record(await mercadoPagoResponse(accessToken, '/v1/chargebacks/' + caseId, undefined, undefined, collector));
   const payments = Array.isArray(result?.payments) && result.payments.length <= 100
     ? result.payments.map(value => providerId(value)) : [];
   if (
-    !result || providerId(result.id) !== caseId || result.live_mode !== false || result.currency !== 'MXN' ||
+    !result || providerId(result.id) !== caseId || result.live_mode !== mode ||
+    (result.collector_id != null && providerId(result.collector_id) !== collector) || result.currency !== 'MXN' ||
     !payments.length || payments.some(id => id === null) ||
     (result.coverage_applied != null && typeof result.coverage_applied !== 'boolean')
   ) throw new HttpError(409, 'mercadopago_chargeback_mismatch');

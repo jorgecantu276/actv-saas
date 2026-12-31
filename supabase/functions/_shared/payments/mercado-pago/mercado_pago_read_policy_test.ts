@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { MercadoPagoReadError, requestMercadoPago, submitMercadoPagoSandboxRefund } from './mercado-pago.ts';
+import { MercadoPagoReadError, requestMercadoPago, submitMercadoPagoRefund } from './mercado-pago.ts';
 import { HttpError } from '../../http.ts';
 
 Deno.test('lookup failures classify seller action, resource lag, throttling and provider outages without replay', async () => {
@@ -45,7 +45,7 @@ Deno.test('lookup failures classify seller action, resource lag, throttling and 
         'Retry-After': '120', 'x-request-id': 'TEST-private',
       } }));
     };
-    await assert.rejects(submitMercadoPagoSandboxRefund('TEST-private', '91234', { amount: 1 }, requestId),
+    await assert.rejects(submitMercadoPagoRefund('TEST-private', '91234', { amount: 1 }, requestId),
       (error: unknown) => error instanceof HttpError && !(error instanceof MercadoPagoReadError));
     assert.equal(posts, 1);
     assert(logs.some(row => JSON.parse(row).requestReference === requestId && JSON.parse(row).providerRequestId === null));

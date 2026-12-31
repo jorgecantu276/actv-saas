@@ -39,7 +39,7 @@ type ProviderChange = {
   previous: PaymentProvider | null;
   affected: { id: string; name: string; date: string; live_mode: boolean }[];
 };
-type OrganizerPaymentStatus = { provider: PaymentProvider | null; ready: boolean;
+type OrganizerPaymentStatus = { is_payment_owner: boolean; provider_locked: boolean; provider: PaymentProvider | null; ready: boolean;
   online_enabled: boolean; live_mode: boolean };
 function subscribeOrganizerPane(update: () => void) {
   window.addEventListener('hashchange', update);
@@ -621,6 +621,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
           if (controller.signal.aborted) return;
           const status = resultProvider?.data as OrganizerPaymentStatus | null;
           const valid = resultProvider && !resultProvider.error && status && [null, 'stripe', 'mercadopago'].includes(status.provider)
+            && typeof status.is_payment_owner === 'boolean' && typeof status.provider_locked === 'boolean'
             && typeof status.ready === 'boolean' && typeof status.online_enabled === 'boolean'
             && status.live_mode === result.live_mode;
           setPaymentStatus(valid ? status : null);
@@ -688,7 +689,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
   }
 
   async function stripeAction(action: 'status' | 'onboard') {
-    if (!providerVerified || usesMercadoPago || busy || signingOut) return;
+    if (!providerVerified || !paymentStatus.is_payment_owner || paymentStatus.provider !== 'stripe' || busy || signingOut) return;
     if (!isEventUuid(eventId.trim())) { setError('Escribe el ID del evento.'); return; }
     setBusy(true);
     setFeedback(null);
@@ -705,7 +706,7 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
   }
 
   async function chooseProvider(provider: PaymentProvider, confirmation?: ProviderChange) {
-    if (!providerVerified || busy || signingOut) return;
+    if (!providerVerified || !paymentStatus.is_payment_owner || paymentStatus.provider_locked || busy || signingOut) return;
     setBusy(true); setError(''); setFeedback(null);
     setRegistrationChange(null);
     try {
@@ -731,18 +732,18 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
       });
       if (error) throw error;
       setProviderChange(null);
-      setFeedback({ target: 'provider', text: 'Proveedor actualizado para todas tus carreras. Consultando la conexión.' });
+      setFeedback({ target: 'provider', text: 'Proveedor actualizado para esta carrera. Consultando la conexión.' });
       reloadProvider();
     } catch {
       setProviderChange(null);
-      setError('No se confirmó el cambio. Revisa las carreras y la conexión antes de reintentar.');
+      setError('No se confirmó el cambio. Revisa los pagos de esta carrera y la conexión antes de reintentar.');
       reloadProvider();
     } finally { setBusy(false); }
   }
 
 
   async function connectMercadoPago() {
-    if (!session?.access_token || !providerVerified || !usesMercadoPago || busy || signingOut) return;
+    if (!session?.access_token || !providerVerified || !paymentStatus.is_payment_owner || !usesMercadoPago || busy || signingOut) return;
     setBusy(true); setError('');
     try {
       const response = await fetch('/api/mercadopago/start', { method: 'POST',
@@ -909,6 +910,8 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
   const available = Boolean(listed && ready && !paused && !cancelled && !postponed && verification?.open);
   const openingBlocker = cancelled ? 'La carrera está cancelada.' : postponed ? 'Confirma la nueva fecha desde Operaciones.' : paused ? 'Las ventas se pausaron en Operaciones.'
     : !providerVerified ? 'Consulta el estado del proveedor antes de cambiar las inscripciones.'
+    : !paymentStatus.provider && !listed ? 'El propietario debe elegir un proveedor en Cobros.'
+    : listed && !ready ? 'Cobro en línea detenido. Solicita a ACTV que revise la conexión.'
     : !ready ? `Completa la conexión con ${providerName} para abrir las inscripciones.` : null;
   const registrationStatus = cancelled ? 'Carrera cancelada' : postponed ? 'Carrera aplazada' : paused ? 'Ventas pausadas'
     : !providerVerified ? 'Estado de inscripción sin verificar'
@@ -1126,17 +1129,20 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                     {paymentStatus.ready ? 'Cuenta de Mercado Pago vinculada y verificada.' : 'La cuenta de Mercado Pago todavía no está lista para cobrar.'}
                   </p>}
                   {paymentStatus && <section className={styles.fields} aria-label="Proveedor de pago">
-                    <h3>Proveedor de pago del organizador</h3>
-                    <p className={styles.muted}>La selección aplica a todas tus carreras. Los pedidos existentes conservan su proveedor.</p>
+                    <h3>Proveedor de pago de esta carrera</h3>
+                    <p className={styles.muted}>Las demás carreras conservan su proveedor. La cuenta vinculada pertenece al organizador.</p>
+                    {!paymentStatus.is_payment_owner && <p className={styles.muted}>Solo el propietario puede elegir proveedor y vincular cuentas. Si falta asignarlo, solicita la verificación de ACTV.</p>}
+                    {paymentStatus.provider_locked && <p className={styles.muted}>El proveedor está bloqueado porque hay pagos registrados o pedidos en curso.</p>}
+                    {listed && !ready && <p role="status">Cobro en línea detenido. Solicita a ACTV que revise la conexión.</p>}
                     <form className={styles.fields} onSubmit={event => { event.preventDefault(); if (providerDraft && providerDraft !== paymentStatus.provider) void chooseProvider(providerDraft, providerChange ?? undefined); }}>
-                      <fieldset data-console-radio-group aria-label="Elegir proveedor de pago" disabled={busy || signingOut}>
+                      <fieldset data-console-radio-group aria-label="Elegir proveedor de pago" disabled={!paymentStatus.is_payment_owner || paymentStatus.provider_locked || busy || signingOut}>
                         <label><input type="radio" name="payment-provider" value="stripe" checked={providerDraft === 'stripe'} onChange={() => { setProviderDraft('stripe'); setProviderChange(null); }} /> Stripe</label>
                         <label><input type="radio" name="payment-provider" value="mercadopago" checked={providerDraft === 'mercadopago'} disabled={paymentStatus.live_mode} onChange={() => { setProviderDraft('mercadopago'); setProviderChange(null); }} /> Mercado Pago de prueba</label>
                       </fieldset>
                       {providerChange && providerChange.eventId === eventId && providerChange.selected === providerDraft && (
                         <section className={styles.fields} aria-live="polite">
-                          <h4>Estas carreras perderán la inscripción en línea</h4>
-                          <p>Para volver a aceptar pedidos nuevos, configura el proveedor seleccionado en cada carrera. Los pedidos existentes conservan su proveedor.</p>
+                          <h4>Se cerrará la inscripción en línea de esta carrera</h4>
+                          <p>Verifica la conexión y vuelve a abrir las inscripciones cuando estés listo.</p>
                           <ul>
                             {providerChange.affected.map(race => <li key={race.id}>
                               <strong>{race.name}</strong> · {formatRaceDate(race.date)} · {race.live_mode ? 'Real' : 'Pruebas'}
@@ -1146,14 +1152,14 @@ export default function Organizers({ initialEventId, shouldResume, mercadoPagoRe
                       )}
                       {providerDraft !== paymentStatus.provider && <div className={styles.actions}>
                         <button data-actv-command="primary" type="submit" disabled={!providerDraft || busy || signingOut}>
-                          {providerChange?.affected.length ? 'Confirmar cambio para todas las carreras' : 'Revisar cambio'}
+                          {providerChange?.affected.length ? 'Confirmar cambio para esta carrera' : 'Revisar cambio'}
                         </button>
                         <button data-actv-command="text" type="button" onClick={() => { setProviderDraft(paymentStatus.provider); setProviderChange(null); }} disabled={busy || signingOut}>Cancelar cambio</button>
                       </div>}
                     </form>
                   </section>}
                   {showFeedback('provider')}
-                  {providerDraft === paymentStatus?.provider && (usesMercadoPago ? <section className={styles.fields} aria-labelledby="mercado-pago-title">
+                  {paymentStatus?.is_payment_owner && paymentStatus.provider && providerDraft === paymentStatus.provider && (usesMercadoPago ? <section className={styles.fields} aria-labelledby="mercado-pago-title">
                      <h2 id="mercado-pago-title">Cobros con Mercado Pago de prueba</h2>
                      {paymentStatus?.ready ? <p className={styles.muted}>Cuenta vinculada.</p>
                        : <p className={styles.muted}>Inicia sesión con el vendedor de prueba antes de autorizar la conexión.</p>}

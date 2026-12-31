@@ -1,4 +1,4 @@
-import { buyerEmail, HttpError, liveMode, rpc, uuid } from '../../http.ts';
+import { buyerEmail, HttpError, liveMode, raceRpc, rpc, uuid } from '../../http.ts';
 import { checkoutReservationFailure, createOrder, getOrder, requireOnlineProvider, parseItems, providerContext, type Order } from '../../registration/orders.ts';
 import { checkoutSummary, onlineStatus as projectStatus } from '../../registration/online-status.ts';
 import { attachProvider, createCheckoutSession, objectId, type Stripe, stripeOptions, stripeRedirect, syncCheckout,
@@ -49,7 +49,7 @@ export async function handleStripeElements(input: Record<string, unknown>, onlin
 function reserveElements(input: Record<string, unknown>, eventId: string, requestId: string) {
   if (!elementsPublishableKey()) throw new HttpError(503, 'payment_configuration_required');
   stripeClient(); // Validate both configured keys before taking event capacity.
-  return rpc<Order>('actv_reserve_stripe_elements', {
+  return raceRpc<Order>(eventId, 'reserve', 'actv_reserve_stripe_elements', {
     p_event_id: eventId, p_request_id: requestId, p_live_mode: liveMode(),
     p_buyer_email: buyerEmail(input.buyerEmail).toLowerCase(),
     p_items: parseItems(input.participants, false),

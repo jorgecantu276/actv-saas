@@ -63,7 +63,7 @@ export const eventTypes = new Set([
 ]);
 
 export function recordEvent(record: StoredEvent) {
-  return rpc<{ processed: boolean }>('actv_record_stripe_event', {
+  return rpc<{ processed: boolean; claim?: EventRetry | null }>('actv_receive_stripe_event', {
     p_account_id: record.account_id,
     p_live_mode: record.live_mode,
     p_event_id: record.event_id,

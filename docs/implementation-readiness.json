@@ -77,6 +77,42 @@
   ],
   "evidence_catalog": [
     {
+      "id": "PAY-20261231-DISPUTES-LOCAL",
+      "scope": "local_synthetic",
+      "reference": "Local working tree over 64da39cbde776875b3b8bc02e2da3ae8f85e827d with migration 20261230180600. Native run 6dd10d88-11d5-40d9-a808-a3a63bf77530, tests/payments/staging-payments.mjs, tests/payments/staging-edge.ts and tests/portals/portal-contracts.mjs.",
+      "supports": "An open dispute preserves valid entries. A verified full Stripe loss releases only undelivered places after custody is resolved. Five entries, two deliveries, three replacement reservations, concurrent replay and conflicting station acknowledgments exercised in PostgreSQL. Mercado Pago disputed status and subsequent refund exercised on a synthetic provider. The station functions are private database contracts. Local SQL comparison through 180500 and 180600 with fresh databases, 28 concurrent buyers, 1500 registrations and 300 replays per run. Workflow p95 in ms, before 314.92, 254.69, 242.76, 233.37, 241.22, 217.01. after 282.58, 246.84, 314.53, 231.63, 252.98, 210.97. All 18000 entries had a unique folio within their run and a matching capture. Full Edge and external acquirer latencies are outside this comparison."
+    },
+    {
+      "id": "PAY-20261230-SERVICING-LOCAL",
+      "scope": "local_synthetic",
+      "reference": "docs/mercado-pago.md, tests/payments/ownership-edge.ts and tests/payments/staging-payments.mjs with migration 20261230180500.",
+      "supports": "Mode-separated servicing, settlement evidence, fee mismatch and owner isolation using synthetic fixtures. No provider or bank qualification."
+    },
+    {
+      "id": "PAY-20261230-CONNECTIONS-LOCAL",
+      "scope": "local_synthetic",
+      "reference": "docs/conexiones-pagos-local.md and tests/payments/ownership-matrix.mjs. Local checkout over 64da39cbde776875b3b8bc02e2da3ae8f85e827d with migration 20261230180400.",
+      "supports": "Local queue, signed Stripe replay, seller isolation and payment latency measurements. ACTV engineering owns hosted verification. No external provider qualification."
+    },
+    {
+      "id": "PAY-20261230-LATENCY-LOCAL",
+      "scope": "local_synthetic",
+      "reference": "docs/latencia-cobros-local.md and tests/payments/registration-totals.sql. Local checkout over 64da39cbde776875b3b8bc02e2da3ae8f85e827d, PostgreSQL 18 synthetic scale run 34e42396-6c08-4376-bc77-8f3bc6541971.",
+      "supports": "Two organizers, four races, 10000 registrations and 2003 replays. Local confirmation p95 730.72 ms, independent count agrees with registrations plus active reservations. ACTV engineering owns hosted verification on an authorized test target. No external bank traffic or production qualification."
+    },
+    {
+      "id": "PAY-20261230-OWNERSHIP-LOCAL",
+      "scope": "local_synthetic",
+      "reference": "docs/pagos-propiedad-y-carreras.md and tests/payments/ownership-matrix.mjs, tests/payments/ownership-edge.ts on local changes over 64da39cbde776875b3b8bc02e2da3ae8f85e827d.",
+      "supports": "Verified payment owner, isolated race selection, revocation and synthetic Stripe and Mercado Pago routing for two organizers with four simultaneous races. Hosted account verification, live settlement, commercial policy and production approval remain open."
+    },
+    {
+      "id": "OPS-20261230-RECOVERY-LOCAL",
+      "scope": "local_synthetic",
+      "reference": "docs/recuperacion-local.md and tests/payments/recovery-monitor.sql on local changes over 64da39cbde776875b3b8bc02e2da3ae8f85e827d.",
+      "supports": "Disposable PostgreSQL only. Seven simultaneous signals down to zero after synthetic seller proof, refund settlement and cleanup enrollment. Local pg queue only. No hosted incident closure, payment acceptance, retention decision, public release or production qualification."
+    },
+    {
       "id": "ARCH-20261230-BASELINE",
       "scope": "local_synthetic",
       "reference": "docs/arquitectura-fase-0.md. Base c01deb84c0526318a3f1e08f5e058e11188beccd. Disposable PostgreSQL 18, native run d7b9b943-23cd-4462-9cab-c6e50f8304cc, financial-sql and portal-contracts only.",
@@ -746,9 +782,10 @@
             "E27",
             "E28",
             "E30",
-            "E48"
+            "E48",
+            "PAY-20261231-DISPUTES-LOCAL"
           ],
-          "remaining_validation": "Local SQL actual three-person Stripe-style synthetic contract now verifies partial refund/dispute replay, attendance, capacity, amounts and requested fee behavior. Hosted provider and actual fee reconciliation remain."
+          "remaining_validation": "Local SQL actual three-person Stripe-style synthetic contract now verifies partial refund/dispute replay, attendance, capacity, amounts and requested fee behavior. Hosted provider and actual fee reconciliation remain. Verify Mercado Pago final loss evidence, ambiguous partial attribution, physical number and kit reassignment, Android SQLite custody and durable acknowledgment before operational acceptance."
         },
         {
           "id": "G4-B",

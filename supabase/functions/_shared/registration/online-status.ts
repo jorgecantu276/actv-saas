@@ -1,5 +1,5 @@
-import { db, liveMode } from '../http.ts';
-import { type Order, orderResult } from './orders.ts';
+import { db, HttpError, liveMode, rpc } from '../http.ts';
+import { getOrder, type Order, orderResult } from './orders.ts';
 
 export type PublicRaceInfo = {
   slug: string;
@@ -18,8 +18,28 @@ export type PublicRaceInfo = {
 
 type GuestParticipant = { folio: string; name: string | null; package_name: string | null };
 
-export async function onlineStatus(order: Order, checkoutUrl?: string, includeReceipt = false) {
-  const { registrations, ...summary } = orderResult(order);
+type GuestOrder = Order & {
+  guest?: { race: PublicRaceInfo | null; receipt: unknown; participants: GuestParticipant[] | null };
+};
+
+export async function guestCheckoutStatus(id: string, token: string) {
+  try {
+    return await rpc<GuestOrder>('actv_guest_checkout_status', {
+      p_order_id: id, p_status_token: token, p_live_mode: liveMode(),
+    });
+  } catch (error) {
+    // If optional receipt/metadata reads fail or the RPC is not yet deployed,
+    // re-authorize the original read. Never retry an access or mode denial.
+    if (!(error instanceof HttpError && error.code === 'database_temporarily_unavailable')) throw error;
+    return getOrder(id, token, null);
+  }
+}
+
+export async function onlineStatus(order: GuestOrder, checkoutUrl?: string, includeReceipt = false) {
+  // The private status RPC projects only valid registrations for disputed
+  // online orders. Keep the financial state intact for staff and reconciliation.
+  const showEntries = order.channel === 'online' && order.state === 'review' && Boolean(order.registrations?.length);
+  const { registrations, ...summary } = orderResult(showEntries ? { ...order, state: 'issued' } : order);
   const result = {
     ...summary,
     resumeInApp: Boolean(order.stripe_elements || order.mercadopago_direct),
@@ -29,17 +49,22 @@ export async function onlineStatus(order: Order, checkoutUrl?: string, includeRe
 
   // The order has already been authorized by its private status token.
   const database = db();
-  const receiptRequest = includeReceipt && order.state !== 'pending' && order.state !== 'closed'
+  const wantsReceipt = includeReceipt && order.state !== 'pending' && order.state !== 'closed';
+  const receiptRequest = !order.guest && wantsReceipt
     ? Promise.resolve(database.rpc('actv_guest_payment_receipt', {
         p_order_id: order.order_id, p_status_token: order.status_token, p_live_mode: liveMode(),
       }).abortSignal(AbortSignal.timeout(2500)))
     : null;
-  const participantsRequest = registrations.length > 1
+  const participantsRequest = !order.guest && registrations.length > 1
     ? Promise.resolve(database.rpc('actv_guest_order_participants', {
         p_order_id: order.order_id, p_status_token: order.status_token,
       }).abortSignal(AbortSignal.timeout(2000)))
     : null;
-  const [metadata, receipt, snapshotsResult] = await Promise.all([
+  const [metadata, receipt, snapshotsResult] = order.guest ? [
+    { data: order.guest.race },
+    wantsReceipt ? { data: order.guest.receipt, error: null } : null,
+    { data: order.guest.participants },
+  ] as const : await Promise.all([
     database.rpc('actv_guest_race_info', { p_event_id: order.event_id })
       .abortSignal(AbortSignal.timeout(2500)),
     receiptRequest,

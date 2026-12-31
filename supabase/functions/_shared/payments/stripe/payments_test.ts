@@ -214,11 +214,10 @@ Deno.test('integrated payment recovers its reservation, binds before releasing t
           elementsOrder = { ...elementsOrder, provider_payment_id: intent.id };
           return Response.json(elementsOrder);
         case 'actv_claim_stripe_elements_check': return Response.json(true);
-        case 'actv_record_stripe_event': {
+        case 'actv_receive_stripe_event': {
           stored = await persistedNotice(req);
-          return Response.json({ processed: false });
+          return Response.json({ processed: false, claim: stored });
         }
-        case 'actv_claim_received_stripe_event': return Response.json(stored);
         case 'actv_finish_stripe_event_retry': {
           const ack = await req.json();
           assert(ack.p_lease === 'lease-fixture', 'only the claimant can acknowledge');
@@ -431,9 +430,15 @@ Deno.test('guest race and group folio details require the original private order
     const url = new URL(req.url);
     const operation = url.pathname.split('/').at(-1)!;
     calls.push(operation);
-    if (operation === 'actv_order_status') {
+    if (operation === 'actv_guest_checkout_status') {
       const args = await req.json();
       if (args.p_status_token !== orderToken) return Response.json({ code: '42501' }, { status: 403 });
+      assert(args.p_live_mode === false && args.p_order_id === orderId, 'server-selected test mode and order');
+      return Response.json({ code: 'PGRST202' }, { status: 404 });
+    }
+    if (operation === 'actv_order_status') {
+      const args = await req.json();
+      assert(args.p_status_token === orderToken && args.p_operator === null, 'fallback reauthorizes the guest');
       return Response.json({ ...order, event_id: requestId, state: 'issued', registrations: [
         { id: firstId, folio_asignado: 'F-01', paquete_comprado: 'General' },
         { id: secondId, folio_asignado: 'F-02', paquete_comprado: 'Plus' },
@@ -457,7 +462,7 @@ Deno.test('guest race and group folio details require the original private order
       action: 'status', orderId, orderToken: token,
     }));
     const rejected = await status(requestId);
-    assert(rejected.status === 403 && calls.join(',') === 'actv_order_status', 'never query group data before authorization');
+    assert(rejected.status === 403 && calls.join(',') === 'actv_guest_checkout_status', 'never query group data before authorization');
     const response = await status(orderToken);
     const data = await response.json();
     assert(response.ok && data.race.phase === 'postponed', 'authorized guest sees the event change');
@@ -531,11 +536,10 @@ Deno.test('signed event only issues from exact bound session and can replay safe
   await withMockFetch(async (input, init) => {
     const req = new Request(input, init);
     const path = new URL(req.url).pathname;
-    if (path.endsWith('actv_record_stripe_event')) {
+    if (path.endsWith('actv_receive_stripe_event')) {
       stored = await persistedNotice(req);
-      return Response.json({ processed });
+      return Response.json({ processed, claim: otherClaim ? null : stored });
     }
-    if (path.endsWith('actv_claim_received_stripe_event')) return Response.json(otherClaim ? null : stored);
     if (req.url.startsWith('https://api.stripe.com/')) {
       assert(req.headers.get('stripe-account') === account, 'fetch provider event object in account scope');
       return Response.json(session);
@@ -591,11 +595,10 @@ Deno.test('a preexisting full refund is recorded before capture confirmation', a
   await withMockFetch(async (input, init) => {
     const req = new Request(input, init);
     const path = new URL(req.url).pathname;
-    if (path.endsWith('actv_record_stripe_event')) {
+    if (path.endsWith('actv_receive_stripe_event')) {
       stored = await persistedNotice(req);
-      return Response.json({ processed: false });
+      return Response.json({ processed: false, claim: stored });
     }
-    if (path.endsWith('actv_claim_received_stripe_event')) return Response.json(stored);
     if (path.endsWith(sessionId)) {
       return Response.json({
         ...session,
@@ -654,14 +657,10 @@ Deno.test('hosted webhook acknowledges the persisted event before retrieving Str
     await withMockFetch(async (input, init) => {
       const request = new Request(input, init);
       const path = new URL(request.url).pathname;
-      if (path.endsWith('actv_record_stripe_event')) {
+      if (path.endsWith('actv_receive_stripe_event')) {
         recorded = true;
-        return Response.json({ processed: false });
-      }
-      if (path.endsWith('actv_claim_received_stripe_event')) {
-        assert(recorded, 'event persisted before claim');
         const key = await request.json();
-        return Response.json({
+        return Response.json({ processed: false, claim: {
           account_id: key.p_account_id,
           live_mode: key.p_live_mode,
           event_id: key.p_event_id,
@@ -669,7 +668,7 @@ Deno.test('hosted webhook acknowledges the persisted event before retrieving Str
           order_id: orderId,
           event_type: 'checkout.session.completed',
           lease: '11111111-1111-4111-8111-111111111111',
-        });
+        } });
       }
       if (path.endsWith(sessionId)) {
         await stripeReady;
@@ -730,11 +729,10 @@ Deno.test('recovery binds only the original Checkout or Terminal object under th
     await withMockFetch(async (input, init) => {
       const req = new Request(input, init);
       const path = new URL(req.url).pathname;
-      if (path.endsWith('actv_record_stripe_event')) {
+      if (path.endsWith('actv_receive_stripe_event')) {
         stored = await persistedNotice(req);
-        return Response.json({ processed });
+        return Response.json({ processed, claim: stored });
       }
-      if (path.endsWith('actv_claim_received_stripe_event')) return Response.json(stored);
       if (path.endsWith('actv_read_order')) {
         return Response.json({
           ...original,

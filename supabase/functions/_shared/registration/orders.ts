@@ -1,4 +1,4 @@
-import { field, HttpError, liveMode, rpc, uuid } from '../http.ts';
+import { field, HttpError, liveMode, raceRpc, rpc, uuid } from '../http.ts';
 
 export interface Registration {
   id: string;
@@ -111,7 +111,7 @@ export function createOrder(args: {
   relay: boolean;
   email: string | null;
 }) {
-  return rpc<Order>('actv_create_order', {
+  return raceRpc<Order>(args.eventId, 'reserve', 'actv_create_order', {
     p_event_id: args.eventId,
     p_request_id: args.requestId,
     p_channel: args.channel,

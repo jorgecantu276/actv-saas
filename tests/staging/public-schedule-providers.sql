@@ -48,10 +48,10 @@ from (values
  (10,1,false,false,true,null),(11,1,false,false,false,null),(12,2,true,false,false,null)
 ) fixture(n,org,live,stripe,mp,relay);
 -- Historical flags can remain after an acknowledged organizer-wide change.
-update actv_payments.organizers set payment_provider_preference='mercadopago'
-where id in ('b1770000-0000-4000-8000-000000000001','b1770000-0000-4000-8000-000000000004');
-update actv_payments.organizers set payment_provider_preference='stripe'
-where id='b1770000-0000-4000-8000-000000000002';
+update actv_payments.events set online_provider='mercadopago'
+where organizer_id in ('b1770000-0000-4000-8000-000000000001','b1770000-0000-4000-8000-000000000004');
+update actv_payments.events set online_provider='stripe'
+where organizer_id='b1770000-0000-4000-8000-000000000002';
 insert into actv_payments.event_lifecycle(event_id,phase,sales_paused,public_message)
 values ('c1770000-0000-4000-8000-000000000010','cancelled',true,'Synthetic cancellation');
 update actv_payments.sales_control set paused=false;

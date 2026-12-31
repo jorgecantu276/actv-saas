@@ -1,6 +1,7 @@
-import { HttpError, rpc } from '../../http.ts';
+import { mpRpc as rpc } from './mercado-pago-mode.ts';
+import { HttpError, liveMode } from '../../http.ts';
 import { connectedMercadoPago } from './mercado-pago-oauth.ts';
-import { MercadoPagoReadError, getMercadoPagoPayment, listMercadoPagoRefunds, providerId, requestMercadoPago, submitMercadoPagoSandboxRefund, toMinor } from './mercado-pago.ts';
+import { MercadoPagoReadError, getMercadoPagoPayment, listMercadoPagoRefunds, providerId, requestMercadoPago, submitMercadoPagoRefund, toMinor } from './mercado-pago.ts';
 
 export type MercadoPagoRefund = {
   id: string;
@@ -77,7 +78,7 @@ export async function executeMercadoPagoRefund(row: MercadoPagoRefund, recoveryI
       if (refund.status !== candidates[0].status ||
         Date.parse(String(refund.date_created)) !== Date.parse(String(candidates[0].date_created)) ||
         (refund.external_reference != null && refund.external_reference !== row.id) ||
-        (refund.live_mode != null && refund.live_mode !== false) ||
+        (refund.live_mode != null && refund.live_mode !== liveMode()) ||
         (refund.currency_id != null && refund.currency_id !== 'MXN') ||
         (refund.collector_id != null && providerId(refund.collector_id) !== row.collector)) {
         throw new HttpError(409, 'provider_refund_mismatch');
@@ -118,11 +119,14 @@ export async function executeMercadoPagoRefund(row: MercadoPagoRefund, recoveryI
     if (!row.duplicate && !await rpc<boolean>('actv_claim_mp_refund_dispatch', {
       p_request: row.id, p_attempt: row.attempt_id,
     })) throw new HttpError(409, 'refund_needs_reconciliation');
-    refund = await submitMercadoPagoSandboxRefund(seller.accessToken, row.payment_id,
+    refund = await submitMercadoPagoRefund(seller.accessToken, row.payment_id,
       row.duplicate ? {} : { amount: row.amount / 100 }, row.id);
   }
   const id = providerId(refund.id);
   if (!id || (expectedRefund && expectedRefund !== id) ||
+    (refund.currency_id != null && refund.currency_id !== 'MXN') ||
+    (refund.collector_id != null && providerId(refund.collector_id) !== row.collector) ||
+    (refund.live_mode != null && refund.live_mode !== liveMode()) ||
     providerId(refund.payment_id) !== row.payment_id || toMinor(refund.amount) !== row.amount ||
     (refund.status !== 'approved' && refund.status !== 'pending' && refund.status !== 'in_process')) throw new HttpError(409, 'provider_refund_mismatch');
   if (unbound && review) {
@@ -147,7 +151,7 @@ async function verifiedRefundPayment(row: MercadoPagoRefund) {
   const seller = await connectedMercadoPago(null, row.order_id);
   if (!seller || seller.collectorId !== row.collector) throw new HttpError(409, 'mercadopago_seller_mismatch');
   const payment = await getMercadoPagoPayment(seller.accessToken, row.payment_id);
-  if (payment.live_mode !== false || providerId(payment.collector_id) !== seller.collectorId ||
+  if (providerId(payment.id) !== row.payment_id || payment.live_mode !== liveMode() || providerId(payment.collector_id) !== seller.collectorId ||
     payment.external_reference !== row.attempt_id || payment.currency_id !== 'MXN' ||
     toMinor(payment.transaction_amount) !== row.captured || payment.captured !== true ||
     !['credit_card', 'debit_card', 'prepaid_card'].includes(String(payment.payment_type_id))) {

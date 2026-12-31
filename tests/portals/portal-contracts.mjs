@@ -98,7 +98,11 @@ try {
   const detail = await rpc('actv_organizer_event_detail', [race.event_id], owner);
   await denied('actv_organizer_payment_status',[race.event_id],outsider);
   const gateway = await rpc('actv_organizer_payment_status',[race.event_id],owner);
-  assert.deepEqual(Object.keys(gateway).sort(),['live_mode','online_enabled','provider','ready']);
+  assert.deepEqual(Object.keys(gateway).sort(),['is_payment_owner','live_mode','online_enabled','provider','provider_locked','ready']);
+  assert.equal(gateway.is_payment_owner,true);
+  assert.equal(gateway.provider_locked,false);
+  assert.equal((await rpc('actv_organizer_payment_status',[race.event_id],paymentManager)).is_payment_owner,false);
+  await denied('actv_preview_organizer_payment_provider',[race.event_id,'stripe'],paymentManager);
   assert.equal(detail.event_id, race.event_id);
   assert.equal(detail.distance, '5K');
   assert.equal(detail.capacity, 10);
@@ -263,13 +267,13 @@ try {
     assert.equal(financial.financial.refunded,50000);
     assert.equal(financial.financial.hold,held);
     assert.deepEqual(financial.items.map(item => ({id:item.id,folio:item.folio,registration:item.registration_id})),originals);
-    assert.ok(financial.items.every(item => item.eligible === (!held && item.id!==selected.id)));
+    assert.ok(financial.items.every(item => item.eligible === (item.id!==selected.id)));
     const privateHistory = await rpc('actv_runner_dashboard',[],runner);
     assert.equal(privateHistory.attended_count,1);
     assert.equal(privateHistory.registrations.length,3);
     assert.equal(privateHistory.registrations.find(item => item.folio===folio).attended,true);
     assert.equal(privateHistory.registrations.find(item => item.folio===folio).entry_allowed,false);
-    assert.equal(privateHistory.registrations.filter(item => item.entry_allowed).length,held?0:2);
+    assert.equal(privateHistory.registrations.filter(item => item.entry_allowed).length,2);
     assert.deepEqual((await rpc('actv_runner_dashboard',[],outsider)).registrations,[]);
     assert.equal((await db.query('select actv_payments.used($1)::int as used',[race.event_id])).rows[0].used,3);
     assert.equal((await db.query('select count(*)::int as count from actv_payments.attendance where registration_id=$1',[registration])).rows[0].count,1);

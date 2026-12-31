@@ -58,11 +58,11 @@ function CardForm({ payment, amount, verify, cancel, prepareReturn }: {
 
   return (
     <form method="post" onSubmit={submit} className={styles.cardFields}>
-      <h2>{payment.actionRequired ? 'Verifica tu pago' : 'Pago con tarjeta'}</h2>
-      {!payment.actionRequired && <p className={styles.secureCardHint}>Introduce los datos de tu tarjeta en el formulario seguro de Stripe.</p>}
+      <h2>{payment.actionRequired ? 'Verifica tu pago' : 'Pago seguro'}</h2>
+      {!payment.actionRequired && <p className={styles.secureCardHint}>Elige una opción disponible o introduce los datos de tu tarjeta en Stripe.</p>}
       {payment.actionRequired
         ? <p>Tu banco necesita verificar la tarjeta para continuar.</p>
-        : <PaymentElement options={{ wallets: { applePay: 'never', googlePay: 'never' } }}
+        : <PaymentElement options={{ wallets: { applePay: 'auto', googlePay: 'auto' } }}
             onLoadError={() => setError('No pudimos cargar el formulario. Puedes consultar el pedido o cancelarlo.')} />}
       {error && <p role="alert" className={styles.error}>{error}</p>}
       <button data-actv-command="primary" type="submit" className={styles.action} disabled={!stripe || !elements || busy}>

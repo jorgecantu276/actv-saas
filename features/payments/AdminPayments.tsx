@@ -84,6 +84,7 @@ type Details = {
   providerUnavailable?: boolean;
   lateCapture?: boolean;
   mercadoPagoReconciliation?: {
+    settlement?: { status: string; platform: number | null; processor: number | null; net: number | null; checked_at: string } | null;
     id: string;
     payment_id: string | null;
     state?: string;
@@ -1372,7 +1373,17 @@ function PaymentDetails({ selection, loading, close, sendRefund, refresh, stale 
             : attempt.state === 'action_required' && attempt.expired ? 'Autenticación pendiente de un pedido vencido'
             : attempt.submission_outcome === 'card_input_rejected' && !attempt.last_lookup_error ? 'Datos de tarjeta rechazados'
             : attempt.last_lookup_error === 'mercadopago_payment_not_found' ? 'Pago pendiente de localizar'
-            : 'Pago pendiente de verificación'}</strong>
+            : attempt.settlement ? 'Liquidación de Mercado Pago' : 'Pago pendiente de verificación'}</strong>
+          {attempt.settlement && <small>
+            {attempt.settlement.status === 'released' ? 'Fondos liberados por el proveedor. Depósito bancario sin verificar.'
+              : attempt.settlement.status === 'pending' ? 'Liberación pendiente.'
+              : attempt.settlement.status === 'adjusted' ? 'Revisar devolución o disputa antes de liquidar.'
+              : 'Revisar importes o evidencia incompleta.'}
+            {' '}Comisión ACTV {attempt.settlement.platform == null ? 'sin confirmar' : money(attempt.settlement.platform, 'mxn')},
+            {' '}comisión del proveedor {attempt.settlement.processor == null ? 'sin confirmar' : money(attempt.settlement.processor, 'mxn')},
+            {' '}neto reportado {attempt.settlement.net == null ? 'sin confirmar' : money(attempt.settlement.net, 'mxn')}.
+            {' '}Consultado el {formatDate(attempt.settlement.checked_at)}.
+          </small>}
           <small>Intento <code>{attempt.id}</code></small>
           {attempt.payment_id && <small>Pago <code>{attempt.payment_id}</code></small>}
           {attempt.submission_observed_at && <small>

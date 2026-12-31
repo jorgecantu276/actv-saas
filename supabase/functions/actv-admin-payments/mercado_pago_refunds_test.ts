@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { encryptOAuthSecret, oauthKey, oauthRandom } from '../_shared/payments/mercado-pago/mercado-pago-oauth-crypto.ts';
 import { adminPaymentsHandler } from './index.ts';
 import { HttpError } from '../_shared/http.ts';
-import { submitMercadoPagoSandboxRefund } from '../_shared/payments/mercado-pago/mercado-pago.ts';
+import { submitMercadoPagoRefund } from '../_shared/payments/mercado-pago/mercado-pago.ts';
 import { executeMercadoPagoRefund, inspectMercadoPagoRefund, reconcileMercadoPagoKnownRefund, type MercadoPagoRefund } from '../_shared/payments/mercado-pago/mercado-pago-refunds.ts';
 
 Deno.test('a partial refund uses the sandbox payment history and reads the same refund on replay', async () => {
@@ -17,7 +17,7 @@ Deno.test('a partial refund uses the sandbox payment history and reads the same 
   };
   const saved = new Map(Object.keys(env).map(name => [name, Deno.env.get(name)]));
   const nativeFetch = globalThis.fetch;
-  const credential = { organizer_id: actor, collector_id: '12345678', expires_at: new Date(Date.now() + 1_000_000).toISOString(),
+  const credential = { organizer_id: actor, live_mode: false, collector_id: '12345678', expires_at: new Date(Date.now() + 1_000_000).toISOString(),
     access_ciphertext: await encryptOAuthSecret('TEST-seller-key', oauthKey(key), actor, false) };
   const row: MercadoPagoRefund = {
     id: crypto.randomUUID(), order_id: order, attempt_id: attempt, payment_id: '11188811',
@@ -28,6 +28,7 @@ Deno.test('a partial refund uses the sandbox payment history and reads the same 
   const next = { ...row, id: crypto.randomUUID(), known_refunds: { [String(refund.id)]: 10000 } };
   const nextRefund = { ...refund, id: 99188812 };
   let active = row;
+  let fullRecovery: boolean | undefined;
   let standalone: unknown = [];
   let listReads = 0;
   let historyOverride: unknown[] | undefined;
@@ -49,7 +50,8 @@ Deno.test('a partial refund uses the sandbox payment history and reads the same 
       }
       if (path.endsWith('/actv_mp_oauth_credentials')) return Response.json(credential);
       if (path.endsWith('/actv_claim_mp_known_refund')) {
-        return Response.json({...row, status:'pending', provider_refund_id:String(refund.id)});
+        return Response.json({...row, status:'pending', provider_refund_id:String(refund.id),
+          ...(fullRecovery === undefined ? {} : { amount:20000, duplicate:fullRecovery })});
       }
       if (path.endsWith('/actv_claim_mp_refund_dispatch')) {
         assert.deepEqual(await request.json(),{p_request:active.id,p_attempt:active.attempt_id});
@@ -76,8 +78,8 @@ Deno.test('a partial refund uses the sandbox payment history and reads the same 
       if (path === '/v1/payments/' + row.payment_id) return Response.json({
         id: row.payment_id, collector_id: row.collector, external_reference: attempt, currency_id: 'MXN',
         transaction_amount: 200, transaction_amount_refunded: refundedOverride ?? posts * 100, captured: true,
-        live_mode: false, payment_type_id: 'credit_card', status: posts === 2 ? 'refunded' : 'approved',
-        status_detail: posts === 2 ? 'refunded' : posts === 1 ? 'partially_refunded' : 'accredited',
+        live_mode: false, payment_type_id: 'credit_card', status: posts === 2 || fullRecovery !== undefined ? 'refunded' : 'approved',
+        status_detail: posts === 2 || fullRecovery !== undefined ? 'refunded' : posts === 1 ? 'partially_refunded' : 'accredited',
         refunds: historyOverride ?? [refund, nextRefund].slice(0, posts),
       });
       assert.equal(path, '/v1/payments/' + row.payment_id + '/refunds');
@@ -155,6 +157,19 @@ Deno.test('a partial refund uses the sandbox payment history and reads the same 
     assert.deepEqual(await reconcileMercadoPagoKnownRefund(),{failed:false});
     assert.equal(posts, 1);
 
+    // A known full late refund and a duplicate charge refund are GET-only.
+    for (fullRecovery of [false,true]) {
+      refundedOverride=200;
+      historyOverride=[{...refund,amount:200,live_mode:true}];
+      assert.deepEqual(await reconcileMercadoPagoKnownRefund(),{failed:true});
+      historyOverride=[{...refund,amount:200}];
+      assert.deepEqual(await reconcileMercadoPagoKnownRefund(),{failed:false});
+      assert.equal(posts,1);
+    }
+    historyOverride=undefined;
+    fullRecovery=undefined;
+    refundedOverride=undefined;
+
     // A further participant refund can only be sent after matching every
     // prior refund and the cumulative refunded amount to the original payment.
     active = next;
@@ -196,7 +211,7 @@ Deno.test('Mercado Pago recovers a late full refund after losing the response', 
   };
   const saved = new Map(Object.keys(env).map(name => [name, Deno.env.get(name)]));
   const oldFetch = globalThis.fetch;
-  const credential = { organizer_id: actor, collector_id: account, expires_at: new Date(Date.now() + 600_000).toISOString(),
+  const credential = { organizer_id: actor, live_mode: false, collector_id: account, expires_at: new Date(Date.now() + 600_000).toISOString(),
     access_ciphertext: await encryptOAuthSecret('TEST-seller-key', oauthKey(key), actor, false) };
   const order = {
     id: orderId, state: 'review', late_capture: true, provider: 'mercadopago', channel: 'online',
@@ -282,14 +297,14 @@ Deno.test('sandbox refund observations distinguish provider rejection from trans
       return Response.json({ error: 'bad_request', message: 'Private buyer example@example.invalid',
         cause: [{ code: 3024, description: 'Secret buyer description' }, { code: 'untrusted text' }] }, { status: 400 });
     };
-    await assert.rejects(submitMercadoPagoSandboxRefund('APP_USR-sandbox', '123456789', { amount: 100 }, requestId), (error: unknown) => {
+    await assert.rejects(submitMercadoPagoRefund('APP_USR-sandbox', '123456789', { amount: 100 }, requestId), (error: unknown) => {
       assert(error instanceof HttpError);
       assert.equal(error.code, 'mercadopago_provider_unavailable');
       assert.deepEqual(error.diagnostic, { providerStatus: 400, providerError: 'bad_request', providerCauseCodes: ['3024'] });
       return true;
     });
     globalThis.fetch = () => { throw new TypeError('private transport details'); };
-    await assert.rejects(submitMercadoPagoSandboxRefund('APP_USR-sandbox', '123456789', { amount: 100 }, requestId), (error: unknown) => {
+    await assert.rejects(submitMercadoPagoRefund('APP_USR-sandbox', '123456789', { amount: 100 }, requestId), (error: unknown) => {
       assert(error instanceof HttpError);
       assert.equal(error.code, 'mercadopago_provider_unavailable');
       assert.deepEqual(error.diagnostic, { providerStatus: 0, providerError: 'transport_error' });

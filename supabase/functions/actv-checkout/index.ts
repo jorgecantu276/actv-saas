@@ -5,7 +5,7 @@ import { handleMercadoPagoDirect, resumeMercadoPago, startMercadoPago } from '..
 import { handleStripeElements, resumeStripe, startStripeCheckout } from '../_shared/payments/stripe/stripe-elements-actions.ts';
 import { stripeElementsAvailable } from '../_shared/payments/stripe/stripe.ts';
 import { getOrder, requireOnlineProvider } from '../_shared/registration/orders.ts';
-import { onlineStatus, type PublicRaceInfo } from '../_shared/registration/online-status.ts';
+import { guestCheckoutStatus, onlineStatus, type PublicRaceInfo } from '../_shared/registration/online-status.ts';
 
 interface Catalog {
   event_id: string;
@@ -115,7 +115,11 @@ export const checkoutHandler = handler('actv-checkout', async (request) => {
 
   if (input.action === 'status' || input.action === 'resume') {
     const statusToken = uuid(input.orderToken);
-    const order = await getOrder(uuid(input.orderId), statusToken, null);
+    const id = uuid(input.orderId);
+    // Return/sync can change payment state. Only preload read-only status.
+    const order = input.action === 'status' && input.paymentId === undefined
+      ? await guestCheckoutStatus(id, statusToken)
+      : await getOrder(id, statusToken, null);
     const provider = requireOnlineProvider(order);
     return provider === 'mercadopago' ? resumeMercadoPago(order, input) : resumeStripe(order, input.action === 'resume');
   }

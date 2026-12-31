@@ -27,7 +27,7 @@ export async function verifyOrganizerWorkspaceBrowser({ page, appOrigin, race, r
     { title: 'Resumen', hash: '#resumen', heading: 'Resumen de la carrera', id: 'summary' },
     { title: /^Datos para participantes/, hash: '#datos', heading: 'Datos para participantes', id: 'details' },
     { title: /^Inscripción en línea/, hash: '#inscripcion', heading: 'Página de inscripción', id: 'publish' },
-    { title: /^Cobros/, hash: '#cobros', heading: 'Proveedor de pago del organizador', id: 'stripe' },
+    { title: /^Cobros/, hash: '#cobros', heading: 'Proveedor de pago de esta carrera', id: 'stripe' },
   ];
   function tabFor(view) {
     return tabs.getByRole('tab', { name: view.title });
@@ -59,7 +59,7 @@ export async function verifyOrganizerWorkspaceBrowser({ page, appOrigin, race, r
   await retryProvider.click();
   await page.getByText('No se pudo cargar esta carrera.',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Reintentar',exact:true}).click();
-  await page.getByRole('heading',{name:'Proveedor de pago del organizador',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Proveedor de pago de esta carrera',exact:true}).waitFor();
   await tabFor(views[1]).click();
   await venue.waitFor();
   assert.equal(await venue.inputValue(),draftVenue);
@@ -105,8 +105,14 @@ export async function verifyOrganizerWorkspaceBrowser({ page, appOrigin, race, r
   await billing.click();
   await page.waitForURL(appOrigin + eventPath + '&reanudar=1');
   await inspect(views[3], eventPath + '&reanudar=1');
-  await page.getByRole('heading', { name: 'Proveedor de pago del organizador', exact: true }).waitFor();
-  await page.getByRole('heading', { name: /^Cobros con (Stripe|Mercado Pago de prueba)$/ }).waitFor();
+  await page.getByRole('heading', { name: 'Proveedor de pago de esta carrera', exact: true }).waitFor();
+  const stripeChoice = page.getByRole('radio', { name: 'Stripe', exact: true });
+  // This race already has paid registrations from the preceding cashier workflow.
+  await page.getByText('El proveedor está bloqueado porque hay pagos registrados o pedidos en curso.', { exact:true }).waitFor();
+  assert.equal(await stripeChoice.isDisabled(),true);
+  assert.equal(await page.getByRole('radio', { name:'Mercado Pago de prueba', exact:true }).isDisabled(),true);
+  await page.getByRole('heading', { name: 'Cobros con Stripe', exact: true }).waitFor();
+  assert.equal(await stripeChoice.isChecked(), true);
   assert.equal(await page.getByRole('radio', { name: 'Stripe', exact: true }).count(), 1);
   assert.equal(await page.getByRole('radio', { name: 'Mercado Pago de prueba', exact: true }).count(), 1);
   assert.equal(await page.getByRole('button', { name: 'Guardar proveedor', exact: true }).count(), 0);
@@ -212,7 +218,17 @@ export async function verifyOrganizerDraftRecovery({ page, appOrigin, apiUrl, db
     await page.getByRole('heading', { name: 'Resumen de la carrera', exact: true }).waitFor();
     assert.equal(await page.evaluate(key => sessionStorage.getItem(key), pendingKey), null);
     assert.equal(attempts.length, 2);
-    return { sameIdentity: true, existingDraftPreserved: true, reloadRecovered: true };
+    await page.goto(appOrigin + '/organizadores?evento=' + id + '&reanudar=1');
+    const stripe = page.getByRole('radio', { name:'Stripe',exact:true });
+    await stripe.check();
+    await page.getByRole('button', { name:'Revisar cambio',exact:true }).click();
+    await page.getByRole('heading', { name:'Cobros con Stripe',exact:true }).waitFor();
+    await page.getByRole('radio', { name:'Mercado Pago de prueba',exact:true }).check();
+    await page.getByRole('button', { name:'Revisar cambio',exact:true }).click();
+    await page.getByRole('heading', { name:'Cobros con Mercado Pago de prueba',exact:true }).waitFor();
+    const routing=await db.query('select online_provider,online_enabled,mercadopago_enabled from actv_payments.events where event_id=$1',[id]);
+    assert.deepEqual(routing.rows,[{online_provider:'mercadopago',online_enabled:false,mercadopago_enabled:false}]);
+    return { sameIdentity: true, existingDraftPreserved: true, reloadRecovered: true, providerSelection:true };
   } finally {
     await page.unroute(endpoint, intercept);
   }

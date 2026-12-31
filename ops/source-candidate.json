@@ -193,7 +193,14 @@
     "20261230022600_actv_station_performance.sql",
     "20261230022700_actv_race_isolation.sql",
     "20261230142000_actv_payment_operations.sql",
-    "20261230160000_actv_organizer_approval_and_checkout.sql"
+    "20261230160000_actv_organizer_approval_and_checkout.sql",
+    "20261230180000_actv_recovery_and_registration_latency.sql",
+    "20261230180100_actv_verified_reconciliation.sql",
+    "20261230180200_actv_race_payment_ownership.sql",
+    "20261230180300_actv_checkout_latency.sql",
+    "20261230180400_actv_payment_connection_pressure.sql",
+    "20261230180500_actv_mp_obligations.sql",
+    "20261230180600_actv_dispute_custody.sql"
   ],
   "functions": [
     "actv-checkout",

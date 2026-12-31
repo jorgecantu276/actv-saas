@@ -12,7 +12,7 @@ Deno.test('expired sandbox payment is inspected, canceled once and recovered aft
     SUPABASE_URL: 'https://fixture.invalid', SUPABASE_SERVICE_ROLE_KEY: 'fixture-service-key' };
   const original = globalThis.fetch;
   const saved = new Map(Object.keys(env).map(name => [name, Deno.env.get(name)]));
-  const credential = { organizer_id: actor, collector_id: collector, public_key: 'fixture-public',
+  const credential = { organizer_id: actor, live_mode: false, collector_id: collector, public_key: 'fixture-public',
     expires_at: new Date(Date.now() + 1_000_000).toISOString(),
     access_ciphertext: await encryptOAuthSecret('TEST-seller-key', oauthKey(key), actor, false) };
   const row = { order_id: orderId, id: attemptId, collector, amount: 10000, expected_fee: 0,
@@ -132,9 +132,10 @@ Deno.test('expired sandbox payment is inspected, canceled once and recovered aft
     assert.equal((await run('resolve-expired-mp-attempt',resolution)).status,409);
     assert.equal(puts,1);assert.equal(begins,1);assert.equal(finishes,1);
     status = 'cancelled';
+    // No live servicing origin has been configured. Both actions must fail closed before any seller call.
     Deno.env.set('ACTV_STRIPE_MODE', 'live');
-    assert.equal((await run('inspect-mp-attempt')).status, 400);
-    assert.equal((await run('resolve-expired-mp-attempt', resolution)).status, 400);
+    assert.equal((await run('inspect-mp-attempt')).status, 503);
+    assert.equal((await run('resolve-expired-mp-attempt', resolution)).status, 503);
     assert.equal(puts, 1);
   } finally {
     globalThis.fetch = original;

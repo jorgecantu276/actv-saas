@@ -1,5 +1,5 @@
 import Stripe from 'npm:stripe@23.1.0';
-import { appOrigin, HttpError, liveMode, rpc } from '../../http.ts';
+import { appOrigin, HttpError, liveMode, raceRpc, rpc } from '../../http.ts';
 import type { Order } from '../../registration/orders.ts';
 import { authorizeProviderAttempt } from '../../registration/sales-gate.ts';
 
@@ -11,14 +11,20 @@ function stripeSecretKey() {
   return key?.startsWith(`sk_${expected}_`) || key?.startsWith(`rk_${expected}_`) ? key : undefined;
 }
 
+// One platform client per isolate. Seller and idempotency keys stay request-local.
+let platform: { key: string; client: Stripe; transport: typeof fetch } | undefined;
+
 export function stripeClient(): Stripe {
   const key = stripeSecretKey();
   if (!key) throw new HttpError(503, 'payment_configuration_required');
-  return new Stripe(key, {
+  if (platform?.key === key && platform.transport === globalThis.fetch) return platform.client;
+  const client = new Stripe(key, {
     httpClient: Stripe.createFetchHttpClient(),
     maxNetworkRetries: 1,
     timeout: 8_000,
   });
+  platform = { key, client, transport: globalThis.fetch };
+  return client;
 }
 
 export function stripeOptions(account: string, idempotencyKey?: string): Stripe.RequestOptions {
@@ -226,6 +232,7 @@ async function confirmCapture(
   intent: Stripe.PaymentIntent,
   channel: 'online' | 'terminal',
   sessionId: string | null,
+  eventId: string | undefined,
 ) {
   const proof = captureProof(intent, channel, liveMode());
   if (!proof) return null;
@@ -253,7 +260,7 @@ async function confirmCapture(
     }
     if (!found) throw new HttpError(503, 'provider_adjustment_pending');
   }
-  return await rpc<Order>('actv_confirm_stripe', {
+  return await raceRpc<Order>(eventId, 'confirm', 'actv_confirm_stripe', {
     p_order_id: proof.orderId,
     p_account_id: account,
     p_live_mode: liveMode(),
@@ -314,7 +321,7 @@ export async function syncCheckout(
   }
 
   if (completed && intent && typeof intent !== 'string') {
-    return await confirmCapture(stripe, account, intent, 'online', session.id);
+    return await confirmCapture(stripe, account, intent, 'online', session.id, order.event_id);
   }
   if (expired) {
     return await closeOrder(account, orderId, session.id, objectId(intent));
@@ -385,7 +392,7 @@ export async function syncElementsIntent(stripe: Stripe, account: string, order:
   }
   if (intent.status === 'canceled') return { order: await closeElements(order, account), intent };
   if (intent.status === 'succeeded') {
-    return { order: await confirmCapture(stripe, account, intent, 'online', null) ?? order, intent };
+    return { order: await confirmCapture(stripe, account, intent, 'online', null, order.event_id) ?? order, intent };
   }
   return { order, intent };
 }
@@ -426,7 +433,7 @@ export async function syncTerminal(
     await attachProvider(order, account, null, intent.id);
   }
   if (intent.status === 'succeeded') {
-    return { order: await confirmCapture(stripe, account, intent, 'terminal', null), intent };
+    return { order: await confirmCapture(stripe, account, intent, 'terminal', null, order.event_id), intent };
   }
   if (intent.status === 'canceled') {
     return { order: await closeOrder(account, orderId, null, intent.id), intent };

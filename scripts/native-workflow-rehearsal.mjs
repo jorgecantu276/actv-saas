@@ -32,8 +32,8 @@ const filesIn = path => readdirSync(join(root, path), { withFileTypes: true }).f
   return entry.isDirectory() ? filesIn(child) : [child];
 });
 const inputDigests = () => [
-  'scripts/native-workflow-rehearsal.mjs','scripts/releases/staging-backend.mjs','ops/source-candidate.json','package.json','package-lock.json',
-  'tests/payments/simultaneous-races.mjs','tests/payments/staging-base.sql','tests/payments/staging-payments.mjs','tests/portals/portal-contracts.mjs','tests/payments/staging-edge.ts',
+  'scripts/native-workflow-rehearsal.mjs','scripts/verification/transaction-queue.mjs','scripts/releases/staging-backend.mjs','ops/source-candidate.json','package.json','package-lock.json',
+  'tests/payments/ownership-edge.ts','tests/payments/ownership-matrix.mjs','tests/payments/simultaneous-races.mjs','tests/payments/staging-base.sql','tests/payments/recovery-monitor.sql','tests/payments/registration-totals.sql','tests/payments/staging-payments.mjs','tests/portals/portal-contracts.mjs','tests/payments/staging-edge.ts',
   ...filesIn('supabase/migrations'), ...filesIn('supabase/functions'), ...filesIn('tests/staging'),
   ...filesIn('ops/legacy-containment'),
 ].sort().map(fileDigest);
@@ -74,7 +74,7 @@ try {
   started = true;
   const connection = ['-h','127.0.0.1','-p',String(port),'-U','postgres','-w'];
   const databaseUrl = `postgresql://postgres@127.0.0.1:${port}/actv_payment_staging`;
-  const psql = (phase, database, args) => run(phase, executable('psql'), ['-X','-q','-v','ON_ERROR_STOP=1',...connection,'-d',database,...args]);
+  const psql = (phase, database, args, options) => run(phase, executable('psql'), ['-X','-q','-v','ON_ERROR_STOP=1',...connection,'-d',database,...args],options);
   const createDatabase = name => run(`create-${name}`, executable('createdb'), [...connection,name]);
   // Each fixture is a database inside the newly initialized loopback cluster.
   // Release its data before building the next independent fixture.
@@ -86,7 +86,7 @@ try {
 
   createDatabase('actv_payment_staging');
   const stagingEnv = { ACTV_STAGING_DB: databaseUrl };
-  run('financial-sql', process.execPath, ['tests/payments/staging-payments.mjs', ...process.argv.slice(2).filter(x=>['--scale','--isolate-scans'].includes(x))], { extraEnvironment: stagingEnv, timeout: process.argv.includes('--scale') ? 900000 : 240000 });
+  run('financial-sql', process.execPath, ['tests/payments/staging-payments.mjs', ...process.argv.slice(2).filter(x=>['--scale','--isolate-scans','--fifo'].includes(x))], { extraEnvironment: stagingEnv, timeout: process.argv.includes('--scale') ? 900000 : 240000 });
   run('portal-contracts', process.execPath, ['tests/portals/portal-contracts.mjs'], { extraEnvironment: stagingEnv });
   run('edge-postgres', process.execPath, ['node_modules/deno/bin.cjs','run','--allow-env',`--allow-net=127.0.0.1:${port}`,
     '--config','supabase/functions/deno.json','tests/payments/staging-edge.ts'], { extraEnvironment: stagingEnv, timeout: 240000 });
@@ -126,7 +126,11 @@ try {
       and (select count(*) from actv_payments.items i join public.inscripciones r on r.actv_order_item_id=i.id
         where i.order_id=o.id and r.folio_asignado is not null)=o.item_count;`;
   const receiptFingerprint = (phase,database) => {
-    const value = JSON.parse(psql(phase,database,['-At','-c',receiptSql]).split(/\r?\n/).at(-1));
+    // Two 10k loads. Rebuild and hash every eligible receipt on both sides of the restore.
+    const options = process.argv.includes('--scale') ? { timeout: 600000 } : {};
+    // pg_restore may not have populated planner statistics yet.
+    if (process.argv.includes('--scale')) psql(phase+'-analyze',database,['-c','analyze']);
+    const value = JSON.parse(psql(phase,database,['-At','-c',receiptSql],options).split(/\r?\n/).at(-1));
     if (value.count<1 || !/^[a-f0-9]{32}$/.test(value.hash ?? '')) throw Error('Synthetic receipts could not be recovered');
     return value;
   };

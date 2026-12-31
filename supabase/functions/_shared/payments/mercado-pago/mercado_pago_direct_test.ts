@@ -91,10 +91,9 @@ for (const fee of [0, 1500]) Deno.test(`integrated Mercado Pago reconciles a los
         case 'actv_mp_direct_status':
           assert.equal((await request.json()).p_status_token, token);
           return Response.json(paymentOrder);
-        case 'actv_prepare_mp_direct': return Response.json({ ...attempt, send: posts === 0 });
-        case 'actv_claim_mp_dispatch': {
-          assert.deepEqual(await request.json(), { p_order_id: orderId, p_attempt_id: attemptId, p_live_mode: false });
-          return Response.json(!dispatchUnavailable && posts === 0);
+        case 'actv_acquire_mp_dispatch': {
+          assert.deepEqual(await request.json(), { p_order_id: orderId, p_live_mode: false });
+          return Response.json({ id: attemptId, send: !dispatchUnavailable && posts === 0 });
         }
         case 'actv_claim_mp_direct': return Response.json(dispatchUnavailable ? null : attempt);
         case 'actv_mp_attempt_state': return Response.json({ state: attemptState, dispatch_available: dispatchUnavailable });

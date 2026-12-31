@@ -121,6 +121,9 @@ export async function verifyOperationsBrowser(context) {
     await db.query(`insert into public.eventos(id,nombre_carrera,fecha,organizador,distancia,precio_1,nombre_precio_1,cupo_maximo,folio_inicial)
       values($1,$2,current_date+7,'Synthetic browser organizer','5K',500,'Browser package',20,1)`, [race, raceName]);
     await db.query('insert into actv_payments.events(event_id,organizer_id) values($1,$2)', [race, organization.organizer_id]);
+    await rpc(organizer.client,'actv_set_organizer_payment_provider_guarded',{
+      p_event_id:race,p_provider:'stripe',p_expected_provider:null,p_confirm_unavailable:[],
+    });
     await db.query('insert into actv_payments.staff_events(user_id,event_id) values($1,$2)', [cashier.id, race]);
     await db.query(`insert into public.atletas(id,nombre,apellido,telefono,telefono_emergencia,talla_playera,club)
       values($1,'Browser Original','Participant','8685550100','8685550101','M','Synthetic browser club')`, [athlete]);

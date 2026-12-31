@@ -12,11 +12,11 @@ export const mercadoPagoConnectHandler = handler('actv-mercadopago-connect', asy
     const actor = await operator(request);
     const event = uuid(input.eventId);
     const context = await rpc<Context>('actv_organizer', { p_operator: actor, p_event_id: event });
-    if (context.live_mode) throw new HttpError(409, 'payment_mode_mismatch');
+    if (context.live_mode !== config.mode) throw new HttpError(409, 'payment_mode_mismatch');
     const proof = await createOAuthProof();
     const browser = oauthRandom();
-    const verifier = await encryptOAuthSecret(proof.verifier, config.key, context.organizer_id, false);
-    await rpc('actv_mp_oauth_begin', { p_operator: actor, p_event_id: event, p_live_mode: false,
+    const verifier = await encryptOAuthSecret(proof.verifier, config.key, context.organizer_id, config.mode);
+    await rpc('actv_mp_oauth_begin', { p_operator: actor, p_event_id: event, p_live_mode: config.mode,
       p_state_hash: proof.stateHash, p_browser_hash: await oauthHash(browser), p_verifier_ciphertext: verifier });
     const url = new URL('https://auth.mercadopago.com.mx/authorization');
     url.search = new URLSearchParams({ response_type: 'code', client_id: config.clientId, platform_id: 'mp',
@@ -30,15 +30,15 @@ export const mercadoPagoConnectHandler = handler('actv-mercadopago-connect', asy
     try { [stateHash, browserHash] = await Promise.all([oauthHash(input.state), oauthHash(input.browserSecret)]); }
     catch { throw new HttpError(400, 'invalid_oauth_return'); }
     const state = await rpc<State | null>('actv_mp_oauth_consume', {
-      p_state_hash: stateHash, p_browser_hash: browserHash, p_live_mode: false,
+      p_state_hash: stateHash, p_browser_hash: browserHash, p_live_mode: config.mode,
     });
     if (!state) throw new HttpError(400, 'invalid_oauth_return');
-    const verifier = await decryptOAuthSecret(state.verifier_ciphertext, config.key, state.organizer_id, false);
+    const verifier = await decryptOAuthSecret(state.verifier_ciphertext, config.key, state.organizer_id, config.mode);
     const token = await exchangeOAuthToken({ grant_type: 'authorization_code', code: input.code,
       code_verifier: verifier, redirect_uri: config.redirect }, undefined, state.organizer_id);
     const sealed = await sealTokens(token, state.organizer_id);
     await rpc('actv_mp_oauth_save', { p_operator: state.operator_id, p_event_id: state.event_id,
-      p_organizer: state.organizer_id, p_live_mode: false, p_collector: token.collector,
+      p_organizer: state.organizer_id, p_live_mode: config.mode, p_collector: token.collector,
       p_generation: state.generation,
       p_public_key: token.publicKey, p_access: sealed.access, p_refresh: sealed.refresh, p_expires_at: token.expiresAt });
     return { connected: true, eventId: state.event_id };
