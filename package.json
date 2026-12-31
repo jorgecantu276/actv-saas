@@ -10,6 +10,8 @@
     "test:payments:staging": "node tests/staging-payments.mjs"
   },
   "dependencies": {
+    "@stripe/react-stripe-js": "^7.1.0",
+    "@stripe/stripe-js": "^10.3.0",
     "@supabase/supabase-js": "^2.103.3",
     "clsx": "^2.1.1",
     "lucide-react": "^1.8.0",

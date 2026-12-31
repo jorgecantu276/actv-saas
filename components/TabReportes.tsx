@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { createPortal } from 'react-dom';
 import { supabase } from '../lib/supabase';
 import QRCode from 'react-qr-code';
@@ -296,6 +297,9 @@ export default function TabReportes({ eventos, userRole, userId }: any) {
         }
       `}</style>
 
+      <Link href="/pagos" className="no-print inline-flex w-fit items-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white">
+        Abrir espacio de pagos
+      </Link>
       {userRole === 'Administrador' && <ConciliacionCobros canMatch />}
 
       {/* CABECERA ENTERPRISE */}

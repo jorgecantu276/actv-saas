@@ -1,5 +1,6 @@
 'use client';
 import React, { useEffect, useState, useRef } from 'react';
+import Link from 'next/link';
 import { supabase } from '../lib/supabase';
 import { Users, UserPlus, Calendar, Store, Lock, LogOut, BarChart3, Shield, UserCog, FileText, Eye, EyeOff, Package, Command, Menu, X } from 'lucide-react';
 
@@ -115,6 +116,7 @@ const ParticleNetwork = () => {
 export default function DashboardPDV() {
   const [session, setSession] = useState<any | null>(null);
   const [userRole, setUserRole] = useState<string | null>(null);
+  const [staffUserId, setStaffUserId] = useState<string | null>(null);
   const [emailLogin, setEmailLogin] = useState('');
   const [passwordLogin, setPasswordLogin] = useState('');
   const [loadingAuth, setLoadingAuth] = useState(true);
@@ -136,13 +138,20 @@ export default function DashboardPDV() {
       if (!userId) {
         activeUser = undefined;
         setUserRole(null);
+        setStaffUserId(null);
         setLoadingAuth(false);
       } else if (userId !== activeUser) {
         activeUser = userId;
-        setTimeout(() => {
+        setLoadingAuth(true);
+        setTimeout(async () => {
           if (activeUser !== userId) return;
-          void obtenerRol(userId);
-          void cargarDatos();
+          const { data: staff } = await supabase.rpc('actv_is_payment_staff');
+          if (activeUser !== userId) return;
+          setStaffUserId(staff === true ? userId : null);
+          if (staff === true) {
+            void obtenerRol(userId);
+            void cargarDatos();
+          } else { setLoadingAuth(false); }
         }, 0);
       }
     });
@@ -215,6 +224,20 @@ export default function DashboardPDV() {
   // =========================================================
   // PANTALLA DE LOGIN
   // =========================================================
+  if (session && staffUserId !== session.user.id) {
+    return (
+      <main className="mx-auto w-full max-w-xl px-6 py-14">
+        <h1 className="text-3xl font-bold">Selecciona tu espacio en ACTV</h1>
+        <nav aria-label="Cuenta ACTV" className="mt-6 flex flex-wrap gap-4 text-blue-800">
+          <Link href="/mi-actv" className="underline">Mi ACTV</Link>
+          <Link href="/organizadores" className="underline">Organizadores</Link>
+          <Link href="/carreras" className="underline">Carreras</Link>
+          <button type="button" className="underline" onClick={handleLogout}>Cerrar sesión</button>
+        </nav>
+      </main>
+    );
+  }
+
   if (!session) {
     return (
       <main className="min-h-screen bg-slate-50 flex items-center justify-center p-4 font-sans relative overflow-hidden selection:bg-blue-500/30">

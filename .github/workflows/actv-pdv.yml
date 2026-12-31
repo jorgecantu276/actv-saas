@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
-          node-version: '20'
+          node-version: '22'
           cache: npm
       - run: npm ci
       - run: npm run build
@@ -58,7 +58,7 @@ jobs:
           deno-version: v2.9.6
       - run: npm ci
       - run: npm run test:payments:staging
-      - run: deno test --allow-env --config supabase/functions/deno.json supabase/functions/_shared/payments_test.ts
+      - run: deno test --allow-env --config supabase/functions/deno.json supabase/functions
       - run: deno run --allow-env --allow-net=127.0.0.1:55432 --config supabase/functions/deno.json --no-check tests/staging-edge.ts
 
   deploy:
@@ -95,7 +95,7 @@ jobs:
             exit 1
           fi
           hostinger up . --domain pdv.actv.mx --type nodejs --source upload \
-            --app-type next --node-version 20 --package-manager npm --build-script build \
+            --app-type next --node-version 22 --package-manager npm --build-script build \
             --yes --no-input
       - name: Check the live site
         shell: bash

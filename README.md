@@ -1,36 +1,13 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ACTV
 
-## Getting Started
+[Plan de implementación](docs/implementation-plan.md) · [Estado y decisiones](docs/implementation-readiness.json) · [Alcance vigente](docs/project-scope.md)
 
-First, run the development server:
+Sustitución total del sistema de carreras y punto de venta: una aplicación Next.js en Hostinger y un núcleo operativo Supabase. Conserva las cuentas operativas, IDs y folios existentes. La tienda de mercancía permanece sin cambios; los nuevos módulos de tienda, resultados externos y migración histórica quedan fuera del alcance vigente.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+El plan define el orden de trabajo y las condiciones del cambio. El archivo de estado concentra responsables, decisiones pendientes, defectos y aceptación; los informes históricos son evidencia de apoyo. La investigación sigue abierta y la sustitución todavía no está calificada para producción. Una compilación o prueba local aprobada no equivale a aceptación del sistema completo.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Los comandos actuales están en package.json: desarrollo, compilación, lint y pruebas de pagos. Usa configuraciones y bases desechables de desarrollo/prueba; las suites de base pueden modificar su destino. La configuración necesaria, los destinos y las versiones deben verificarse antes de ejecutar pruebas. No copies credenciales de producción al entorno de pruebas ni a los informes.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+`npm run verify` y la comprobación de evidencias de despliegue son entregables de W1; todavía no son comandos/controles implementados. W2–W5 incorporan sus contratos y W6 exige las pruebas completas del candidato, incluidas las del esquema real, permisos, pagos, dispositivos, alertas y recuperación.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Los documentos de pagos y salida a operación son referencias técnicas. La salida requiere una versión compatible de aplicación, esquema, funciones y configuración, y el cambio coordinado del plan. Los informes anteriores de piloto y las propuestas del panel compartido de mantenimiento no sustituyen estas condiciones.
