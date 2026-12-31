@@ -124,5 +124,6 @@
   "supabase/migrations/20261226021300_actv_order_seller_integrity.sql": "81a52a99f03c67c10821b27654e3151ad5ea528d6db9cc51811200f9f8a7db1e",
   "supabase/migrations/20261226021400_actv_race_day_read_cost.sql": "4f2925ef066618cb360ddf910de3123d9266f49a278b7ec67de3116a4b6416a9",
   "supabase/migrations/20261226021500_actv_mp_notice_backpressure.sql": "1a147de934875aafb757d14f9be21cec4d4a7e2ba5daf3ce2c80058490567da7",
-  "supabase/migrations/20261226021600_actv_stripe_lease_acknowledgement.sql": "55223b881bdbdc4b9c4bf962563c18ad592d61d349c4bb6542fa2fbc31f296ee"
+  "supabase/migrations/20261226021600_actv_stripe_lease_acknowledgement.sql": "55223b881bdbdc4b9c4bf962563c18ad592d61d349c4bb6542fa2fbc31f296ee",
+  "supabase/migrations/20261226021700_actv_sandbox_stripe_trace.sql": "8908ee83a3cf1f2f8b6d38bc3fdb80c6ee1976b17560f3a1876934d7710b7683"
 }

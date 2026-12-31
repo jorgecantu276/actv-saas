@@ -51,6 +51,7 @@ FUNCTION actv_payments.guard_quote_service_price() RETURNS trigger
 FUNCTION actv_payments.guard_registration() RETURNS trigger
 FUNCTION actv_payments.guard_registration_audit() RETURNS trigger
 FUNCTION actv_payments.guard_registration_overlay() RETURNS trigger
+FUNCTION actv_payments.guard_sandbox_statement() RETURNS trigger
 FUNCTION actv_payments.guard_staff_athlete_creation() RETURNS trigger
 FUNCTION actv_payments.is_manager(p_user uuid) RETURNS boolean
 FUNCTION actv_payments.issue(p_order uuid) RETURNS jsonb
@@ -337,6 +338,11 @@ FUNCTION public.actv_runner_follow(p_slug text, p_follow boolean) RETURNS jsonb
 FUNCTION public.actv_runner_kudos(p_slug text, p_achievement text, p_liked boolean) RETURNS jsonb
 FUNCTION public.actv_sale_receipt(p_order_id uuid DEFAULT NULL::uuid, p_registration_id uuid DEFAULT NULL::uuid, p_event_id uuid DEFAULT NULL::uuid, p_folio text DEFAULT NULL::text) RETURNS jsonb
 FUNCTION public.actv_sales_status() RETURNS jsonb
+FUNCTION public.actv_sandbox_payout_page(p_account_id text, p_payout_id text, p_lines jsonb, p_final_count integer) RETURNS void
+FUNCTION public.actv_sandbox_platform_deposit(p_operator uuid, p_payout text, p_reference text, p_amount bigint) RETURNS void
+FUNCTION public.actv_sandbox_platform_statement(p_operator uuid, p_statement jsonb) RETURNS void
+FUNCTION public.actv_sandbox_race_trace(p_operator uuid, p_event_id uuid) RETURNS jsonb
+FUNCTION public.actv_sandbox_save_commission(p_operator uuid, p_order uuid, p_proof jsonb) RETURNS void
 FUNCTION public.actv_save_club(p_club_id bigint, p_fields jsonb) RETURNS jsonb
 FUNCTION public.actv_save_community_event(p_id uuid, p_expected_revision integer, p_name text, p_event_date date, p_organizer text, p_venue text, p_distance text, p_status text, p_published boolean, p_flyer_path text, p_event_ids uuid[]) RETURNS jsonb
 FUNCTION public.actv_save_privacy_policy(p_expected_revision integer, p_action text, p_controller_name text, p_domicile text, p_arco_email text, p_notice_text text, p_source_reference text) RETURNS jsonb
@@ -433,8 +439,12 @@ TABLE actv_payments.runner_personal_bests (user_id uuid, distance text, elapsed_
 TABLE actv_payments.runner_social_profiles (user_id uuid, display_name text, bio text, public_slug text, share_achievements boolean, photo_jpeg text, club_name text, next_goal text, cover_theme text, discoverable boolean)
 TABLE actv_payments.sales_control (singleton boolean, paused boolean, reason text, changed_at timestamp with time zone, changed_by uuid)
 TABLE actv_payments.sales_control_history (id bigint, paused boolean, reason text, actor uuid, happened_at timestamp with time zone)
-TABLE actv_payments.settlement_lines (account_id text, live_mode boolean, payout_id text, id text, source text, amount bigint, fee bigint, net bigint, currency text)
-TABLE actv_payments.settlements (account_id text, live_mode boolean, payout_id text, amount bigint, currency text, state text, recorded_at timestamp with time zone, bank_reference text, bank_amount bigint, bank_matched_by uuid, bank_matched_at timestamp with time zone)
+TABLE actv_payments.sandbox_platform_batches (payout_id text, debit_id text, amount bigint, state text, checked_by uuid, checked_at timestamp with time zone, bank_reference text, bank_amount bigint, bank_actor uuid, bank_at timestamp with time zone)
+TABLE actv_payments.sandbox_platform_lines (balance_id text, payout_id text, source text, stripe_type text, amount bigint, fee bigint, net bigint)
+TABLE actv_payments.sandbox_stripe_fee_returns (refund_id text, fee_id text, amount bigint, balance_id text, observed_at timestamp with time zone)
+TABLE actv_payments.sandbox_stripe_fees (order_id uuid, account_id text, charge_id text, fee_id text, amount bigint, balance_id text, checked_at timestamp with time zone, checked_by uuid)
+TABLE actv_payments.settlement_lines (account_id text, live_mode boolean, payout_id text, id text, source text, amount bigint, fee bigint, net bigint, currency text, stripe_type text)
+TABLE actv_payments.settlements (account_id text, live_mode boolean, payout_id text, amount bigint, currency text, state text, recorded_at timestamp with time zone, bank_reference text, bank_amount bigint, bank_matched_by uuid, bank_matched_at timestamp with time zone, sandbox_line_count integer)
 TABLE actv_payments.shifts (id uuid, operator uuid, opened_at timestamp with time zone, closed_at timestamp with time zone, opening bigint, expected bigint, counted bigint, deposit_reference text, deposit_amount bigint, deposited_by uuid, deposited_at timestamp with time zone, live_mode boolean)
 TABLE actv_payments.staff (user_id uuid, role text, all_events boolean, active boolean)
 TABLE actv_payments.staff_audit (id bigint, target_user uuid, actor_user uuid, occurred_at timestamp with time zone, before_state jsonb, after_state jsonb)

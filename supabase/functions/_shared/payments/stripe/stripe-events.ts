@@ -1,4 +1,5 @@
 import { HttpError, liveMode, rpc } from '../../http.ts';
+import { sandboxTraceEnabled, stageStatement } from './sandbox-trace.ts';
 import type { Order } from '../../registration/orders.ts';
 import {
   accountStatus,
@@ -73,11 +74,11 @@ function refreshAccount(account: string, ready: boolean) {
   return rpc('actv_refresh_account', { p_account_id: account, p_live_mode: liveMode(), p_ready: ready });
 }
 
-async function settlement(stripe: Stripe, account: string, id: string, includeLines: boolean) {
+export async function syncSellerPayout(stripe: Stripe, account: string, id: string, includeLines: boolean) {
   const options = stripeOptions(account);
   const payout = await stripe.payouts.retrieve(id, {}, options);
-  if (payout.livemode !== liveMode()) throw new HttpError(409, 'payment_mode_mismatch');
-  if (payout.currency !== 'mxn') return;
+  if (payout.id !== id || payout.livemode !== liveMode()) throw new HttpError(409, 'payment_mode_mismatch');
+  if (payout.currency !== 'mxn') return false;
   const args = {
     p_account_id: account,
     p_live_mode: payout.livemode,
@@ -87,8 +88,12 @@ async function settlement(stripe: Stripe, account: string, id: string, includeLi
     p_state: payout.status,
   };
   await rpc('actv_record_settlement', { ...args, p_lines: [] });
-  if (!includeLines || !payout.automatic || payout.reconciliation_status !== 'completed') return;
+  if (!includeLines || !payout.automatic || payout.reconciliation_status !== 'completed') return false;
 
+  if (!payout.livemode && sandboxTraceEnabled()) {
+    await stageStatement(stripe, account, payout.id);
+    return true;
+  }
   const batch: Array<
     { id: string; source: string | null; amount: number; fee: number; net: number; currency: string }
   > = [];
@@ -107,6 +112,7 @@ async function settlement(stripe: Stripe, account: string, id: string, includeLi
     }
   }
   if (batch.length) await rpc('actv_record_settlement', { ...args, p_lines: batch });
+  return true;
 }
 
 export async function applyEvent(stripe: Stripe, record: StoredEvent) {
@@ -139,7 +145,7 @@ export async function applyEvent(stripe: Stripe, record: StoredEvent) {
   } else if (type.startsWith('charge.dispute.')) {
     await recordAdjustment(account, await stripe.disputes.retrieve(id, {}, options), 'dispute');
   } else if (type.startsWith('payout.')) {
-    await settlement(stripe, account, id, type === 'payout.reconciliation_completed');
+    await syncSellerPayout(stripe, account, id, type === 'payout.reconciliation_completed');
   }
 }
 

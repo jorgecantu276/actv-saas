@@ -866,6 +866,21 @@ isOneToOne: false
 "actv_sales_status":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
+"actv_sandbox_payout_page":
+{ Args: { "p_account_id": string,"p_final_count": number,"p_lines": Json,"p_payout_id": string }; Returns: undefined
+                           },
+"actv_sandbox_platform_deposit":
+{ Args: { "p_amount": number,"p_operator": string,"p_payout": string,"p_reference": string }; Returns: undefined
+                           },
+"actv_sandbox_platform_statement":
+{ Args: { "p_operator": string,"p_statement": Json }; Returns: undefined
+                           },
+"actv_sandbox_race_trace":
+{ Args: { "p_event_id": string,"p_operator": string }; Returns: Json
+                           },
+"actv_sandbox_save_commission":
+{ Args: { "p_operator": string,"p_order": string,"p_proof": Json }; Returns: undefined
+                           },
 "actv_save_club":
 { Args: { "p_club_id": number,"p_fields": Json }; Returns: Json
                            },

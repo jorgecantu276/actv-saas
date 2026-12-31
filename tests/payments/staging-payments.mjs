@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { checkRaceTrace } from './sandbox-stripe-trace.mjs';
 import { randomUUID } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { performance } from 'node:perf_hooks';
@@ -319,6 +320,8 @@ try {
     JSON.stringify([{ id:'txn_fixture',source:id('ch','terminal'),amount:50000,fee:2100,net:47900,currency:'mxn' }])]);
   await rpc('actv_match_bank', [stripeAccount,false,'po_fixture','bank-mismatch-fixture',47890], cashier);
   const today = new Date().toISOString().slice(0,10);
+  await checkRaceTrace({rpc, db, actor: cashier, outsider: fakeStaff, event: smallerRace, otherEvent: elementsRace,
+    order: pending.order_id, account: stripeAccount, charge: id('ch','pending'), otherCharge: id('ch','elements')});
   const summary = await rpc('actv_reconciliation', ['2020-01-01','2020-01-01'], cashier);
   assert.deepEqual(summary.channels, []);
   const settlement = (await db.query("select bank_amount-amount as variance from actv_payments.settlements where payout_id='po_fixture'")).rows[0];

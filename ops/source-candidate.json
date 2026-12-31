@@ -180,7 +180,8 @@
     "20261226021300_actv_order_seller_integrity.sql",
     "20261226021400_actv_race_day_read_cost.sql",
     "20261226021500_actv_mp_notice_backpressure.sql",
-    "20261226021600_actv_stripe_lease_acknowledgement.sql"
+    "20261226021600_actv_stripe_lease_acknowledgement.sql",
+    "20261226021700_actv_sandbox_stripe_trace.sql"
   ],
   "functions": [
     "actv-checkout",

@@ -1,4 +1,6 @@
 import { body, field, handler, HttpError, liveMode, operator, rpc, uuid } from '../_shared/http.ts';
+import { syncSellerPayout } from '../_shared/payments/stripe/stripe-events.ts';
+import { commissionEvidence, platformStatement, sandboxTraceEnabled } from '../_shared/payments/stripe/sandbox-trace.ts';
 import { verifyAdminRefund } from '../_shared/payments/stripe/refund-recovery.ts';
 import { executeParticipantRefund, type ParticipantRefund } from '../_shared/payments/participant-refunds.ts';
 import { getMercadoPagoPayment, listMercadoPagoRefunds, providerId, submitMercadoPagoSandboxRefund, toMinor } from '../_shared/payments/mercado-pago/mercado-pago.ts';
@@ -251,6 +253,48 @@ export const adminPaymentsHandler = handler('actv-admin-payments', async (reques
   const actor = await operator(request);
   const mode = liveMode();
   const input = await body(request);
+  if (input.action === 'stripe-race-trace' || input.action === 'inspect-stripe-commission' ||
+    input.action === 'refresh-stripe-payout' || input.action === 'refresh-stripe-platform-payout' ||
+    input.action === 'match-stripe-platform-deposit') {
+    if (mode || !sandboxTraceEnabled()) throw new HttpError(403, 'sandbox_trace_only');
+    if (input.action === 'stripe-race-trace') {
+      return await rpc('actv_sandbox_race_trace', { p_operator: actor, p_event_id: uuid(input.eventId) });
+    }
+    if (input.action === 'refresh-stripe-platform-payout' || input.action === 'match-stripe-platform-deposit') {
+      const race = { p_operator: actor, p_event_id: uuid(input.eventId) };
+      await rpc('actv_sandbox_race_trace', race);
+      const payout = field(input.payoutId, 120);
+      if (!/^po_[A-Za-z0-9]+$/.test(payout)) throw new HttpError(400, 'invalid_request');
+      if (input.action === 'refresh-stripe-platform-payout') {
+        const statement = await platformStatement(stripeClient(), payout);
+        await rpc('actv_sandbox_platform_statement', { p_operator: actor, p_statement: statement });
+      } else {
+        if (typeof input.amount !== 'number' || !Number.isSafeInteger(input.amount) || input.amount <= 0) {
+          throw new HttpError(400, 'invalid_request');
+        }
+        await rpc('actv_sandbox_platform_deposit', {
+          p_operator: actor, p_payout: payout, p_reference: field(input.reference, 120), p_amount: input.amount,
+        });
+      }
+      return await rpc('actv_sandbox_race_trace', race);
+    }
+    // Never accept seller, charge, return amounts or fee IDs from the caller.
+    const id = uuid(input.orderId);
+    const payment = await getPayment(actor, false, id);
+    if (!payment || payment.provider !== 'stripe' || !capturedByStripe(payment) || payment.id !== id) {
+      throw new HttpError(409, 'stripe_capture_required');
+    }
+    const stripe = stripeClient();
+    if (input.action === 'refresh-stripe-payout') {
+      const payout = field(input.payoutId, 120);
+      if (!/^po_[A-Za-z0-9]+$/.test(payout)) throw new HttpError(400, 'invalid_request');
+      return { imported: await syncSellerPayout(stripe, payment.account_id, payout, true) };
+    }
+    const charge = await getCharge(stripe, payment, false);
+    const proof = await commissionEvidence(stripe, payment.account_id, charge);
+    await rpc('actv_sandbox_save_commission', { p_operator: actor, p_order: id, p_proof: proof });
+    return { orderId: id, observed: proof.amount, returned: proof.refunded, currency: proof.currency };
+  }
   if (input.action === 'find') {
     const offset = input.offset ?? 0;
     if ([input.orderId, input.reference, input.eventId].filter((value) => value != null).length !== 1 ||
